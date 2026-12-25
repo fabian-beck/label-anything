@@ -24,7 +24,7 @@ const PAGE = `
   });
   globalThis.t = { canvasMeasure, engine, LatestRunner, problem };`;
 const WORKERS = {
-  core: `import * as core from "@label-anything/core"; import { serveEngine } from "@label-anything/extras/worker"; serveEngine(core);`,
+  core: `import "../../../../examples/tutorials/js/browser/label-worker.mjs";`, // the one in the documentation
   late: `import * as core from "@label-anything/core"; import { serveEngine } from "@label-anything/extras/worker";
     const font = ${FONT}; self.fonts.add(font); await font.load(); await new Promise((r) => setTimeout(r, 200));
     serveEngine(core);`,
@@ -42,6 +42,7 @@ test.beforeEach(async ({ page }) => {
   await page.route(`${ORIGIN}**`, (route) => {
     const name = new URL(route.request().url()).pathname.slice(1);
     if (!name) return route.fulfill({ contentType: "text/html", body: `<!doctype html><script type="module" src="page.js"></script>` });
+    if (!files.has(name)) return route.fulfill({ status: 404 });
     return route.fulfill({ contentType: name.endsWith(".js") ? "text/javascript" : "font/ttf", body: Buffer.from(files.get(name)) });
   });
   await page.goto(ORIGIN);
@@ -76,12 +77,13 @@ test("a worker may prepare before it serves", async ({ page }) => {
   expect(placed).toEqual([2, 3]);
 });
 
-test("solves reject when the preparation fails", async ({ page }) => {
-  const message = await page.evaluate(() => {
+test("solves reject when the script does not load or the preparation fails", async ({ page }) => {
+  const [missing, broken] = await page.evaluate(() => {
     const { engine, problem } = globalThis.t;
-    return engine("broken").place(problem()).then(() => "placed", (e) => e.message);
+    return Promise.all(["missing", "broken"].map((name) => engine(name).place(problem()).then(() => "placed", (e) => e.message)));
   });
-  expect(message).toContain("no module");
+  expect(missing).toContain("its script did not load");
+  expect(broken).toContain("no module");
 });
 
 test("a web font measures the same in the page and in a worker that loaded it", async ({ page }) => {

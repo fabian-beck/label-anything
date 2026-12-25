@@ -468,6 +468,34 @@ mod codecs {
         assert!(decode(&broken).is_err());
     }
 
+    /// A phone stores a portrait photo lying on its side, and how to turn it.
+    #[test]
+    fn a_jpeg_is_turned_by_its_exif_orientation() {
+        let stored = encode(&sample(), image::ImageFormat::Jpeg);
+        let turned = |orientation: u8| {
+            // an APP1 segment with one tag, 0x0112, right behind the start of the image
+            let mut exif =
+                b"\xff\xe1\0\x22Exif\0\0MM\0\x2a\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0"
+                    .to_vec();
+            exif.extend([orientation, 0, 0, 0, 0, 0, 0]);
+            decode(&[&stored[..2], &exif, &stored[2..]].concat()).unwrap()
+        };
+        let plain = decode(&stored).unwrap();
+        assert_eq!(turned(1), plain);
+        // 6: the top row of the file is the right side of the photo
+        let photo = turned(6);
+        assert_eq!((photo.width, photo.height), (12, 16));
+        let px = |img: &Rgba, x: usize, y: usize| {
+            let k = 4 * (y * img.width as usize + x);
+            img.data[k..k + 4].to_vec()
+        };
+        for y in 0..16 {
+            for x in 0..12 {
+                assert_eq!(px(&photo, x, y), px(&plain, y, 11 - x), "{x} {y}");
+            }
+        }
+    }
+
     #[test]
     fn png_16_bit_rounds_like_the_spec() {
         // (v + 128) div 257 for every 16-bit value.

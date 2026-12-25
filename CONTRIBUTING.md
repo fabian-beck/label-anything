@@ -52,8 +52,7 @@ Notes for working on the engine sit next to what they cover:
 * [`bench/README.md`](bench/README.md): the regression suite;
   [`bench/compare/README.md`](bench/compare/README.md): the benchmark against other
   labeling tools;
-* [`RELEASING.md`](RELEASING.md), [`CHANGELOG.md`](CHANGELOG.md),
-  [`SECURITY.md`](SECURITY.md);
+* [`RELEASING.md`](RELEASING.md), [`CHANGELOG.md`](CHANGELOG.md);
 * [`ts/packages/core/PORTING.md`](ts/packages/core/PORTING.md): how the TypeScript
   engine mirrors the Rust core;
 * [`docs/README.md`](docs/README.md): building and writing the documentation site;
@@ -90,7 +89,3 @@ Imperative mood, one logical change per commit, prefixed with the area when usef
 
 Work happens on branches merged into `main`. The weekly workflow *Prune branches* deletes
 branches whose work is in `main` and whose last commit is a week old.
-
-## Code of conduct
-
-See `CODE_OF_CONDUCT.md`.

@@ -386,6 +386,11 @@ invalid = {
     "negative-length": ({"items": [], "placement": {"offset": -2}}, [("/placement/offset", "range")], []),
     "bad-enum": ({"items": [], "leaders": {"style": "zigzag"}}, [("/leaders/style", "enum")], []),
     "svg-source-and-path": ({"items": [], "obstacles": {"svg": {"source": "<svg/>", "path": "a.svg"}}}, [("/obstacles/svg", "exclusive")], []),
+    # in any units: a house in web map coordinates from 0 to 1 has an area, points on a line have none
+    "area-zero": ({"items": [{"anchor": {"type": "area", "polygon": polygon}, "label": {"type": "text", "text": "A"}} for polygon in (
+        [[0.53, 0.33], [0.53 + 6e-8, 0.33], [0.53 + 6e-8, 0.33 + 4e-8], [0.53, 0.33 + 4e-8]],
+        [[0, 0], [30, 10], [60, 20]], [[7, 7], [7, 7], [7, 7]])]},
+        [("/items/1/anchor/polygon", "invalid_value"), ("/items/2/anchor/polygon", "invalid_value")], []),
     "line-zero-length": ({"items": [{"anchor": {"type": "line", "points": [[3, 4], [3, 4], [3, 4]]}, "label": {"type": "text", "text": "A"}}]}, [("/items/0/anchor/points", "invalid_value")], []),
     "line-one-point": ({"items": [{"anchor": {"type": "line", "points": [[0, 0]]}, "label": {"type": "text", "text": "A"}}]}, [("/items/0/anchor/points", "length")], []),
     "line-width-range": ({"items": [{"anchor": {"type": "line", "points": [[0, 0], [9, 9]], "width": -1}, "label": {"type": "text", "text": "A"}}]}, [("/items/0/anchor/width", "range")], []),
@@ -417,8 +422,11 @@ invalid = {
                              [], [("/priority/terms/1/attr", "unknown_attr")]),
     "unknown-attr-expr-warning": ({"items": [pt("a", 1, 1, "A", attrs={"pop": 3})],
                                    "priority": {"terms": [{"expr": "log1p(attrs.pop)"},
-                                                          {"expr": "attrs.poop / attrs[\"pip\"] + attrs.pop - attrs.poop"}]}},
-                                  [], [("/priority/terms/1/expr", "unknown_attr"), ("/priority/terms/1/expr", "unknown_attr")]),
+                                                          {"expr": "attrs.poop / attrs[\"pip\"] + attrs.pop - attrs.poop"}],
+                                                "tiers": [{"where": "attrs.pop > 2 && attrs.popp > 1", "tier": 1}],
+                                                "coverage": {"by": "attrs.region"}}},
+                                  [], [("/priority/terms/1/expr", "unknown_attr"), ("/priority/terms/1/expr", "unknown_attr"),
+                                       ("/priority/tiers/0/where", "unknown_attr"), ("/priority/coverage/by", "unknown_attr")]),
     # lower_items is a key of the label and leader maps (spec §4.4), not an unknown class
     "lower-items-key": ({"items": [], "avoid": {"label": {"lower_items": 2.0}, "leader": {"lower_items": "hard"}}},
                         [], []),
@@ -426,6 +434,12 @@ invalid = {
     "mark-extra-prop": ({"items": [{"anchor": {"type": "point", "x": 1, "y": 1, "mark": {"shape": "circle", "r": 2, "rx": 3}}, "label": {"type": "text", "text": "A"}}]},
                         [("/items/0/anchor/mark/rx", "unknown_property")], []),
     "icon-missing-height": ({"items": [{"anchor": {"type": "point", "x": 1, "y": 1}, "label": {"type": "icon", "width": 3}}]}, [("/items/0/label/height", "required")], []),
+    # a type that no label has: one error, which names all types
+    "label-type": ({"items": [{"anchor": {"type": "point", "x": 1, "y": 1}, "label": label} for label in (
+        {"type": "image", "width": 9, "height": 9}, {"type": "composite", "parts": [{"type": "txt", "text": "A"}]})]},
+        [("/items/0/label/type", "enum"), ("/items/1/label/parts/0/type", "enum")], []),
+    # the wrong entry of a list, not the list
+    "position-order-entry": ({"items": [], "placement": {"position_order": ["top", "r"]}}, [("/placement/position_order/1", "enum")], []),
     "text-label-no-text": ({"items": [{"anchor": {"type": "point", "x": 1, "y": 1}, "label": {"type": "text"}}]}, [("/items/0/label/text", "required")], []),
     "bad-degrade-step": ({"items": [], "degrade": ["wrap", "shrink:2"]}, [("/degrade/1", "pattern")], []),
     "duplicate-implicit-id": ({"items": [pt("1", 1, 1, "A"), {"anchor": {"type": "point", "x": 1, "y": 1}, "label": {"type": "text", "text": "B"}}]}, [("/items/1", "duplicate_id")], []),
@@ -441,13 +455,19 @@ invalid = {
     "free-space-seeds-enum": ({"items": [], "placement": {"free_space_seeds": "always"}},
                               [("/placement/free_space_seeds", "enum")], []),
     "margin-range": ({"items": [], "defaults": {"margin": -1}}, [("/defaults/margin", "range")], []),
-    # a missing discriminator is one error, not the requirements of every variant
+    # a missing or wrong discriminator is one error, not the requirements of every variant
     "anchor-missing-type": ({"items": [{"anchor": {"x": 1, "y": 1}, "label": {"type": "text", "text": "A"}}]},
                             [("/items/0/anchor/type", "required")], [], True),
     "mark-missing-shape": ({"items": [{"anchor": {"type": "point", "x": 1, "y": 1, "mark": {"w": 4, "h": 4}},
                                        "label": {"type": "text", "text": "A"}}]},
-                           [("/items/0/anchor/mark/shape", "required"), ("/items/0/anchor/mark/w", "unknown_property"),
-                            ("/items/0/anchor/mark/h", "unknown_property")], [], True),
+                           [("/items/0/anchor/mark/shape", "required")], [], True),
+    "mark-unknown-shape": ({"items": [{"anchor": {"type": "point", "x": 1, "y": 1, "mark": {"shape": "square", "w": 4}},
+                                       "label": {"type": "text", "text": "A"}}]},
+                           [("/items/0/anchor/mark/shape", "enum")], [], True),
+    "mark-type-for-shape": ({"items": [{"anchor": {"type": "point", "x": 1, "y": 1, "mark": {"type": "circle", "r": 4}},
+                                        "label": {"type": "text", "text": "A"}}]},
+                            [("/items/0/anchor/mark/shape", "required"),
+                             ("/items/0/anchor/mark/type", "unknown_property")], [], True),
 }
 
 

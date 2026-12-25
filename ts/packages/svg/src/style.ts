@@ -3,8 +3,9 @@
 // !important rules < inline !important. Invalid values are dropped at cascade time.
 
 import { type PaintSpec, parseAlpha, parsePaint, trimAscii } from "./color.js";
-import { type Decl, parseDeclarations } from "./css.js";
-import { CM, IN, type Length, MM, PC, PT, asciiLower, parseLength, parseNumber, px } from "./num.js";
+import { type Decl, type Vars, parseDeclarations, substitute } from "./css.js";
+import { CM, IN, type Length, MM, PC, PT, asciiLower, parseLength, parseNumber, px, resolveLength } from "./num.js";
+import { parseOrigin, parseTransform } from "./transform.js";
 
 /** A specified value: "inherit", "initial" or a value. */
 export type Spec<T> = { s: "inherit" } | { s: "initial" } | { s: "val"; v: T };
@@ -33,6 +34,16 @@ export interface Specified {
   anchor?: Spec<Anchor>;
   baseline?: Spec<Baseline>;
   non_scaling?: Spec<boolean>;
+  letter_spacing?: Spec<Length>;
+  word_spacing?: Spec<Length>;
+  vertical?: Spec<boolean>;
+  rtl?: Spec<boolean>;
+  /** The valid CSS declarations of {@link GEOMETRY} properties, which override attributes. */
+  geometry?: Map<string, string>;
+  /** The custom properties. */
+  custom?: Map<string, string>;
+  /** The declarations with a `var()`. */
+  vars?: Map<string, string>;
 }
 
 export interface Computed {
@@ -51,7 +62,14 @@ export interface Computed {
   anchor: Anchor;
   baseline: Baseline;
   non_scaling: boolean;
+  letter_spacing: number;
+  word_spacing: number;
+  /** `writing-mode` is not horizontal. */
+  vertical: boolean;
+  /** `direction: rtl`: a text starts at its right end. */
+  rtl: boolean;
   preserve_space: boolean;
+  vars: Vars;
 }
 
 export const DEFAULT_FONT_SIZE = 16;
@@ -74,7 +92,12 @@ export function initialStyle(): Computed {
     anchor: "start",
     baseline: "alphabetic",
     non_scaling: false,
+    letter_spacing: 0,
+    word_spacing: 0,
+    vertical: false,
+    rtl: false,
     preserve_space: false,
+    vars: { own: new Map(), parent: null },
   };
 }
 
@@ -119,10 +142,29 @@ const INITIAL_STROKE_WIDTH = px(1);
 /** Shared result of a cascade that applied nothing. */
 export const EMPTY_SPECIFIED: Specified = Object.freeze({});
 
+/**
+ * The specified values with the values of custom properties in place of `var()`, and the
+ * custom properties of the element, some of them inherited.
+ */
+export function resolveVars(s: Specified, inherited: Vars, ctx: CascadeContext): [Specified, Vars] {
+  const out: Specified = { ...s, geometry: s.geometry && new Map(s.geometry) };
+  let vars = inherited;
+  if (s.custom !== undefined) {
+    const given = { own: s.custom, parent: inherited };
+    const own = new Map<string, string | null>();
+    for (const [name, value] of s.custom) own.set(name, substitute(value, given));
+    vars = { own, parent: inherited };
+  }
+  for (const [name, value] of s.vars ?? []) applyDecl(out, name, substitute(value, vars) ?? "unset", ctx);
+  return [out, vars];
+}
+
 /** Computes an element's style from its specified values and its parent's style. */
-export function compute(s: Specified, p: Computed, xmlSpace: boolean | null): Computed {
+export function compute(s: Specified, p: Computed, xmlSpace: boolean | null, ctx: CascadeContext): Computed {
   // Nothing specified and the parent's non-inherited properties are initial: identical.
   if (s === EMPTY_SPECIFIED && xmlSpace === null && p.opacity === 1 && !p.display_none && !p.non_scaling) return p;
+  let { vars } = p;
+  if (s.custom !== undefined || s.vars !== undefined) [s, vars] = resolveVars(s, vars, ctx);
   let fontSize: number;
   const fs = s.font_size;
   if (fs === undefined || fs.s === "inherit") fontSize = p.font_size;
@@ -141,6 +183,10 @@ export function compute(s: Specified, p: Computed, xmlSpace: boolean | null): Co
   else if (fw.v.k === "abs") fontWeight = fw.v.v;
   else if (fw.v.k === "bolder") fontWeight = bolder(p.font_weight);
   else fontWeight = lighter(p.font_weight);
+  const spacing = (x: Spec<Length> | undefined, parent: number): number => {
+    if (x === undefined || x.s === "inherit") return parent;
+    return x.s === "initial" ? 0 : resolveLength(x.v, fontSize, fontSize);
+  };
   return {
     fill: inh(s.fill, p.fill, 1),
     fill_opacity: inh(s.fill_opacity, p.fill_opacity, 1),
@@ -157,7 +203,12 @@ export function compute(s: Specified, p: Computed, xmlSpace: boolean | null): Co
     anchor: inh(s.anchor, p.anchor, "start"),
     baseline: inh(s.baseline, p.baseline, "alphabetic"),
     non_scaling: nonInh(s.non_scaling, p.non_scaling, false),
+    letter_spacing: spacing(s.letter_spacing, p.letter_spacing),
+    word_spacing: spacing(s.word_spacing, p.word_spacing),
+    vertical: inh(s.vertical, p.vertical, false),
+    rtl: inh(s.rtl, p.rtl, false),
     preserve_space: xmlSpace === null ? p.preserve_space : xmlSpace,
+    vars,
   };
 }
 
@@ -177,6 +228,29 @@ const PRESENTATION = new Set([
   "text-anchor",
   "dominant-baseline",
   "vector-effect",
+  "letter-spacing",
+  "word-spacing",
+  "writing-mode",
+  "direction",
+]);
+
+/**
+ * The properties that say where an element is. A declaration overrides the attribute of the
+ * same name.
+ */
+const GEOMETRY = new Set([
+  "transform",
+  "transform-origin",
+  "transform-box",
+  "x",
+  "y",
+  "width",
+  "height",
+  "cx",
+  "cy",
+  "r",
+  "rx",
+  "ry",
 ]);
 
 const SIZE_KEYWORDS: Record<string, number> = {
@@ -457,6 +531,36 @@ export function applyDecl(s: Specified, name: string, value: string, ctx: Cascad
       );
     case "dominant-baseline":
       return set(v, true, parseBaseline, (x) => (s.baseline = x));
+    case "letter-spacing":
+    case "word-spacing": {
+      const key = name === "letter-spacing" ? "letter_spacing" : "word_spacing";
+      return set(
+        v,
+        true,
+        (x) => (asciiLower(x) === "normal" ? px(0) : parseLength(x)),
+        (x) => (s[key] = x),
+      );
+    }
+    case "writing-mode":
+      return set(
+        v,
+        true,
+        (x) => {
+          const l = asciiLower(x);
+          return KEYWORD.test(l) ? !["horizontal-tb", "lr", "lr-tb", "rl", "rl-tb"].includes(l) : null;
+        },
+        (x) => (s.vertical = x),
+      );
+    case "direction":
+      return set(
+        v,
+        true,
+        (x) => {
+          const l = asciiLower(x);
+          return l === "rtl" ? true : l === "ltr" ? false : null;
+        },
+        (x) => (s.rtl = x),
+      );
     case "vector-effect":
       return set(
         v,
@@ -487,13 +591,24 @@ export function applyDecl(s: Specified, name: string, value: string, ctx: Cascad
       }
       return;
     }
+    default: {
+      if (!GEOMETRY.has(name)) return;
+      const refs = { fs: 16, vw: 1, vh: 1 };
+      let valid: boolean;
+      if (name === "transform") valid = parseTransform(v, refs) !== null;
+      else if (name === "transform-origin") valid = parseOrigin(v, refs) !== null;
+      else if (name === "transform-box") valid = KEYWORD.test(v);
+      else valid = parseLength(v) !== null;
+      if (valid) (s.geometry ??= new Map()).set(name, v);
+    }
   }
 }
 
-/** What {@link cascade} depends on for one element and what follows from it. */
+/** What {@link cascade} gives for one element and what follows from it. */
 interface Cascaded {
-  spec: Specified;
-  /** The style computed from it last, and from what. */
+  cascaded: Specified;
+  /** What followed from it last, and below what. */
+  specified: Specified;
   style: Computed;
   parent: Computed;
   space: boolean | null;
@@ -504,7 +619,7 @@ const MAX_CASCADED = 1024;
 
 /** The styles of a document's elements. Elements that specify the same share one object. */
 export class Cascade {
-  private readonly ctx: CascadeContext;
+  readonly ctx: CascadeContext;
   /** By presentation attributes, matching rules and inline style, as text. */
   private readonly known = new Map<string, Cascaded>();
   specified: Specified = EMPTY_SPECIFIED;
@@ -537,16 +652,22 @@ export class Cascade {
     let e = key === "" ? undefined : this.known.get(key);
     if (e === undefined) {
       const css = matched.map((k) => this.rules[k]!.decls);
-      const spec = key === "" ? EMPTY_SPECIFIED : cascade(attrs, css, inline === null ? [] : parseDeclarations(inline), this.ctx);
-      e = { spec, style: compute(spec, parent, space), parent, space };
+      const cascaded = key === "" ? EMPTY_SPECIFIED : cascade(attrs, css, inline === null ? [] : parseDeclarations(inline), this.ctx);
+      e = { cascaded, specified: this.placed(cascaded, parent), style: compute(cascaded, parent, space, this.ctx), parent, space };
       if (key !== "" && this.known.size < MAX_CASCADED) this.known.set(key, e);
     } else if (e.parent !== parent || e.space !== space) {
-      e.style = compute(e.spec, parent, space);
+      e.specified = this.placed(e.cascaded, parent);
+      e.style = compute(e.cascaded, parent, space, this.ctx);
       e.parent = parent;
       e.space = space;
     }
-    this.specified = e.spec;
+    this.specified = e.specified;
     this.computed = e.style;
+  }
+
+  /** `s` with the custom properties that say where the element is, which it may inherit. */
+  private placed(s: Specified, parent: Computed): Specified {
+    return s.vars === undefined ? s : { ...s, geometry: resolveVars(s, parent.vars, this.ctx)[0].geometry };
   }
 }
 
@@ -561,19 +682,28 @@ export function cascade(
   ctx: CascadeContext,
 ): Specified {
   const s: Specified = {};
+  const apply = (name: string, value: string): void => {
+    if (name.startsWith("--")) {
+      (s.custom ??= new Map()).set(name, value);
+      return;
+    }
+    s.vars?.delete(name);
+    if (value.includes("var(")) (s.vars ??= new Map()).set(name, value);
+    else applyDecl(s, name, value, ctx);
+  };
   let any = false;
   for (let k = 0; k < attrs.length; k += 2) {
     const q = attrs[k]!;
     if (PRESENTATION.has(q)) {
-      applyDecl(s, q, attrs[k + 1]!, ctx);
+      apply(q, attrs[k + 1]!);
       any = true;
     }
   }
   if (!any && css.length === 0 && inline.length === 0) return EMPTY_SPECIFIED;
-  for (const decls of css) for (const d of decls) if (!d.important) applyDecl(s, d.name, d.value, ctx);
-  for (const d of inline) if (!d.important) applyDecl(s, d.name, d.value, ctx);
-  for (const decls of css) for (const d of decls) if (d.important) applyDecl(s, d.name, d.value, ctx);
-  for (const d of inline) if (d.important) applyDecl(s, d.name, d.value, ctx);
+  for (const decls of css) for (const d of decls) if (!d.important) apply(d.name, d.value);
+  for (const d of inline) if (!d.important) apply(d.name, d.value);
+  for (const decls of css) for (const d of decls) if (d.important) apply(d.name, d.value);
+  for (const d of inline) if (d.important) apply(d.name, d.value);
   for (const _ in s) return s;
   return EMPTY_SPECIFIED;
 }

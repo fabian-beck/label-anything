@@ -1,0 +1,140 @@
+{
+  "kind": "place",
+  "name": "the grids of many classes have fewer cells each",
+  "$comment": "With 80 classes a grid has at most 800 000 cells, whether or not a pixel has the class. The black strip ends at x = 2500; the cells are larger than with a single class.",
+  "problem": {
+    "canvas": {
+      "width": 4000,
+      "height": 3000
+    },
+    "avoid": {
+      "label": {
+        "c0": "hard"
+      }
+    },
+    "obstacles": {
+      "raster": {
+        "rgba": {
+          "width": 10,
+          "height": 12,
+          "data": "AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/"
+        },
+        "scale": 0.004,
+        "mode": "classmap",
+        "unmatched": "ignore",
+        "classmap": {
+          "#000000": "c0",
+          "#000001": "c1",
+          "#000002": "c2",
+          "#000003": "c3",
+          "#000004": "c4",
+          "#000005": "c5",
+          "#000006": "c6",
+          "#000007": "c7",
+          "#000008": "c8",
+          "#000009": "c9",
+          "#00000a": "c10",
+          "#00000b": "c11",
+          "#00000c": "c12",
+          "#00000d": "c13",
+          "#00000e": "c14",
+          "#00000f": "c15",
+          "#000010": "c16",
+          "#000011": "c17",
+          "#000012": "c18",
+          "#000013": "c19",
+          "#000014": "c20",
+          "#000015": "c21",
+          "#000016": "c22",
+          "#000017": "c23",
+          "#000018": "c24",
+          "#000019": "c25",
+          "#00001a": "c26",
+          "#00001b": "c27",
+          "#00001c": "c28",
+          "#00001d": "c29",
+          "#00001e": "c30",
+          "#00001f": "c31",
+          "#000020": "c32",
+          "#000021": "c33",
+          "#000022": "c34",
+          "#000023": "c35",
+          "#000024": "c36",
+          "#000025": "c37",
+          "#000026": "c38",
+          "#000027": "c39",
+          "#000028": "c40",
+          "#000029": "c41",
+          "#00002a": "c42",
+          "#00002b": "c43",
+          "#00002c": "c44",
+          "#00002d": "c45",
+          "#00002e": "c46",
+          "#00002f": "c47",
+          "#000030": "c48",
+          "#000031": "c49",
+          "#000032": "c50",
+          "#000033": "c51",
+          "#000034": "c52",
+          "#000035": "c53",
+          "#000036": "c54",
+          "#000037": "c55",
+          "#000038": "c56",
+          "#000039": "c57",
+          "#00003a": "c58",
+          "#00003b": "c59",
+          "#00003c": "c60",
+          "#00003d": "c61",
+          "#00003e": "c62",
+          "#00003f": "c63",
+          "#000040": "c64",
+          "#000041": "c65",
+          "#000042": "c66",
+          "#000043": "c67",
+          "#000044": "c68",
+          "#000045": "c69",
+          "#000046": "c70",
+          "#000047": "c71",
+          "#000048": "c72",
+          "#000049": "c73",
+          "#00004a": "c74",
+          "#00004b": "c75",
+          "#00004c": "c76",
+          "#00004d": "c77",
+          "#00004e": "c78",
+          "#00004f": "c79"
+        }
+      }
+    },
+    "items": [
+      {
+        "id": "a",
+        "anchor": {
+          "type": "point",
+          "x": 2510,
+          "y": 2000
+        },
+        "label": {
+          "type": "text",
+          "text": "Alpha"
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 1,
+    "box": {
+      "a": {
+        "x": 2512,
+        "y": 1992,
+        "w": 35,
+        "h": 16,
+        "tol": 9
+      }
+    }
+  }
+}

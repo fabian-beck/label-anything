@@ -1,8 +1,8 @@
 # Leaders
 
 When the space next to a feature is taken, its label can stand at a distance, joined to it
-by a **leader**. Leaders never cross each other or pass through labels, and keep clear of
-other marks.
+by a **leader**. Leaders never cross each other or the text of other labels, and keep clear
+of other marks.
 
 All examples label the same dense cluster of twelve asteroids among 60 unlabeled dots
 (`points`, soft obstacles). The problems differ only in `leaders`:
@@ -23,7 +23,7 @@ leader (`distant`), at most `max_distance` away.
     --8<-- "examples/tutorials/problems/leaders-straight.json:5:5"
     ```
 
-    One segment from the mark to the nearest point of the label box (`port: "nearest"`).
+    One segment from the mark to the nearest point of the label (`port: "nearest"`).
 
     ![Straight leaders](../assets/gallery/leaders-straight.svg)
 
@@ -33,7 +33,9 @@ leader (`distant`), at most `max_distance` away.
     --8<-- "examples/tutorials/problems/leaders-angles.json:5:6"
     ```
 
-    Straight, but only in the listed directions (degrees, 0 = right, 90 = up).
+    Straight, but only in the listed directions (degrees, 0 = right, 90 = up): `[30, 60]`
+    leads only up to the right. Leaders to [boundary labels](#boundary-labels) may take any
+    direction.
 
     ![Leaders at multiples of 45°](../assets/gallery/leaders-angles.svg)
 
@@ -94,7 +96,8 @@ lightly. `@label-anything/extras` gives its path the class `la-stub`.
 
 Technical illustrations and some charts put the labels in the margins. The `boundary`
 model stacks them in a column along each chosen side, as close to their points' heights
-as possible (`align: "stack"`) or evenly spread (`"spread"`).
+as possible (`align: "stack"`) or evenly spread (`"spread"`). In a crowded picture, where a
+leader may find no way to its place in the column, they line up only where they can.
 
 ```json
 --8<-- "examples/tutorials/problems/leaders-boundary.json:1:9"
@@ -104,11 +107,14 @@ as possible (`align: "stack"`) or evenly spread (`"spread"`).
 ![Boundary labels on both sides](../assets/gallery/leaders-boundary.svg)
 
 The `illustration` preset combines boundary and distant labels with elbow leaders
-([presets](../reference/presets.md)).
+([presets](../reference/presets.md)). An elbow leader to the margin bends at one of the
+`angles`, or is straight if none of them fits. So list the directions to every side:
+`[30, 150, 210, 330]`, not only `[30]`.
 
 ## In Python
 
-`anchors` and `names` are the asteroids, `dots` the positions of the unlabeled dots:
+The program solves the problem above in every style. It runs in
+[`examples/tutorials/data`](gh:examples/tutorials/data):
 
 ```python
 --8<-- "examples/tutorials/python/leaders.py:styles"

@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import label_anything as la
 
-problem = json.loads(Path("../problems/priority-cities.json").read_text())
+problem = json.loads(Path("../problems/priority-cities.json").read_bytes())
 cities = problem["items"]
 anchors = [(c["anchor"]["x"], c["anchor"]["y"]) for c in cities]
 names = [c["label"]["text"] for c in cities]
@@ -72,6 +72,16 @@ for omission in ["strict", "prefix"]:
     if omission == "prefix":
         assert ranks == list(range(len(ranks))), ranks            # the top of the priority order
     assert res.stats["priority_inversions"] == 0
+
+# --8<-- [start:every]
+every = {**common, "models": ["adjacent", "slider", "distant"],
+         "max_distance": "8em"}
+avoid = {"label": {"labels": 100, "items": 10},
+         "leader": {"labels": 10, "items": 1, "leaders": 10}}
+res = la.place(anchors, names, avoid=avoid, **every)
+print(res)    # <Result placed=40/40 hard_violations=0 omitted=0>
+# --8<-- [end:every]
+assert len(res.placed) == len(cities), res
 
 # --8<-- [start:font-classes]
 classes = [

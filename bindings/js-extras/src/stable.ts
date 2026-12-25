@@ -3,12 +3,37 @@
  * the items' new positions, becomes the next solve's `warm_start`, so labels keep their
  * side and only move when they must.
  */
-import type { LabelProblem, LabelResult } from "@label-anything/core";
+import type { LabelProblem, LabelResult, Leader, PlacedLabel } from "@label-anything/core";
 
 type WarmStart = NonNullable<LabelProblem["warm_start"]>;
-/** Positions by id: a `Map`, or what gives them when it is asked. */
-export interface Anchors extends Iterable<readonly [string, readonly [number, number]]> {
-  get(id: string): readonly [number, number] | undefined;
+
+/**
+ * The point (px) that a label goes with. Where it has a `direction` (degrees), that of a line
+ * there, the label turns with it.
+ */
+export type Anchor = readonly [x: number, y: number, direction?: number];
+/** Anchors by id: a `Map`, or what gives them when it is asked. */
+export interface Anchors extends Iterable<readonly [string, Anchor]> {
+  get(id: string): Anchor | undefined;
+}
+
+/** Where a label is: its box, turned about its middle by `rotation` (degrees). */
+interface Spot {
+  box: { x: number; y: number; w: number; h: number };
+  rotation?: number;
+}
+
+/** The spot of a label whose anchor went from `a` to `b`. Turned, it still reads from left to right, or upwards. */
+export function moved({ box: { x, y, w, h }, rotation }: Spot, a: Anchor, b: Anchor): Spot {
+  const turn = (b[2] ?? 0) - (a[2] ?? 0);
+  if (!turn) return { box: { x: x + (b[0] - a[0]), y: y + (b[1] - a[1]), w, h }, ...(rotation !== undefined ? { rotation } : {}) };
+  const [cos, sin] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
+  const [mx, my] = [x + w / 2 - a[0], y + h / 2 - a[1]];
+  const r = (rotation ?? 0) + turn;
+  return {
+    box: { x: b[0] + mx * cos - my * sin - w / 2, y: b[1] + mx * sin + my * cos - h / 2, w, h },
+    rotation: r - 180 * Math.ceil((r - 80) / 180),
+  };
 }
 
 /**
@@ -24,15 +49,51 @@ export interface Anchors extends Iterable<readonly [string, readonly [number, nu
  */
 export type Pin = boolean | "yield";
 
+/**
+ * The entry of `warm_start` for a placed label whose anchor has moved by (`dx`, `dy`): its
+ * box, turned as it was, with its leaders. A label is its box only with both: without them a
+ * pinned label (`warm_start.pin`) is placed anew. A boundary label stays in its margin and
+ * moves along it.
+ */
+export function moveLabel(p: PlacedLabel, dx: number, dy: number): WarmStart["placements"][number] {
+  const { x, y, w, h } = p.box;
+  const l = p.leader;
+  if (p.model === "boundary" && l) {
+    // (its leader ends on the side of the box that faces the picture)
+    const [px, py] = l.points[l.points.length - 1]!;
+    const beside = Math.min(Math.abs(px! - x), Math.abs(px! - x - w));
+    const above = Math.min(Math.abs(py! - y), Math.abs(py! - y - h));
+    if (beside <= above) dx = 0;
+    else dy = 0;
+  }
+  const move = (pts: readonly (readonly number[])[]) => pts.map((q): [number, number] => [q[0]! + dx, q[1]! + dy]);
+  const lead = (l: Leader) => ({
+    points: move(l.points),
+    style: l.style,
+    ...(l.curve ? { curve: move(l.curve) } : {}),
+    ...(l.underline ? { underline: move(l.underline) } : {}),
+    ...(l.stub ? { stub: true } : {}),
+  });
+  return {
+    id: p.id,
+    placed: true,
+    box: { x: x + dx, y: y + dy, w, h },
+    ...(p.model ? { model: p.model } : {}),
+    ...(p.rotation ? { rotation: p.rotation } : {}),
+    ...(l ? { leader: lead(l) } : {}),
+    ...(p.leaders?.length ? { leaders: p.leaders.map(lead) } : {}),
+  };
+}
+
 export class LabelMemory {
   #result: LabelResult | undefined;
-  #anchors: ReadonlyMap<string, readonly [number, number]> = new Map();
+  #anchors: ReadonlyMap<string, Anchor> = new Map();
 
   /** The last result and the anchor positions it was computed for. */
   get result(): LabelResult | undefined {
     return this.#result;
   }
-  get anchors(): ReadonlyMap<string, readonly [number, number]> {
+  get anchors(): ReadonlyMap<string, Anchor> {
     return this.#anchors;
   }
 
@@ -61,19 +122,14 @@ export class LabelMemory {
       const a = this.#anchors.get(p.id);
       const b = anchors.get(p.id);
       if (!a || !b) continue;
-      if (!p.placed || !p.box) {
+      if (!p.placed) {
         placements.push({ id: p.id, placed: false });
         continue;
       }
-      const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
       placements.push({
-        id: p.id,
-        placed: true,
-        box: { x: p.box.x + dx, y: p.box.y + dy, w: p.box.w, h: p.box.h },
-        // a turned label stays turned, and a leader keeps its way (a label is its box
-        // only with both: without them a pinned label, `warm_start.pin`, is placed anew)
-        ...(p.rotation ? { rotation: p.rotation } : {}),
-        ...(p.leader ? { leader: { points: p.leader.points.map((q) => [q[0]! + dx, q[1]! + dy] as [number, number]), style: p.leader.style } } : {}),
+        ...moveLabel(p, b[0] - a[0], b[1] - a[1]),
+        // (along a line that has another direction there)
+        ...(b[2] !== a[2] ? moved({ box: p.box, rotation: p.rotation }, a, b) : {}),
         ...(pin === "yield" && p.leader ? { pin: false } : {}),
       });
     }

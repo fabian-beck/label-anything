@@ -43,7 +43,8 @@ const BOX = new Float64Array(4);
 
 /**
  * A leader as its neighbours see it: direction, length, and the label edge it ends on, left
- * (-1) or right (1), with its x (0: the middle of a top or bottom edge).
+ * (-1) or right (1), with its x (0: the middle of a top or bottom edge); on a round label,
+ * the edge of the half it ends on.
  */
 interface Ray {
   dx: number;
@@ -53,21 +54,37 @@ interface Ray {
   x: number;
 }
 
-/** The ray of a leader of length `len` from `a` to `(bx, by)` at a label from `x0` to `x1`, into `r`. */
-function setRay(r: Ray, a: P, bx: number, by: number, len: number, x0: number, x1: number): void {
+/**
+ * The ray of a leader of length `len` from `a` to `(bx, by)` at the label `[x0, y0, x1, y1]`,
+ * into `r`.
+ */
+function setRay(
+  r: Ray,
+  a: P,
+  bx: number,
+  by: number,
+  len: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+): void {
   const dx = bx - a.x;
   const dy = by - a.y;
   const l = len2d(dx, dy);
   r.dx = l > 0 ? dx / l : 0;
   r.dy = l > 0 ? dy / l : 0;
   r.len = len;
-  r.side = Math.abs(bx - x0) <= EPS ? -1 : Math.abs(bx - x1) <= EPS ? 1 : 0;
+  const m = (x0 + x1) * 0.5;
+  const round = bx >= x0 + EPS && bx <= x1 - EPS && by >= y0 + EPS && by <= y1 - EPS;
+  if (Math.abs(bx - x0) <= EPS || (round && bx < m - EPS)) r.side = -1;
+  else r.side = Math.abs(bx - x1) <= EPS || (round && bx > m + EPS) ? 1 : 0;
   r.x = r.side < 0 ? x0 : x1;
 }
 
 function rayOf(l: Leader, r: Rect): Ray {
   const ray = { dx: 0, dy: 0, len: 0, side: 0, x: 0 };
-  setRay(ray, l.pts[0]!, l.port.x, l.port.y, l.len, r.x0, r.x1);
+  setRay(ray, l.pts[0]!, l.port.x, l.port.y, l.len, r.x0, r.y0, r.x1, r.y1);
   return ray;
 }
 
@@ -168,8 +185,6 @@ function betterPlace(s: Solve, i: number, near: readonly Ray[], dirs: readonly P
   const was = s.cands[id]!;
   const ray = rayOf(was.leaders[0]!, was.rect);
   const v = s.variants[i]![was.variant]!;
-  const hw = v.w * 0.5;
-  const hh = v.h * 0.5;
   // no farther than distant labels go, or than this one is
   const least = len.minDistance;
   const most = minf(maxf(len.maxDistance, ray.len), len.leaderMax);
@@ -181,6 +196,9 @@ function betterPlace(s: Solve, i: number, near: readonly Ray[], dirs: readonly P
     if (!keepsToPositions(item, u.x, u.y)) continue;
     const start = leaderStart(model, item, p.add(u));
     const from = ringStart(model, item, u);
+    // (a leader ends inside the edges of the box of a round label)
+    attachLabel(0, 0, u, v, model.leaders.port, BOX);
+    const edge = u.x > 0 ? BOX[0]! : BOX[2]!;
     // evenly spaced distances, then those that bring its edge to a neighbour's line
     for (let k = 0; k <= STEPS + near.length; k++) {
       let run: number;
@@ -188,7 +206,7 @@ function betterPlace(s: Solve, i: number, near: readonly Ray[], dirs: readonly P
       else {
         const o = near[k - STEPS - 1]!;
         if (o.side !== (u.x > 0 ? -1 : 1)) continue;
-        run = (o.x - from.x) / u.x;
+        run = (o.x - edge - from.x) / u.x;
       }
       if (!(run > 0 && run >= least && run >= len.leaderMin && run <= most + 1e-9)) continue;
       const px = from.x + u.x * run;
@@ -196,15 +214,15 @@ function betterPlace(s: Solve, i: number, near: readonly Ray[], dirs: readonly P
       // the least the leader costs, whatever is around, without the disorder and with it
       const length = len2d(start.x - px, start.y - py);
       const lead = w.leader + (w.leaderLength * length) / em;
-      if (lead >= limit) continue;
-      attachLabel(px, py, u, hw, hh, model.leaders.port, BOX);
+      if (length > len.leaderMax + 1e-9 || lead >= limit) continue;
+      attachLabel(px, py, u, v, model.leaders.port, BOX);
       const x0 = BOX[0]!;
       const y0 = BOX[1]!;
       const x1 = BOX[2]!;
       const y1 = BOX[3]!;
       // (area.containsRect)
       if (!(x0 >= area.x0 - EPS && x1 <= area.x1 + EPS && y0 >= area.y0 - EPS && y1 <= area.y1 + EPS)) continue;
-      setRay(ray, start, px, py, length, x0, x1);
+      setRay(ray, start, px, py, length, x0, y0, x1, y1);
       const extra = disorder(ray, near, em);
       if (lead + extra >= limit) continue;
       const box = new Rect(x0, y0, x1, y1);
@@ -215,7 +233,7 @@ function betterPlace(s: Solve, i: number, near: readonly Ray[], dirs: readonly P
       if (!s.state.isFree(c, s.cands, s.obs, i)) continue;
       s.evaluator.evalUsable(c, v);
       if (!c.feasible || c.cost + extra >= limit) continue;
-      const total = c.cost + s.state.dynamicCost(c, s.cands, s.obs, i) + extra;
+      const total = c.cost + (s.state.dynamicCost(c, s.cands, s.obs, i) + s.state.coverCost(c)) + extra;
       if (total < limit) {
         limit = total;
         best = c;

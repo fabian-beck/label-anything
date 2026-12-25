@@ -15,7 +15,7 @@ a [preset](presets.md) sets several for one kind of graphic.
 | [`avoid`](avoidance.md) | how strongly labels and leaders avoid each class of obstacles |
 | [`placement`](placement.md#candidate-models) | where a label may go |
 | [`leaders`](../tutorials/leaders.md) | shape and length of the leaders |
-| [`priority`](../tutorials/priority.md) | which labels matter most |
+| [`priority`](../tutorials/priority.md) | which labels matter most: `terms` (each an `attr`, a `builtin` or an `expr`, with a `weight`), `tiers`, `coverage`, `omission` and `budget` |
 | [`degrade`, `degrade_options`](placement.md#the-degradation-ladder) | what to try for a label without a place |
 | [`weights`](placement.md#costs) | the weights of the cost terms |
 | [`solver`](placement.md#the-solver) | effort and time budget |
@@ -105,8 +105,8 @@ of the first SVG. Without either, labels can go anywhere.
 | `anchor` | what the label belongs to: a `point` (`x`, `y`, `mark`), an `area` (`polygon`, `holes`, `dot`) or a `line` (`points`, `width`, `dot`) ([shapes, areas and lines](../tutorials/shapes.md)) |
 | `label` | a [text, icon, box or composite](#labels) |
 | `attrs` | free data for priority terms and expressions |
-| `priority`, `tier`, `required` | the item's importance ([priority](../tutorials/priority.md)) |
-| `group` | items with the same group share one label, with a leader to each |
+| `priority`, `tier`, `required` | the item's importance ([priority](../tutorials/priority.md)): a number, where higher is more important; a tier, which outranks every number; `required` items outrank all others |
+| `group` | items with the same group share one label, which joins their different texts with commas. On a leader, it has one to each of them; beside or between them, it has none. For points that lie apart, set `models` to `["distant"]`. |
 | `keep_with` | a name shared by several items, or a list of ids: these labels are placed all together or not at all |
 | `svg_id` | the SVG element that draws the item, for `obstacles.svg.auto_mark_items` |
 | `region` | the name of the item's [region](avoidance.md#regions), if it is not the one under its anchor |
@@ -136,7 +136,7 @@ Noto Sans or a font of your own.
 
 | Key | Meaning |
 |---|---|
-| `text` | the text. A label with line feeds (`"Paris\n2.1M"`) keeps its lines and is never shortened. |
+| `text` | the text. A label with line feeds (`"Paris\n2.1M"`) keeps its lines and is never shortened. At most 10,000 characters. A blank text means no label: the mark then counts as an unlabeled point (class `points`). |
 | `alternatives` | shorter texts, tried in order by the ladder step `alternatives`. One that fits also replaces a text that `truncate` would cut. |
 | `wrap` | line breaks, below. Replaces `defaults.wrap` as a whole. |
 | `align` | the alignment of the lines: `center` (default), `start` or `end` |
@@ -153,7 +153,8 @@ The keys of `wrap`:
 | `truncate` | shortens a text that needs more lines, at its `end` (`org.exa…`) or in the `middle` (`org…Name`). `none` (default): keeps the whole text. |
 
 Lines break at spaces, after punctuation (`/ \ . _ - , ; : |`), within camelCase and
-acronyms (`XMLHttp`), and between CJK characters.
+acronyms (`XMLHttp`), and between CJK characters. A soft hyphen (U+00AD) marks where a word may
+break; it shows only there.
 
 ### Icons and boxes
 
@@ -178,7 +179,9 @@ A `composite` puts texts, icons and boxes in a `row` (default) or `column`:
 ```
 
 `gap` is the space between the parts, `align` their alignment across the row or column, and
-`padding` surrounds the whole. The result has the box of each part (`parts`).
+`padding` surrounds the whole. A text part may have its own `font` and line feeds, but no
+`wrap`, `alternatives` or `padding`. The result has the box of each part (`parts`), and the
+font and the lines of a text.
 
 ## Label defaults and fonts
 
@@ -198,11 +201,17 @@ A `composite` puts texts, icons and boxes in a `row` (default) or `column`:
 |---|---|
 | `font.size`, `font.weight`, `font.style`, `font.line_height` | as in CSS; the size is in px |
 | `font.family` | `"default"` is the bundled Noto Sans, regular and bold. It has Latin, Greek and Cyrillic letters. |
-| `font.file` | another font, as for other scripts: the path of a TTF or OTF file, or a `data:` URL |
+| `font.file` | another font, as for other scripts: the path of a TTF or OTF file, or a `data:` URL. A label with another `family` needs a `file` of its own. Prefer TTF: its label boxes fit the letters closely, those of many OTF files are taller. |
 | `padding` | the space around the text, inside the label box |
 | `margin` | the space around the label box: this much to other items' marks, twice as much to other labels |
 | `mark` | the mark of items that set none |
 | `wrap`, `align` | as for a [text](#text) |
+
+The engine does not look for installed fonts. For a family such as `"Segoe UI"`, set its
+`font.file`, pass a `measure` callback ([JavaScript](javascript.md#options),
+[Python](python.md#callbacks)), or give the measured size of each [text](#text). Otherwise the
+bundled font measures it, and the result [warns](errors.md#warning-codes) (`unknown_font`). Of
+a list such as `"Inter, sans-serif"`, the first family that the engine has counts.
 
 `text.shaping` says how text is measured: `simple` (letters and kerning, the same in every
 engine), `full` (as HarfBuzz, for scripts such as Arabic or Devanagari; not in the
@@ -245,7 +254,7 @@ A vector layer has a `class` and any of these:
 | `points` | dots `[x, y]` of radius `r` (default 2) |
 | `circles` | `[x, y, r]` |
 | `rects` | `[x, y, w, h]` |
-| `polygons` | lists of points, filled by `fill_rule` (`nonzero` or `evenodd`) |
+| `polygons` | lists of points, each filled on its own by `fill_rule` (`nonzero` or `evenodd`). One with holes goes into `shapes`: `{"shape": "polygon", "x": 0, "y": 0, "points": …, "holes": …}` |
 | `polylines` | lists of points, drawn with `width` (default 1) |
 | `shapes` | [marks](../tutorials/shapes.md#mark-shapes) with `x` and `y` |
 | `region` | puts the shapes on the [region map](#regions); without a `class`, they are no obstacles |
@@ -261,8 +270,9 @@ Selectors in rules and in `from_svg` marks are a subset of CSS:
 * `:small` (at most 16 px wide and high), `:background` (at least 90% of the canvas in both
   directions), `:filled` and `:unfilled`.
 
-Clipping, masks, filters, markers and dashes in an SVG are ignored
-([spec §4.5](gh:spec/spec.md#45-svg-backgrounds)).
+Styles come from attributes and from CSS in the file, also with `var()` and `transform`.
+Clipping, masks, filters, markers and dashes in an SVG are ignored; vertical text and text on a
+path are, too, with a warning ([spec §4.5](gh:spec/spec.md#45-svg-backgrounds)).
 
 ### Regions
 

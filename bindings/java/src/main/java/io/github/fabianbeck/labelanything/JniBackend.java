@@ -7,17 +7,32 @@ import java.nio.file.Path;
 /** The JNI path (Java 17+): {@link JniNative} backed by {@code liblabelanything}. */
 final class JniBackend implements NativeBackend {
   JniBackend(Path library) {
-    System.load(library.toString());
+    load(library);
     byte[] version;
     try {
       version = JniNative.version();
     } catch (UnsatisfiedLinkError e) {
-      throw new LabelAnythingException("cannot load the JNI backend: " + library
-          + " was built without JNI support (missing " + e.getMessage() + "); build it"
-          + " with `cargo build --release -p label-anything-capi --features jni`", e);
+      throw new LabelAnythingException("cannot load the JNI backend: " + library + " has no "
+          + e.getMessage() + ": it was built without `--features jni`, or the package was renamed"
+          + " (shaded), which only works with FFM on Java 22+", e);
     }
     if (version == null) {
       throw new IllegalStateException("JNI entry points of " + library + " do not answer");
+    }
+    NativeLibrary.requireVersion(library, version());
+  }
+
+  private static void load(Path library) {
+    try {
+      System.load(library.toString());
+    } catch (UnsatisfiedLinkError e) {
+      if (String.valueOf(e.getMessage()).contains("already loaded in another classloader")) {
+        load(NativeLibrary.copyOf(library)); // the JVM gives a file to one class loader only
+        return;
+      }
+      throw new LabelAnythingException("cannot load the JNI backend: " + e.getMessage()
+          + "; on Linux the library needs glibc (Alpine has musl) and a directory that is not"
+          + " mounted noexec (-D" + NativeLibrary.TMPDIR_PROPERTY + ")", e);
     }
   }
 

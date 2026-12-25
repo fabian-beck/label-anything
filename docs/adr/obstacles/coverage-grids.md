@@ -1,9 +1,7 @@
 # Coverage grids
 
-Soft costs read obstacle coverage from one grid per class with a summed-area table
-([Crow 1984](https://doi.org/10.1145/800031.808600)):
-constant time per rectangle, exact for the rasterized coverage, and continuous as a label
-moves.
+Soft costs read obstacle coverage from one grid per class with a summed-area table: constant
+time per rectangle, exact for the rasterized coverage, and continuous as a label moves.
 
 ## Context
 The cost of every candidate needs the area of each obstacle class under its box. Computed
@@ -16,7 +14,8 @@ candidates of a solve.
 - **A summed-area table** per grid gives the covered area of any rectangle in constant
   time, weighting partly covered cells by their overlap.
 - **Cell size**: a quarter of the smallest font size, 1 to 4 px, unless `solver.grid_cell`
-  sets it.
+  sets it. Larger where the canvas is so large, or the classes so many, that the grids would
+  not fit into a few hundred megabytes.
 
 ## Consequences
 Costs change continuously as a label moves, which the local search needs, and cost the same

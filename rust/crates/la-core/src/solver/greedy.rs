@@ -17,9 +17,11 @@ struct Greedy {
     /// Decided items: placed, or omitted with a reason.
     done: Vec<bool>,
     /// The items of the running band by live candidates and rank, with outdated entries of
-    /// items whose count changed since; and the band's key.
+    /// items whose count changed since; and the band: its key, and whether it is `late`.
     heap: BinaryHeap<(Reverse<u32>, Reverse<usize>, usize)>,
-    band_key: Option<usize>,
+    band: Option<(usize, bool)>,
+    /// The items of the second round (see [`band_order`]).
+    late: Vec<bool>,
     /// Scratch of [`lookahead`]: the candidates each item would lose, and those items.
     killed: Vec<u32>,
     touched: Vec<usize>,
@@ -36,7 +38,8 @@ pub fn run(s: &mut Solve) {
         live: vec![0; n],
         done: vec![false; n],
         heap: BinaryHeap::new(),
-        band_key: None,
+        band: None,
+        late: vec![false; n],
         killed: vec![0; n],
         touched: Vec::new(),
         ids: Vec::new(),
@@ -80,10 +83,18 @@ pub fn run(s: &mut Solve) {
         // guard of that pass ends it as well
         let mut finish: Option<f64> = None;
         for (k, &i) in order.iter().enumerate() {
+            if k % 64 == 0 {
+                s.poll_cancel();
+            }
             if s.model.warm_yield {
                 pin(s, &mut g, &[i]);
             }
             if g.done[i] {
+                continue;
+            }
+            if s.cancelled {
+                g.done[i] = true;
+                s.reasons[i] = Some(Reason::BudgetExhausted);
                 continue;
             }
             if !cut && k % 64 == 63 {
@@ -114,8 +125,7 @@ pub fn run(s: &mut Solve) {
             // level 0 and then the ladder (spec §10.1), in total order; the first item
             // that fails every step cuts the prefix, unless the label of a more important
             // item covers its mark (spec §9.2) — every member's, for a `keep_with` set
-            if !process_unit(s, &mut g, i, true) && !s.pri.unit(&i).iter().all(|&m| s.in_prefix(m))
-            {
+            if !process_unit(s, &mut g, i, true) && !s.pri.unit(i).iter().all(|&m| s.in_prefix(m)) {
                 cut = true;
             }
         }
@@ -124,10 +134,14 @@ pub fn run(s: &mut Solve) {
     // bands in key order; with `pin: "yield"` the bands of the items that had a label
     // first: they settle among themselves, by priority, before a newcomer takes a place
     let (order, had) = band_order(s);
+    for &i in &order[had..] {
+        g.late[i] = true;
+    }
     let mut r = 0;
     while r < order.len() {
         let key = s.pri.prio[order[r]].key;
-        let end = if r < had { had } else { order.len() };
+        let late = r >= had;
+        let end = if late { order.len() } else { had };
         let mut band = Vec::new();
         while r < end && s.pri.prio[order[r]].key == key {
             band.push(order[r]);
@@ -151,7 +165,7 @@ pub fn run(s: &mut Solve) {
         if !capped && s.model.weights.stability > 0.0 {
             keep_warm(s, &mut g, &band);
         }
-        g.band_key = (!capped).then_some(key);
+        g.band = (!capped).then_some((key, late));
         g.heap.clear();
         for &i in band.iter().filter(|&&i| !g.done[i]) {
             let live = if capped { 0 } else { g.live[i] };
@@ -165,7 +179,7 @@ pub fn run(s: &mut Solve) {
                     break;
                 }
                 ladder = true;
-                g.band_key = None;
+                g.band = None;
                 for &i in band.iter().filter(|&&i| !g.done[i]) {
                     g.heap.push((Reverse(0), Reverse(s.pri.prio[i].rank), i));
                 }
@@ -225,11 +239,11 @@ fn keep_warm(s: &mut Solve, g: &mut Greedy, band: &[usize]) {
 }
 
 /// The items in the order of their bands, and how many of them come in a first round:
-/// all, in total order; with `pin: "yield"` (spec §10.1) the items that had a label, in
-/// total order, and then the others.
+/// all, in total order; with `pin: "yield"` or a label that a pinned solve frees (spec §10.1)
+/// the items that had a label, in total order, and then the others.
 fn band_order(s: &Solve) -> (Vec<usize>, usize) {
     let order = s.pri.order.clone();
-    if !s.model.warm_yield {
+    if !s.model.warm_yield && !order.iter().any(|&i| s.model.frees(i)) {
         let n = order.len();
         return (order, n);
     }
@@ -242,29 +256,45 @@ fn band_order(s: &Solve) -> (Vec<usize>, usize) {
 
 /// Pinned labels (`warm_start.pin`, spec §10.1): the `items`, in their order, keep their
 /// warm-start boxes where these are statically feasible, free of the labels placed
-/// before them and within the label budget. Before any band every item, whatever its
-/// key; with `pin: "yield"` the items of a band when its turn comes. The box is the
-/// level-0 warm-start candidate, else that of a ladder variant (a label the previous
-/// solve degraded). Not for the members of `keep_with` sets.
+/// before them and within the label budget; the members of a `keep_with` set at the first
+/// one, all of them or none. Before any band every item, whatever its key; with
+/// `pin: "yield"` the items of a band when its turn comes.
 fn pin(s: &mut Solve, g: &mut Greedy, items: &[usize]) {
     for &i in items {
-        if g.done[i] || s.pri.set_of[i].is_some() || !s.model.pins(i) {
+        let unit = s.pri.unit(i);
+        if unit[0] != i || unit.iter().any(|&m| g.done[m] || !s.model.pins(m)) {
             continue;
         }
-        let c = match s.warm_cand[i] {
-            // (level-0 candidates are tracked: dead once a pinned label is in the way)
-            Some(c) => g.alive[c as usize].then_some(c),
-            None => s
-                .warm_ladder_candidate(i)
-                .filter(|&c| s.state.is_free(&s.cands[c as usize], &s.cands, s.obs, i)),
-        };
-        let Some(c) = c else { continue };
-        if !s.budget_allows(0) {
-            continue;
+        let before = (unit.len() > 1).then(|| (g.alive.clone(), g.live.clone()));
+        let held = unit.iter().take_while(|&&m| pin_one(s, g, m)).count();
+        if let (true, Some(b)) = (held < unit.len(), before) {
+            for &m in &unit[..held] {
+                s.state.unplace(m, &s.cands);
+                s.pinned[m] = false;
+                s.reasons[m] = None;
+                g.done[m] = false;
+            }
+            (g.alive, g.live) = b;
         }
-        commit(s, g, i, c);
-        s.pinned[i] = true;
     }
+}
+
+/// Pin item `i` to its warm-start box, if that is free: the level-0 warm-start candidate,
+/// else that of a ladder variant (a label the previous solve degraded).
+fn pin_one(s: &mut Solve, g: &mut Greedy, i: usize) -> bool {
+    let c = match s.warm_cand[i] {
+        // (level-0 candidates are tracked: dead once a pinned label is in the way)
+        Some(c) => g.alive[c as usize].then_some(c),
+        None => s
+            .warm_ladder_candidate(i)
+            .filter(|&c| s.state.is_free(&s.cands[c as usize], &s.cands, s.obs, i)),
+    };
+    let Some(c) = c.filter(|_| s.budget_allows(0)) else {
+        return false;
+    };
+    commit(s, g, i, c);
+    s.pinned[i] = true;
+    true
 }
 
 /// After the greedy guard (ADR solver/time-budget): the undecided items, in total order, get their
@@ -336,7 +366,7 @@ fn process_unit(s: &mut Solve, g: &mut Greedy, i: usize, ladder: bool) -> bool {
     if s.pri.set_of[i].is_none() {
         return place_item(s, g, i, ladder);
     }
-    let members = s.pri.unit(&i).to_vec();
+    let members = s.pri.unit(i);
     let before = (g.alive.clone(), g.live.clone());
     for (k, &m) in members.iter().enumerate() {
         if place_item(s, g, m, true) {
@@ -346,7 +376,7 @@ fn process_unit(s: &mut Solve, g: &mut Greedy, i: usize, ladder: bool) -> bool {
             s.state.unplace(p, &s.cands);
         }
         (g.alive, g.live) = before;
-        for &m in &members {
+        for &m in members {
             g.done[m] = true;
             s.reasons[m].get_or_insert(Reason::KeepWith);
         }
@@ -355,9 +385,11 @@ fn process_unit(s: &mut Solve, g: &mut Greedy, i: usize, ladder: bool) -> bool {
     true
 }
 
-/// Try level 0 and then, with `ladder`, the ladder: a failure then decides the item.
+/// Try level 0 and then, with `ladder`, the ladder: a failure then decides the item. A label
+/// covers the mark of a less important item only when no step finds it another place.
 fn place_item(s: &mut Solve, g: &mut Greedy, i: usize, ladder: bool) -> bool {
-    if let Some(c) = best_level0(s, g, i) {
+    let mut last = best_level0(s, g, i);
+    if let Some(c) = last.filter(|&c| !s.is_last(c)) {
         return commit_within_budget(s, g, i, c);
     }
     if !ladder {
@@ -380,13 +412,20 @@ fn place_item(s: &mut Solve, g: &mut Greedy, i: usize, ladder: bool) -> bool {
         let ids = s.ladder_candidates(i, si);
         let mut choice = best_free(s, &ids);
         // no place in the directions of the first search: those between them
-        if choice.is_none() && *step == Step::Distant {
+        if *step == Step::Distant && choice.is_none_or(|c| s.is_last(c)) {
             let ids = s.refine_distant(i, (si + 1) as u8);
-            choice = best_free(s, &ids);
+            let more = best_free(s, &ids);
+            if choice.is_none() || more.is_some_and(|c| !s.is_last(c)) {
+                choice = more;
+            }
         }
-        if let Some(c) = choice {
+        if let Some(c) = choice.filter(|&c| !s.is_last(c)) {
             return commit_within_budget(s, g, i, c);
         }
+        last = last.or(choice);
+    }
+    if let Some(c) = last {
+        return commit_within_budget(s, g, i, c);
     }
     g.done[i] = true;
     s.reasons[i] = Some(Reason::NoFeasibleCandidate);
@@ -433,7 +472,7 @@ fn commit(s: &mut Solve, g: &mut Greedy, i: usize, c: u32) {
         {
             g.alive[k] = false;
             g.live[j] -= 1;
-            if !g.done[j] && g.band_key == Some(s.pri.prio[j].key) {
+            if !g.done[j] && g.band == Some((s.pri.prio[j].key, g.late[j])) {
                 g.heap
                     .push((Reverse(g.live[j]), Reverse(s.pri.prio[j].rank), j));
             }
@@ -495,7 +534,8 @@ fn best_level0(s: &mut Solve, g: &mut Greedy, i: usize) -> Option<u32> {
     crate::sort::sort_by(&mut scored, |a, b| {
         crate::math::cmp_f64(a.0, b.0).then(a.1.cmp(&b.1))
     });
-    let mut best = (f64::INFINITY, u32::MAX);
+    // (when coordinates are so large that every cost overflows: the first)
+    let mut best = (f64::INFINITY, scored[0].1);
     for &(base, c) in scored.iter().take(LOOKAHEAD_TOP) {
         // the lookahead is never negative: a candidate (and every later one) whose cost
         // alone exceeds the best total cannot win

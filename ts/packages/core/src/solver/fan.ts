@@ -6,13 +6,14 @@
  * without a label, with `always` every item) seed crowds: the items whose anchors lie
  * within one label height vertically and one em horizontally (between the marks) of a
  * crowd member, gathered breadth first, nearest first. For each side the seed's positions
- * allow (right, left), a column takes the crowd's members without a label (`always`: and
- * those labeled on that side): ordered by anchor height, stacked around it like boundary
- * labels, at a distance from the crowd that keeps the leaders at most 45° steep (as far
- * as the canvas allows). A placed member takes its label's text at full size when the
- * ladder shrank it, unless only the shrunk size fits. A placed label in its way whose item
- * stands in the crowd's strip joins the column; a placed member that cannot move into it
- * keeps its label; a member without a label that fails leaves it (lowest priority first).
+ * allow (right, left), a column takes the crowd's members that allow it too and have no label
+ * (`always`: and those labeled on that side): ordered by anchor height, stacked around it like
+ * boundary labels, at a distance from the crowd that keeps the leaders at most 45° steep (as
+ * far as the canvas and their greatest length allow). A placed member takes its label's text at
+ * full size when the ladder shrank it, unless only the shrunk size fits. A placed label in
+ * its way whose item stands in the crowd's strip joins the column; members that fail leave
+ * it, a placed one with its label, and so do the least important ones of a column that is
+ * too tall for its leaders.
  * The column is applied when it places more labels (`always`: at least as many, in a
  * column of two or more), within the label budget (`priority.budget`), and unless it
  * inverts priorities: an omitted item that would become placeable once less important
@@ -31,7 +32,7 @@ import { boundaryLeader, slotArea } from "../boundary.js";
 import { Cand, Kind, SIDE_FAN } from "../candidates.js";
 import { EPS, P, Rect } from "../geom/index.js";
 import { cmpF64, maxf, minf } from "../math.js";
-import { FanMode, LeaderStyle, Models, Omission, Pos, labelGap } from "../model/index.js";
+import { FanMode, type Item, LeaderStyle, Models, Omission, Pos, labelGap } from "../model/index.js";
 import { type Laid, WORK_MIN, WORK_PER_ITEM, fit, fits, sized, stack } from "./column.js";
 import { Reason, type Solve } from "./index.js";
 import { inverted } from "./verify.js";
@@ -115,12 +116,9 @@ export function fanPass(s: Solve): void {
     if (pass.work === 0 || s.pollCancel()) return;
     const crowd = crowdOf(s, seed, byY, ys, height, maxH, pass.excluded);
     for (const j of crowd) seeded[j] = true;
-    if (crowd.length < 2) continue;
-    const positions = model.items[seed]!.positions;
-    const allows = (ps: readonly Pos[]): boolean => ps.some((p) => positions.includes(p));
-    const sides: boolean[] = [];
-    if (allows([Pos.Right, Pos.TopRight, Pos.BottomRight])) sides.push(true);
-    if (allows([Pos.Left, Pos.TopLeft, Pos.BottomLeft])) sides.push(false);
+    // (an item without a label alone can gather the labels in its way)
+    if (crowd.length < 2 && s.state.placed[seed]! >= 0) continue;
+    const sides = [true, false].filter((right) => allows(model.items[seed]!, right));
     // the better side first, then the other one for the members it leaves
     while (sides.length > 0) {
       let best: [boolean, Plan] | null = null;
@@ -135,6 +133,14 @@ export function fanPass(s: Solve): void {
       for (let k = sides.length - 1; k >= 0; k--) if (sides[k] === done) sides.splice(k, 1);
     }
   }
+}
+
+const RIGHT: readonly Pos[] = [Pos.Right, Pos.TopRight, Pos.BottomRight];
+const LEFT: readonly Pos[] = [Pos.Left, Pos.TopLeft, Pos.BottomLeft];
+
+/** Whether the label of `item` may stand in a column on this side of it (`position_order`). */
+function allows(item: Item, right: boolean): boolean {
+  return (right ? RIGHT : LEFT).some((p) => item.positions.includes(p));
 }
 
 /**
@@ -232,6 +238,7 @@ function column(s: Solve, pass: Pass, area: Rect, crowd: readonly number[], righ
   // a reason of its own (no placed label in its way), cannot take any: it stays out
   const members: number[] = [];
   for (const j of crowd) {
+    if (!allows(items[j]!, right)) continue;
     // a label of the fallback search stands where nothing nearer was free: its item takes
     // part like one without a label
     if (s.state.placed[j]! >= 0 && !fallbackLabel(s, j)) {
@@ -265,16 +272,23 @@ function column(s: Solve, pass: Pass, area: Rect, crowd: readonly number[], righ
       continue;
     }
     const joins = (k: number): boolean => {
-      if (pass.excluded[k]! || fixed.includes(k) || members.includes(k) || s.state.placed[k]! < 0 || !onSide(k)) return false;
+      if (pass.excluded[k]! || fixed.includes(k) || members.includes(k) || s.state.placed[k]! < 0) return false;
+      if (!allows(items[k]!, right) || !onSide(k)) return false;
       const b = items[k]!.shape.bbox();
       return b.x1 >= sx0 - em && b.x0 <= sx1 + em;
     };
     const r = sized(s, pass, members, (full) => layout(s, area, members, right, full, joins));
     if (fits(r)) {
+      if (crowd.length < 2 && r.cands.length < 2) return null;
       const added = members.filter((j) => s.state.placed[j]! < 0);
       let cost = 0;
-      for (const [, c] of r.cands) cost += c.cost;
+      for (const [, c] of r.cands) cost += c.cost + s.state.coverCost(c);
       return { cands: r.cands, added, cost };
+    }
+    // too tall: the lowest-priority member without a label leaves
+    if (r.tooTall) {
+      if (!dropLowestUnlabeled(s, members)) return null;
+      continue;
     }
     // a placed label in the way joins the column
     if (r.joins >= 0) {
@@ -327,7 +341,8 @@ function layout(
     gaps.push((hs[k - 1]! + hs[k]!) * 0.5 + m);
   }
   const ys = stack(desired, gaps, area.y0 + hs[0]! * 0.5, area.y1 - hs[hs.length - 1]! * 0.5);
-  // the column stands beyond the members' marks, as far as the steepest leader needs
+  // the column stands beyond the members' marks, as far as the steepest leader needs and
+  // the longest can go
   let edge = right ? -Infinity : Infinity;
   let wmax = 0;
   for (let k = 0; k < order.length; k++) {
@@ -336,9 +351,17 @@ function layout(
     wmax = maxf(wmax, s.variants[order[k]!]![vis[k]!]!.w);
   }
   let rise = 0;
-  for (let k = 0; k < order.length; k++) rise = maxf(rise, Math.abs(desired[k]! - ys[k]!));
+  let reach = Infinity;
+  for (let k = 0; k < order.length; k++) {
+    const dy = Math.abs(desired[k]! - ys[k]!);
+    const longest = items[order[k]!]!.len.leaderMax;
+    rise = maxf(rise, dy);
+    reach = minf(reach, Math.sqrt(maxf(longest * longest - dy * dy, 0)));
+  }
+  const least = MIN_RUN_EM * items[order[0]!]!.em();
+  if (reach < least) return { cands: [], joins: -1, fails: -1, tooTall: true };
   const room = right ? area.x1 - edge - wmax : edge - wmax - area.x0;
-  const run = maxf(minf(RUN_PER_RISE * rise, room), MIN_RUN_EM * items[order[0]!]!.em());
+  const run = maxf(minf(minf(RUN_PER_RISE * rise, room), reach), least);
   const x = right ? edge + run : edge - run;
   const fresh: [number, Cand][] = [];
   for (let k = 0; k < order.length; k++) {
@@ -349,7 +372,7 @@ function layout(
       ? new Rect(x, y - v.h * 0.5, x + v.w, y + v.h * 0.5)
       : new Rect(x - v.w, y - v.h * 0.5, x, y + v.h * 0.5);
     const c = new Cand(j, vis[k]!, v.level, Kind.Fan, SIDE_FAN, 8, rect);
-    const l = boundaryLeader(model, items[j]!, right ? 1 : 0, new P(x, y));
+    const l = boundaryLeader(model, items[j]!, v, rect, right ? 1 : 0, new P(x, y));
     const tooLong = l.len > items[j]!.len.leaderMax + 1e-9;
     if (l.len > 0) c.leaders.push(l);
     c.setVariantShape(v);

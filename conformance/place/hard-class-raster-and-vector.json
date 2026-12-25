@@ -1,0 +1,102 @@
+{
+  "kind": "place",
+  "name": "a class that comes from a raster and from vectors is hard beyond the canvas too",
+  "$comment": "The wall above the canvas is a vector, where the grid with the raster's share of the class ends. The one label would stand on it, the other's leader would cross it.",
+  "problem": {
+    "canvas": {
+      "width": 300,
+      "height": 120,
+      "allow_outside": true
+    },
+    "placement": {
+      "position_order": [
+        "top"
+      ]
+    },
+    "degrade": [
+      "omit"
+    ],
+    "avoid": {
+      "label": {
+        "wall": "hard"
+      },
+      "leader": {
+        "wall": "hard"
+      }
+    },
+    "obstacles": {
+      "raster": {
+        "rgba": {
+          "width": 10,
+          "height": 12,
+          "data": "AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/"
+        },
+        "scale": 0.1,
+        "mode": "classmap",
+        "classmap": {
+          "#000000": "wall"
+        }
+      },
+      "vector": [
+        {
+          "class": "wall",
+          "rects": [
+            [
+              0,
+              -17,
+              300,
+              4
+            ]
+          ]
+        }
+      ]
+    },
+    "items": [
+      {
+        "id": "label",
+        "anchor": {
+          "type": "point",
+          "x": 160,
+          "y": -3
+        },
+        "label": {
+          "type": "text",
+          "text": "Alpha"
+        },
+        "placement": {
+          "models": [
+            "adjacent"
+          ]
+        }
+      },
+      {
+        "id": "leader",
+        "anchor": {
+          "type": "point",
+          "x": 240,
+          "y": -3
+        },
+        "label": {
+          "type": "text",
+          "text": "Beta"
+        },
+        "placement": {
+          "models": [
+            "distant"
+          ]
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 0,
+    "reasons": {
+      "label": "no_feasible_candidate",
+      "leader": "no_feasible_candidate"
+    }
+  }
+}

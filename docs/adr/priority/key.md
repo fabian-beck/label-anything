@@ -11,7 +11,8 @@ try, it would find the room taken by less important labels.
 ## Decision
 - **The key** is compared in the order `required`, `tier`, `reserved`, `score` (spec
   §9.1). Without priorities every item has the same key, and the solver is free to
-  maximize the number of labels.
+  maximize the number of labels. A group's label and a `keep_with` set count as their most
+  important member.
 - **Coverage** (`priority.coverage`) sets `reserved`, so that no category is left
   unlabeled while space exists.
 - **The greedy pass runs band by band** (spec §10.1), a band being the items of one key, each with its ladder before the

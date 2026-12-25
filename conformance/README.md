@@ -91,17 +91,20 @@ points at the offending property; for `required` at the missing property (e.g.
     "text_align": { "a": "center" },   // text.align, and every line starts where that puts it:
                                        // centered in the box, or flush with the text block's
                                        // left (start) or right (end) edge (± 1e-6)
-    "font": { "a": { "size": 15, "weight": 700, "class": 0 } },  // text.font_size (± 1e-6),
-                                       // text.font_weight, priority.font_class (null: none)
+    "font": { "a": { "size": 15, "weight": 700, "family": "default", "class": 0 } },
+                                       // text.font_size (± 1e-6), font_weight, font_family,
+                                       // font_style and priority.font_class (null: none)
     "warnings": [ { "pointer": "/items/0/label", "code": "missing_glyphs" } ],  // all of them
-    "box": { "a": { "x": 10, "y": 20, "w": 30, "h": 16, "tol": 0.01 } }
+    "box": { "a": { "x": 10, "y": 20, "w": 30, "h": 16, "tol": 0.01 } },
+    "baseline": { "a": 31.7 }          // y of the first line's baseline (± 0.01)
   }
 }
 ```
 
 All listed properties must hold; unlisted properties are not checked. Runners also check
 that no two placed labels overlap (when `avoid.label.labels` is hard, the default) and
-that no two leaders cross (when `avoid.leader.leaders` is hard).
+that no two leaders cross and none passes between another leader and its mark (when
+`avoid.leader.leaders` is hard).
 
 ## `parity` cases
 

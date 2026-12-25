@@ -23,14 +23,13 @@ import * as polygon from "./geom/polygon.js";
 import { distanceTransform, dtMaxima, type Seed } from "./grid/dt.js";
 import { Backdrop, GridSpec, Sat } from "./grid/index.js";
 import { Occupancy } from "./grid/occupancy.js";
-import { RegionMap } from "./grid/regions.js";
+import { RegionMap, regionsAt } from "./grid/regions.js";
 import { MaskRaster } from "./grid/raster.js";
-import { get } from "./json.js";
+import { fmtF64, get, parseRustF64 } from "./json.js";
 import { clampf, cmpStr, len2d, maxf, minf, toIndex } from "./math.js";
 import { type Shape, touchCenter } from "./geom/shape.js";
 import type { Variant } from "./labels.js";
-import { type Item, type Model, type Prim, RegionMode, SeedMode, primBboxInto } from "./model/index.js";
-import { parseRustF64 } from "./json.js";
+import { BuildError, type Item, type Model, type Prim, type RasterSrc, RegionMode, SeedMode, labelText, primBboxInto } from "./model/index.js";
 import { IdList, StaticIndex } from "./spatial.js";
 
 /**
@@ -224,10 +223,10 @@ export class Obstacles {
     /** The exact vector primitives ({@link prim}). */
     private readonly primSource: PrimSource,
     /**
-     * The items with a line anchor, each with the bounding box of its line's stroke (spec
-     * §6.5a, other lines).
+     * The items with a line anchor, each with the bounding box of its line's stroke and the
+     * text of its label (spec §6.5a, other lines).
      */
-    public lineItems: [number, Rect][],
+    public lineItems: [number, Rect, string][],
     /** Item marks. */
     public itemIndex: StaticIndex,
     /**
@@ -412,12 +411,12 @@ export class Obstacles {
   }
 
   /**
-   * The class of the first unlabeled point that the label box `r` of `item` does not hide
-   * and that comes nearer to it than its own mark (`dOwn`) plus `clear`, at most the
-   * distance between the point's centre and the own mark's reference point (spec §4.4);
-   * `null` if there is none (Rust `Obstacles::point_nearer`).
+   * The class of the first unlabeled point that the label `v` of `item` with the box `r`
+   * does not hide and that comes nearer to it than its own mark (`dOwn`) plus `clear`, at
+   * most the distance between the point's centre and the own mark's reference point (spec
+   * §4.4); `null` if there is none (Rust `Obstacles::point_nearer`).
    */
-  pointNearer(item: Item, r: Rect, dOwn: number, clear: number): number | null {
+  pointNearer(item: Item, v: Variant, r: Rect, dOwn: number, clear: number): number | null {
     const points = this.points();
     const bx = this.primBoxes();
     const ownRef = item.shape.reference();
@@ -426,9 +425,9 @@ export class Obstacles {
     for (let i = ix.scanNext(); i >= 0; i = ix.scanNext()) {
       const k = points[i]!;
       const o = 4 * k;
-      // a point entirely under the label is hidden, not a competitor (Rect.containsRect)
+      // a point entirely under the label is hidden, not a competitor
       if (bx[o]! >= r.x0 - EPS && bx[o + 2]! <= r.x1 + EPS && bx[o + 1]! >= r.y0 - EPS && bx[o + 3]! <= r.y1 + EPS) {
-        continue;
+        if (v.hides(r, new Rect(bx[o]!, bx[o + 1]!, bx[o + 2]!, bx[o + 3]!))) continue;
       }
       const sep = clear > 0 ? minf(clear, centerDist(bx, k, ownRef)) : 0;
       if (primDistRect(this.prim(k), r) < dOwn + sep - EPS) return this.primClass(k);
@@ -467,7 +466,7 @@ export class Obstacles {
       for (let k = 0; k < 8; k++) {
         const b = Rect.fromCenter(touchCenter(it.shape, it.len.offset, dirOf(45 * k), hw, hh), hw, hh);
         const d = it.shape.distRect(b);
-        if (this.pointNearer(it, b, d, margin) === null) return PointsRule.Clear;
+        if (this.pointNearer(it, v, b, d, margin) === null) return PointsRule.Clear;
         fixed.push(b);
         dOwn.push(d);
       }
@@ -487,7 +486,7 @@ export class Obstacles {
         if (m * em * em > POINTS_CROWD * area) return PointsRule.Off;
       }
       // the item's slider positions: made only here
-      const clear = sliders(it, v).some((b) => this.pointNearer(it, b, it.shape.distRect(b), margin) === null);
+      const clear = sliders(it, v).some((b) => this.pointNearer(it, v, b, it.shape.distRect(b), margin) === null);
       // beside the mark where a place is nearer to it than to every point, else on a leader:
       // never beside a neighbour's point as if it were its label
       return clear ? PointsRule.Clear : PointsRule.Nearer;
@@ -495,19 +494,19 @@ export class Obstacles {
   }
 
   /**
-   * Whether the mark of a less important item (not of the item's group) that the label box
-   * `r` of `item` does not hide comes nearer to it than its own mark (`dOwn`) plus `clear`,
-   * at most the distance between the two marks' reference points (spec §4.4; Rust
+   * Whether the mark of a less important item (not of the item's group) that the label `v` of
+   * `item` with the box `r` does not hide comes nearer to it than its own mark (`dOwn`) plus
+   * `clear`, at most the distance between the two marks' reference points (spec §4.4; Rust
    * `Obstacles::lower_nearer`).
    */
-  lowerNearer(model: Model, item: Item, r: Rect, dOwn: number, clear: number): boolean {
+  lowerNearer(model: Model, item: Item, v: Variant, r: Rect, dOwn: number, clear: number): boolean {
     const i = item.index;
     const ownRef = item.shape.reference();
     const hit = this.itemIndex.find(r.inflate(dOwn + clear), (j) => {
       if (j === i || !model.isLower(i, j) || model.groupRep(j) === i) return false;
       const sj = model.items[j]!.shape;
       // a mark entirely under the label is hidden, not a competitor
-      if (r.containsRect(sj.bbox()) && sj.overlapsRect(r)) return false;
+      if (v.hides(r, sj.bbox()) && sj.overlapsRect(r)) return false;
       const sep = clear > 0 ? minf(clear, sj.reference().dist(ownRef)) : 0;
       return sj.distRect(r) < dOwn + sep - EPS;
     });
@@ -532,7 +531,7 @@ export class Obstacles {
       for (let k = 0; k < 8; k++) {
         const c = touchCenter(it.shape, it.len.offset, dirOf(45 * k), hw, hh);
         const b = Rect.fromCenter(c, hw, hh);
-        if (!this.lowerNearer(model, it, b, it.shape.distRect(b), it.len.margin)) return true;
+        if (!this.lowerNearer(model, it, v, b, it.shape.distRect(b), it.len.margin)) return true;
       }
       return false;
     });
@@ -695,7 +694,13 @@ export function coveredLen(g: GridSpec, sat: Sat, a: P, b: P): number {
  * Most grid cells (spec §4.1): enough for any practical canvas, and SAT sums of `u8`
  * coverage stay exact (below 2³² / 255 ≈ 16.8 M cells).
  */
-export const MAX_GRID_CELLS = 16_000_000;
+const MAX_GRID_CELLS = 16_000_000;
+
+/** Most cells of the grids of all classes together: tables of 256 MB. */
+const MAX_CLASS_CELLS = 64_000_000;
+
+/** Names that are no class with a grid of its own. */
+const NO_CLASS: readonly string[] = ["ignore", "items", "labels", "leaders", "canvas_edge"];
 
 /**
  * {@link Obstacles.coveredLen} tests all samples at once for cells without coverage, half as
@@ -703,44 +708,66 @@ export const MAX_GRID_CELLS = 16_000_000;
  */
 const COVER_RUN = 8;
 
-/** Number of cells of the grid covering the model extent with cell size `c`. */
-export function gridCells(model: Model, c: number): number {
-  return maxf(Math.ceil(model.extent.w() / c), 1) * maxf(Math.ceil(model.extent.h() / c), 1);
+/**
+ * The grid over the working extent (spec §4.1): cells of `solver.grid_cell`, else of
+ * `clamp(min_font / 4, 1, 4)` grown (by factors of 1.25) until the grids of `n` classes
+ * have few enough cells. Throws where they cannot.
+ */
+function gridOf(model: Model, minFont: number, n: number): GridSpec {
+  const w = model.extent.w();
+  const h = model.extent.h();
+  if (!(Number.isFinite(w) && Number.isFinite(h))) {
+    throw new BuildError("", "limit", `the working extent (${fmtF64(w)} × ${fmtF64(h)} px) is not finite`);
+  }
+  const most = minf(MAX_GRID_CELLS, MAX_CLASS_CELLS / maxf(n, 1));
+  const cells = (c: number) => maxf(Math.ceil(w / c), 1) * maxf(Math.ceil(h / c), 1);
+  let c = model.gridCell;
+  if (c !== null && cells(c) > most) {
+    const of = most < MAX_GRID_CELLS ? ` for each of ${n} obstacle classes` : "";
+    const message = `the grid would have ${fmtF64(cells(c))} cells (at most ${fmtF64(Math.floor(most))}${of}): use a larger solver.grid_cell`;
+    throw new BuildError("/solver/grid_cell", "limit", message);
+  }
+  if (c === null) {
+    c = clampf(minFont / 4, 1, 4);
+    if (cells(c) > most) {
+      c = maxf(c, Math.sqrt((w * h) / most));
+      while (cells(c) > most) c *= 1.25;
+    }
+  }
+  return GridSpec.covering(model.extent, c);
+}
+
+/** The classes that a raster can give (`ignore` is none). */
+function rasterClasses({ opts: { mode, class: cls } }: RasterSrc): readonly string[] {
+  if (mode.kind !== "classmap") return [cls];
+  const named = mode.palette.map(([, c]) => c);
+  return mode.unmatchedInk ? [...named, "ink"] : named;
 }
 
 /**
- * Choose the grid cell size (spec §4.1): `solver.grid_cell`, else `clamp(min_font / 4,
- * 1, 4)` grown (by factors of 1.25) until the grid has at most {@link MAX_GRID_CELLS}
- * cells. The extent must be finite; an explicit cell size may exceed the cell limit
- * (checked by the caller).
+ * The obstacles of a model whose smallest font has `minFont` px. Throws a
+ * {@link BuildError} where the grid would be too large.
  */
-export function gridCell(model: Model, minFont: number): number {
-  const explicit = model.gridCell;
-  if (explicit !== null && explicit > 0) return explicit;
-  let c = clampf(minFont / 4, 1, 4);
-  if (gridCells(model, c) > MAX_GRID_CELLS) {
-    c = maxf(c, Math.sqrt((model.extent.w() * model.extent.h()) / MAX_GRID_CELLS));
-    while (gridCells(model, c) > MAX_GRID_CELLS) c *= 1.25;
-  }
-  return c;
-}
-
 export function prepare(model: Model, minFont: number): Obstacles {
-  const cell = gridCell(model, minFont);
-  const grid = GridSpec.covering(model.extent, cell);
+  const INDEX_CELLS = 262_144;
   // class names
   const nameSet = new Set<string>();
   const vector = model.vector;
   for (let k = 0; k < vector.length; k++) nameSet.add(vector[k]!.cls);
-  const rasterCov: [string, Uint8Array][] = [];
+  const possible = new Set([...nameSet, ...model.rasters.flatMap(rasterClasses)]);
+  for (const k of NO_CLASS) possible.delete(k);
+  const grid = gridOf(model, minFont, possible.size);
+  // (of several rasters in a class, the largest coverage)
+  const rasterCov = new Map<string, Uint8Array>();
   const rgrid = { originX: grid.ox, originY: grid.oy, cell: grid.cell, cols: grid.cols, rows: grid.rows };
   for (const r of model.rasters) {
     const place = { scale: r.opts.scale, offset: [r.opts.offset.x, r.opts.offset.y] as const };
     for (const cc of model.backends.raster!.process(r.img, r.opts.mode, r.opts.class, place, rgrid)) {
-      if (cc.class !== "ignore" && cc.coverage.length === grid.cells()) {
-        nameSet.add(cc.class);
-        rasterCov.push([cc.class, cc.coverage]);
-      }
+      if (cc.coverage.length !== grid.cells()) continue;
+      nameSet.add(cc.class);
+      const all = rasterCov.get(cc.class);
+      if (all === undefined) rasterCov.set(cc.class, cc.coverage);
+      else cc.coverage.forEach((b, i) => all[i]! < b && (all[i] = b));
     }
   }
   let backdrop: Backdrop | null = null;
@@ -756,12 +783,14 @@ export function prepare(model: Model, minFont: number): Obstacles {
   const regions = model.placement.regions !== RegionMode.Off ? RegionMap.of(grid, model.regionFills) : null;
   const home = new Uint32Array(model.items.length);
   if (regions !== null) {
+    const at = model.items.map((it) => it.shape.reference());
+    const under = regionsAt(model.regionFills, at, regions.grid.extent());
     model.items.forEach((it, i) => {
       const r = it.region === null ? undefined : model.regionIds.get(it.region);
-      home[i] = r !== undefined ? r : regions.home(it.shape.reference(), it.shape.bbox());
+      home[i] = r !== undefined ? r : regions.home(under[i]!, at[i]!, it.shape.bbox());
     });
   }
-  for (const k of ["ignore", "items", "labels", "leaders", "canvas_edge"]) nameSet.delete(k);
+  for (const k of NO_CLASS) nameSet.delete(k);
   const names = Array.from(nameSet).sort(cmpStr);
   const pol = (map: Record<string, unknown>, k: string): AvoidW =>
     AvoidW.parse(get(map, k)) ?? AvoidW.parse(get(map, "*")) ?? AvoidW.soft(1);
@@ -844,7 +873,12 @@ export function prepare(model: Model, minFont: number): Obstacles {
   // indexes
   const nItems = model.items.length > 1 ? model.items.length : 1;
   const extArea = maxf(model.extent.area(), 1);
-  const indexCell = clampf(Math.sqrt(extArea / nItems), 16, 128);
+  // canvases far larger than any picture (coordinates in metres): at most `INDEX_CELLS`
+  // buckets or so, and labels that lie in a few of them, not in thousands
+  const indexCell = maxf(
+    clampf(Math.sqrt(extArea / nItems), 16, 128),
+    maxf(Math.sqrt(extArea / INDEX_CELLS), minFont / 4),
+  );
   const itemIndex = new StaticIndex(
     model.items.map((it) => it.shape.bbox()),
     model.extent,
@@ -867,7 +901,9 @@ export function prepare(model: Model, minFont: number): Obstacles {
     classes,
     dynamic,
     { vector, at: primAt, cls: primCls, n: nPrims, extent: model.extent },
-    model.items.filter((it) => it.line !== null).map((it): [number, Rect] => [it.index, it.line!.bbox().inflate(0.5 * it.line!.width)]),
+    model.items
+      .filter((it) => it.line !== null)
+      .map((it): [number, Rect, string] => [it.index, it.line!.bbox().inflate(0.5 * it.line!.width), labelText(it.label)]),
     itemIndex,
     itemOcc,
     model.items.map((it) => it.shape),

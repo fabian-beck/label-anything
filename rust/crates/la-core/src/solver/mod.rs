@@ -19,12 +19,12 @@ use crate::geom::Rect;
 use crate::grid::occupancy::Occupancy;
 use crate::index::StaticIndex;
 use crate::labels::{self, Measurer, Variant};
-use crate::model::opts::{Models, Step};
-use crate::model::Model;
+use crate::math::maxf;
+use crate::model::opts::{Models, Omission, Step};
+use crate::model::{Model, WarmLeader};
 use crate::obstacles::Obstacles;
 use crate::priority::Priorities;
 use state::{pair_conflict, LowerMarks, State};
-use std::cmp::Reverse;
 
 /// Why an item ended up unplaced.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,6 +119,14 @@ pub struct Solve<'a> {
     pub distant_pending: Vec<bool>,
     /// Items that list all their feasible level-0 places beside (or in) their marks.
     beside_kept: Vec<bool>,
+    /// Whether the pruning dropped a place of an item (spec §6.7).
+    pruned: Vec<bool>,
+    /// Whether an item has got all the places it can have without a label (see
+    /// [`Solve::complete`]).
+    pub exhausted: Vec<bool>,
+    /// The labels after the greedy pass, whose places its candidates were filtered by
+    /// (spec §6.7).
+    pub first: Vec<Option<u32>>,
     /// Candidates of each item dropped during generation because their box covers an item
     /// mark (reported as `items` among the blocking classes).
     pub static_dropped: Vec<u32>,
@@ -151,8 +159,8 @@ pub struct Solve<'a> {
     pub supports: Vec<Supports>,
     /// Free-space seeds near each item (`leaders::item_seeds`), once needed.
     pub seeds: Vec<Option<Vec<crate::leaders::NearSeed>>>,
-    /// The items whose lists hold all their places (see [`Solve::complete`]).
-    pub completed: Vec<bool>,
+    /// A search for the places of a `keep_with` set stopped at its limit (spec §10.3).
+    pub gave_up: bool,
     pub iterations: u64,
     pub time_guard_hit: bool,
     /// The host cancelled the solve (sticky once seen; see [`Solve::poll_cancel`]).
@@ -190,12 +198,19 @@ impl<'a> Solve<'a> {
                 pri.prio.iter().map(|p| p.key).collect(),
                 model.items.iter().map(|it| it.len.clearance).collect(),
                 model.items.iter().map(|it| it.em()).collect(),
+                (0..n).map(|i| crate::leaders::roots(model, i)).collect(),
                 model.items.iter().map(|it| it.len.label_gap()).collect(),
                 la_expr::det_math::cos_deg(crate::leaders::MIN_ANGLE),
                 obs.dynamic.lower_cover.then(|| {
+                    let last = obs.dynamic.label_lower != crate::obstacles::AvoidW::Ignore;
                     LowerMarks::new(
                         model.items.iter().map(|it| it.shape.clone()).collect(),
                         (0..n).map(|k| model.group_rep(k)).collect(),
+                        model
+                            .items
+                            .iter()
+                            .map(|it| last && !it.extended())
+                            .collect(),
                         &model.extent,
                         obs.index_cell,
                     )
@@ -207,6 +222,9 @@ impl<'a> Solve<'a> {
             level_done: vec![0; n],
             distant_pending: vec![false; n],
             beside_kept: vec![false; n],
+            pruned: vec![false; n],
+            exhausted: vec![false; n],
+            first: vec![None; n],
             warm_cand: vec![None; n],
             pinned: vec![false; n],
             warm_ladder: vec![None; n],
@@ -220,7 +238,7 @@ impl<'a> Solve<'a> {
             refined: vec![false; n],
             supports: (0..n).map(|_| Supports::new()).collect(),
             seeds: vec![None; n],
-            completed: vec![false; n],
+            gave_up: false,
             iterations: 0,
             time_guard_hit: false,
             cancelled: false,
@@ -413,10 +431,10 @@ impl<'a> Solve<'a> {
     }
 
     /// Give item `i` all its places (spec §10.2): every statically feasible candidate,
-    /// those that the pruning and the placed-label filter of §6.7 dropped included; for an
-    /// item without a label, over the whole ladder.
-    pub fn complete(&mut self, i: usize) {
-        self.add_places(i, usize::MAX, false);
+    /// those that the pruning and the placed-label filter of §6.7 dropped included; with
+    /// `ladder`, those of the whole ladder.
+    pub fn complete(&mut self, i: usize, ladder: bool) {
+        self.add_places(i, usize::MAX, false, ladder);
     }
 
     /// Give item `i` of a pinned solve, which has no label, the places it may take there
@@ -425,21 +443,26 @@ impl<'a> Solve<'a> {
     /// [`EXPLAIN_CANDIDATES`] whether blocked or not, when they are to explain its omission.
     pub fn complete_free(&mut self, i: usize) {
         let explain = self.model.output.explanations;
-        self.add_places(i, if explain { EXPLAIN_CANDIDATES } else { 0 }, true);
+        self.add_places(i, if explain { EXPLAIN_CANDIDATES } else { 0 }, true, true);
     }
 
     /// Exchange the candidates of item `i` for [`Solve::feasible_unfiltered`].
-    fn add_places(&mut self, i: usize, k: usize, free: bool) {
+    fn add_places(&mut self, i: usize, k: usize, free: bool, ladder: bool) {
         if self.model.is_group_member(i) || self.model.is_beyond(i) {
             return;
         }
         let placed = self.state.placed[i];
-        if placed.is_none() {
-            for si in self.level_done[i] as usize..self.model.ladder.len() {
-                self.ladder_candidates(i, si);
+        if ladder {
+            for si in 0..self.model.ladder.len() {
+                if self.level_done[i] as usize <= si {
+                    self.ladder_candidates(i, si);
+                }
+                if self.model.ladder[si] == Step::Distant {
+                    self.refine_distant(i, (si + 1) as u8);
+                }
             }
         }
-        self.completed[i] = true;
+        self.exhausted[i] |= ladder;
         if self.model.output.explanations {
             // (the rejected ones stay for the explanation of an omitted item, spec §9.3)
             for k in 0..self.by_item[i].len() {
@@ -459,6 +482,54 @@ impl<'a> Solve<'a> {
             self.by_item[i].push(self.cands.len() as u32);
             self.cands.push(c);
         }
+    }
+
+    /// The boxes, with their leaders, that labels have left since the greedy pass.
+    pub fn left(&self) -> Vec<Rect> {
+        let moved = self.first.iter().zip(&self.state.placed);
+        moved
+            .filter(|(from, now)| from != now)
+            .filter_map(|(from, _)| from.map(|c| self.cands[c as usize].bbox()))
+            .collect()
+    }
+
+    /// Whether a free place of the omitted item `i` can be missing among its candidates
+    /// (spec §10.3); `left`: [`Solve::left`].
+    pub fn lacks_places(&self, i: usize, left: &[Rect]) -> bool {
+        if self.exhausted[i] {
+            return false;
+        }
+        // (an item can lose its label before it has come to all steps)
+        let steps = self.model.ladder.iter().filter(|s| **s != Step::Omit);
+        if self.pruned[i] || self.distant_pending[i] || steps.count() > self.level_done[i].into() {
+            return true;
+        }
+        let reach = self.reach(i);
+        left.iter().any(|r| reach.is_none_or(|b| b.touches(r)))
+    }
+
+    /// A box around every label with its leader that item `i` can have, and the gaps they
+    /// keep; none for an item whose labels can be anywhere.
+    fn reach(&self, i: usize) -> Option<Rect> {
+        let item = &self.model.items[i];
+        let models = self.models[i];
+        if models.has(Models::BOUNDARY)
+            || item.area.is_some()
+            || item.line.is_some()
+            || !self.model.group_members(i).is_empty()
+        {
+            return None;
+        }
+        let len = &item.len;
+        let mut far = len.offset + len.stub_length;
+        if models.has(Models::DISTANT) {
+            far = maxf(far, len.anchor_gap + len.leader_max);
+        }
+        let size = |f: fn(&Variant) -> f64| self.variants[i].iter().map(f).fold(0.0, maxf);
+        let gap = self.state.leader_reach(&self.obs.dynamic) + self.state.margin_max() + 1.0;
+        let (dx, dy) = (far + size(|v| v.w) + gap, far + size(|v| v.h) + gap);
+        let b = item.shape.bbox();
+        Some(Rect::new(b.x0 - dx, b.y0 - dy, b.x1 + dx, b.y1 + dy))
     }
 
     /// Why item `i` has no label and, with the explanations of `output.include`, its best feasible
@@ -484,8 +555,7 @@ impl<'a> Solve<'a> {
             });
             kept.truncate(EXPLAIN_CANDIDATES);
             best.extend(kept.iter().map(|&(_, id)| self.cands[id as usize].clone()));
-            // (the list of a completed item lacks none)
-            if open && best.is_empty() && !self.completed[i] {
+            if open && best.is_empty() && !self.exhausted[i] {
                 best = self.feasible_unfiltered(i, EXPLAIN_CANDIDATES, false).0;
                 crate::sort::sort_by(&mut best, |a, b| crate::math::cmp_f64(a.cost, b.cost));
             }
@@ -601,7 +671,9 @@ impl<'a> Solve<'a> {
         }
         self.label_dropped[i] |= skipped || fresh.len() < n_fresh;
         if !lazy {
+            let made = fresh.len();
             fresh = evaluate_and_prune(self.model, self.obs, self.env, &self.variants[i], fresh);
+            self.pruned[i] |= fresh.len() < made;
         }
         let mut ids = Vec::with_capacity(fresh.len());
         for c in fresh {
@@ -629,6 +701,7 @@ impl<'a> Solve<'a> {
             warm = self.each_item(|env, i| {
                 warm_candidate(model, obs, env, &model.items[i], &variants[i], boxes[i]?)
             });
+            warm.resize(n, None); // (some are missing after a cancellation)
         }
         let sure = self.sure_pins(&warm);
         let (dirs, supports) = (&self.distant_dirs, &self.supports);
@@ -659,11 +732,14 @@ impl<'a> Solve<'a> {
             );
             let made = fresh.len();
             let kept = evaluate_and_prune(model, obs, env, &variants[i], fresh);
-            let all = kept.len() == made;
-            (kept, dropped, all)
+            let pruned = kept.len() < made;
+            (kept, dropped, pruned)
         });
-        for (i, ((kept, dropped, all), warm)) in generated.into_iter().zip(warm).enumerate() {
-            self.beside_kept[i] = all;
+        self.cancelled |= generated.len() < n;
+        for (i, ((kept, dropped, pruned), warm)) in generated.into_iter().zip(warm).enumerate() {
+            let warm = warm.filter(|c| !out_of_sight(&model.items[i], c, kept.iter()));
+            self.pruned[i] = pruned;
+            self.beside_kept[i] = !pruned && !sure[i];
             self.distant_pending[i] = self.models[i].has(Models::DISTANT);
             self.static_dropped[i] += dropped;
             self.by_item[i].reserve_exact(kept.len() + usize::from(warm.is_some()));
@@ -693,6 +769,9 @@ impl<'a> Solve<'a> {
                 .count();
             if n > 0 && lacking as f64 > frac * n_labeled as f64 {
                 for (i, &sure) in sure.iter().enumerate() {
+                    if self.poll_cancel() {
+                        break;
+                    }
                     let add = Models(crowded_models.0 & !self.models[i].0);
                     if add.0 != 0 {
                         self.models[i] = Models(self.models[i].0 | add.0);
@@ -718,13 +797,23 @@ impl<'a> Solve<'a> {
     }
 
     /// `f(env, i)` for every item: in parallel with the `parallel` feature, unless the host
-    /// evaluates costs itself (without its callbacks no evaluation uses the environment).
+    /// evaluates costs itself (without its callbacks no evaluation uses the environment). The
+    /// host is asked for a cancellation between parts of the items: the others are left out.
     fn each_item<T: Send>(&self, f: impl Fn(&dyn Env, usize) -> T + Sync + Send) -> Vec<T> {
         let n = self.model.items.len();
-        if self.env.has_cost_callback() {
-            return (0..n).map(|i| f(self.env, i)).collect();
+        let mut out = Vec::with_capacity(n);
+        while out.len() < n && !self.env.cancelled() {
+            let from = out.len();
+            if self.env.has_cost_callback() {
+                out.push(f(self.env, from));
+                continue;
+            }
+            let part = (16 * crate::par::threads()).min(n - from);
+            let least = if n < PARALLEL_ITEMS { usize::MAX } else { 2 };
+            let of = |k| f(&crate::env::BasicEnv, from + k);
+            out.extend(crate::par::map(part, least, of));
         }
-        crate::par::map(n, PARALLEL_ITEMS, |i| f(&crate::env::BasicEnv, i))
+        out
     }
 
     /// The items sure to be pinned to their warm-start candidates (`warm`, spec §10.1): they
@@ -736,10 +825,7 @@ impl<'a> Solve<'a> {
         if !m.warm_pin || m.warm_yield || m.max_labels.is_some() {
             return sure;
         }
-        let mut places: Vec<Rect> = (0..n).map(|i| self.pin_place(i, &warm[i])).collect();
-        for &i in self.pri.sets.iter().flatten() {
-            places[i] = Rect::EMPTY;
-        }
+        let places: Vec<Rect> = (0..n).map(|i| self.pin_place(i, &warm[i])).collect();
         let dy = &self.obs.dynamic;
         let reach = 1e-6 + self.state.leader_reach(dy) + self.state.margin_max();
         let ix = StaticIndex::new(
@@ -751,8 +837,13 @@ impl<'a> Solve<'a> {
             let Some(c) = c.as_ref().filter(|_| !places[i].is_empty()) else {
                 continue;
             };
-            // (the `auto` preset counts the items without a place beside their marks)
-            if m.auto_crowded.is_some() && c.kind == Kind::Distant {
+            // (a `keep_with` set may lose its pins; the `auto` preset counts the items without
+            // a place beside their marks; a box out of view may give way to another place)
+            let out_of_view = m.items[i].view.is_some_and(|v| !v.touches(&c.rect));
+            if self.pri.set_of[i].is_some()
+                || m.auto_crowded.is_some() && c.kind == Kind::Distant
+                || out_of_view
+            {
                 continue;
             }
             let clash = |j: u32| {
@@ -786,14 +877,19 @@ impl<'a> Solve<'a> {
         if self.warm_box[i].is_some() {
             return Rect::EMPTY; // a full label, not feasible there
         }
-        // however it is turned, with a leader that starts at the gap from the mark
+        // however it is turned, with leaders that start at the gap from the marks
         let r = 0.5 * crate::math::len2d(b.w(), b.h()) + 0.5;
-        let place = Rect::from_center(b.center(), r, r).union(&mark.inflate(item.len.anchor_gap));
-        let leader = m.warm_leaders.get(&item.id);
-        leader
-            .into_iter()
-            .flatten()
-            .fold(place, |r, &p| r.add_point(p))
+        let gap = item.len.anchor_gap;
+        let mut place = Rect::from_center(b.center(), r, r).union(&mark.inflate(gap));
+        for &k in m.group_members(i) {
+            let mark = m.leader_mark(i, Some(k as u32)).1.bbox();
+            place = place.union(&mark.inflate(gap));
+        }
+        if let Some(WarmLeader::Line { pts, curve, .. }) = m.warm_leaders.get(&item.id) {
+            let points = pts.iter().chain(curve.iter().flatten());
+            place = points.fold(place, |r, &p| r.add_point(p));
+        }
+        place
     }
 
     /// Generate the pending level-0 distant candidates of item `i` (once).
@@ -828,12 +924,33 @@ impl<'a> Solve<'a> {
             .collect()
     }
 
-    /// Soft costs of candidate `c` of item `i` against the placed labels and leaders
-    /// (`State::dynamic_cost`).
+    /// What candidate `c` of item `i` costs the solver besides its static cost: the soft
+    /// costs against the placed labels and leaders (`State::dynamic_cost`), and the marks of
+    /// less important items it covers ([`State::cover_cost`]).
     #[inline]
     pub fn dynamic_cost(&mut self, i: usize, c: u32) -> f64 {
-        self.state
-            .dynamic_cost(&self.cands[c as usize], &self.cands, self.obs, i)
+        let cand = &self.cands[c as usize];
+        self.state.dynamic_cost(cand, &self.cands, self.obs, i) + self.state.cover_cost(cand)
+    }
+
+    /// What candidate `c` costs the solver whatever labels are around it.
+    pub fn lone_cost(&self, c: u32) -> f64 {
+        let c = &self.cands[c as usize];
+        c.cost + self.state.cover_cost(c)
+    }
+
+    /// Whether candidate `c` is a last resort: its label covers the mark of a less
+    /// important item (spec §10.1).
+    pub fn is_last(&self, c: u32) -> bool {
+        self.state.cover_cost(&self.cands[c as usize]) > 0.0
+    }
+
+    /// Whether item `i` still lacks a good place: it has no label, or its label is a last
+    /// resort (with `prefix` omission that is good: the marks it covers do not end the
+    /// prefix).
+    pub fn is_short(&self, i: usize) -> bool {
+        let prefix = self.model.omission == Omission::Prefix;
+        self.state.placed[i].is_none_or(|c| !prefix && self.is_last(c))
     }
 
     /// Whether `priority.budget.max_labels` labels are placed.
@@ -853,17 +970,14 @@ impl<'a> Solve<'a> {
     }
 
     /// With a budget (`priority.budget`), the placed items, the least important first (for
-    /// [`Solve::budget_below`]): by key, as a group label or a `keep_with` set can have a
-    /// better one than its place in the total order.
+    /// [`Solve::budget_below`]).
     pub fn budget_holders(&self) -> Vec<u32> {
         if self.model.max_labels.is_none() {
             return Vec::new();
         }
         let placed = |&&j: &&usize| self.state.placed[j].is_some();
         let from_last = self.pri.order.iter().rev();
-        let mut holders: Vec<u32> = from_last.filter(placed).map(|&j| j as u32).collect();
-        crate::sort::sort_by_key(&mut holders, |&j| Reverse(self.pri.prio[j as usize].key));
-        holders
+        from_last.filter(placed).map(|&j| j as u32).collect()
     }
 
     /// The `holders` ([`Solve::budget_holders`]) of strictly lower key than item `h`: the
@@ -871,6 +985,18 @@ impl<'a> Solve<'a> {
     pub fn budget_below<'b>(&self, h: usize, holders: &'b [u32]) -> &'b [u32] {
         let prio = &self.pri.prio;
         &holders[..holders.partition_point(|&j| prio[j as usize].key > prio[h].key)]
+    }
+
+    /// Add the placed partners of the labels `out` that leave: a `keep_with` set leaves as
+    /// a whole.
+    pub fn add_partners(&self, out: &mut Vec<u32>) {
+        for k in 0..out.len() {
+            for &m in self.pri.unit(out[k] as usize) {
+                if self.state.placed[m].is_some() && !out.contains(&(m as u32)) {
+                    out.push(m as u32);
+                }
+            }
+        }
     }
 
     /// Lower bound of the static cost of any leadered candidate of item `i`.
@@ -967,8 +1093,7 @@ impl<'a> Solve<'a> {
             return None;
         };
         let b = *b;
-        let same = |v: &Variant| (v.w - b.w()).abs() <= 0.5 && (v.h - b.h()).abs() <= 0.5;
-        if self.variants[i].iter().any(|v| v.level == 0 && same(v)) {
+        if sized_like(&self.variants[i], 0, &b).is_some() {
             return None;
         }
         let steps = self.model.ladder.clone();
@@ -984,20 +1109,13 @@ impl<'a> Solve<'a> {
             ) {
                 continue;
             }
-            let Some(vi) = (0..self.variants[i].len())
-                .find(|&k| self.variants[i][k].level == level && same(&self.variants[i][k]))
-            else {
+            let Some(vi) = sized_like(&self.variants[i], level, &b) else {
                 continue;
             };
-            let item = &self.model.items[i];
-            let v = &self.variants[i][vi];
-            let mut c = generate::warm(self.model, item, vi, v, b)?;
-            c.warm = true;
-            c.pin = self.model.pins(i) && !self.model.warm_yield;
-            c.level = level;
-            c.set_variant_shape(v);
-            Evaluator::new(self.model, self.obs, self.env).eval(&mut c, v, None);
-            if !c.feasible {
+            let (item, vs) = (&self.model.items[i], &self.variants[i]);
+            let c = warm_candidate(self.model, self.obs, self.env, item, vs, (vi, b))?;
+            let others = self.by_item[i].iter().map(|&k| &self.cands[k as usize]);
+            if out_of_sight(item, &c, others) {
                 return None;
             }
             let id = self.cands.len() as u32;
@@ -1009,9 +1127,9 @@ impl<'a> Solve<'a> {
         None
     }
 
-    /// The warm-start box of item `i` nudged along its slider path (steps of 0.05, 0.1,
-    /// 0.2, 0.4 and 0.8 em, both ways), as statically feasible level-0 candidates with
-    /// their step index; made once.
+    /// The warm-start box of item `i` on its slider path, there and nudged along it (steps of
+    /// 0.05, 0.1, 0.2, 0.4 and 0.8 em, both ways), as statically feasible level-0 candidates
+    /// with their step index; made once.
     pub fn warm_nudges(&mut self, i: usize) -> Vec<(usize, u32)> {
         if let Some(ids) = &self.warm_nudge[i] {
             return ids.clone();
@@ -1020,7 +1138,7 @@ impl<'a> Solve<'a> {
         if let Some((vi, rect)) = self.warm_box[i] {
             let item = &self.model.items[i];
             let em = item.em();
-            let steps = [0.05 * em, 0.1 * em, 0.2 * em, 0.4 * em, 0.8 * em];
+            let steps = [0.0, 0.05, 0.1, 0.2, 0.4, 0.8].map(|k| k * em);
             let v = &self.variants[i][vi];
             for (si, mut c) in
                 generate::warm_nudges(item, &self.supports[i], vi, v, rect, &steps, self.models[i])
@@ -1055,11 +1173,11 @@ impl<'a> Solve<'a> {
     }
 
     /// With `prefix` omission (spec §9.2): whether item `i` keeps the prefix going — it is
-    /// placed, merged into a group label, or has no candidate because a placed label of a
-    /// more important item covers its mark (§4.4).
+    /// placed, merged into a group label, out of the window, or has no candidate because a
+    /// placed label of a more important item covers its mark (§4.4).
     pub fn in_prefix(&mut self, i: usize) -> bool {
         self.state.placed[i].is_some()
-            || self.reasons[i] == Some(Reason::Grouped)
+            || matches!(self.reasons[i], Some(Reason::Grouped | Reason::Outside))
             || self.state.mark_covered(i, &self.cands)
     }
 
@@ -1077,7 +1195,7 @@ impl<'a> Solve<'a> {
     /// With `prefix` omission and labels that may cover the marks of less important items:
     /// the end of the prefix, which moves of placed labels keep (see [`Solve::uncovers`]).
     pub fn prefix_guard(&mut self) -> Option<usize> {
-        if self.model.omission == crate::model::opts::Omission::Prefix && self.state.has_lower() {
+        if self.model.omission == Omission::Prefix && self.state.has_lower() {
             Some(self.prefix_end(0))
         } else {
             None
@@ -1192,7 +1310,7 @@ fn raw_candidates(
             // (the ladder's `distant` and `boundary` steps) makes none of them again.
             let mut inside: Vec<Cand> = Vec::new();
             if let Some(rank) = generate::area_rank(item) {
-                generate::area(item, vi, v, rank, model.area_view(), &mut inside);
+                generate::area(item, vi, v, rank, &mut inside);
             }
             if inside.is_empty() && item.own_only() {
                 // no place inside the area: no label
@@ -1208,7 +1326,7 @@ fn raw_candidates(
             // line anchors: places along the line; beside the dot halfway along it only
             // when the label has none (spec §6.5a)
             let mut along: Vec<Cand> = Vec::new();
-            generate::line(item, vi, v, model.area_view(), &mut along);
+            generate::line(item, vi, v, &mut along);
             if along.is_empty() && item.own_only() {
                 // no place along the line: no label
             } else if along.is_empty() {
@@ -1282,8 +1400,25 @@ fn evaluate_and_prune(
     fresh
 }
 
-/// The level-0 variant of an item's warm-start box (width and height within 0.5 px) and
-/// the box; none for the non-representative members of a group.
+/// The variant of ladder level `level` that the warm-start box `b` is the box of: the
+/// nearest in size, with width and height within 0.5 px (the first of equally near ones).
+fn sized_like(variants: &[Variant], level: u8, b: &Rect) -> Option<usize> {
+    let mut best: Option<(f64, usize)> = None;
+    for (k, v) in variants.iter().enumerate() {
+        let (dw, dh) = ((v.w - b.w()).abs(), (v.h - b.h()).abs());
+        if v.level == level
+            && dw <= 0.5
+            && dh <= 0.5
+            && best.is_none_or(|(d, _)| dw + dh < d - 1e-9)
+        {
+            best = Some((dw + dh, k));
+        }
+    }
+    best.map(|(_, k)| k)
+}
+
+/// The level-0 variant of an item's warm-start box and the box; none for the
+/// non-representative members of a group.
 fn warm_variant(
     model: &Model,
     item: &crate::model::Item,
@@ -1295,14 +1430,23 @@ fn warm_variant(
     let Some(Some(b)) = model.warm.get(&item.id) else {
         return None;
     };
-    let vi = variants
-        .iter()
-        .position(|v| v.level == 0 && (v.w - b.w()).abs() <= 0.5 && (v.h - b.h()).abs() <= 0.5)?;
-    Some((vi, *b))
+    Some((sized_like(variants, 0, b)?, *b))
 }
 
-/// The warm-start box `rect` of an item as an extra level-0 candidate of its variant `vi`
-/// (when statically feasible).
+/// Whether the warm-start box `c` of an area or a line has gone out of view while one of the
+/// item's `others` lies in view (spec §6.7).
+fn out_of_sight<'a>(
+    item: &crate::model::Item,
+    c: &Cand,
+    mut others: impl Iterator<Item = &'a Cand>,
+) -> bool {
+    item.view.is_some_and(|view| {
+        !view.touches(&c.rect) && others.any(|o| o.feasible && view.contains_rect(&o.rect))
+    })
+}
+
+/// The warm-start box `rect` of an item as an extra candidate of its variant `vi`: the first
+/// statically feasible one that it can be (see [`generate::warm`]).
 fn warm_candidate(
     model: &Model,
     obs: &Obstacles,
@@ -1312,13 +1456,15 @@ fn warm_candidate(
     (vi, rect): (usize, Rect),
 ) -> Option<Cand> {
     let v = &variants[vi];
-    let mut c = generate::warm(model, item, vi, v, rect)?;
-    c.warm = true;
-    c.pin = model.pins(item.index) && !model.warm_yield;
-    c.level = 0;
-    c.set_variant_shape(v);
-    Evaluator::new(model, obs, env).eval(&mut c, v, None);
-    c.feasible.then_some(c)
+    let made = generate::warm(model, item, vi, v, rect).into_iter();
+    made.map(|mut c| {
+        c.warm = true;
+        c.pin = model.pins(item.index) && !model.warm_yield;
+        c.set_variant_shape(v);
+        Evaluator::new(model, obs, env).eval(&mut c, v, None);
+        c
+    })
+    .find(|c| c.feasible)
 }
 
 #[cfg(test)]
@@ -1363,7 +1509,7 @@ mod tests {
             .map(|it| labels::base_variants(&measurer, it))
             .collect();
         let pri = crate::priority::compute(&m, &p, &variants, &BasicEnv);
-        let obs = crate::obstacles::prepare(&m, 12.0);
+        let obs = crate::obstacles::prepare(&m, 12.0).unwrap();
         assert!(obs.item_occ.is_none());
         let mut s = Solve::new(&m, &obs, &BasicEnv, &pri, measurer, variants);
         s.generate_level0();

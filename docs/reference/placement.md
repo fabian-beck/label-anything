@@ -23,14 +23,15 @@ solve.
 | `boundary` | into a column at the edge of the canvas, on a leader ([boundary labels](../tutorials/leaders.md#boundary-labels)) |
 
 The preset `auto` allows `adjacent` and `slider`, and `distant` only where the picture is
-crowded ([presets](presets.md#auto)). Without a preset, all three are allowed.
+crowded ([presets](presets.md#auto)). Without a preset, all three are allowed. In a crowd, a
+`max_distance` of 8 to 12 em places the most labels; a larger one tries the same number of
+places, only farther apart.
 
 `placement.position_order` ranks the 8 positions; a later one costs more:
 
-* `perceptual` (default): top, right, bottom, left, then the corners, after
-  [Bobák et al. (2026)](https://arxiv.org/abs/2407.11996);
-* `cartographic` (preset `map`): top right first, after
-  [Yoeli (1972)](https://doi.org/10.1179/caj.1972.9.2.99);
+* `perceptual` (default): top, right, bottom, left, then the corners;
+* `cartographic` (preset `map`): top right, top left, bottom right, bottom left, then the
+  sides;
 * a list allows only its positions, also for labels on leaders. `["right"]` suits the end
   labels of a line chart, together with `"fan": "always"` where many lines end close
   together ([fan labels](#fan-labels)).
@@ -57,7 +58,7 @@ To see why a label took its place, ask for its cost per term:
 | `distant` | places on leaders, even if `placement.models` has no `distant` |
 | `distant:f` | places on leaders up to f × `placement.max_distance` away |
 | `boundary` | places at the edge of the canvas |
-| `shrink:f` | the font size × f, f², …, down to `degrade_options.min_font_size` |
+| `shrink:f` | the font size × f, f², …, down to `degrade_options.min_font_size`; icons keep their size |
 | `omit` | nothing: the label is omitted |
 
 The default is `["alternatives", "wrap", "distant", "distant:2", "omit"]`. Each step builds on
@@ -86,7 +87,9 @@ your problem can still set each of them. No level changes the font size.
 Where marks crowd, as at the ends of a bundle of lines, there is hardly room beside each of
 them. The engine can stack the labels of such a crowd in a column beside it, with leaders
 that fan out. `placement.fan` says when: `"auto"` (default) if this places more labels,
-`"always"` for every crowd of two or more items, `"off"` never.
+`"always"` for every crowd of two or more items, `"off"` never. The leaders keep to
+`leaders.max_length`. Its default of 10 em is enough for about 13 labels of one line; raise it
+where more lines end together.
 
 ## The solver
 
@@ -112,15 +115,18 @@ these passes on a real solve.
 ### The time budget
 
 `solver.time_budget_ms` limits the local search. It is not measured by the clock but
-converted to a number of steps, so a problem gives the same result in every run and on every
-machine. A millisecond is 10,000 steps in the Rust engine (Python, Java, C, WebAssembly, the
+converted to a number of steps, so the result does not depend on how fast or busy the machine
+is. A millisecond is 10,000 steps in the Rust engine (Python, Java, C, WebAssembly, the
 command line) and 4,000 in the TypeScript engine (`@label-anything/core`). The defaults,
 100 ms and 250 ms, are the same number of steps, so both engines give the same result, too.
 With a budget of your own, use 2.5 times as much in TypeScript.
 
 For interactive use, set a lower budget such as 10; for a figure in print, a higher one.
 
-Only on a very slow machine or with a very large problem does the clock stop a solve: the
-first pass after 10 times the budget, the local search after 3 times, where a budget below
-100 ms counts as 100 ms. `stats.time_guard_hit` is then `true`, and the result may depend on
-timing.
+Only on a very slow or busy machine or with tens of thousands of labels does the clock stop a
+solve: the first pass after up to 20 times the budget, the local search after 10 times, where a
+budget below 100 ms counts as 100 ms. `stats.time_guard_hit` is then `true`, the result may
+depend on timing, and the items that were not reached have the reason `budget_exhausted`. A
+higher budget helps, or a solve without a clock on the command line
+([`--no-clock`](cli.md#place)). On a server, run no more solves at the same time than it has
+cores.

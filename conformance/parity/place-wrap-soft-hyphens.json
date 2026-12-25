@@ -1,0 +1,229 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 200
+    },
+    "items": [
+      {
+        "id": "broken",
+        "anchor": {
+          "type": "point",
+          "x": 80,
+          "y": 100
+        },
+        "label": {
+          "type": "text",
+          "text": "Donau­dampf­schiff­fahrt",
+          "wrap": {
+            "max_width": "7em"
+          }
+        }
+      },
+      {
+        "id": "whole",
+        "anchor": {
+          "type": "point",
+          "x": 200,
+          "y": 100
+        },
+        "label": {
+          "type": "text",
+          "text": "Donau­delta"
+        }
+      },
+      {
+        "id": "lines",
+        "anchor": {
+          "type": "point",
+          "x": 320,
+          "y": 100
+        },
+        "label": {
+          "type": "text",
+          "text": "Donau­stadt\nWien"
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "broken",
+        "placed": true,
+        "box": {
+          "x": 39.056000000000004,
+          "y": 69.69999999999999,
+          "w": 81.88799999999998,
+          "h": 27.30000000000001
+        },
+        "anchor": [
+          80.0,
+          100.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Donaudampf-",
+            "schifffahrt"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.98,
+            25.38
+          ],
+          "line_widths": [
+            78.288,
+            57.84
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998,
+            12.023999999999997
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.15,
+        "degrade_steps": [
+          "wrap"
+        ],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "whole",
+        "placed": true,
+        "box": {
+          "x": 165.25400000000002,
+          "y": 84.16,
+          "w": 69.49199999999996,
+          "h": 12.840000000000003
+        },
+        "anchor": [
+          200.0,
+          100.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Donaudelta"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            65.892
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.024999999999999998,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        }
+      },
+      {
+        "id": "lines",
+        "placed": true,
+        "box": {
+          "x": 285.146,
+          "y": 69.75999999999999,
+          "w": 69.70799999999997,
+          "h": 27.24000000000001
+        },
+        "anchor": [
+          320.0,
+          100.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Donaustadt",
+            "Wien"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998,
+            25.319999999999997
+          ],
+          "line_widths": [
+            66.108,
+            28.44
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998,
+            20.634000000000004
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.024999999999999998,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 2
+        }
+      }
+    ],
+    "stats": {
+      "placed": 3,
+      "total": 3,
+      "placed_weighted": 1.0,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 0,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 120,
+      "omission_order": [],
+      "priority_inversions": 0,
+      "total_cost": 0.19999999999999998,
+      "degraded": {
+        "wrapped": 2
+      },
+      "grid": {
+        "cell": 3.0,
+        "cols": 134,
+        "rows": 67,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

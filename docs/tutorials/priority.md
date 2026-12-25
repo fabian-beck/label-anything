@@ -18,7 +18,7 @@ does not fit rather than wrap or shrink it or put it on a leader:
 ## Explicit priorities
 
 The simplest priority is a number per item, `item.priority` in JSON. Higher is more
-important, and a less important label never takes the place of a more important one.
+important, and no label is left out because of a less important one.
 
 ```python
 --8<-- "examples/tutorials/python/priority.py:explicit"
@@ -55,9 +55,25 @@ the population, a built-in measure such as the gap to its neighbors, or an
 [expression](../reference/expressions.md). Each such **term** is normalized over all items
 and weighted, and an item's score is the sum.
 
-```python
---8<-- "examples/tutorials/python/priority.py:terms"
-```
+=== "Python"
+
+    ```python
+    --8<-- "examples/tutorials/python/priority.py:terms"
+    ```
+
+=== "JSON"
+
+    ```json
+    {
+      "priority": {
+        "terms": [
+          { "expr": "log1p(attrs.pop)", "normalize": "minmax" },
+          { "builtin": "outlierness", "weight": 0.5 },
+          { "builtin": "label_size", "weight": -0.2 }
+        ]
+      }
+    }
+    ```
 
 | Built-in term | Value (larger = more important) |
 |---|---|
@@ -86,8 +102,9 @@ Rules `{where, tier}` assign tiers by expression, and the first match wins. An i
 
 By default, a label keeps clear of the marks of all other items, so in a crowd the dots of
 minor items can leave an important one no place. With `avoid.label.lower_items` set to a
-weight, a label may cover the marks of less important items, which then stay unlabeled.
-`avoid.leader.lower_items` lets leaders pass such marks. The `map` preset sets both.
+weight, a label that finds no other place, not even on a leader, may cover the marks of less
+important items, which then stay unlabeled. `avoid.leader.lower_items` lets leaders pass such
+marks. The `map` preset sets both.
 
 ```json
 {"avoid": {"label": {"lower_items": 10}, "leader": {"lower_items": 2.5}}}
@@ -112,6 +129,18 @@ prefix 2
 
 `prefix` stops before Aukel, the third city in the order, which has no place.
 
+## When no label may be missing
+
+If every label counts, give overlaps a price instead of forbidding them:
+
+```python
+--8<-- "examples/tutorials/python/priority.py:every"
+```
+
+All 40 cities then have their label. One covers another label or a mark only if both the places
+beside its point and a [leader](leaders.md) of up to 8 em cost more. If labels still pile up, the
+picture is too small for them: make it larger, or the font smaller.
+
 ## More ways to rank
 
 === "Coverage"
@@ -126,7 +155,7 @@ prefix 2
 === "All or none"
 
     Items with the same `keep_with` name are placed together or not at all, such as a
-    value and its unit, or the two ends of a route.
+    value and its unit, or the two ends of a route. The set counts as its most important item.
 
     ```python
     --8<-- "examples/tutorials/python/priority.py:keep-with"
@@ -146,7 +175,8 @@ prefix 2
 
     `max_labels` caps the number of labels, in priority order.
 
-The [defaults](../reference/defaults.md) list every priority field.
+The [defaults](../reference/defaults.md) list every priority field. All examples of this page
+are in [one program](gh:examples/tutorials/python/priority.py).
 
 ## In JSON
 

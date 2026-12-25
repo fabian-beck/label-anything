@@ -54,8 +54,7 @@ labeling tools, and an interactive explanation of
 [how it works](https://fabian-beck.github.io/label-anything/playground/explain.html).
 
 Label Anything places labels in graphics. It is not a tool for labeling data, and it is
-unrelated to the few-shot segmentation model of the same name
-([De Marinis et al., ECAI 2025](https://doi.org/10.3233/FAIA251289)).
+unrelated to the few-shot segmentation model of the same name.
 
 ## Contributing
 
@@ -66,4 +65,4 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md). The design decisions are in
 ## License
 
 MIT (see `LICENSE`). The bundled font is under the SIL Open Font License 1.1 (see `NOTICE`
-and `fonts/OFL.txt`). Please cite the methods Label Anything builds on (`CITATION.cff`).
+and `fonts/OFL.txt`).

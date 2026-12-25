@@ -3,10 +3,34 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { LabelProblem, LabelResult, PlaceOptions } from "@label-anything/core";
+import type { Box, LabelPlacement, LabelProblem, LabelResult, PlacedLabel, PlaceOptions } from "@label-anything/core";
 import type { Engine } from "../src/engine.js";
 
-type Placement = LabelResult["placements"][number];
+type TextInfo = NonNullable<PlacedLabel["text"]>;
+
+/** A text as in a result: what is not given is that of lines in the default font, which all start at `x_offset`. */
+export function textInfo({ lines, x_offset = 0, ...other }: Partial<TextInfo> & Pick<TextInfo, "lines">): TextInfo {
+  return {
+    lines,
+    used: "original",
+    truncated: false,
+    baseline_offsets: lines.map((_, i) => 11.4 + 14.4 * i),
+    line_widths: lines.map((line) => 7.2 * line.length),
+    x_offset,
+    x_offsets: lines.map(() => x_offset),
+    align: "center",
+    font_size: 12,
+    font_family: "default",
+    font_weight: 400,
+    scale: 1,
+    ...other,
+  };
+}
+
+/** A placed label with the fields that each has: to the right of its item. */
+export function placedLabel(id: string, box: Box, more: Partial<PlacedLabel> = {}): PlacedLabel {
+  return { id, placed: true, box, anchor: [box.x, box.y + box.h / 2], anchor_side: "right", model: "adjacent", leader: null, ...more };
+}
 
 export interface FakeEngine extends Engine {
   calls: { problem: LabelProblem; options: PlaceOptions }[];
@@ -30,7 +54,7 @@ export function fakeEngine(): FakeEngine {
       const f = p.defaults?.font ?? {};
       const size = f.size ?? 12;
       const boxes: { x: number; y: number; w: number; h: number }[] = [];
-      const placements: Placement[] = p.items.map((item, i) => {
+      const placements = p.items.map((item, i): LabelPlacement => {
         const id = item.id ?? String(i);
         const label = item.label as { type: string; text?: string; font?: { size?: number } };
         const text = label.type === "text" ? (label.text ?? "") : "";
@@ -45,15 +69,7 @@ export function fakeEngine(): FakeEngine {
           return { id, placed: false, reason: "no_feasible_candidate" };
         }
         boxes.push(box);
-        return {
-          id,
-          placed: true,
-          box,
-          model: "adjacent",
-          anchor_side: "right",
-          leader: null,
-          text: { lines: [text], used: "original", baseline_offsets: [s * 0.95], x_offset: 0, font_size: s },
-        };
+        return placedLabel(id, box, { anchor: [a.x, a.y], text: textInfo({ lines: [text], baseline_offsets: [s * 0.95], font_size: s }) });
       });
       return { version: "1", placements, stats: {} } as unknown as LabelResult;
     },
@@ -75,12 +91,12 @@ export const cliEngine: Engine | undefined = existsSync(BIN)
 
 /** Placed labels must not overlap each other. */
 export function overlaps(result: LabelResult): string[] {
-  const placed = result.placements.filter((p) => p.placed && p.box);
+  const placed = result.placements.filter((p) => p.placed);
   const out: string[] = [];
   for (let i = 0; i < placed.length; i++) {
     for (let j = i + 1; j < placed.length; j++) {
-      const a = placed[i]!.box!;
-      const b = placed[j]!.box!;
+      const a = placed[i]!.box;
+      const b = placed[j]!.box;
       if (a.x < b.x + b.w - 1e-6 && b.x < a.x + a.w - 1e-6 && a.y < b.y + b.h - 1e-6 && b.y < a.y + a.h - 1e-6) {
         out.push(`${placed[i]!.id}/${placed[j]!.id}`);
       }

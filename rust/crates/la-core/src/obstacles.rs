@@ -4,13 +4,14 @@
 use crate::geom::{dist_point_seg, dist_seg_rect, polygon, seg_overlaps_rect, Rect, EPS, P};
 use crate::grid::dt::{distance_transform, dt_maxima};
 use crate::grid::raster::MaskRaster;
-use crate::grid::regions::RegionMap;
+use crate::grid::regions::{regions_at, RegionMap};
 use crate::grid::{Backdrop, GridSpec, Sat};
 use crate::index::StaticIndex;
 use crate::labels::Variant;
 use crate::math::{maxf, minf};
 use crate::model::opts::{RegionMode, SeedMode};
-use crate::model::{Item, Model, Prim};
+use crate::model::{Item, Model, Prim, RasterSrc};
+use crate::{env::RasterMode, Issue};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
@@ -180,9 +181,9 @@ pub struct Obstacles {
     /// clear of them ([`Obstacles::set_lower_rule`]). Empty when labels may not cover such
     /// marks, or without `placement.own_nearest`.
     pub lower_rule: Vec<bool>,
-    /// The items with a line anchor, each with the bounding box of its line's stroke (spec
-    /// §6.5a, other lines).
-    pub line_items: Vec<(u32, Rect)>,
+    /// The items with a line anchor, each with the bounding box of its line's stroke and the
+    /// text of its label (spec §6.5a, other lines).
+    pub line_items: Vec<(u32, Rect, String)>,
     /// Item marks.
     pub item_index: StaticIndex,
     /// Cells inside item marks, when labels may overlap no mark at all (`label_items`,
@@ -250,13 +251,15 @@ impl Obstacles {
         self.item_index.find(r, |j| covers(j as usize)).is_some()
     }
 
-    /// The class of the first unlabeled point that the label box `r` of `item` does not hide
-    /// and that comes nearer to it than its own mark (`d_own`) plus `clear`, at most the
-    /// distance between the point's centre and the own mark's reference point (spec §4.4).
+    /// The class of the first unlabeled point that the label `v` of `item` with the box `r`
+    /// does not hide and that comes nearer to it than its own mark (`d_own`) plus `clear`, at
+    /// most the distance between the point's centre and the own mark's reference point (spec
+    /// §4.4).
     pub fn point_nearer(
         &self,
         model: &Model,
         item: &Item,
+        v: &Variant,
         r: &Rect,
         d_own: f64,
         clear: f64,
@@ -268,7 +271,7 @@ impl Obstacles {
                 let prim = prim(k).1;
                 let b = prim.bbox();
                 // a point entirely under the label is hidden, not a competitor
-                if r.contains_rect(&b) {
+                if v.hides(r, &b) {
                     return false;
                 }
                 let sep = if clear > 0.0 {
@@ -317,7 +320,7 @@ impl Obstacles {
                     let c = crate::geom::shape::touch_center(&it.shape, it.len.offset, d, hw, hh);
                     let b = Rect::from_center(c, hw, hh);
                     let d_own = it.shape.dist_rect(&b);
-                    if self.point_nearer(model, it, &b, d_own, margin).is_none() {
+                    if self.point_nearer(model, it, v, &b, d_own, margin).is_none() {
                         return PointsRule::Clear;
                     }
                     *f = (b, d_own);
@@ -349,7 +352,7 @@ impl Obstacles {
                 }
                 // the item's slider positions: made only here
                 let clear = sliders(it, v).iter().any(|b| {
-                    self.point_nearer(model, it, b, it.shape.dist_rect(b), margin)
+                    self.point_nearer(model, it, v, b, it.shape.dist_rect(b), margin)
                         .is_none()
                 });
                 if clear {
@@ -365,12 +368,14 @@ impl Obstacles {
     }
 
     /// Whether the mark of a less important item (not of the item's group) that the label
-    /// box `r` of `item` does not hide comes nearer to it than its own mark (`d_own`) plus
-    /// `clear`, at most the distance between the two marks' reference points (spec §4.4).
+    /// `v` of `item` with the box `r` does not hide comes nearer to it than its own mark
+    /// (`d_own`) plus `clear`, at most the distance between the two marks' reference points
+    /// (spec §4.4).
     pub fn lower_nearer(
         &self,
         model: &Model,
         item: &Item,
+        v: &Variant,
         r: &Rect,
         d_own: f64,
         clear: f64,
@@ -385,7 +390,7 @@ impl Obstacles {
                 }
                 let sj = &model.items[j].shape;
                 // a mark entirely under the label is hidden, not a competitor
-                if r.contains_rect(&sj.bbox()) && sj.overlaps_rect(r) {
+                if v.hides(r, &sj.bbox()) && sj.overlaps_rect(r) {
                     return false;
                 }
                 let sep = if clear > 0.0 {
@@ -421,7 +426,7 @@ impl Obstacles {
                     let c = crate::geom::shape::touch_center(&it.shape, it.len.offset, d, hw, hh);
                     let b = Rect::from_center(c, hw, hh);
                     let d_own = it.shape.dist_rect(&b);
-                    !self.lower_nearer(model, it, &b, d_own, it.len.margin)
+                    !self.lower_nearer(model, it, v, &b, d_own, it.len.margin)
                 })
             })
             .collect();
@@ -448,50 +453,84 @@ impl Obstacles {
 
 /// Most grid cells (spec §4.1): enough for any practical canvas, and SAT sums of `u8`
 /// coverage stay exact (below 2³² / 255 ≈ 16.8 M cells).
-pub const MAX_GRID_CELLS: f64 = 16_000_000.0;
+const MAX_GRID_CELLS: f64 = 16_000_000.0;
+
+/// Most cells of the grids of all classes together: tables of 256 MB.
+const MAX_CLASS_CELLS: f64 = 64_000_000.0;
+
+/// Names that are no class with a grid of its own.
+const NO_CLASS: [&str; 5] = ["ignore", "items", "labels", "leaders", "canvas_edge"];
 
 /// [`Obstacles::covered_len`] tests all samples at once for cells without coverage, half as
 /// many after a run with some, down to this many, and twice as many after one without any.
 const COVER_RUN: usize = 8;
 
-/// Number of cells of the grid covering the model extent with cell size `c`.
-pub fn grid_cells(model: &Model, c: f64) -> f64 {
-    maxf((model.extent.w() / c).ceil(), 1.0) * maxf((model.extent.h() / c).ceil(), 1.0)
-}
-
-/// Choose the grid cell size (spec §4.1): `solver.grid_cell`, else `clamp(min_font / 4,
-/// 1, 4)` grown (by factors of 1.25) until the grid has at most [`MAX_GRID_CELLS`] cells.
-/// The extent must be finite; an explicit cell size may exceed the cell limit (checked
-/// by the caller).
-pub fn grid_cell(model: &Model, min_font: f64) -> f64 {
-    match model.grid_cell {
-        Some(c) if c > 0.0 => c,
-        _ => {
+/// The grid over the working extent (spec §4.1): cells of `solver.grid_cell`, else of
+/// `clamp(min_font / 4, 1, 4)` grown (by factors of 1.25) until the grids of `n` classes
+/// have few enough cells. An error where they cannot.
+fn grid_of(model: &Model, min_font: f64, n: usize) -> Result<GridSpec, Issue> {
+    let (w, h) = (model.extent.w(), model.extent.h());
+    if !(w.is_finite() && h.is_finite()) {
+        let message = format!("the working extent ({w} × {h} px) is not finite");
+        return Err(Issue::new("", "limit", message));
+    }
+    let most = minf(MAX_GRID_CELLS, MAX_CLASS_CELLS / n.max(1) as f64);
+    let cells = |c: f64| maxf((w / c).ceil(), 1.0) * maxf((h / c).ceil(), 1.0);
+    let cell = match model.grid_cell {
+        Some(c) if cells(c) > most => {
+            let of = match most < MAX_GRID_CELLS {
+                true => format!(" for each of {n} obstacle classes"),
+                false => String::new(),
+            };
+            let message = format!(
+                "the grid would have {} cells (at most {}{of}): use a larger solver.grid_cell",
+                cells(c),
+                most.floor()
+            );
+            return Err(Issue::new("/solver/grid_cell", "limit", message));
+        }
+        Some(c) => c,
+        None => {
             let mut c = (min_font / 4.0).clamp(1.0, 4.0);
-            if grid_cells(model, c) > MAX_GRID_CELLS {
-                c = maxf(
-                    c,
-                    (model.extent.w() * model.extent.h() / MAX_GRID_CELLS).sqrt(),
-                );
-                while grid_cells(model, c) > MAX_GRID_CELLS {
+            if cells(c) > most {
+                c = maxf(c, (w * h / most).sqrt());
+                while cells(c) > most {
                     c *= 1.25;
                 }
             }
             c
         }
+    };
+    Ok(GridSpec::covering(&model.extent, cell))
+}
+
+/// The classes that a raster can give (`ignore` is none).
+fn raster_classes(r: &RasterSrc) -> Vec<&str> {
+    match &r.opts.mode {
+        RasterMode::ClassMap {
+            palette,
+            unmatched_ink,
+            ..
+        } => {
+            let ink = unmatched_ink.then_some("ink");
+            palette.iter().map(|(_, c)| &**c).chain(ink).collect()
+        }
+        _ => vec![&r.opts.class],
     }
 }
 
-pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
-    let cell = grid_cell(model, min_font);
-    let grid = GridSpec::covering(&model.extent, cell);
-    // class names
-    let mut names: BTreeSet<String> = BTreeSet::new();
-    for (c, _) in &model.vector {
-        if !names.contains(&**c) {
-            names.insert(c.to_string());
-        }
-    }
+/// The obstacles of a model whose smallest font has `min_font` px. An error where the grid
+/// would be too large.
+pub fn prepare(model: &Model, min_font: f64) -> Result<Obstacles, Issue> {
+    const INDEX_CELLS: f64 = 262_144.0;
+    // class names: a grid for each that the sources can give
+    let has_grid = |c: &&str| !NO_CLASS.contains(c);
+    let mut names: BTreeSet<&str> = BTreeSet::new();
+    names.extend(model.vector.iter().map(|(c, _)| &**c).filter(has_grid));
+    let mut possible = names.clone();
+    possible.extend((model.rasters.iter().flat_map(raster_classes)).filter(has_grid));
+    let grid = grid_of(model, min_font, possible.len())?;
+    // (of several rasters in a class, the largest coverage)
     let mut raster_cov: Vec<(String, Vec<u8>)> = Vec::new();
     let rgrid = la_raster::GridSpec {
         origin_x: grid.ox,
@@ -506,9 +545,15 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
             offset: [r.opts.offset.x, r.opts.offset.y],
         };
         for cc in la_raster::process(&r.img, &r.opts.mode, &r.opts.class, &place, &rgrid) {
-            if cc.class != "ignore" && cc.coverage.len() == grid.cells() {
-                names.insert(cc.class.clone());
-                raster_cov.push((cc.class, cc.coverage));
+            if cc.coverage.len() != grid.cells() || !has_grid(&&*cc.class) {
+                continue;
+            }
+            match raster_cov.iter_mut().find(|(c, _)| *c == cc.class) {
+                Some((_, all)) => {
+                    let all = all.iter_mut().zip(cc.coverage);
+                    all.for_each(|(a, b)| *a = b.max(*a));
+                }
+                None => raster_cov.push((cc.class, cc.coverage)),
             }
         }
     }
@@ -548,27 +593,18 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
         None
     };
     let home: Vec<u32> = match &regions {
-        Some(rm) => model
-            .items
-            .iter()
-            .map(|it| {
-                match it
-                    .region
-                    .as_ref()
-                    .and_then(|name| model.region_ids.get(name))
-                {
-                    Some(&r) => r,
-                    None => rm.home(it.shape.reference(), &it.shape.bbox()),
-                }
-            })
-            .collect(),
+        Some(rm) => {
+            let at: Vec<P> = model.items.iter().map(|it| it.shape.reference()).collect();
+            let under = regions_at(&model.region_fills, &at, &rm.grid.extent());
+            let own = |(i, it): (usize, &crate::model::Item)| {
+                let named = it.region.as_ref().and_then(|n| model.region_ids.get(n));
+                named.map_or_else(|| rm.home(under[i], at[i], &it.shape.bbox()), |&r| r)
+            };
+            model.items.iter().enumerate().map(own).collect()
+        }
         None => vec![0; model.items.len()],
     };
-    names.remove("ignore");
-    names.remove("items");
-    names.remove("labels");
-    names.remove("leaders");
-    names.remove("canvas_edge");
+    names.extend(raster_cov.iter().map(|(c, _)| &**c));
     let pol = |map: &serde_json::Map<String, Value>, k: &str| -> AvoidW {
         AvoidW::parse(map.get(k))
             .or_else(|| AvoidW::parse(map.get("*")))
@@ -577,7 +613,7 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
     let mut classes: Vec<Class> = names
         .iter()
         .map(|n| Class {
-            name: n.clone(),
+            name: n.to_string(),
             label: pol(&model.avoid_label, n),
             leader: pol(&model.avoid_leader, n),
             sat: None,
@@ -664,6 +700,12 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
     let n_items = model.items.len().max(1) as f64;
     let ext_area = maxf(model.extent.area(), 1.0);
     let index_cell = (ext_area / n_items).sqrt().clamp(16.0, 128.0);
+    // canvases far larger than any picture (coordinates in metres): at most `INDEX_CELLS`
+    // buckets or so, and labels that lie in a few of them, not in thousands
+    let index_cell = maxf(
+        index_cell,
+        maxf((ext_area / INDEX_CELLS).sqrt(), min_font / 4.0),
+    );
     let prim_ix = OnceLock::new();
     let item_index = StaticIndex::new(
         model.items.iter().map(|it| it.shape.bbox()).collect(),
@@ -695,7 +737,7 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
     } else {
         None
     };
-    Obstacles {
+    Ok(Obstacles {
         grid,
         classes,
         dynamic,
@@ -710,7 +752,8 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
             .iter()
             .filter_map(|it| {
                 let l = it.line.as_ref()?;
-                Some((it.index as u32, l.bbox().inflate(0.5 * l.width)))
+                let bb = l.bbox().inflate(0.5 * l.width);
+                Some((it.index as u32, bb, it.label.text()))
             })
             .collect(),
         item_index,
@@ -724,7 +767,7 @@ pub fn prepare(model: &Model, min_font: f64) -> Obstacles {
         label_area: model.label_area,
         leader_area: model.leader_area,
         index_cell,
-    }
+    })
 }
 
 fn prim_index(model: &Model, prims: &[(usize, usize)], cell: f64) -> StaticIndex {

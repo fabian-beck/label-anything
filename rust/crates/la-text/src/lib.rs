@@ -93,7 +93,7 @@ pub use breaks::break_opportunities;
 pub use error::TextError;
 pub use font::{Font, Shaping};
 pub use measured::MeasuredText;
-pub use unicode::{is_invisible, needs_complex_shaping};
+pub use unicode::{is_invisible, needs_complex_shaping, SOFT_HYPHEN};
 pub use wrap::{
     balanced_wrap, extra_wrap_variants, greedy_wrap, truncate_end, truncate_middle, wrap_variants,
     Measure, TextVariant, Truncate, WrapOptions,

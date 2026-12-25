@@ -1,0 +1,23 @@
+{
+  "kind": "validate",
+  "name": "position-order-entry",
+  "problem": {
+    "items": [],
+    "placement": {
+      "position_order": [
+        "top",
+        "r"
+      ]
+    }
+  },
+  "expect": {
+    "valid": false,
+    "errors": [
+      {
+        "pointer": "/placement/position_order/1",
+        "code": "enum"
+      }
+    ],
+    "warnings": []
+  }
+}

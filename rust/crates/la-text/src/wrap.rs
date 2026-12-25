@@ -7,17 +7,20 @@
 //! ([`MeasuredText`]) and every candidate line is measured in constant time, with results
 //! bit-identical to the callback `|s| font.width(s, size)`; a callback is called once per
 //! distinct line. Positions are code point indices. A line `[s..=e]` is the text from code
-//! point `s` to `e` with trailing white space removed; the next line starts after `e`,
-//! skipping white space. Blank texts produce a single empty line.
+//! point `s` to `e` without trailing white space and without soft hyphens, but with a hyphen
+//! if it ends at the break after a soft hyphen; the next line starts after `e`, skipping
+//! white space and soft hyphens. Blank texts produce a single empty line.
 //!
-//! Searches assume that extending a line never makes it narrower: they scan candidates in
-//! ascending order and stop at the first one that does not fit, which for such widths is
-//! the same as taking the largest one that fits, but measures far fewer long lines.
+//! Searches assume that extending a line never makes it narrower, but for the hyphen it may
+//! end in. They start where a line of average characters would end and move away from there
+//! in doubling steps, so wrapping measures a few lines of about the right length, however
+//! long the text is.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use crate::breaks::breaks_of;
-use crate::unicode::{is_mark, is_space};
+use crate::unicode::{is_mark, is_trimmed, SOFT_HYPHEN};
 use crate::{Font, MeasuredText};
 
 const ELLIPSIS: char = '\u{2026}';
@@ -123,14 +126,6 @@ pub struct TextVariant {
 /// A line as `(first, last)` code point indices (before trimming).
 type Span = (usize, usize);
 
-/// How a [`Wrapper`] measures its lines.
-enum Widths<'a> {
-    /// From the prepared text at a size ([`Measure::Font`]).
-    Prepared(MeasuredText, f64),
-    /// With the callback, once per line.
-    Callback(&'a dyn Fn(&str) -> f64, HashMap<Span, f64>),
-}
-
 /// A text prepared for wrapping: code points, break opportunities and line widths.
 struct Wrapper<'a> {
     text: &'a str,
@@ -139,7 +134,12 @@ struct Wrapper<'a> {
     bytes: Vec<usize>,
     breaks: Vec<usize>,
     measure: Measure<'a>,
-    widths: Widths<'a>,
+    /// The text prepared at a size, for [`Measure::Font`].
+    prepared: Option<(MeasuredText, f64)>,
+    /// The widths of lines that the prepared text does not have.
+    widths: HashMap<Span, f64>,
+    /// The mean width of a code point.
+    mean: f64,
 }
 
 impl<'a> Wrapper<'a> {
@@ -147,88 +147,132 @@ impl<'a> Wrapper<'a> {
         let (mut bytes, chars): (Vec<usize>, Vec<char>) = text.char_indices().unzip();
         bytes.push(text.len());
         let breaks = breaks_of(&chars);
-        let widths = match measure {
-            Measure::Font { font, size } => Widths::Prepared(MeasuredText::new(font, text), size),
-            Measure::Callback(measure) => Widths::Callback(measure, HashMap::new()),
+        let prepared = match measure {
+            Measure::Font { font, size } => Some((MeasuredText::new(font, text), size)),
+            Measure::Callback(_) => None,
         };
-        Wrapper {
+        let mut wrapper = Wrapper {
             text,
             chars,
             bytes,
             breaks,
             measure,
-            widths,
+            prepared,
+            widths: HashMap::new(),
+            mean: 0.0,
+        };
+        if let [line] = wrapper.single_line()[..] {
+            wrapper.mean = wrapper.width(line) / wrapper.len() as f64;
         }
+        wrapper
     }
 
     fn len(&self) -> usize {
         self.chars.len()
     }
 
-    /// First non-space code point at or after `i`.
+    /// The first code point at or after `i` that a line can start with.
     fn skip_spaces(&self, mut i: usize) -> usize {
-        while i < self.len() && is_space(self.chars[i]) {
+        while i < self.len() && is_trimmed(self.chars[i]) {
             i += 1;
         }
         i
     }
 
-    /// The end (exclusive) of line `[s..=e]` without its trailing white space.
+    /// The end (exclusive) of line `[s..=e]` without trailing white space and soft hyphens.
     fn line_end(&self, (s, e): Span) -> usize {
         let mut end = e + 1;
-        while end > s && is_space(self.chars[end - 1]) {
+        while end > s && is_trimmed(self.chars[end - 1]) {
             end -= 1;
         }
         end
     }
 
-    /// The text of line `[s..=e]` (trailing white space removed).
-    fn line(&self, span: Span) -> &'a str {
-        &self.text[self.bytes[span.0]..self.bytes[self.line_end(span)]]
+    /// Whether a line that ends after code point `e` shows a hyphen.
+    fn hyphenated(&self, e: usize) -> bool {
+        self.chars[e] == SOFT_HYPHEN && self.breaks.binary_search(&e).is_ok()
     }
 
-    fn width(&mut self, span: Span) -> f64 {
-        let (start, end) = (span.0, self.line_end(span));
-        match &mut self.widths {
-            Widths::Prepared(text, size) => text.width(start, end, *size),
-            Widths::Callback(measure, cache) => {
-                let measure = *measure;
-                *cache
-                    .entry(span)
-                    .or_insert_with(|| measure(&self.text[self.bytes[start]..self.bytes[end]]))
-            }
+    /// The text of line `[s..=e]`.
+    fn line(&self, span: Span) -> Cow<'a, str> {
+        let text = &self.text[self.bytes[span.0]..self.bytes[self.line_end(span)]];
+        if self.hyphenated(span.1) {
+            return Cow::Owned(without_soft_hyphens(text).into_owned() + "-");
         }
+        without_soft_hyphens(text)
     }
 
-    /// The first break opportunity at or after `s`, else the last code point.
-    fn segment_end(&self, s: usize) -> usize {
-        let index = self.breaks.partition_point(|&k| k < s);
-        self.breaks.get(index).copied().unwrap_or(self.len() - 1)
+    /// The width of line `[s..=e]`.
+    fn width(&mut self, span: Span) -> f64 {
+        match &self.prepared {
+            Some((text, size)) if !self.hyphenated(span.1) => {
+                return text.width(span.0, self.line_end(span), *size);
+            }
+            _ => {}
+        }
+        if let Some(&width) = self.widths.get(&span) {
+            return width;
+        }
+        let width = self.measure.width(&self.line(span));
+        self.widths.insert(span, width);
+        width
     }
 
-    /// Greedy wrap at width `w`: the rest of the text if it fits, else up to the last break
-    /// that fits before the first one that does not, else an emergency break. Stops after
-    /// `limit + 1` lines.
+    /// The width of line `[s..=e]` without a hyphen that it ends in.
+    fn bare_width(&mut self, (s, e): Span) -> f64 {
+        self.width((s, if self.hyphenated(e) { e - 1 } else { e }))
+    }
+
+    /// The index of the first break opportunity at or after `k`.
+    fn first_break(&self, k: usize) -> usize {
+        self.breaks.partition_point(|&b| b < k)
+    }
+
+    /// Where a line may end: at break opportunity `i`, or (after the last one) with the text.
+    fn end(&self, i: usize) -> usize {
+        self.breaks.get(i).copied().unwrap_or(self.len() - 1)
+    }
+
+    /// Where a line of width `w` from `s` would end if all code points were equally wide.
+    fn guess(&self, s: usize, w: f64) -> usize {
+        s.saturating_add((w / self.mean) as usize)
+    }
+
+    /// Whether the line `[s..=e]` is at most `w` wide, not counting a hyphen it ends in. Of a
+    /// line far longer than that, only a part about twice as wide is measured.
+    fn line_fits(&mut self, (s, e): Span, w: f64) -> bool {
+        let part = self.guess(s, 2.0 * w);
+        (part >= e || self.bare_width((s, part)) <= w) && self.bare_width((s, e)) <= w
+    }
+
+    /// Of the ends from `first` on (see [`Wrapper::end`]) of a line from `s`: one after the
+    /// last at which it is at most `w` wide (`first` if none is), and the first at which it
+    /// is wider even without a hyphen (one after the last end if the rest of the text fits).
+    fn last_fitting(&mut self, s: usize, first: usize, w: f64) -> (usize, usize) {
+        let guess = self.first_break(self.guess(s, w));
+        let too_wide = first_unfit(first, self.breaks.len() + 1, guess, |i| {
+            self.line_fits((s, self.end(i)), w)
+        });
+        let mut i = too_wide;
+        while i > first && self.hyphenated(self.end(i - 1)) && self.width((s, self.end(i - 1))) > w
+        {
+            i -= 1;
+        }
+        (i, too_wide)
+    }
+
+    /// Greedy wrap at width `w`: every line ends at the last end that fits, else at an
+    /// emergency break. Stops after `limit` lines.
     fn greedy(&mut self, w: f64, limit: usize) -> Vec<Span> {
-        let n = self.len();
         let mut lines = Vec::new();
         let mut s = self.skip_spaces(0);
-        while s < n && lines.len() <= limit {
-            let e = if self.width((s, n - 1)) <= w {
-                n - 1
+        while s < self.len() && lines.len() < limit {
+            let first = self.first_break(s);
+            let (i, _) = self.last_fitting(s, first, w);
+            let e = if i > first {
+                self.end(i - 1)
             } else {
-                let mut end = None;
-                for i in self.breaks.partition_point(|&k| k < s)..self.breaks.len() {
-                    let k = self.breaks[i];
-                    if self.width((s, k)) > w {
-                        break;
-                    }
-                    end = Some(k);
-                }
-                match end {
-                    Some(e) => e,
-                    None => self.emergency(s, w),
-                }
+                self.emergency(s, w)
             };
             lines.push((s, e));
             s = self.skip_spaces(e + 1);
@@ -242,21 +286,16 @@ impl<'a> Wrapper<'a> {
     }
 
     /// Emergency break inside the segment starting at `s` (no break opportunity fits): the
-    /// last end before the segment's end that fits (ascending, stopping at the first that
-    /// does not), else the shortest line.
+    /// last end before the segment's end that fits, else the shortest line.
     fn emergency(&mut self, s: usize, w: f64) -> usize {
-        let segment_end = self.segment_end(s);
-        let mut end = None;
-        for e in s..segment_end {
-            if !self.can_end(e) {
-                continue;
-            }
-            if self.width((s, e)) > w {
-                return end.unwrap_or(e);
-            }
-            end = Some(e);
-        }
-        end.unwrap_or(segment_end)
+        let segment_end = self.end(self.first_break(s));
+        let guess = self.guess(s, w);
+        let unfit = first_unfit(s, segment_end, guess, |e| self.width((s, e)) <= w);
+        (s..unfit)
+            .rev()
+            .chain(unfit..segment_end)
+            .find(|&e| self.can_end(e))
+            .unwrap_or(segment_end)
     }
 
     /// Whether every line ends at a break opportunity or at the end of the text (none at
@@ -269,67 +308,96 @@ impl<'a> Wrapper<'a> {
 
     /// Whether `greedy(w)` needs at most `n` lines.
     fn fits(&mut self, w: f64, n: usize) -> bool {
-        self.greedy(w, n).len() <= n
+        let lines = self.greedy(w, n - 1);
+        let s = self.skip_spaces(lines.last().map_or(0, |&(_, e)| e + 1));
+        // the rest is one more line if it fits, or if no line is shorter
+        s >= self.len()
+            || self.line_fits((s, self.len() - 1), w)
+            || !(s..self.len() - 1).any(|e| self.can_end(e))
     }
 
-    /// Balanced wrap into at most `n` lines (spec §5.3): no candidate narrower than the
-    /// widest first segment of a line (at most `max_width`), so that lines end at break
-    /// opportunities unless a segment is wider than `max_width`.
-    fn balanced(&mut self, n: usize, max_width: Option<f64>) -> Vec<Span> {
-        let len = self.len();
-        let n = n.max(1);
-        let first = self.skip_spaces(0);
-        if first >= len {
-            return Vec::new();
-        }
-        let mut starts = vec![first];
-        for &k in &self.breaks {
-            let s = self.skip_spaces(k + 1);
-            if s < len && starts.last() != Some(&s) {
-                starts.push(s);
-            }
-        }
-        let mut candidates = Vec::new();
-        // the widest first segment of a line: narrower widths need an emergency break
-        let mut floor: f64 = 0.0;
-        for s in starts {
-            let first_break = self.breaks.partition_point(|&k| k < s);
-            let segment = self.width((s, self.segment_end(s)));
-            if segment > floor {
-                floor = segment;
-            }
-            for i in first_break..=self.breaks.len() {
-                let k = self.breaks.get(i).copied().unwrap_or(len - 1);
-                let w = self.width((s, k));
-                if max_width.is_some_and(|m| w > m) {
-                    break;
-                }
-                candidates.push(w);
-            }
-        }
-        if let Some(m) = max_width {
-            candidates.push(m);
-            candidates.retain(|&w| w <= m);
-            if floor > m {
-                floor = m;
-            }
-        }
-        candidates.retain(|&w| w >= floor);
-        candidates.sort_by(f64::total_cmp);
-        candidates.dedup();
-        if candidates.is_empty() {
-            return self.greedy(max_width.unwrap_or(f64::INFINITY), usize::MAX);
-        }
-        let (mut lo, mut hi) = (0, candidates.len() - 1);
-        while lo < hi {
-            let mid = (lo + hi) / 2;
-            if self.fits(candidates[mid], n) {
-                hi = mid;
+    /// The greedy wrap at width `w` and the width of its widest line, if it has at most `n`
+    /// lines and no emergency break; else the least width above `w` at which that can change.
+    fn within(&mut self, w: f64, n: usize) -> Result<(Vec<Span>, f64), f64> {
+        let (mut lines, mut widest, mut next) = (Vec::new(), 0.0, f64::INFINITY);
+        let mut s = self.skip_spaces(0);
+        while s < self.len() {
+            // the last line has to end with the text
+            let first = if lines.len() + 1 < n {
+                self.first_break(s)
             } else {
-                lo = mid + 1;
+                self.breaks.len()
+            };
+            let (i, too_wide) = self.last_fitting(s, first, w);
+            for end in i..=too_wide.min(self.breaks.len()) {
+                let line = (s, self.end(end));
+                let mut width = self.bare_width(line);
+                if width <= w {
+                    width = self.width(line);
+                }
+                if width > w && width < next {
+                    next = width;
+                }
+            }
+            if i == first {
+                return Err(next);
+            }
+            let line = (s, self.end(i - 1));
+            let width = self.width(line);
+            if width > widest {
+                widest = width;
+            }
+            lines.push(line);
+            s = self.skip_spaces(line.1 + 1);
+        }
+        Ok((lines, widest))
+    }
+
+    /// Balanced wrap into at most `n` lines (spec §5.3): the greedy wrap at the smallest
+    /// width that needs no more lines and no emergency break, at `max_width` if none does.
+    fn balanced(&mut self, n: usize, max_width: Option<f64>) -> Vec<Span> {
+        let n = n.max(1);
+        let mut lines = match max_width {
+            Some(m) => self.greedy(m, usize::MAX),
+            None => self.single_line(),
+        };
+        if lines.len() > n || !self.at_breaks(&lines) {
+            return lines;
+        }
+        let (mut widest, mut total) = (0.0, 0.0);
+        for &line in &lines {
+            let width = self.width(line);
+            total += width;
+            if width > widest {
+                widest = width;
             }
         }
-        self.greedy(candidates[lo], usize::MAX)
+        // The smallest width lies in [lo, hi], and `lines` is the wrap at hi. Start a little
+        // above lines of even width and move away from there in doubling steps, then halve
+        // the interval.
+        let (mut lo, mut hi) = (0.0, widest);
+        let segment = total / (self.breaks.len() + 1) as f64;
+        let mut step = 0.0625 * segment;
+        let mut w = total / n as f64 + 0.5 * segment;
+        if w >= hi {
+            w = hi - step;
+        }
+        while lo < hi {
+            let narrower = self.within(if lo <= w && w < hi { w } else { lo }, n);
+            match narrower {
+                Ok((_, widest)) => hi = widest,
+                Err(next) => lo = next,
+            }
+            let half = 0.5 * (hi - lo);
+            let reach = if step < half { step } else { half };
+            step *= 2.0;
+            w = lo + reach;
+            if let Ok((narrower, _)) = narrower {
+                lines = narrower;
+                w = hi - reach;
+            }
+        }
+        lines
     }
 
     /// The whole text as one line.
@@ -353,7 +421,7 @@ impl<'a> Wrapper<'a> {
     fn texts(&self, lines: &[Span]) -> Vec<String> {
         lines
             .iter()
-            .map(|&span| self.line(span).to_owned())
+            .map(|&span| self.line(span).into_owned())
             .collect()
     }
 
@@ -366,10 +434,9 @@ impl<'a> Wrapper<'a> {
         }
     }
 
-    /// The variant of the lines `spans` (not truncated; `lines` are their strings). With a
-    /// prepared text the widths come from the spans, else every line is measured.
+    /// The variant of the lines `spans` (not truncated; `lines` are their strings).
     fn spans_variant(&mut self, spans: &[Span], lines: Vec<String>) -> TextVariant {
-        if spans.is_empty() || matches!(self.widths, Widths::Callback(..)) {
+        if spans.is_empty() {
             return self.variant(lines, false);
         }
         let widths = spans.iter().map(|&span| self.width(span)).collect();
@@ -379,6 +446,44 @@ impl<'a> Wrapper<'a> {
             truncated: false,
         }
     }
+}
+
+/// `text` without its soft hyphens.
+fn without_soft_hyphens(text: &str) -> Cow<'_, str> {
+    if text.contains(SOFT_HYPHEN) {
+        Cow::Owned(text.replace(SOFT_HYPHEN, ""))
+    } else {
+        Cow::Borrowed(text)
+    }
+}
+
+/// The first index of `lo..hi` that does not fit (`hi` if all do), when all before a fitting
+/// one fit. Starts at `guess` and moves away from it in doubling steps, then halves what is
+/// left: a good guess takes two calls.
+fn first_unfit(
+    mut lo: usize,
+    mut hi: usize,
+    guess: usize,
+    mut fits: impl FnMut(usize) -> bool,
+) -> usize {
+    let (mut i, mut step) = (guess, 0);
+    while lo < hi {
+        i = i.clamp(lo, hi - 1);
+        let fit = fits(i);
+        if fit {
+            lo = i + 1;
+        } else {
+            hi = i;
+        }
+        step = step.min(hi.saturating_sub(lo + 1) / 2);
+        i = if fit {
+            lo + step
+        } else {
+            hi.saturating_sub(step + 1)
+        };
+        step = 2 * step + 1;
+    }
+    lo
 }
 
 /// Greedy wrap: every line takes the rest of the text if it fits `max_width`, else extends
@@ -391,12 +496,10 @@ pub fn greedy_wrap<'a>(text: &str, max_width: f64, measure: impl Into<Measure<'a
     wrapper.strings(&lines)
 }
 
-/// Balanced wrap into at most `n_lines` lines: `greedy_wrap` at the smallest candidate
-/// width (the widths of the lines between break opportunities, and `max_width`; only
-/// those `<= max_width` and none narrower than the widest segment between two break
-/// opportunities that starts a line, or than `max_width` if that is narrower) that needs
-/// at most `n_lines` lines, found by binary search. If even `max_width` needs more lines,
-/// the result is `greedy_wrap(text, max_width)`.
+/// Balanced wrap into at most `n_lines` lines: `greedy_wrap` at the smallest width (up to
+/// `max_width`) that needs at most `n_lines` lines, all of which end at break opportunities.
+/// If even `max_width` needs more lines or breaks a segment, the result is
+/// `greedy_wrap(text, max_width)`.
 pub fn balanced_wrap<'a>(
     text: &str,
     n_lines: usize,
@@ -409,31 +512,30 @@ pub fn balanced_wrap<'a>(
 }
 
 /// Shortens `text` with a trailing `…` to fit `max_width`: the longest code point prefix
-/// (not separated from its combining marks, trailing white space removed; lengths are
-/// tried in ascending order up to the first that does not fit) such that `prefix + "…"`
-/// fits; `"…"` if none does. A text that fits is returned unchanged.
+/// (not separated from its combining marks, trailing white space removed) such that
+/// `prefix + "…"` fits; `"…"` if none does. A text that fits is returned unchanged, but for
+/// its soft hyphens, which are left out.
 pub fn truncate_end<'a>(text: &str, max_width: f64, measure: impl Into<Measure<'a>>) -> String {
     let measure = measure.into();
-    if measure.width(text) <= max_width {
+    let text = &*without_soft_hyphens(text);
+    let full = measure.width(text);
+    if full <= max_width {
         return text.to_owned();
     }
-    let chars: Vec<(usize, char)> = text.char_indices().collect();
-    let mut best = ELLIPSIS.to_string();
-    for keep in 1..chars.len() {
-        if is_mark(chars[keep].1) {
-            continue;
+    let (mut bytes, chars): (Vec<usize>, Vec<char>) = text.char_indices().unzip();
+    bytes.push(text.len());
+    let shortened = |mut keep: usize| {
+        while keep > 0 && is_trimmed(chars[keep - 1]) {
+            keep -= 1;
         }
-        let mut end = keep;
-        while end > 0 && is_space(chars[end - 1].1) {
-            end -= 1;
-        }
-        let candidate = format!("{}{ELLIPSIS}", &text[..chars[end].0]);
-        if measure.width(&candidate) > max_width {
-            break;
-        }
-        best = candidate;
-    }
-    best
+        format!("{}{ELLIPSIS}", &text[..bytes[keep]])
+    };
+    let guess = max_width / (full / chars.len() as f64);
+    let unfit = first_unfit(1, chars.len(), guess as usize, |keep| {
+        measure.width(&shortened(keep)) <= max_width
+    });
+    let keep = (1..unfit).rev().find(|&keep| !is_mark(chars[keep]));
+    shortened(keep.unwrap_or(0))
 }
 
 /// Replaces the middle of `text` (trimmed) with `…` so that its greedy wrap at `max_width`
@@ -449,15 +551,11 @@ pub fn truncate_middle<'a>(
 ) -> Vec<String> {
     let measure = measure.into();
     let max_lines = max_lines.max(1);
-    let text = text.trim_matches(is_space);
-    let wrap = |t: &str| {
-        let mut wrapper = Wrapper::new(t, measure);
-        let lines = wrapper.greedy(max_width, usize::MAX);
-        (lines.len(), wrapper.strings(&lines))
-    };
-    let (count, lines) = wrap(text);
-    if count <= max_lines {
-        return lines;
+    let text = text.trim_matches(is_trimmed);
+    let mut full = Wrapper::new(text, measure);
+    if full.fits(max_width, max_lines) {
+        let lines = full.greedy(max_width, usize::MAX);
+        return full.strings(&lines);
     }
     let chars: Vec<char> = text.chars().collect();
     let n = chars.len();
@@ -471,10 +569,10 @@ pub fn truncate_middle<'a>(
         while right < n && is_mark(chars[right]) {
             right += 1;
         }
-        while left > 0 && is_space(chars[left - 1]) {
+        while left > 0 && is_trimmed(chars[left - 1]) {
             left -= 1;
         }
-        while right < n && is_space(chars[right]) {
+        while right < n && is_trimmed(chars[right]) {
             right += 1;
         }
         chars[..left]
@@ -492,7 +590,7 @@ pub fn truncate_middle<'a>(
             lo = mid + 1;
         }
     }
-    wrap(&candidate(lo)).1
+    greedy_wrap(&candidate(lo), max_width, measure)
 }
 
 /// The layout variants of a text label with wrap settings (spec §5.3 "Variants").
@@ -514,7 +612,7 @@ pub fn wrap_variants<'a>(
     let mut wrapper = Wrapper::new(text, measure);
     let max_lines = opts.max_lines.max(1);
     let greedy = match opts.max_width {
-        Some(m) => wrapper.greedy(m, usize::MAX),
+        Some(m) => wrapper.greedy(m, max_lines.saturating_add(1)),
         None => wrapper.single_line(),
     };
     let l_min = greedy.len().max(1);
@@ -545,7 +643,7 @@ pub fn wrap_variants<'a>(
         let mut lines = wrapper.texts(&greedy[..max_lines - 1]);
         let (rest_start, _) = greedy[max_lines - 1];
         let rest = wrapper.line((rest_start, wrapper.len() - 1));
-        lines.push(truncate_end(rest, max_width, measure));
+        lines.push(truncate_end(&rest, max_width, measure));
         lines
     } else {
         truncate_middle(text, max_width, max_lines, measure)
@@ -604,6 +702,44 @@ mod tests {
         );
         assert_eq!(greedy_wrap("", 10.0, &count), [""]);
         assert_eq!(greedy_wrap("   ", 10.0, &count), [""]);
+    }
+
+    #[test]
+    fn soft_hyphens_show_only_where_a_line_ends() {
+        let text = "Donau\u{AD}dampf\u{AD}schiff";
+        assert_eq!(greedy_wrap(text, 17.0, &count), ["Donaudampfschiff"]);
+        assert_eq!(greedy_wrap(text, 11.0, &count), ["Donaudampf-", "schiff"]);
+        assert_eq!(
+            greedy_wrap(text, 10.0, &count),
+            ["Donau-", "dampf-", "schiff"]
+        );
+        // a hyphen has to fit as well
+        assert_eq!(
+            greedy_wrap(text, 5.0, &count),
+            ["Donau", "dampf", "schif", "f"]
+        );
+        assert_eq!(
+            balanced_wrap(text, 2, None, &count),
+            ["Donaudampf-", "schiff"]
+        );
+        assert_eq!(
+            balanced_wrap("\u{AD}auf\u{AD} dem\u{AD}", 2, None, &count),
+            ["auf", "dem"]
+        );
+        assert_eq!(truncate_end(text, 8.0, &count), "Donauda…");
+        assert_eq!(truncate_middle(text, 8.0, 1, &count), ["Dona…iff"]);
+    }
+
+    /// A line can be narrower than a shorter one that ends in a hyphen.
+    #[test]
+    fn a_hyphen_wider_than_the_next_letters() {
+        let wide = |s: &str| s.chars().map(|c| if c == '-' { 3.0 } else { 1.0 }).sum();
+        let text = "ab\u{AD}c\u{AD}defg";
+        assert_eq!(greedy_wrap("ab\u{AD}c", 3.0, &wide), ["abc"]);
+        assert_eq!(greedy_wrap(text, 5.0, &wide), ["ab-", "cdefg"]);
+        assert_eq!(greedy_wrap(text, 6.0, &wide), ["abc-", "defg"]);
+        assert_eq!(balanced_wrap(text, 2, None, &wide), ["ab-", "cdefg"]);
+        assert_eq!(balanced_wrap("ab\u{AD}c d", 2, None, &wide), ["abc", "d"]);
     }
 
     #[test]
@@ -761,5 +897,50 @@ mod tests {
             .map(|v| v.lines)
             .collect();
         assert_eq!(unbounded, [vec!["a", "b"]]);
+    }
+
+    #[test]
+    fn long_texts_are_measured_a_few_times_over() {
+        let words = "lorem ipsum dolor sit amet ".repeat(400);
+        let measured = std::cell::Cell::new(0);
+        let measure = |s: &str| {
+            measured.set(measured.get() + s.len());
+            s.len() as f64
+        };
+        let most = 0.6 * words.len() as f64;
+        let runs: [&dyn Fn(); 5] = [
+            &|| drop(extra_wrap_variants(&words, 3, &measure)),
+            &|| drop(greedy_wrap(&words, 40.0, &measure)),
+            &|| drop(greedy_wrap(&"x".repeat(words.len()), 40.0, &measure)),
+            &|| drop(truncate_end(&words, most, &measure)),
+            &|| drop(truncate_middle(&words, most, 1, &measure)),
+        ];
+        for (i, run) in runs.iter().enumerate() {
+            measured.set(0);
+            run();
+            let times = measured.get() / words.len();
+            assert!(times < 20, "run {i} measured the text {times} times over");
+        }
+    }
+
+    /// Host measurements that break the rule that a longer line is not narrower.
+    #[test]
+    fn any_widths_end_the_searches() {
+        let text = "aa b ccc dd e ffff g";
+        let letters = |lines: Vec<String>| lines.concat().replace(' ', "");
+        for odd in [0.0, -1.0, f64::NAN, f64::INFINITY, 3.0] {
+            let measure = |s: &str| match s.len() {
+                3 | 6 | 9 => odd,
+                n => n as f64,
+            };
+            for n in 1..5 {
+                let lines = balanced_wrap(text, n, None, &measure);
+                assert_eq!(letters(lines), "aabcccddeffffg");
+                truncate_middle(text, 6.0, n, &measure);
+            }
+            assert_eq!(letters(greedy_wrap(text, 6.0, &measure)), "aabcccddeffffg");
+            assert!(truncate_end(text, 6.0, &measure).ends_with('…'));
+        }
+        assert_eq!(truncate_end("", 6.0, &|_: &str| f64::NAN), "…");
     }
 }

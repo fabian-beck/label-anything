@@ -43,18 +43,14 @@
 <g transform="rotate(25.63 378.49 202.72)">
 <text x="366.12 372.27 378.49 384.54" y="205.14" font-size="10" stroke="#ffffff" stroke-width="2.5" stroke-linejoin="round" paint-order="stroke" fill="#000000">gRPC</text>
 </g>
-<g transform="rotate(-95.7 483.44 170.66)">
-<text x="468.07 473.51 478.59 484.23 490.41 494.02" y="173.9" font-size="10" stroke="#ffffff" stroke-width="2.5" stroke-linejoin="round" paint-order="stroke" fill="#000000">events</text>
-</g>
+<text x="455.71 461.15 466.23 471.87 478.05 481.66" y="175.14" font-size="10" stroke="#ffffff" stroke-width="2.5" stroke-linejoin="round" paint-order="stroke" fill="#000000">events</text>
 <g transform="rotate(-14.63 383.24 293.24)">
 <text x="368.93 376.79 380.92 383.5 387.11 392.75" y="296.88" font-size="10" stroke="#ffffff" stroke-width="2.5" stroke-linejoin="round" paint-order="stroke" fill="#000000">writes</text>
 </g>
 <g transform="rotate(16.73 172.04 293.2)">
 <text x="158.98 162.91 168.55 174.16 180.31" y="296.95" font-size="10" stroke="#ffffff" stroke-width="2.5" stroke-linejoin="round" paint-order="stroke" fill="#000000">reads</text>
 </g>
-<g transform="rotate(-96.36 253.06 240.77)">
-<text x="238.75 246.61 250.74 253.32 256.93 262.57" y="244.41" font-size="10" stroke="#ffffff" stroke-width="2.5" stroke-linejoin="round" paint-order="stroke" fill="#000000">writes</text>
-</g>
+<text x="227.77 235.63 239.76 242.34 245.95 251.59" y="245.63" font-size="10" stroke="#ffffff" stroke-width="2.5" stroke-linejoin="round" paint-order="stroke" fill="#000000">writes</text>
 </g>
 <g class="unplaced" stroke="#d62728" stroke-width="1.2" stroke-linecap="round">
 </g>

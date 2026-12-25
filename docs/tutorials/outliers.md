@@ -1,8 +1,9 @@
 # Label the outliers of a chart
 
-The chart is an image, `scatter.png` (800 × 600 px). It shows 300 classes of a code base,
-size against coupling, with a trend line and axes. `outliers.csv` lists the 20 outliers in
-canvas pixels (origin top left, y down):
+The chart is an image, [`scatter.png`](gh:examples/tutorials/data/scatter.png) (800 × 600 px).
+It shows 300 classes of a code base, size against coupling, with a trend line and axes.
+[`outliers.csv`](gh:examples/tutorials/data/outliers.csv) lists the 20 outliers in canvas
+pixels (origin top left, y down):
 
 ```text
 --8<-- "examples/tutorials/data/outliers.csv:1:4"
@@ -38,8 +39,7 @@ canvas pixels (origin top left, y down):
     --8<-- "examples/tutorials/c/outliers.c:place"
     ```
 
-    `read_file` loads the file into a string
-    ([the complete program](gh:examples/tutorials/c/outliers.c)).
+    `read_file` loads the file into a string.
 
 === "Go"
 
@@ -59,8 +59,12 @@ canvas pixels (origin top left, y down):
     --8<-- "examples/tutorials/cli/outliers.sh:json"
     ```
 
-The C and Go programs read the problem as JSON from `outliers.json`. The others build the
-same problem from the CSV file:
+The complete programs are on GitHub, such as
+[`Outliers.java`](gh:examples/tutorials/java/Outliers.java),
+[`outliers.c`](gh:examples/tutorials/c/outliers.c) and
+[`main.go`](gh:examples/tutorials/go/outliers/main.go). Those in C and Go read the problem as
+JSON from [`outliers.json`](gh:examples/tutorials/data/outliers.json). The others build the same
+problem from the CSV file:
 
 ```json
 --8<-- "examples/tutorials/data/outliers.json:1:8"
@@ -90,9 +94,9 @@ EventClient covers a bit of the trend line, which costs less than a leader.
 * **Let the engine choose the outliers.** Pass every point, with
   `priority=la.Priority.outlierness()` and `max_labels=15`. The
   [matplotlib helper](../getting-started/python.md#matplotlib) does this.
-* **Never touch the dots.** `avoid={"ink": "hard"}` makes the ink a hard obstacle. Labels
-  without a free place beside their dot get leaders
-  ([labels over an image](raster-backgrounds.md)).
+* **Never touch the dots.** `avoid={"ink": "hard"}` makes the ink a hard obstacle. Give the
+  size of the dots as well, such as `mark=la.Mark.circle(5)`: a label then stands beside its
+  dot, or on a leader if no place there is free ([labels over an image](raster-backgrounds.md)).
 * **An SVG chart.** Dots, lines and text of an SVG become separate obstacle classes, each
   with its own weight ([labels over an SVG chart](svg-background.md)).
 * **Data coordinates.** `transform` maps data units to pixels, and `y_axis: "up"` flips

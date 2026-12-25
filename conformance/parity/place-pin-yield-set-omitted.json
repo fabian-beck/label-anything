@@ -176,7 +176,7 @@
       "iterations": 2018,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 29,
+      "candidates": 70,
       "omission_order": [
         "c",
         "a"

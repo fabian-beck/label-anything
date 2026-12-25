@@ -22,9 +22,11 @@ const V = String.raw`\d+\.\d+\.\d+`;
 const PLACES = [
   // Rust: the workspace version and the versions of the path dependencies; the lock file
   ["rust/Cargo.toml", String.raw`(\[workspace\.package\]\nversion = ")(${V})`, 1],
-  ["rust/Cargo.toml", String.raw`(path = "crates/[a-z-]+", version = ")(${V})`, 7],
-  ["rust/crates/la-wasm/Cargo.toml", String.raw`(path = "\.\./label-anything", version = ")(${V})`, 1],
+  ["rust/Cargo.toml", String.raw`(path = "crates/[a-z-]+", version = "=)(${V})`, 7],
+  ["rust/crates/la-wasm/Cargo.toml", String.raw`(path = "\.\./label-anything", version = "=)(${V})`, 1],
   ["rust/Cargo.lock", String.raw`(name = "label-anything(?:-[a-z]+)?"\nversion = ")(${V})`, 11],
+  ...["rust/crates/label-anything/README.md", "docs/getting-started/rust.md"].map((f) => [
+    f, String.raw`(label-anything = ")(${V})`, 1]),
   // npm: the packages, their dependencies on each other, the lock file, the constants
   ...["core", "text", "svg", "raster", "cli", "wasm-adapter", "playground"].map((p) => [
     `ts/packages/${p}/package.json`, String.raw`(^\s*"version": ")(${V})`, 1]),
@@ -38,16 +40,22 @@ const PLACES = [
   ["ts/packages/wasm-adapter/src/api.ts", String.raw`(VERSION = ")(${V})`, 1],
   ["ts/packages/wasm-adapter/test/init-browser.test.ts", String.raw`(VERSION\)\.toBe\(")(${V})`, 1],
   ["ts/packages/wasm-adapter/browser/smoke.pw.mjs", String.raw`(version\)\.toBe\(")(${V})`, 1],
+  // C: the constant, and the shared library's name on Linux, which `build.rs` sets
+  ["rust/crates/la-capi/include/label_anything.h", String.raw`(LA_VERSION ")(${V})`, 1],
+  ...[".github/workflows/ci.yml", "docs/reference/c-go.md"].map((f) => [
+    f, String.raw`(liblabelanything\.so\.)(${V})`, null]),
   // Python helpers (the wheel takes its version from the crate); they need the engine at
   // their own version
   ["bindings/python-extras/pyproject.toml", String.raw`(^version = ")(${V})`, 1],
   ["bindings/python-extras/src/label_anything_extras/__init__.py", String.raw`(^__version__ = ")(${V})`, 1],
   ["bindings/python-extras/pyproject.toml", String.raw`("label-anything==)(${V})`, 1],
-  // Java: the artifact, and the JAR's file name wherever a command names it
+  // Java: the artifact, the constant, and the JAR's file name wherever a command names it
   ["bindings/java/pom.xml", String.raw`(<artifactId>label-anything</artifactId>\s*<version>)(${V})`, 1],
+  ["bindings/java/src/main/java/io/github/fabianbeck/labelanything/NativeLibrary.java", String.raw`(VERSION = ")(${V})`, 1],
   ...[".github/workflows/ci.yml", "docs/getting-started/java.md", "examples/java/README.md",
     "examples/java/Main.java", "examples/tutorials/java/GettingStarted.java",
-    "examples/tutorials/java/Outliers.java", "examples/tutorials/run.py"].map((f) => [
+    "examples/tutorials/java/Outliers.java", "examples/tutorials/java/Java2D.java",
+    "examples/tutorials/run.py"].map((f) => [
     f, String.raw`(label-anything-)(${V})(?=(?:-jni)?\.jar)`, null]),
   ["docs/getting-started/java.md", String.raw`(<version>)(${V})`, 1],
   ["docs/getting-started/java.md", String.raw`(-Dversion=)(${V})`, 1],

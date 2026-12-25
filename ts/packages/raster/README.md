@@ -35,8 +35,9 @@ per class for `classmap`. It never throws. Decoding throws a `RasterError` with 
 
 * **PNG**: `decode`, with a decoder of its own.
 * **JPEG and WebP**: only `decodeAsync`, with the decoder of the platform (browsers, web
-  workers, Deno). These decoders differ slightly, and so can the grids. In Node.js, decode
-  the image with a library of your choice and pass the pixels to `rgbaFromBytes`.
+  workers, Deno), which also turns a photo upright by its EXIF orientation. These decoders
+  differ slightly, and so can the grids. In Node.js, decode the image with a library of
+  your choice, let it apply the orientation, and pass the pixels to `rgbaFromBytes`.
 * **Raw RGBA**: `rgbaFromBytes` and `rgbaFromBase64`.
 
 MIT License.

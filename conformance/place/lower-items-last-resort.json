@@ -1,0 +1,74 @@
+{
+  "kind": "place",
+  "name": "with lower_items soft a label covers the mark of a less important item only where it finds no other place",
+  "$comment": "Beside its mark the hub's label would hide the minor item's, and cost less than a leader. That is its last resort (spec §4.4, §10.1): the ladder finds it a place on a leader.",
+  "problem": {
+    "canvas": {
+      "width": 200,
+      "height": 80
+    },
+    "placement": {
+      "models": [
+        "adjacent"
+      ],
+      "position_order": [
+        "right"
+      ]
+    },
+    "degrade": [
+      "distant",
+      "omit"
+    ],
+    "items": [
+      {
+        "id": "hub",
+        "anchor": {
+          "type": "point",
+          "x": 60,
+          "y": 50
+        },
+        "label": {
+          "type": "text",
+          "text": "Hub"
+        },
+        "priority": 2.0
+      },
+      {
+        "id": "minor",
+        "anchor": {
+          "type": "point",
+          "x": 86,
+          "y": 50
+        },
+        "label": {
+          "type": "text",
+          "text": "Minor"
+        },
+        "priority": 1.0,
+        "placement": {
+          "offset": 8
+        }
+      }
+    ],
+    "avoid": {
+      "label": {
+        "lower_items": 0.01
+      }
+    }
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 2,
+    "model": {
+      "hub": "distant",
+      "minor": "adjacent"
+    },
+    "has_leader": {
+      "hub": true,
+      "minor": false
+    }
+  }
+}

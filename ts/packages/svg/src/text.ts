@@ -12,7 +12,9 @@ type Op =
   | { k: "y"; v: number }
   | { k: "dx"; v: number }
   | { k: "dy"; v: number }
-  | { k: "run"; text: string; style: Computed };
+  | { k: "run"; text: string; style: Computed }
+  /** The `textLength` of an element whose ops start at `from`. */
+  | { k: "length"; from: number; v: number };
 
 function collapse(t: string, preserve: boolean, state: { lastSpace: boolean }): string {
   if (preserve) {
@@ -43,6 +45,7 @@ function collect(r: Renderer, i: number, style: Computed, ctx: Ctx, ops: Op[], s
     const v = docAttr(doc, i, name);
     return v === undefined ? null : parseFirstLength(v);
   };
+  const from = ops.length;
   const x = first("x");
   if (x !== null) ops.push({ k: "x", v: resolveLength(x, fs, ctx.vw) });
   const y = first("y");
@@ -64,6 +67,32 @@ function collect(r: Renderer, i: number, style: Computed, ctx: Ctx, ops: Op[], s
     if (cs.display_none) continue;
     collect(r, child, cs, ctx, ops, state, depth + 1);
   }
+  const length = first("textLength");
+  if (length !== null) {
+    const v = resolveLength(length, fs, ctx.vw);
+    if (v > 0 && Number.isFinite(v)) ops.push({ k: "length", from, v });
+  }
+}
+
+/** The widths of the runs in `ops`, by index. */
+function widthsOf(r: Renderer, ops: readonly Op[]): number[] {
+  const widths: number[] = new Array<number>(ops.length).fill(0);
+  ops.forEach((op, k) => {
+    if (op.k === "run") {
+      const st = op.style;
+      let w = r.measure(op.text, st.font_size, firstFamily(st.font_family), st.font_weight);
+      w += st.letter_spacing * [...op.text].length;
+      w += st.word_spacing * (op.text.split(" ").length - 1);
+      if (w >= 0 && Number.isFinite(w)) widths[k] = w;
+    } else if (op.k === "length") {
+      let sum = 0;
+      for (let i = op.from; i < k; i++) sum += widths[i]!;
+      if (sum <= 0) return;
+      const ratio = op.v / sum;
+      for (let i = op.from; i < k; i++) widths[i]! *= ratio;
+    }
+  });
+  return widths;
 }
 
 interface RunBox {
@@ -107,11 +136,12 @@ export function layoutText(r: Renderer, i: number, ctx: Ctx, ctm: Affine, style:
     break;
   }
 
+  const widths = widthsOf(r, ops);
   const chunks: Chunk[] = [];
   let x = 0;
   let y = 0;
   let newChunk = true;
-  for (const op of ops) {
+  for (const [k, op] of ops.entries()) {
     switch (op.k) {
       case "x":
         x = op.v;
@@ -130,11 +160,11 @@ export function layoutText(r: Renderer, i: number, ctx: Ctx, ctm: Affine, style:
       case "run": {
         const st = op.style;
         if (newChunk || chunks.length === 0) {
-          chunks.push({ start: x, end: x, anchor: st.anchor, runs: [] });
+          const turned = { start: "end", middle: "middle", end: "start" } as const;
+          chunks.push({ start: x, end: x, anchor: st.rtl ? turned[st.anchor] : st.anchor, runs: [] });
           newChunk = false;
         }
-        let w = r.measure(op.text, st.font_size, firstFamily(st.font_family), st.font_weight);
-        if (!(w >= 0 && Number.isFinite(w))) w = 0;
+        const w = widths[k]!;
         const a = r.ascent * st.font_size;
         const d = r.descent * st.font_size;
         let top: number;

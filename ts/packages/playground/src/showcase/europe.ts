@@ -282,7 +282,7 @@ export class Europe implements Example {
       else if (!this.#places.has(p.id)) set(text, { fill: COUNTRY_TEXT, stroke: "none" });
     },
   };
-  readonly motion = { duration: 260, appearDelay: 150, holdTime: 250, moveDelay: 200 };
+  readonly motion = { duration: 260, appearDelay: 150, holdTime: 250, moveDelay: 200, fans: "follow" as const };
 
   view: View = { k: 1, x: 0, y: 0 };
   #lands: Land[];
@@ -745,7 +745,7 @@ export class Europe implements Example {
    * middle or out on a leader with that middle.
    */
   anchorOf(p: Placement): readonly number[] | undefined {
-    return p.placed && p.box && p.model === "internal" && !this.#places.has(p.id) ? [p.box.x + p.box.w / 2, p.box.y + p.box.h / 2] : p.anchor;
+    return p.placed && p.model === "internal" && !this.#places.has(p.id) ? [p.box.x + p.box.w / 2, p.box.y + p.box.h / 2] : p.anchor;
   }
 
   /** The caption counts the names in view: more cities and rivers come as the map is zoomed. */
@@ -771,7 +771,7 @@ export class Europe implements Example {
     for (const p of result.placements) {
       const a = this.anchorOf(p);
       if (a) this.#base.set(p.id, [(a[0]! - v.x) / v.k, (a[1]! - v.y) / v.k]);
-      if (p.placed && p.box && a) this.#labels.set(p.id, [p.box.x - a[0]!, p.box.y - a[1]!, p.box.w, p.box.h]);
+      if (p.placed && a) this.#labels.set(p.id, [p.box.x - a[0]!, p.box.y - a[1]!, p.box.w, p.box.h]);
       else this.#labels.delete(p.id);
     }
   }

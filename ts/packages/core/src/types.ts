@@ -12,6 +12,8 @@ export type {
   LabelResult,
   Leader,
   Issue,
+  OmittedLabel,
+  PlacedLabel,
   PlaceOptions,
   Point,
   Polyline,

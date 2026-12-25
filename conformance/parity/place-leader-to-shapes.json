@@ -1,0 +1,269 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 280,
+      "height": 120
+    },
+    "leaders": {
+      "style": "angles",
+      "angles": [
+        45
+      ]
+    },
+    "placement": {
+      "models": [
+        "distant"
+      ],
+      "min_distance": 20,
+      "max_distance": 20
+    },
+    "items": [
+      {
+        "id": "circle",
+        "anchor": {
+          "type": "point",
+          "x": 40,
+          "y": 90
+        },
+        "label": {
+          "type": "box",
+          "width": 26,
+          "height": 26,
+          "padding": 0,
+          "shape": "circle"
+        }
+      },
+      {
+        "id": "diamond",
+        "anchor": {
+          "type": "point",
+          "x": 120,
+          "y": 90
+        },
+        "label": {
+          "type": "box",
+          "width": 30,
+          "height": 30,
+          "padding": 0,
+          "shape": "polygon",
+          "polygon": [
+            [
+              15,
+              0
+            ],
+            [
+              30,
+              15
+            ],
+            [
+              15,
+              30
+            ],
+            [
+              0,
+              15
+            ]
+          ]
+        }
+      },
+      {
+        "id": "rounded",
+        "anchor": {
+          "type": "point",
+          "x": 200,
+          "y": 90
+        },
+        "label": {
+          "type": "box",
+          "width": 40,
+          "height": 22,
+          "padding": 0,
+          "shape": "rounded:6"
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "circle",
+        "placed": true,
+        "box": {
+          "x": 52.809397513308966,
+          "y": 51.19060248669099,
+          "w": 26.0,
+          "h": 26.0
+        },
+        "anchor": [
+          40.0,
+          90.0
+        ],
+        "anchor_side": "distant",
+        "model": "distant",
+        "parts": [
+          {
+            "type": "box",
+            "box": {
+              "x": 52.809397513308966,
+              "y": 51.19060248669099,
+              "w": 26.0,
+              "h": 26.0
+            }
+          }
+        ],
+        "leader": {
+          "points": [
+            [
+              42.4748737341529,
+              87.52512626584706
+            ],
+            [
+              56.61700935788385,
+              73.38299064211611
+            ]
+          ],
+          "style": "angles",
+          "port": [
+            56.61700935788385,
+            73.38299064211611
+          ]
+        },
+        "cost": 2.0166666666666666,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "diamond",
+        "placed": true,
+        "box": {
+          "x": 129.11700935788386,
+          "y": 50.88299064211614,
+          "w": 30.0,
+          "h": 30.0
+        },
+        "anchor": [
+          120.0,
+          90.0
+        ],
+        "anchor_side": "distant",
+        "model": "distant",
+        "parts": [
+          {
+            "type": "box",
+            "box": {
+              "x": 129.11700935788386,
+              "y": 50.88299064211614,
+              "w": 30.0,
+              "h": 30.0
+            }
+          }
+        ],
+        "leader": {
+          "points": [
+            [
+              122.47487373415291,
+              87.52512626584709
+            ],
+            [
+              136.61700935788386,
+              73.38299064211614
+            ]
+          ],
+          "style": "angles",
+          "port": [
+            136.61700935788386,
+            73.38299064211614
+          ]
+        },
+        "cost": 2.0166666666666666,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        }
+      },
+      {
+        "id": "rounded",
+        "placed": true,
+        "box": {
+          "x": 214.85965004500318,
+          "y": 53.14034995499685,
+          "w": 40.0,
+          "h": 22.0
+        },
+        "anchor": [
+          200.0,
+          90.0
+        ],
+        "anchor_side": "distant",
+        "model": "distant",
+        "parts": [
+          {
+            "type": "box",
+            "box": {
+              "x": 214.85965004500318,
+              "y": 53.14034995499685,
+              "w": 40.0,
+              "h": 22.0
+            }
+          }
+        ],
+        "leader": {
+          "points": [
+            [
+              202.47487373415294,
+              87.52512626584709
+            ],
+            [
+              216.6170093578839,
+              73.38299064211614
+            ]
+          ],
+          "style": "angles",
+          "port": [
+            216.6170093578839,
+            73.38299064211614
+          ]
+        },
+        "cost": 2.0166666666666666,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 2
+        }
+      }
+    ],
+    "stats": {
+      "placed": 3,
+      "total": 3,
+      "placed_weighted": 1.0,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 3000,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 24,
+      "omission_order": [],
+      "priority_inversions": 0,
+      "total_cost": 6.05,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 94,
+        "rows": 40,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

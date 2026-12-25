@@ -536,7 +536,7 @@
       "iterations": 10150,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 327,
+      "candidates": 321,
       "omission_order": [
         "d8",
         "d1"

@@ -1,5 +1,6 @@
 // Paint values: whether something is painted and with which alpha. Mirrors color.rs.
 
+import { findTop } from "./css.js";
 import { asciiLower, parseNumber } from "./num.js";
 
 export type PaintSpec =
@@ -126,6 +127,8 @@ export function parsePaint(s: string): PaintSpec | null {
     }
     return { k: "url", id, fallback };
   }
-  const a = parseColorAlpha(t);
+  // of the colours of the two themes the light one
+  const light = asciiLower(t.slice(0, 11)) === "light-dark(";
+  const a = parseColorAlpha(light ? trimAscii(t.slice(11, findTop(t, 11, ",)"))) : t);
   return a === null ? null : { k: "color", alpha: a };
 }

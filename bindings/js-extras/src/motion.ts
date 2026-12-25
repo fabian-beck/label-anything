@@ -5,7 +5,8 @@
  * * a shown label that the solver moved stays where it is until the new place has held
  *   for `moveDelay`, so a label moves at most about once per `moveDelay`, and not at all
  *   when the solver soon puts it back; it moves at once when a label shown at its new
- *   place needs the room or when it covers the anchor of another item (a dragged node);
+ *   place needs the room, when it covers the anchor of another item (a dragged node) or
+ *   when its text has changed;
  * * a label that moves a little glides to its new place; one that jumps further (to the
  *   other side of its point, onto a leader) fades out where it is and fades in at the new
  *   place instead of sweeping across the drawing;
@@ -31,26 +32,27 @@
  * ```
  *
  * Positions are kept relative to each label's anchor (`placement.anchor`, which results
- * report, or the point the host gives), so the labels move with their points between solves; labels in a column (fan
- * and boundary labels) stay where the column is, their leaders follow the points. Moves
- * follow a critically damped spring (no overshoot; a move that is retargeted mid-way bends
- * smoothly into the new one); fades are linear. The engine's results stay as they are
- * (every one free of overlaps); only what is drawn, and when, changes.
+ * report, or the point the host gives), so the labels move with their points between solves,
+ * and turn with a line whose direction the host gives. Boundary labels, and those of a fan
+ * unless `fans` says otherwise, stay where their column is, and their leaders follow the
+ * points. Moves follow a critically damped spring (no overshoot; a move that is retargeted
+ * mid-way bends smoothly into the new one); fades are linear. The engine's results stay as
+ * they are (every one free of overlaps); only what is drawn, and when, changes.
  */
-import type { LabelResult } from "@label-anything/core";
+import type { LabelResult, Leader, PlacedLabel } from "@label-anything/core";
 import { leadersOf } from "./render.js";
-import type { Anchors } from "./stable.js";
+import { moved, type Anchor, type Anchors } from "./stable.js";
 
-type Placement = LabelResult["placements"][number];
-type Leader = NonNullable<Placement["leader"]>;
-type TextInfo = NonNullable<Placement["text"]>;
+type TextInfo = NonNullable<PlacedLabel["text"]>;
 type Pt = [number, number];
-type Box = [number, number, number, number];
+
+const ORIGIN: Anchor = [0, 0];
 
 export interface MotionOptions {
   /**
-   * Transition time in ms (default 300): moves settle and fades complete within it. 0 draws
-   * every result as it is (no delays, no collision fading either).
+   * Transition time in ms (default 300, or 1 for a user who prefers reduced motion, so that
+   * labels change at once): moves settle and fades complete within it. 0 draws every result
+   * as it is: without the delays, and with labels that meet drawn over each other.
    */
   duration?: number;
   /** Fade in the labels of the first result too (default `false`: they appear at once). */
@@ -68,8 +70,8 @@ export interface MotionOptions {
   holdTime?: number;
   /**
    * A shown label that the solver moved stays where it is until the new place has held
-   * this long (ms; default 500), unless a label at its new place needs the room or it
-   * covers the anchor of another item.
+   * this long (ms; default 500), unless a label at its new place needs the room, it covers
+   * the anchor of another item or its text has changed.
    */
   moveDelay?: number;
   /** Of two labels that meet, the less important one fades out (default `true`). */
@@ -79,6 +81,12 @@ export interface MotionOptions {
    * (default 2; `Infinity`: always glide).
    */
   jump?: number;
+  /**
+   * The labels of a fan while their points move: `"stay"` (default) leaves the column where it
+   * is, and only the leaders follow, as points that move by themselves need it; `"follow"` moves
+   * each label with its point, like all others, as a view needs it that is moved and zoomed.
+   */
+  fans?: "stay" | "follow";
 }
 
 /** The labels as they are drawn at one moment. */
@@ -88,7 +96,7 @@ export interface MotionFrame {
    * attached), including the labels that are fading out (as placed). Labels waiting to
    * appear or hidden by a collision are left out.
    */
-  result: LabelResult;
+  result: Omit<LabelResult, "placements"> & { placements: PlacedLabel[] };
   /** Opacity per label id, for labels fading in or out (absent: 1). */
   opacity: Map<string, number>;
   /** Opacity of the leaders per label id, for leaders fading out (absent: the label's). */
@@ -97,11 +105,12 @@ export interface MotionFrame {
 
 /**
  * A place to move to: the placement, the anchor it was solved for, the box relative to it
- * (to the canvas for labels in a column: `fixed`).
+ * (to the canvas for labels in a column: `fixed`). It is seen from an anchor whose direction
+ * is level: so are the box and the rotation in `p`.
  */
 interface Target {
-  p: Placement;
-  a: Pt;
+  p: PlacedLabel;
+  a: Anchor;
   fixed: boolean;
   tOff: Pt;
   tSize: Pt;
@@ -110,9 +119,9 @@ interface Target {
 interface Label {
   id: string;
   /** The placement drawn: the target, or the last one while the label fades out. */
-  p: Placement;
+  p: PlacedLabel;
   /** The anchor `p` was placed for. */
-  a: Pt;
+  a: Anchor;
   /** Placed in the latest result. */
   live: boolean;
   /** Priority rank of the latest placement (0 = most important). */
@@ -151,25 +160,29 @@ interface Label {
   tSize: Pt;
   opacity: number;
   /** Leaders of the previous placement that fade out (the new one has none). */
-  old: { leaders: Leader[]; a: Pt; box: Pt; size: Pt } | null;
+  old: { leaders: Leader[]; a: Anchor; box: Pt; size: Pt } | null;
   oldOpacity: number;
 }
 
-function anchorOf(p: Placement, anchors: Anchors | undefined): Pt {
+function anchorOf(p: PlacedLabel, anchors: Anchors | undefined): Anchor {
   // the host's point for the label first: it is the one `frame` gets later
   const a = anchors?.get(p.id);
-  if (a) return [a[0], a[1]];
+  if (a) return [...a];
   // without an anchor the box stays where it is
   return p.anchor ? [p.anchor[0], p.anchor[1]] : [0, 0];
 }
 
-function targetOf(p: Placement, anchors: Anchors | undefined): Target {
+/** `columns`: the models whose labels stay where they are while the points move; the leaders follow them. */
+function targetOf(p: PlacedLabel, anchors: Anchors | undefined, columns: ReadonlySet<unknown>): Target {
   const a = anchorOf(p, anchors);
-  const b = p.box!;
-  // a column stays where it is while the points move; the leaders follow them
-  const fixed = p.model === "fan" || p.model === "boundary";
-  const o = fixed ? [0, 0] : a;
-  return { p, a, fixed, tOff: [b.x - o[0], b.y - o[1]], tSize: [b.w, b.h] };
+  const fixed = columns.has(p.model);
+  const { box, rotation } = moved({ box: p.box, rotation: p.rotation }, fixed ? ORIGIN : a, ORIGIN);
+  return { p: rotation === p.rotation ? p : { ...p, rotation }, a, fixed, tOff: [box.x, box.y], tSize: [box.w, box.h] };
+}
+
+/** Where a label whose box is at `off` from its anchor is while that is at `a`. */
+function spotOf(l: { p: PlacedLabel; fixed: boolean }, [x, y]: Pt, [w, h]: Pt, a: Anchor) {
+  return moved({ box: { x, y, w, h }, rotation: l.p.rotation }, ORIGIN, l.fixed ? ORIGIN : a);
 }
 
 /** A label's offset `o` in the frame of target `t` (relative to its anchor, or to the canvas). */
@@ -178,7 +191,17 @@ function inFrame(l: { fixed: boolean }, o: Pt, t: Target): Pt {
   return t.fixed ? [o[0] + t.a[0], o[1] + t.a[1]] : [o[0] - t.a[0], o[1] - t.a[1]];
 }
 
-const rankOf = (p: Placement): number => p.priority?.rank ?? Number.POSITIVE_INFINITY;
+/** The texts of a label or of its parts, line by line. */
+const linesOf = (p: PlacedLabel): string => (p.parts ?? [p]).map((q) => q.text?.lines.join("\n")).join("\n");
+
+/** Whether the text of an item has changed, not only how the solver wraps or shortens it. */
+function reworded(p: PlacedLabel, q: PlacedLabel): boolean {
+  const word = (r: PlacedLabel) => linesOf(r).replace(/\s/g, "");
+  const own = (r: PlacedLabel) => (r.parts ?? [r]).every((s) => !s.text || s.text.used === "original");
+  return own(p) && own(q) && word(p) !== word(q);
+}
+
+const rankOf = (p: PlacedLabel): number => p.priority?.rank ?? Number.POSITIVE_INFINITY;
 
 /** One spring component: exact solution of the critically damped oscillator over `dt`. */
 function spring(x: Pt, v: Pt, target: Pt, dt: number, w: number): void {
@@ -202,15 +225,15 @@ const settled = (x: Pt, v: Pt, t: Pt) => x[0] === t[0] && x[1] === t[1] && v[0] 
 
 function scaleText(t: TextInfo, s: number): TextInfo {
   if (s === 1) return t;
-  const out: TextInfo = {
+  const scaled = (v: readonly number[]) => v.map((x) => x * s);
+  return {
     ...t,
     font_size: t.font_size * s,
-    baseline_offsets: t.baseline_offsets.map((b) => b * s),
+    baseline_offsets: scaled(t.baseline_offsets),
+    line_widths: scaled(t.line_widths),
+    x_offset: t.x_offset * s,
+    x_offsets: scaled(t.x_offsets),
   };
-  if (t.x_offset !== undefined) out.x_offset = t.x_offset * s;
-  if (t.x_offsets) out.x_offsets = t.x_offsets.map((x) => x * s);
-  if (t.line_widths) out.line_widths = t.line_widths.map((w) => w * s);
-  return out;
 }
 
 /**
@@ -220,7 +243,7 @@ function scaleText(t: TextInfo, s: number): TextInfo {
  * the box glides: it stays at its distance from the anchor, and is exact again when the
  * box arrives (`boxTo`).
  */
-function moveLeader(l: Leader, a: Pt, aRef: Pt, box: Pt, boxRef: Pt, s: Pt, boxTo: Pt): Leader {
+function moveLeader(l: Leader, a: Anchor, aRef: Anchor, box: Pt, boxRef: Pt, s: Pt, boxTo: Pt): Leader {
   const onBox = (q: readonly number[], b: Pt = box): [number, number] => [
     b[0] + (q[0]! - boxRef[0]) * s[0],
     b[1] + (q[1]! - boxRef[1]) * s[1],
@@ -250,67 +273,56 @@ function moveLeader(l: Leader, a: Pt, aRef: Pt, box: Pt, boxRef: Pt, s: Pt, boxT
 /** How long (ms) two labels of the latest result may overlap before the less important one gives way. */
 const MEET = 150;
 
-/** Boxes accepted so far, bucketed for overlap queries. */
+/** The place of a label, or a point (without a size), with the id of its item. */
+interface Box {
+  id: string;
+  /** The center. */
+  x: number;
+  y: number;
+  /** Half the size. */
+  w: number;
+  h: number;
+  /** The direction of the lines: cosine and sine of the rotation. */
+  c: number;
+  s: number;
+}
+
+/** How far a box reaches from its center in the direction (`dx`, `dy`). */
+const reach = (b: Box, dx: number, dy: number): number => b.w * Math.abs(dx * b.c + dy * b.s) + b.h * Math.abs(dy * b.c - dx * b.s);
+
+/** Whether two boxes overlap by more than 1 px, seen along the sides of each. */
+function overlap(a: Box, b: Box): boolean {
+  const meet = (dx: number, dy: number) => Math.abs((b.x - a.x) * dx + (b.y - a.y) * dy) < reach(a, dx, dy) + reach(b, dx, dy) - 1;
+  return meet(a.c, a.s) && meet(-a.s, a.c) && meet(b.c, b.s) && meet(-b.s, b.c);
+}
+
+/** Boxes, bucketed for overlap queries. */
 class BoxGrid {
   #cells = new Map<number, Box[]>();
   static readonly CELL = 64;
 
-  #keys(b: Box, f: (k: number) => void): void {
-    const c = BoxGrid.CELL;
-    const x0 = Math.floor(b[0] / c);
-    const y0 = Math.floor(b[1] / c);
-    const x1 = Math.floor((b[0] + b[2]) / c);
-    const y1 = Math.floor((b[1] + b[3]) / c);
-    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) f(x * 73856093 + y * 19349663);
+  /** Whether `f` is true for a cell that the box may touch. */
+  static #some(b: Box, f: (k: number) => boolean): boolean {
+    const cell = (v: number) => Math.floor(v / BoxGrid.CELL);
+    const [w, h] = [reach(b, 1, 0), reach(b, 0, 1)];
+    for (let x = cell(b.x - w); x <= cell(b.x + w); x++) {
+      for (let y = cell(b.y - h); y <= cell(b.y + h); y++) if (f(x * 73856093 + y * 19349663)) return true;
+    }
+    return false;
   }
 
   add(b: Box): void {
-    this.#keys(b, (k) => {
+    BoxGrid.#some(b, (k) => {
       const list = this.#cells.get(k);
       if (list) list.push(b);
       else this.#cells.set(k, [b]);
+      return false;
     });
   }
 
-  /** Overlaps an accepted box by more than `tol` px in both directions. */
-  hits(b: Box, tol: number): boolean {
-    let hit = false;
-    this.#keys(b, (k) => {
-      if (hit) return;
-      for (const o of this.#cells.get(k) ?? []) {
-        if (b[0] < o[0] + o[2] - tol && o[0] < b[0] + b[2] - tol && b[1] < o[1] + o[3] - tol && o[1] < b[1] + b[3] - tol) {
-          hit = true;
-          return;
-        }
-      }
-    });
-    return hit;
-  }
-}
-
-/** Anchor points, bucketed: does a box cover one, other than the label's own? */
-class PointGrid {
-  #cells = new Map<number, [string, number, number][]>();
-  static readonly CELL = 64;
-
-  add(id: string, x: number, y: number): void {
-    const k = Math.floor(x / PointGrid.CELL) * 73856093 + Math.floor(y / PointGrid.CELL) * 19349663;
-    const list = this.#cells.get(k);
-    if (list) list.push([id, x, y]);
-    else this.#cells.set(k, [[id, x, y]]);
-  }
-
-  /** A point other than `own` lies inside the box, more than 1 px from its edges. */
-  covers(b: Box, own: string): boolean {
-    const c = PointGrid.CELL;
-    for (let x = Math.floor(b[0] / c); x <= Math.floor((b[0] + b[2]) / c); x++) {
-      for (let y = Math.floor(b[1] / c); y <= Math.floor((b[1] + b[3]) / c); y++) {
-        for (const [id, px, py] of this.#cells.get(x * 73856093 + y * 19349663) ?? []) {
-          if (id !== own && px > b[0] + 1 && px < b[0] + b[2] - 1 && py > b[1] + 1 && py < b[1] + b[3] - 1) return true;
-        }
-      }
-    }
-    return false;
+  /** Whether the box overlaps one that was added, other than its item's own. */
+  hits(b: Box): boolean {
+    return BoxGrid.#some(b, (k) => this.#cells.get(k)?.some((o) => o.id !== b.id && overlap(o, b)) ?? false);
   }
 }
 
@@ -323,9 +335,12 @@ export class LabelMotion {
   #moveDelay: number;
   #collisions: boolean;
   #jump: number;
+  #columns: ReadonlySet<unknown>;
   #labels = new Map<string, Label>();
   #first = true;
+  /** The time of the motion (ms): the host's, or `#ahead` of it once that has jumped back. */
   #t = 0;
+  #ahead = 0;
   #result: LabelResult | undefined;
   /** Hidden labels may be clear after a new result: the next frame checks. */
   #check = false;
@@ -333,7 +348,7 @@ export class LabelMotion {
   #heldSince = Infinity;
 
   constructor(options: MotionOptions = {}) {
-    this.#duration = Math.max(0, options.duration ?? 300);
+    this.#duration = Math.max(0, options.duration ?? (globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 1 : 300));
     // a critically damped spring is within 2 % of its target after ω·t = 6: (1 + 6)·e⁻⁶
     this.#omega = this.#duration > 0 ? 6 / this.#duration : 0;
     this.#fadeInFirst = options.fadeInFirst ?? false;
@@ -343,6 +358,7 @@ export class LabelMotion {
     this.#moveDelay = on ? Math.max(0, options.moveDelay ?? 500) : 0;
     this.#collisions = on && (options.collisions ?? true);
     this.#jump = options.jump ?? 2;
+    this.#columns = new Set(options.fans === "follow" ? ["boundary"] : ["boundary", "fan"]);
   }
 
   /** The latest result passed to `target`. */
@@ -358,8 +374,18 @@ export class LabelMotion {
       if (!settled(l.off, l.vel, l.tOff) || !settled(l.size, l.vsize, l.tSize)) return true;
       // fading, or waiting to appear
       if (l.opacity !== (l.blocked ? 0 : 1)) return true;
+      // waiting to give way to a label it has met
+      if (l.hitSince !== Infinity && !l.blocked && this.#heldSince === Infinity) return true;
     }
     return false;
+  }
+
+  /**
+   * Whether there is a label of this id: also one that has left the results and has not faded
+   * out yet, which goes with its anchor until then.
+   */
+  has(id: string): boolean {
+    return this.#labels.has(id);
   }
 
   /**
@@ -370,19 +396,19 @@ export class LabelMotion {
    * area to the name's own middle, which keeps it in place on a map that is zoomed.
    */
   target(result: LabelResult, anchors?: Anchors, now: number = performance.now()): void {
-    this.#advance(now);
+    now = this.#advance(now);
     const instant = this.#duration === 0 || (this.#first && !this.#fadeInFirst);
     this.#first = false;
     this.#result = result;
     const seen = new Set<string>();
     for (const p of result.placements) {
-      if (!p.placed || !p.box) continue;
+      if (!p.placed) continue;
       seen.add(p.id);
-      const t = targetOf(p, anchors);
+      const t = targetOf(p, anchors, this.#columns);
       const l = this.#labels.get(p.id);
       if (!l) {
         this.#labels.set(p.id, {
-          id: p.id, p, a: t.a, live: true, rank: rankOf(p), born: instant ? -Infinity : now, gone: Infinity,
+          id: p.id, p: t.p, a: t.a, live: true, rank: rankOf(p), born: instant ? -Infinity : now, gone: Infinity,
           shown: instant ? now : Infinity, blocked: false, hitSince: Infinity, waits: false, clear: -Infinity,
           released: false, pend: null, pendSince: 0, next: null, nextSince: 0,
           fixed: t.fixed, off: [...t.tOff], vel: [0, 0], tOff: t.tOff, size: [...t.tSize], vsize: [0, 0], tSize: t.tSize,
@@ -425,16 +451,17 @@ export class LabelMotion {
   rebase(from: Anchors, to: Anchors): void {
     for (const l of this.#labels.values()) {
       const [a, b] = [from.get(l.id), to.get(l.id)];
-      if (!a || !b || (a[0] === b[0] && a[1] === b[1])) continue;
-      const d: Pt = [a[0] - b[0], a[1] - b[1]];
-      const back = (p: Pt): Pt => [p[0] - d[0], p[1] - d[1]];
-      const on = (o: Pt, fixed: boolean): Pt => (fixed ? o : [o[0] + d[0], o[1] + d[1]]);
-      l.a = back(l.a);
-      l.off = on(l.off, l.fixed);
-      l.tOff = on(l.tOff, l.fixed);
+      if (!a || !b || (a[0] === b[0] && a[1] === b[1] && a[2] === b[2])) continue;
+      const back = (p: Anchor): Anchor => [p[0] - a[0] + b[0], p[1] - a[1] + b[1], (p[2] ?? 0) - (a[2] ?? 0) + (b[2] ?? 0)];
+      const on = <T extends Target>(t: T, off = t.tOff, size = t.tSize): T => {
+        const { box, rotation } = moved(spotOf(t, off, size, a), t.fixed ? ORIGIN : b, ORIGIN);
+        return { ...t, p: { ...t.p, rotation }, a: back(t.a), tOff: [box.x, box.y] };
+      };
+      l.off = on(l, l.off, l.size).tOff;
+      Object.assign(l, on(l));
       if (l.old) l.old = { ...l.old, a: back(l.old.a) };
-      if (l.pend) l.pend = { ...l.pend, a: back(l.pend.a), tOff: on(l.pend.tOff, l.pend.fixed) };
-      if (l.next) l.next = { ...l.next, a: back(l.next.a), tOff: on(l.next.tOff, l.next.fixed) };
+      if (l.pend) l.pend = on(l.pend);
+      if (l.next) l.next = on(l.next);
     }
   }
 
@@ -446,7 +473,7 @@ export class LabelMotion {
    */
   hold(on: boolean, now: number = performance.now()): void {
     if (on === (this.#heldSince !== Infinity)) return;
-    this.#advance(now);
+    now = this.#advance(now);
     this.#heldSince = on ? now : Infinity;
   }
 
@@ -457,7 +484,7 @@ export class LabelMotion {
    * rest, where no later result can undo a change.
    */
   settle(now: number = performance.now()): void {
-    this.#advance(now);
+    now = this.#advance(now);
     this.#heldSince = Infinity;
     for (const l of this.#labels.values()) {
       if (!l.live) {
@@ -471,14 +498,18 @@ export class LabelMotion {
     }
   }
 
-  /** A place from the solver: taken at once, or after `moveDelay` while the label is shown. */
+  /**
+   * A place from the solver: taken at once, or after `moveDelay` while the label is shown,
+   * unless it says something else by now.
+   */
   #offer(l: Label, t: Target, now: number): void {
     const same =
       l.fixed === t.fixed &&
       Math.hypot(t.tOff[0] - l.tOff[0], t.tOff[1] - l.tOff[1]) <= 0.5 &&
       Math.abs(t.tSize[0] - l.tSize[0]) <= 0.5 &&
       Math.abs(t.tSize[1] - l.tSize[1]) <= 0.5;
-    if (same || l.next || l.opacity <= 0 || (this.#moveDelay === 0 && this.#heldSince === Infinity)) {
+    const delay = reworded(l.p, t.p) ? 0 : this.#moveDelay;
+    if (same || l.next || l.opacity <= 0 || (delay === 0 && this.#heldSince === Infinity)) {
       l.pend = null;
       this.#retarget(l, t, now);
       return;
@@ -520,12 +551,13 @@ export class LabelMotion {
   #glide(l: Label, t: Target): void {
     const had = leadersOf(l.p);
     if (had.length && !leadersOf(t.p).length && l.opacity > 0) {
-      l.old = { leaders: had, a: l.a, box: [l.p.box!.x, l.p.box!.y], size: [l.p.box!.w, l.p.box!.h] };
+      l.old = { leaders: had, a: l.a, box: [l.p.box.x, l.p.box.y], size: [l.p.box.w, l.p.box.h] };
       l.oldOpacity = 1;
     } else if (leadersOf(t.p).length) {
       l.old = null;
       l.oldOpacity = 0;
     }
+    const relined = linesOf(l.p) !== linesOf(t.p);
     l.p = t.p;
     l.a = t.a;
     // into the frame of the new place (to or from a column)
@@ -533,6 +565,14 @@ export class LabelMotion {
     l.fixed = t.fixed;
     l.tOff = t.tOff;
     l.tSize = t.tSize;
+    if (!relined) return; // `frame` scales the text with the size
+    // other lines have their size at once: the box grows or shrinks away from the point
+    for (const i of [0, 1] as const) {
+      const at = ((l.fixed ? l.a[i] : 0) - l.off[i]) / (l.size[i] || 1);
+      l.off[i] += (l.size[i] - l.tSize[i]) * Math.min(Math.max(at, 0), 1);
+    }
+    l.size = [...l.tSize];
+    l.vsize = [0, 0];
   }
 
   /** The opacity a label is heading for at `now`, and since when (ms). */
@@ -554,23 +594,21 @@ export class LabelMotion {
    * anchors' current positions (default: where the latest result placed them).
    */
   frame(anchors?: Anchors, now: number = performance.now()): MotionFrame {
-    this.#advance(now);
+    now = this.#advance(now);
     const opacity = new Map<string, number>();
     const leaderOpacity = new Map<string, number>();
-    const fading: Placement[] = [];
-    const live: Placement[] = [];
+    const fading: PlacedLabel[] = [];
+    const live: PlacedLabel[] = [];
     const labels = [...this.#labels.values()];
     const at = new Map(labels.map((l) => [l, anchors?.get(l.id)]));
-    const anchor = (l: Label): Pt => {
-      const cur = at.get(l);
-      return cur ? [cur[0], cur[1]] : l.a;
-    };
+    const anchor = (l: Label): Anchor => at.get(l) ?? l.a;
     if (this.#collisions && this.#heldSince === Infinity) {
-      const points = new PointGrid();
+      const points = new BoxGrid();
+      const add = (id: string, [x, y]: Anchor) => points.add({ id, x, y, w: 0, h: 0, c: 1, s: 0 });
       // (which only labels at an older place and lingering ones must keep off)
       if (labels.some((l) => l.pend || !l.live)) {
-        if (anchors) for (const [id, a] of anchors) points.add(id, a[0], a[1]);
-        else for (const l of labels) points.add(l.id, l.a[0], l.a[1]);
+        if (anchors) for (const [id, a] of anchors) add(id, a);
+        else for (const l of labels) add(l.id, l.a);
       }
       this.#collide(anchor, points, now);
       this.#check = false;
@@ -578,13 +616,12 @@ export class LabelMotion {
     for (const l of labels) {
       if (l.opacity <= 0) continue;
       const a = anchor(l);
-      const o: Pt = l.fixed ? [0, 0] : a;
-      const box: Pt = [o[0] + l.off[0], o[1] + l.off[1]];
-      const boxTo: Pt = [o[0] + l.tOff[0], o[1] + l.tOff[1]];
-      const pb = l.p.box!;
+      const pb = l.p.box;
       const s: Pt = [l.size[0] / (pb.w || 1), l.size[1] / (pb.h || 1)];
-      const out: Placement = { ...l.p, box: { x: box[0], y: box[1], w: l.size[0], h: l.size[1] } };
-      out.anchor = [a[0], a[1]];
+      const spot = spotOf(l, l.off, l.size, a);
+      const end = spotOf(l, l.tOff, l.tSize, a).box;
+      const [box, boxTo]: [Pt, Pt] = [[spot.box.x, spot.box.y], [end.x, end.y]];
+      const out: PlacedLabel = { ...l.p, ...spot, anchor: [a[0], a[1]] };
       if (l.p.text) out.text = scaleText(l.p.text, s[1]);
       if (l.p.parts) {
         out.parts = l.p.parts.map((part) => {
@@ -628,7 +665,7 @@ export class LabelMotion {
    * A label that has not started to fade in waits until the labels that make way for it
    * have faded out.
    */
-  #collide(at: (l: Label) => Pt, points: PointGrid, now: number): void {
+  #collide(at: (l: Label) => Anchor, points: BoxGrid, now: number): void {
     const contenders: Label[] = [];
     for (const l of this.#labels.values()) {
       if (l.opacity > 0 || (l.live && !l.next && (l.shown !== Infinity || now - l.born >= this.#delay))) contenders.push(l);
@@ -636,10 +673,11 @@ export class LabelMotion {
     const group = (l: Label) => (!l.live || l.next ? 2 : l.pend ? 1 : 0);
     contenders.sort((a, b) => group(a) - group(b) || a.rank - b.rank || a.shown - b.shown || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     // labels of the latest result claim the place they glide to, the others the one they are at
-    const claim = (l: Label, a: Pt): Box => {
-      const [o, s] = l.live && !l.next ? [l.tOff, l.tSize] : [l.off, l.size];
-      const base = l.fixed ? [0, 0] : a;
-      return [base[0]! + o[0], base[1]! + o[1], s[0], s[1]];
+    const claim = (l: Label, a: Anchor): Box => {
+      const { box, rotation = 0 } = l.live && !l.next ? spotOf(l, l.tOff, l.tSize, a) : spotOf(l, l.off, l.size, a);
+      const r = (rotation * Math.PI) / 180;
+      const [w, h] = [box.w / 2, box.h / 2];
+      return { id: l.id, x: box.x + w, y: box.y + h, w, h, c: Math.cos(r), s: Math.sin(r) };
     };
     const grid = new BoxGrid();
     const leaving = new BoxGrid();
@@ -647,7 +685,7 @@ export class LabelMotion {
     for (const l of contenders) {
       const a = at(l);
       let box = claim(l, a);
-      if (l.pend && (grid.hits(box, 1) || points.covers(box, l.id))) {
+      if (l.pend && (grid.hits(box) || points.hits(box))) {
         // its old place is needed, or covers another item: it moves to the new one now
         this.#adopt(l, now);
         if (l.next) {
@@ -655,13 +693,13 @@ export class LabelMotion {
           continue;
         }
         box = claim(l, a);
-      } else if (!l.live && points.covers(box, l.id)) {
+      } else if (!l.live && points.hits(box)) {
         // a lingering label that covers another item goes
         l.released = true;
         if (l.opacity > 0) leaving.add(box);
         continue;
       }
-      const hit = grid.hits(box, 1);
+      const hit = grid.hits(box);
       if (!hit || (l.live && !l.next && !l.blocked && now - Math.min(l.hitSince, now) < MEET)) {
         // free, or two labels of the latest result that met only just now: a new solve
         // usually separates them before they have to give way
@@ -679,7 +717,7 @@ export class LabelMotion {
       else if (!l.live) l.released = true;
       if (l.opacity > 0) leaving.add(box);
     }
-    for (const [l, box] of claimed) l.waits = l.opacity === 0 && leaving.hits(box, 1);
+    for (const [l, box] of claimed) l.waits = l.opacity === 0 && leaving.hits(box);
   }
 
   /** Ends every transition: labels at their targets, gone ones removed. */
@@ -717,10 +755,17 @@ export class LabelMotion {
     l.oldOpacity = 0;
   }
 
-  #advance(now: number): void {
-    const dt = Math.max(0, now - this.#t);
-    this.#t = Math.max(this.#t, now);
-    if (dt === 0 || this.#duration === 0) return;
+  /**
+   * Moves the labels on to `now`, the time of the host, and returns that of the motion: it
+   * goes on from where it is when the host's jumps back by more than a second, as in a replay.
+   * (The time stamp of a frame is always a little behind the clock.)
+   */
+  #advance(now: number): number {
+    if (this.#t - now - this.#ahead > 1000) this.#ahead = this.#t - now;
+    now = Math.max(this.#t, now + this.#ahead);
+    const dt = now - this.#t;
+    this.#t = now;
+    if (dt === 0 || this.#duration === 0) return now;
     const fade = dt / this.#duration;
     for (const l of [...this.#labels.values()]) {
       const moves = l.pendSince + this.#moveDelay;
@@ -750,5 +795,6 @@ export class LabelMotion {
       }
       if (!l.live && l.opacity <= 0 && (l.released || now - l.gone >= this.#hold)) this.#labels.delete(l.id);
     }
+    return now;
   }
 }

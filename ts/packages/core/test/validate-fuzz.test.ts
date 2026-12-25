@@ -22,17 +22,23 @@ const SAMPLE = JSON.parse(readFileSync(`${CONF}problems/presets-map.json`, "utf8
 
 const plain = (r: Report): Report => JSON.parse(JSON.stringify(r));
 
-/** The invariants every report satisfies: valid iff no errors, issues sorted and deduplicated. */
+/**
+ * The invariants every report satisfies: valid iff no errors, issues sorted and
+ * deduplicated, and at most 1,000 of them before the entry that says there are more.
+ */
 function wellFormed(r: Report): void {
   expect(r.valid).toBe(r.errors.length === 0);
-  for (const list of [r.errors, r.warnings]) {
+  for (const all of [r.errors, r.warnings]) {
+    const last = all.at(-1);
+    const list = last?.pointer === "" && last.code === "limit" ? all.slice(0, -1) : all;
+    expect(list.length).toBeLessThanOrEqual(1000);
     for (let i = 1; i < list.length; i++) {
       const a = list[i - 1]!;
       const b = list[i]!;
       const c = compareCodePoints(a.pointer, b.pointer) || compareCodePoints(a.code, b.code);
       expect(c, JSON.stringify([a, b])).toBeLessThan(0);
     }
-    for (const e of list) {
+    for (const e of all) {
       expect(typeof e.pointer).toBe("string");
       expect(e.code.length).toBeGreaterThan(0);
       expect(e.message.length).toBeGreaterThan(0);

@@ -20,10 +20,8 @@ not a labeler's own settings:
   placement/unlabeled-points).
 - **Points covered** by labels other than their own, whatever the avoidance settings, and
   labels nearer than the engine's spacing.
-- **Clutter**: the edge density that labels and leaders add, which predicts how complex a
-  picture looks and how clutter slows visual search (Mack & Oliva 2004; Rosenholtz, Li &
-  Nakano 2007; Henderson, Chanceaux & Smith 2009; Chu et al. 2025). Never counted
-  as better or worse, since more labels add clutter.
+- **Clutter**: the edge density that labels and leaders add, for how full a picture looks.
+  Never counted as better or worse, since more labels add clutter.
 - **Leader disorder**: how much a leader differs from the three nearest in direction, length
   and the line its label stands on, which makes a picture look chaotic. It is local, so a
   fan that turns little by little counts as ordered. The engine lowers the same quantity
@@ -40,14 +38,3 @@ The regression suite and its comparison with an earlier run use these measures; 
 comparison with other tools uses only those without an engine threshold (ADR
 project/benchmark-scope). The clutter measure agrees with the edge density of the rendered
 labels and leaders (r = 0.991), the number of labels much less (r = 0.601).
-
-## References
-- Chu, Qiu, Ling, Jiang, Laramee, Sedlmair, Chen (2025). What makes a visualization image
-  complex? *IEEE Transactions on Visualization and Computer Graphics*.
-  [doi:10.1109/TVCG.2025.3633827](https://doi.org/10.1109/TVCG.2025.3633827)
-- Henderson, Chanceaux, Smith (2009). The influence of clutter on real-world scene search.
-  *Journal of Vision* 9(1):32. [doi:10.1167/9.1.32](https://doi.org/10.1167/9.1.32)
-- Mack, Oliva (2004). Computational estimation of visual complexity. Object, Perception,
-  Attention, and Memory (OPAM) 2004.
-- Rosenholtz, Li, Nakano (2007). Measuring visual clutter. *Journal of Vision* 7(2):17.
-  [doi:10.1167/7.2.17](https://doi.org/10.1167/7.2.17)

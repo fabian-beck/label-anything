@@ -40,34 +40,39 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// A failed solve: validation errors or a problem that cannot be prepared.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct PlaceError {
     pub errors: Vec<Issue>,
 }
 
-/// One line per error (`pointer code: message`), without a trailing newline.
+/// One line per error, without a trailing newline.
 impl std::fmt::Display for PlaceError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         for (k, e) in self.errors.iter().enumerate() {
             if k > 0 {
                 writeln!(f)?;
             }
-            write!(
-                f,
-                "{} {}: {}",
-                if e.pointer.is_empty() {
-                    "/"
-                } else {
-                    &e.pointer
-                },
-                e.code,
-                e.message
-            )?;
+            write!(f, "{e}")?;
         }
         Ok(())
     }
 }
 
 impl std::error::Error for PlaceError {}
+
+impl From<Vec<Issue>> for PlaceError {
+    fn from(errors: Vec<Issue>) -> PlaceError {
+        PlaceError { errors }
+    }
+}
+
+impl From<model::BuildError> for PlaceError {
+    fn from(e: model::BuildError) -> PlaceError {
+        PlaceError {
+            errors: vec![Issue::new(e.pointer, &e.code, e.message)],
+        }
+    }
+}
 
 /// Grid data for debug rendering (only built when `output.debug_svg` is set).
 pub struct DebugData {
@@ -85,24 +90,20 @@ pub struct DebugData {
 pub fn place(problem: &Value, env: &dyn Env) -> Result<Value, PlaceError> {
     let report = validate::validate(problem);
     if !report.valid {
-        return Err(PlaceError {
-            errors: report.errors,
-        });
+        return Err(report.errors.into());
     }
     place_validated(problem, env, report.warnings).map(|(r, _)| r)
 }
 
 /// Solve a problem that already passed `validate` (its warnings are passed through) and,
-/// when `output.debug_svg` is set, return grid data for rendering.
+/// when `output.debug_svg` is set, return the model and grid data for rendering.
 pub fn place_validated(
     problem: &Value,
     env: &dyn Env,
     warnings: Vec<Issue>,
-) -> Result<(Value, Option<DebugData>), PlaceError> {
+) -> Result<(Value, Option<(model::Model, DebugData)>), PlaceError> {
     let t0 = env.now_ms();
-    let mut m = model::build(problem, env).map_err(|e| PlaceError {
-        errors: vec![Issue::new(e.pointer, &e.code, e.message)],
-    })?;
+    let mut m = model::build(problem, env)?;
     m.warnings.extend(warnings);
     let owned_fonts = labels::user_fonts(&mut m, problem, env).map_err(|(p, msg)| PlaceError {
         errors: vec![Issue::new(p, "invalid_value", msg)],
@@ -116,7 +117,8 @@ pub fn place_validated(
         env,
         shaping: &m.shaping,
     };
-    let missing = labels::missing_glyphs(&measurer, &m.items);
+    let mut font_warnings = labels::unknown_fonts(&measurer, problem, &m.items);
+    font_warnings.extend(labels::missing_glyphs(&measurer, &m.items));
     let mut variants: Vec<Vec<labels::Variant>> = m
         .items
         .iter()
@@ -125,7 +127,7 @@ pub fn place_validated(
     let pri = priority::compute(&m, problem, &variants, env);
     // font classes (spec §9.4): the priorities stay those of the nominal sizes
     m.font_class = priority::font_classes(&m, &pri);
-    m.warnings.extend(missing);
+    m.warnings.extend(font_warnings);
     m.key_level = pri.prio.iter().map(|p| p.key).collect();
     for ((item, class), v) in m.items.iter_mut().zip(&m.font_class).zip(&mut variants) {
         if let Some(c) = class.map(|k| m.font_classes[k]) {
@@ -149,31 +151,7 @@ pub fn place_validated(
     if !min_font.is_finite() {
         min_font = m.default_em;
     }
-    // the grids cover the working extent: it must be finite and not too finely divided
-    let (ew, eh) = (m.extent.w(), m.extent.h());
-    if !(ew.is_finite() && eh.is_finite()) {
-        return Err(PlaceError {
-            errors: vec![Issue::new(
-                "",
-                "limit",
-                format!("the working extent ({ew} × {eh} px) is not finite"),
-            )],
-        });
-    }
-    let cells = obstacles::grid_cells(&m, obstacles::grid_cell(&m, min_font));
-    if cells > obstacles::MAX_GRID_CELLS {
-        return Err(PlaceError {
-            errors: vec![Issue::new(
-                "/solver/grid_cell",
-                "limit",
-                format!(
-                    "the grid would have {cells} cells (at most {}): use a larger solver.grid_cell",
-                    obstacles::MAX_GRID_CELLS
-                ),
-            )],
-        });
-    }
-    let mut obs = obstacles::prepare(&m, min_font);
+    let mut obs = obstacles::prepare(&m, min_font).map_err(|e| PlaceError { errors: vec![e] })?;
     obs.set_points_rule(&m, &variants, generate::slider_boxes);
     obs.set_lower_rule(&m, &variants);
     let t1 = env.now_ms();
@@ -182,6 +160,7 @@ pub fn place_validated(
     let t2 = env.now_ms();
     env.progress("greedy", 0.0);
     solver::greedy::run(&mut s);
+    s.first.clone_from(&s.state.placed);
     let t3 = env.now_ms();
     use model::opts::Effort;
     // pinned labels (spec §10.1): the solve only adds labels around them, in the greedy pass
@@ -190,7 +169,7 @@ pub fn place_validated(
     let steps = (m.solver.time_budget_ms * solver::local::STEPS_PER_MS) as u64;
     let search = !pinned && m.solver.effort != Effort::Low && m.items.len() > 1 && steps > 0;
     let deadline = if t0 > 0.0 || env.now_ms() > 0.0 {
-        env.now_ms() + 3.0 * m.solver.guard_ms()
+        env.now_ms() + 10.0 * m.solver.guard_ms()
     } else {
         0.0
     };
@@ -214,7 +193,7 @@ pub fn place_validated(
             solver::repair::boundary_fill(&mut s);
             built = Some(s.state.placed.clone());
         }
-        solver::repair::priority_repair(&mut s);
+        solver::repair::priority_repair(&mut s, (!search).then_some(deadline));
         if !search || s.state.placed == searched {
             break;
         }
@@ -223,10 +202,7 @@ pub fn place_validated(
     s.iterations = local.steps;
     if search {
         solver::align::align_pass(&mut s);
-        if !pri.sets.is_empty() {
-            // (the moves can leave a `keep_with` set without labels places that it did not have)
-            solver::repair::priority_repair(&mut s);
-        }
+        solver::repair::priority_repair(&mut s, Some(deadline));
     }
     let strategy = if search { "local" } else { "greedy" };
     let t4 = env.now_ms();
@@ -270,7 +246,7 @@ pub fn place_validated(
     if let Some(st) = res.get_mut("stats") {
         st["runtime_ms"] = Value::from(env.now_ms() - t0);
     }
-    Ok((res, debug))
+    Ok((res, debug.map(|d| (m, d))))
 }
 
 /// The examples of the README are tested with the documentation.

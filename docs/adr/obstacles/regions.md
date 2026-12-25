@@ -12,7 +12,8 @@ same.
 ## Decision
 - **Regions** are named by selector in SVG sources and by `region` in vector layers; the
   rest of the canvas is open space (spec §4.8). An item's home is `item.region`, else the
-  region under its reference point.
+  region under its reference point, however small: on the grid alone, the name of a state
+  smaller than a cell would belong into the country around it.
 - **Three costs**: for a box across borders, for its area in other items' regions, and per
   border a leader crosses.
 - **One hard rule**: an area's label (internal ones aside) and any

@@ -1,0 +1,198 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 200,
+      "height": 80
+    },
+    "placement": {
+      "models": [
+        "adjacent"
+      ],
+      "position_order": [
+        "right"
+      ]
+    },
+    "degrade": [
+      "distant",
+      "omit"
+    ],
+    "items": [
+      {
+        "id": "hub",
+        "anchor": {
+          "type": "point",
+          "x": 60,
+          "y": 50
+        },
+        "label": {
+          "type": "text",
+          "text": "Hub"
+        },
+        "priority": 2.0
+      },
+      {
+        "id": "minor",
+        "anchor": {
+          "type": "point",
+          "x": 86,
+          "y": 50
+        },
+        "label": {
+          "type": "text",
+          "text": "Minor"
+        },
+        "priority": 1.0,
+        "placement": {
+          "offset": 8
+        }
+      }
+    ],
+    "avoid": {
+      "label": {
+        "lower_items": 0.01
+      }
+    }
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "hub",
+        "placed": true,
+        "box": {
+          "x": 89.10220527410553,
+          "y": 25.10547188049967,
+          "w": 27.28800000000001,
+          "h": 12.839999999999996
+        },
+        "anchor": [
+          60.0,
+          50.0
+        ],
+        "anchor_side": "distant",
+        "model": "distant",
+        "text": {
+          "lines": [
+            "Hub"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            23.688
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              63.233578363789505,
+              48.660607986722184
+            ],
+            [
+              89.10220527410553,
+              37.94547188049967
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            89.10220527410553,
+            37.94547188049967
+          ]
+        },
+        "cost": 2.5031812094486114,
+        "degrade_steps": [
+          "distant"
+        ],
+        "priority": {
+          "tier": 0,
+          "score": 2.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "minor",
+        "placed": true,
+        "box": {
+          "x": 96.0,
+          "y": 43.718,
+          "w": 37.21199999999999,
+          "h": 12.563999999999993
+        },
+        "anchor": [
+          86.0,
+          50.0
+        ],
+        "anchor_side": "right",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Minor"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.643999999999998
+          ],
+          "line_widths": [
+            33.612
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.19999999999999998,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 1.0,
+          "rank": 1
+        }
+      }
+    ],
+    "stats": {
+      "placed": 2,
+      "total": 2,
+      "placed_weighted": 1.0,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 2012,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 42,
+      "omission_order": [],
+      "priority_inversions": 0,
+      "total_cost": 2.7031812094486116,
+      "degraded": {
+        "distant": 1
+      },
+      "grid": {
+        "cell": 3.0,
+        "cols": 67,
+        "rows": 27,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

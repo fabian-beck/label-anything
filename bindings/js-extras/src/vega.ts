@@ -13,16 +13,18 @@
  *                   "avoidMarks": ["trend"], "priority": "datum.datum.population" }] }
  * ```
  *
- * Like `label`, it works on a text mark with reactive geometry (`from.data` = the labeled
- * mark) and writes `x`, `y`, `opacity`, `align` and `baseline` (`as`). With `leaders`, it
- * also writes `leaderPath` (SVG path data, for a `path` mark on the text mark's data).
- * Avoided marks become vector obstacles with their mark name as class. Vega draws the
- * text items as encoded, so labels are moved but never wrapped or shrunk (the ladder
- * leaves out `wrap`, `truncate` and `shrink`).
+ * Like `label`, it works on a text mark with reactive geometry (`from.data` = the labeled mark)
+ * and writes `x`, `y`, `opacity`, `align` and `baseline` (`as`). With `leaders`, it also writes
+ * `leaderPath` (SVG path data, for a `path` mark on the text mark's data). Avoided marks become
+ * obstacles in the shape that Vega draws, with their mark name as class. `options` takes further
+ * fields of the problem as JSON, such as `{"avoid": {"label": {"trend": 0.5}}}`. Vega draws the
+ * text items as encoded, so labels are moved but never wrapped or shrunk (the ladder leaves out
+ * `wrap`, `truncate` and `shrink`).
  */
-import type { FontSpec, LabelProblem, LabelResult, VectorLayer } from "@label-anything/core";
+import type { FontSpec, LabelProblem, LabelResult } from "@label-anything/core";
 import { isPromiseLike, resolveEngine, type AnyEngine, type Engine } from "./engine.js";
-import { buildProblem, keepHostText, obstacleClass, placeOptionsOf, resolveFont, type LabelOptions, type PointAnchor } from "./options.js";
+import { checkOptions } from "./check.js";
+import { avoidByClass, buildProblem, checkHelper, classesOf, keepHostText, placeOptionsOf, priorityOf, resolveFont, SHARED, type LabelOptions, type PointAnchor } from "./options.js";
 import { leaderPath, leadersOf, lineStart } from "./render.js";
 
 /** The parts of the `vega` module used here. */
@@ -31,6 +33,8 @@ export interface VegaLike {
   Transform: { call(self: unknown, value: unknown, params: unknown): void; prototype: object };
   inherits(child: unknown, parent: unknown, members?: object): unknown;
   textMetrics?: { width(item: object, text: string): number };
+  /** How Vega draws each type of mark in SVG; a `nested` one has a single element for all of its items. */
+  Marks: Record<string, { tag: string; nested: boolean; attr(emit: (name: string, value: unknown) => void, item: object): void }>;
 }
 
 export interface VegaTransformDefaults {
@@ -64,6 +68,8 @@ const OUTPUT = ["x", "y", "opacity", "align", "baseline"];
 
 /** Registers the `labelAnything` transform in `vega` (call once). */
 export function registerVegaTransform(vega: VegaLike, defaults: VegaTransformDefaults = {}): void {
+  checkOptions("registerVegaTransform", defaults, { engine: ["object"], options: ["object"] });
+  checkHelper("registerVegaTransform: options", defaults.options ?? {}, SHARED);
   function LabelAnything(this: unknown, params: unknown) {
     vega.Transform.call(this, null, params);
   }
@@ -77,7 +83,8 @@ export function registerVegaTransform(vega: VegaLike, defaults: VegaTransformDef
       { name: "avoidMarks", type: "data", array: true },
       { name: "avoidBaseMark", type: "boolean", default: true },
       { name: "radius", type: "number" },
-      { name: "padding", type: "number", default: 0 },
+      { name: "canvasPadding", type: "number" },
+      { name: "padding", type: "number" }, // (of Vega's `label` transform: here an error, which says what to write)
       { name: "preset", type: "string" },
       { name: "leaders", type: "string" },
       { name: "options", type: "string" },
@@ -140,24 +147,21 @@ function layout(
   if (typeof params.preset === "string") opts.preset = params.preset as LabelProblem["preset"];
   if (typeof params.leaders === "string") opts.leaders = params.leaders === "none" ? false : (params.leaders as LabelOptions["leaders"]);
   if (params.leaders === undefined && opts.leaders === undefined) opts.leaders = false;
-  if (typeof params.padding === "number") opts.padding = params.padding;
+  if (typeof params.padding === "number") {
+    throw new TypeError('labelAnything: there is no parameter "padding": "canvasPadding" keeps the labels off the edge of the view; the space around each text is "defaults": {"padding": …} in "options"');
+  }
+  if (typeof params.canvasPadding === "number") opts.canvasPadding = params.canvasPadding;
   if (typeof params.options === "string" && params.options) {
-    Object.assign(opts, { problem: { ...opts.problem, ...(JSON.parse(params.options) as Partial<LabelProblem>) } });
+    // (its `avoid` is the helper's option: the avoided marks stay hard unless it says otherwise)
+    const { avoid, ...problem } = JSON.parse(params.options) as Partial<LabelProblem>;
+    Object.assign(opts, { problem: { ...opts.problem, ...problem } }, avoid && { avoid });
   }
 
   // Priority: a field accessor, else the sort comparator's order (first = most important).
-  const prio = new Map<SceneItem, number>();
   const field = params.priority as ((d: unknown) => unknown) | undefined;
   const sort = params.sort as ((a: unknown, b: unknown) => number) | undefined;
-  if (typeof field === "function") {
-    for (const t of texts) {
-      const v = Number(field(t));
-      if (Number.isFinite(v)) prio.set(t, v);
-    }
-  } else if (typeof sort === "function") {
-    const order = texts.slice().sort((a, b) => sort(a.datum ?? a, b.datum ?? b));
-    order.forEach((t, k) => prio.set(t, order.length - k));
-  }
+  const order = typeof sort === "function" ? texts.slice().sort((a, b) => sort(a.datum ?? a, b.datum ?? b)) : [];
+  const rank = new Map(order.map((t, k) => [t, order.length - k]));
 
   const first = texts[0]!;
   const font = resolveFont({ family: first.font ?? "sans-serif", size: first.fontSize ?? 11 });
@@ -180,26 +184,31 @@ function layout(
       };
     }
     const item: LabelProblem["items"][number] = { id: String(i), anchor: mark ? { ...anchor, mark } : { ...anchor }, label };
-    const p = prio.get(t);
+    const p = typeof field === "function" ? priorityOf(field(t), `text "${text}"`) : rank.get(t);
     if (p !== undefined) item.priority = p;
     items.push(item);
   });
 
-  const vectors: VectorLayer[] = [];
-  const avoid = (params.avoidMarks as SceneItem[][] | undefined) ?? [];
-  avoid.forEach((markItems, k) => {
-    const layer = obstacleLayer(markItems, k);
-    if (layer) vectors.push(layer);
-  });
+  const svg: { source: string; classes: { selector: string; class: string }[] }[] = [];
+  const avoided = (params.avoidMarks as SceneItem[][] | undefined) ?? [];
+  const names = avoided.map((markItems, k) => markItems[0]?.mark?.name ?? `avoid${k}`);
+  const classes = classesOf(names);
   // Avoided marks are hard by default (as in Vega's label transform).
   const hard: Record<string, "hard"> = {};
-  for (const v of vectors) if (v.class !== undefined) hard[v.class] = "hard";
-  if (!opts.avoid) opts.avoid = { label: hard };
-  else opts.avoid = { ...opts.avoid, label: { ...hard, ...opts.avoid.label } };
+  avoided.forEach((markItems, k) => {
+    const id = classes.get(names[k]!)!;
+    const drawn = svgOf(vega, markItems);
+    if (!drawn) return;
+    const source = `<svg xmlns="http://www.w3.org/2000/svg" width="${size[0]}" height="${size[1]}" fill="none">${drawn}</svg>`;
+    svg.push({ source, classes: [{ selector: "*", class: id }] });
+    hard[id] = "hard";
+  });
+  const costs = avoidByClass(opts.avoid, classes);
+  opts.avoid = { ...costs, label: { ...hard, ...costs.label } };
 
   // Vega draws the text items as encoded: labels are moved, never wrapped or shrunk.
   const problem = keepHostText(
-    buildProblem({ canvas: { width: size[0], height: size[1] }, items, ...(vectors.length ? { obstacles: { vector: vectors } } : {}) }, opts, font),
+    buildProblem({ canvas: { width: size[0], height: size[1] }, items, ...(svg.length && { obstacles: { svg } }) }, opts, font),
   );
   const measure = vega.textMetrics
     ? (text: string, f: FontSpec) => ({
@@ -218,14 +227,14 @@ function apply(texts: SceneItem[], result: LabelResult): Laid[] {
   const byId = new Map(result.placements.map((p) => [p.id, p]));
   return texts.map((item, i) => {
     const p = byId.get(String(i));
-    if (!p || !p.placed || !p.box) return { item, x: item.x, y: item.y, placed: false, leader: null, align: "left" };
+    if (!p?.placed) return { item, x: item.x, y: item.y, placed: false, leader: null, align: "left" };
     const t = p.text ?? p.parts?.find((q) => q.text)?.text;
     const y = p.box.y + (t?.baseline_offsets[0] ?? p.box.h * 0.8);
     const leaders = leadersOf(p);
     const leader = leaders.length ? leaders.map(leaderPath).join("") : null;
     // Vega draws the lines of a text item itself: several lines take the engine's alignment
     if (t && t.lines.length > 1 && t.align === "center") return { item, x: p.box.x + p.box.w / 2, y, placed: true, leader, align: "center" };
-    if (t && t.lines.length > 1 && t.align === "end") return { item, x: p.box.x + p.box.w - (t.x_offset ?? 0), y, placed: true, leader, align: "right" };
+    if (t && t.lines.length > 1 && t.align === "end") return { item, x: p.box.x + p.box.w - t.x_offset, y, placed: true, leader, align: "right" };
     return { item, x: p.box.x + (t ? lineStart(t, 0) : 0), y, placed: true, leader, align: "left" };
   });
 }
@@ -252,42 +261,32 @@ function baseGeometry(
   return { anchor, mark: { shape: "rect", w, h } };
 }
 
-/** Vector obstacles of the items of an avoided mark (class: the mark name). */
-function obstacleLayer(markItems: SceneItem[], k: number): VectorLayer | null {
-  const rects: [number, number, number, number][] = [];
-  const polylines: [number, number][][] = [];
-  const visit = (items: SceneItem[]) => {
-    if (!items.length) return;
-    const type = items[0]!.mark?.marktype;
-    if (type === "group") {
-      for (const g of items) for (const m of (g.items ?? []) as SceneItem[]) visit((m.items ?? []) as SceneItem[]);
-      return;
-    }
-    if (type === "line" || type === "trail") {
-      const pts = items.filter((d) => Number.isFinite(d.x) && Number.isFinite(d.y)).map((d) => [d.x!, d.y!] as [number, number]);
-      if (pts.length >= 2) polylines.push(pts);
-      return;
-    }
-    if (type === "rule") {
-      for (const d of items) {
-        const x2 = d.x2 ?? d.x;
-        const y2 = d.y2 ?? d.y;
-        if ([d.x, d.y, x2, y2].every(Number.isFinite)) polylines.push([[d.x!, d.y!], [x2!, y2!]]);
-      }
-      return;
-    }
-    for (const d of items) {
-      const b = d.bounds;
-      if (b && Number.isFinite(b.x1) && b.x2 >= b.x1 && b.y2 >= b.y1) rects.push([b.x1, b.y1, b.x2 - b.x1, b.y2 - b.y1]);
-    }
-  };
-  visit(markItems ?? []);
-  if (!rects.length && !polylines.length) return null;
-  const layer: VectorLayer = { class: obstacleClass(markItems[0]?.mark?.name, `avoid${k}`) };
-  if (rects.length) layer.rects = rects;
-  if (polylines.length) {
-    layer.polylines = polylines;
-    layer.width = 1;
+/** What of an item is drawn. */
+const PAINT = { fill: "fill", fillOpacity: "fill-opacity", stroke: "stroke", strokeOpacity: "stroke-opacity", strokeWidth: "stroke-width", opacity: "opacity" };
+
+/** The items of an avoided mark in SVG as Vega draws them; a text or an image is its box. */
+function svgOf(vega: VegaLike, items: SceneItem[]): string {
+  const type = items[0]?.mark?.marktype;
+  if (!type) return "";
+  if (type === "group") {
+    const inside = (g: SceneItem) => (g.items ?? []).map((mark) => svgOf(vega, mark.items ?? [])).join("");
+    return items.map((g) => `<g transform="translate(${g.x ?? 0},${g.y ?? 0})">${inside(g)}</g>`).join("");
   }
-  return layer;
+  const mark = vega.Marks[type]!;
+  const boxed = type === "text" || type === "image";
+  return (mark.nested ? items.slice(0, 1) : items).map((item) => {
+    let attributes = "";
+    // (a gradient is an object)
+    const emit = (name: string, value: unknown) => {
+      if (value !== undefined && value !== null) attributes += ` ${name}="${typeof value === "object" ? "black" : String(value).replace(/[&<"]/g, "")}"`;
+    };
+    const { bounds: b, opacity } = item;
+    if (boxed) {
+      if (b && b.x2 >= b.x1) Object.entries({ x: b.x1, y: b.y1, width: b.x2 - b.x1, height: b.y2 - b.y1, fill: "black", opacity }).forEach(([name, value]) => emit(name, value));
+      return `<rect${attributes}/>`;
+    }
+    mark.attr(emit, item);
+    for (const [key, name] of Object.entries(PAINT)) emit(name, item[key]);
+    return `<${mark.tag}${attributes}/>`;
+  }).join("");
 }

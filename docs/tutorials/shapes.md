@@ -27,6 +27,11 @@ the outline of the mark, not beside a box around it, or inside the mark if it fi
 
 Sizes and offsets are in pixels; `transform` never changes them.
 
+An anchor may lie outside its polygon, such as the middle of a ring. A leader then starts at the
+outline. In a thin slice of a pie, put the anchor on the rim: from the middle, a leader finds no
+way out between the neighbors, unless it may cross marks at a cost
+(`"avoid": {"leader": {"items": 0.5}}`).
+
 ## Internal labels
 
 `placement.internal` decides whether a label may go inside its mark:
@@ -35,8 +40,13 @@ Sizes and offsets are in pixels; `transform` never changes them.
   *allows* it for circles with a radius of at least 1.5 label heights, and never does it
   for icons.
 * `prefer`: inside first, outside only when it does not fit.
-* `allow`: inside as the last choice, after every position beside the mark.
+* `allow`: inside counts as much as the best position beside the mark.
 * `never`: always outside.
+
+Inside, a label keeps `placement.inner_padding` from the outline. Letters such as `p` and `É`
+do not matter: names in one font size need the same height, and those in a row of bars share a
+baseline. With the built-in font and the default paddings, a bar has to be 1.5 times as high as
+the font size.
 
 In the picture, the large circle sets `"placement": {"internal": "prefer"}`. The triangle
 is too narrow for its label.
@@ -52,6 +62,22 @@ A label may be **turned** along a slanted area, as lake names are on a map ("Sla
 lake"). Its placement then has a `rotation`: draw the label in its `box`, then rotate it
 about the box's center ([the result format](../reference/result.md#placements)).
 `"placement": {"rotation": 0}` keeps labels horizontal.
+
+If the canvas or `canvas.region` cuts the area, as in a zoomed view, its label goes in the part
+inside. Pass the area whole.
+
+### Maps of countries
+
+On a map of countries, states or districts:
+
+* Give each area's outline a [region](../reference/avoidance.md#regions) of its own as well. A
+  name that does not fit at home then goes into open space, such as the sea, not into a
+  neighbor.
+* If no name may cross a border, add the borders as `polylines` of a class that is `"hard"` in
+  `avoid.label`, and give long names a short form in `alternatives`. A name that is too long
+  then stands inside in its short form or on two lines, before it goes out on a leader.
+* Simplify detailed outlines to about 0.3 px, which nobody can see: the time of a solve grows
+  with the number of points.
 
 ## Line anchors
 
@@ -73,17 +99,21 @@ anchor has the line's `points`, as drawn, and its stroke `width`:
 }
 ```
 
-* **Along the line.** The label stands above the middle of the line, turned to its
-  direction, with a `rotation` like a turned area label. When something is in the way, it
-  moves along the line or to the other side. `"placement": {"rotation": 0}` keeps labels
-  horizontal.
+* **Along the line.** The label stands above the middle of the line, or of its longest piece
+  inside the canvas, turned to its direction, with a `rotation` like a turned area label. When
+  something is in the way, it moves along the line or to the other side.
+  `"placement": {"rotation": 0}` keeps labels horizontal.
 * **On the line.** A line at least as wide as the font size carries the label on it ("Main
-  Street"). A narrower one has it above or below ("Mill Lane").
-* **Straight stretches.** Labels are never bent along a curve. A line with no stretch
-  straight enough gets its label beside a dot halfway along it, or on a leader. With
+  Street"). A narrower one has it above or below ("Mill Lane"). The bars of a timeline can be
+  lines as well, as wide as the bars are high: a name then moves along its bar, out of the way
+  of a `"hard"` class.
+* **Straight stretches.** Labels are never bent along a curve. A label needs a stretch where the
+  line stays within its height, as a river does that winds a little. A line without one gets its
+  label beside a dot halfway along it, or on a leader. With
   `"placement": {"fallback": "none"}` it is omitted instead, as on a printed map.
 * **Not an obstacle.** Other labels may cover the line. To keep them off, list it under
-  `obstacles` as well.
+  `obstacles` as well, with a weight in `avoid.label`: a `"hard"` class would keep the line's
+  own name off, too.
 
 In Python the anchor is `la.Line(points, width=...)`.
 [Edge labels](node-link.md#edge-labels) shows line labels in a graph, and

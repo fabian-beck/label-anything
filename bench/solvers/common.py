@@ -25,9 +25,10 @@ def parts_info(lab: LabelSpec, box: Box) -> list[dict] | None:
         e = {"type": p.kind if p.kind in ("text", "icon", "box") else "box",
              "box": {"x": box.x0 + p.x, "y": box.y0 + p.y, "w": p.w, "h": p.h}}
         if p.layout is not None:
-            e["text"] = {"lines": list(p.layout.lines), "used": "original",
+            e["text"] = {"lines": list(p.layout.lines), "used": "original", "truncated": bool(p.layout.truncated),
                          "baseline_offsets": [p.padding + b for b in p.layout.baselines],
                          "line_widths": list(p.layout.line_widths), "x_offset": p.padding,
+                         "x_offsets": p.layout.x_offsets(p.padding), "align": p.layout.align,
                          "font_size": p.layout.font_size, "font_family": "default",
                          "font_weight": p.layout.font_weight, "scale": 1.0}
         out.append(e)
@@ -38,7 +39,8 @@ def placement(it: Item, box: Box | None, side: str | None = None, model: str | N
               reason: str | None = None) -> dict:
     if box is None:
         return {"id": it.id, "placed": False, "reason": reason or "no_feasible_candidate"}
-    p = {"id": it.id, "placed": True, "box": box.as_dict(), "anchor_side": side, "model": model, "leader": None}
+    p = {"id": it.id, "placed": True, "box": box.as_dict(), "anchor": list(it.ref), "anchor_side": side, "model": model,
+         "leader": None}
     t = text_info(it.label)
     if t is not None:
         p["text"] = t

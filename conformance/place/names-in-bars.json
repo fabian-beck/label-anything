@@ -1,0 +1,100 @@
+{
+  "kind": "place",
+  "name": "names in a row of bars stand inside together, on one baseline",
+  "$comment": "Letters decide neither whether a name fits inside nor where its baseline is: Bread has no descender, Mapping two, École an accent, 1,234 a comma (spec §6.3). Bars 18 px high, where 17.93 px are needed at 12 px type.",
+  "problem": {
+    "canvas": {
+      "width": 560,
+      "height": 100
+    },
+    "items": [
+      {
+        "id": "Bread",
+        "anchor": {
+          "type": "point",
+          "x": 75,
+          "y": 50,
+          "mark": {
+            "shape": "rect",
+            "w": 120,
+            "h": 18
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Bread"
+        }
+      },
+      {
+        "id": "Mapping",
+        "anchor": {
+          "type": "point",
+          "x": 210,
+          "y": 50,
+          "mark": {
+            "shape": "rect",
+            "w": 120,
+            "h": 18
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Mapping"
+        }
+      },
+      {
+        "id": "École",
+        "anchor": {
+          "type": "point",
+          "x": 345,
+          "y": 50,
+          "mark": {
+            "shape": "rect",
+            "w": 120,
+            "h": 18
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "École"
+        }
+      },
+      {
+        "id": "1,234",
+        "anchor": {
+          "type": "point",
+          "x": 480,
+          "y": 50,
+          "mark": {
+            "shape": "rect",
+            "w": 120,
+            "h": 18
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "1,234"
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 4,
+    "model": {
+      "Bread": "internal",
+      "Mapping": "internal",
+      "École": "internal",
+      "1,234": "internal"
+    },
+    "baseline": {
+      "Bread": 54.284,
+      "Mapping": 54.284,
+      "École": 54.284,
+      "1,234": 54.284
+    }
+  }
+}

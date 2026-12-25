@@ -145,38 +145,56 @@ fn a_label_keeps_its_place_while_the_view_moves_it_across_the_edge() {
     );
 }
 
-/// The label of an area passed whole has its place in the area, wherever the window is.
+/// The solution of one item `a` with a label of 60 × 14 px, and its label's box.
+fn alone(canvas: Value, anchor: Value, warm: Value) -> (Value, [f64; 4]) {
+    let r = solve(
+        &json!({"version": "1", "canvas": canvas, "warm_start": warm,
+        "items": [{"id": "a", "anchor": anchor,
+                   "label": {"type": "text", "text": "Area", "width": 60, "height": 14, "padding": 0}}]}),
+    );
+    let b = boxes(&r)[0].1.expect("placed");
+    (r, b)
+}
+
+fn lies_in(b: &[f64; 4], [x0, y0, x1, y1]: [f64; 4]) -> bool {
+    b[0] >= x0 - 1e-9 && b[1] >= y0 - 1e-9 && b[0] + b[2] <= x1 + 1e-9 && b[1] + b[3] <= y1 + 1e-9
+}
+
+/// The label of an area comes into a window with the area's middle: it has its place there
+/// wherever the window is. Only when the window cuts the middle, or it lies beyond the
+/// overscan, and the rest of the area has room in view, the label goes there.
 #[test]
 fn an_area_label_stays_with_its_area() {
-    let outline = [
-        [40.0, 30.0],
-        [330.0, 20.0],
-        [360.0, 120.0],
-        [250.0, 190.0],
-        [70.0, 160.0],
-    ];
     let at = |dx: f64, dy: f64| {
+        let outline = [
+            [40.0, 30.0],
+            [330.0, 20.0],
+            [360.0, 120.0],
+            [250.0, 190.0],
+            [70.0, 160.0],
+        ];
         let poly: Vec<[f64; 2]> = outline.iter().map(|p| [p[0] + dx, p[1] + dy]).collect();
-        let r = solve(
-            &json!({"version": "1", "canvas": {"width": 200, "height": 150, "overscan": 40},
-            "items": [{"id": "a", "anchor": {"type": "area", "polygon": poly},
-                       "label": {"type": "text", "text": "Area", "width": 60, "height": 14, "padding": 0}}]}),
-        );
-        let b = box_of(&r, "a").expect("placed").clone();
-        (b["x"].as_f64().unwrap() - dx, b["y"].as_f64().unwrap() - dy)
+        alone(
+            json!({"width": 200, "height": 150, "overscan": 40}),
+            json!({"type": "area", "polygon": poly}),
+            Value::Null,
+        )
+        .1
     };
-    let home = at(0.0, 0.0);
-    // into view, half out of it, out of it and beyond the overscan
-    for (dx, dy) in [
-        (-60.0, 0.0),
-        (-150.0, -40.0),
-        (-320.0, 10.0),
-        (500.0, 300.0),
-    ] {
-        let p = at(dx, dy);
+    let home = at(-100.0, 0.0);
+    // moved a little, out of view, far beyond the overscan
+    for (dx, dy) in [(-150.0, -40.0), (-320.0, 10.0), (500.0, 300.0)] {
+        let b = at(dx, dy);
         assert!(
-            (p.0 - home.0).abs() < 1e-6 && (p.1 - home.1).abs() < 1e-6,
-            "moved by ({dx}, {dy}): {p:?}, at home {home:?}"
+            (b[0] - dx - home[0] - 100.0).abs() < 1e-6 && (b[1] - dy - home[1]).abs() < 1e-6,
+            "moved by ({dx}, {dy}): {b:?}, at home {home:?}"
+        );
+    }
+    for dx in [0.0, -275.0] {
+        let b = at(dx, 0.0);
+        assert!(
+            lies_in(&b, [0.0, 0.0, 200.0, 150.0]),
+            "moved by {dx}: {b:?}"
         );
     }
 }
@@ -195,32 +213,60 @@ fn coast(cx: f64, cy: f64, rx: f64, ry: f64, n: usize) -> Vec<[f64; 2]> {
         .collect()
 }
 
-/// An area is passed whole, however large (spec §6.5): its label is where the whole area
-/// has it, although only the places near the view are tried.
+/// An area or a line that runs out of the picture is labeled in view, however large it is
+/// and wherever its middle lies (spec §6.5, §6.5a): in a window, on a canvas and in a region.
 #[test]
-fn a_large_area_is_labeled_where_the_whole_area_is() {
-    let label = json!({"type": "text", "text": "Area", "width": 60, "height": 14, "padding": 0});
-    // the view over the area's middle, its coast, and far from both
-    for (zoom, cx, cy) in [
-        (1.0, 220.0, 160.0),
-        (4.0, 300.0, 100.0),
-        (12.0, -900.0, 400.0),
-        (40.0, 9000.0, -3000.0),
+fn what_runs_out_of_the_picture_is_labeled_in_view() {
+    let canvas = |k: &str, v: Value| {
+        let mut c = json!({"width": 400, "height": 300});
+        c[k] = v;
+        c
+    };
+    for (canvas, view) in [
+        (canvas("overscan", json!(48)), [0.0, 0.0, 400.0, 300.0]),
+        (canvas("padding", json!(4)), [4.0, 4.0, 396.0, 296.0]),
+        (
+            canvas("region", json!([50, 20, 300, 200])),
+            [54.0, 24.0, 346.0, 216.0],
+        ),
     ] {
-        let poly = coast(cx, cy, 150.0 * zoom, 90.0 * zoom, 48);
-        let solve_in = |canvas: Value| {
-            let r = solve(&json!({"version": "1", "canvas": canvas,
-                "items": [{"id": "a", "anchor": {"type": "area", "polygon": poly}, "label": label}]}));
-            box_of(&r, "a").expect("placed").clone()
-        };
-        let window = solve_in(json!({"width": 400, "height": 300, "overscan": 48}));
-        let whole = solve_in(json!({"width": 400, "height": 300, "allow_outside": true}));
-        for k in ["x", "y"] {
-            let (a, b) = (window[k].as_f64().unwrap(), whole[k].as_f64().unwrap());
+        for (zoom, cx, cy) in [
+            (3.0, -200.0, 160.0),
+            (12.0, -900.0, 400.0),
+            (40.0, 3000.0, -1500.0),
+            (1e6, 5e7, -3e7),
+        ] {
+            let poly = coast(cx, cy, 150.0 * zoom, 90.0 * zoom, 48);
+            let area = json!({"type": "area", "polygon": poly});
+            let (_, b) = alone(canvas.clone(), area, Value::Null);
+            assert!(lies_in(&b, view), "area at zoom {zoom} in {canvas}: {b:?}");
+            let line = json!({"type": "line", "points": [[-400.0 * zoom, 90], [120, 90], [300, 130.0 + zoom]]});
+            let (_, b) = alone(canvas.clone(), line, Value::Null);
+            assert!(lies_in(&b, view), "line at zoom {zoom} in {canvas}: {b:?}");
+        }
+    }
+}
+
+/// A pan can carry the name of a street or a country out of sight while the rest of it is
+/// in view: it gets a place there again, also when the labels are pinned (spec §6.7).
+#[test]
+fn a_name_out_of_sight_comes_back_in_view() {
+    let window = json!({"width": 400, "height": 300, "overscan": 100});
+    let street = |dx: f64| json!({"type": "line", "points": [[dx, 100], [dx + 900.0, 100]]});
+    let country = |dx: f64| json!({"type": "area", "polygon": [[dx, 40], [dx + 900.0, 40], [dx + 900.0, 160], [dx, 160]]});
+    for anchor in [&street as &dyn Fn(f64) -> Value, &country] {
+        let (first, home) = alone(window.clone(), anchor(-250.0), Value::Null);
+        assert!(lies_in(&home, [0.0, 0.0, 400.0, 300.0]), "{home:?}");
+        for pin in [json!(true), json!("yield"), json!(false)] {
+            let warm = json!({"placements": first["placements"], "pin": pin});
+            // still in view: with the map; carried out of it: back again
+            let (_, b) = alone(window.clone(), anchor(-260.0), warm.clone());
             assert!(
-                (a - b).abs() < 1e-6,
-                "zoom {zoom}: {window} in the window, {whole} whole"
+                (b[0] - home[0] + 10.0).abs() < 1e-6,
+                "pin {pin}: {b:?} after {home:?}"
             );
+            let (_, b) = alone(window.clone(), anchor(-790.0), warm);
+            assert!(lies_in(&b, [0.0, 0.0, 400.0, 300.0]), "pin {pin}: {b:?}");
         }
     }
 }

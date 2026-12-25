@@ -25,7 +25,8 @@ const PACKAGES = {
 if (process.argv.includes("--wasm")) {
   // dist/core-types: the declarations it shares with core, so that it installs alone
   PACKAGES["ts/packages/wasm-adapter"] = ["dist/index.js", "dist/node.js", "dist/index.d.ts",
-    "dist/core-types/api.d.ts", "wasm/label_anything.js", "wasm/label_anything_bg.wasm", "OFL.txt"];
+    "dist/core-types/api.d.ts", "wasm/label_anything.js", "wasm/label_anything_bg.wasm",
+    "wasm/THIRD-PARTY-LICENSES.txt", "OFL.txt"];
 }
 const ALWAYS = ["package.json", "README.md", "LICENSE"];
 /** Never in a tarball: tests, the conformance runner, build state. */

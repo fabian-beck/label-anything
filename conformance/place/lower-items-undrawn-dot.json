@@ -1,0 +1,84 @@
+{
+  "kind": "place",
+  "name": "a name covers the dot of a less important line at its weight: it is not drawn, so it is no last resort",
+  "$comment": "The area is 60 × 26 px and the name 43 × 15.3 px: every place inside covers the middle of the line at (100, 60). A mark that is drawn, the point of an item, would send the name out onto a leader (spec §4.4, §10.1).",
+  "problem": {
+    "canvas": {
+      "width": 300,
+      "height": 120
+    },
+    "degrade": [
+      "distant",
+      "omit"
+    ],
+    "avoid": {
+      "label": {
+        "lower_items": 10
+      }
+    },
+    "items": [
+      {
+        "id": "region",
+        "anchor": {
+          "type": "area",
+          "polygon": [
+            [
+              70,
+              47
+            ],
+            [
+              130,
+              47
+            ],
+            [
+              130,
+              73
+            ],
+            [
+              70,
+              73
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "Region"
+        },
+        "priority": 2
+      },
+      {
+        "id": "river",
+        "anchor": {
+          "type": "line",
+          "points": [
+            [
+              100,
+              10
+            ],
+            [
+              100,
+              110
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "River"
+        },
+        "priority": 1
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "model": {
+      "region": "internal"
+    },
+    "placed_ids": [
+      "region"
+    ]
+  }
+}

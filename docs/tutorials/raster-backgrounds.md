@@ -15,8 +15,9 @@ like any other obstacle class.
 ## ink
 
 The chart of the [outliers tutorial](outliers.md), now with **hard** ink: labels may not
-touch a single drawn pixel. Where a point has no free place beside it, its label moves away
-on a leader, which may cross ink at a cost.
+touch a single drawn pixel, not even the dot of their own point. So every label moves away on a
+leader, which may cross ink at a cost, and one finds no place (red cross). A
+[`mark`](shapes.md#mark-shapes) a little larger than the drawn dot makes room beside it.
 
 ```json
 --8<-- "examples/tutorials/problems/raster-ink.json:1:5"
@@ -71,7 +72,9 @@ sit on water, rarely on roads, and do not mind parks.
 ![classmap mode: labels on land, off the roads where possible](../assets/figures/raster-classmap.svg)
 
 Render the map without anti-aliasing: an edge pixel that blends two colors may match
-neither. Pixels that match no palette color and are not background count as `ink`.
+neither. Pixels that match no palette color and are not background count as `ink`. A palette
+color always counts, even if it is the most frequent color of the border, like the sea around
+an island.
 
 ## saliency
 
@@ -108,6 +111,14 @@ or base64 PNG, JPEG or WebP; raw pixels go in `rgba`. An image that does not mat
 canvas pixel for pixel, such as a HiDPI screenshot, needs a `scale` (raster pixels per
 canvas pixel). `offset` is where its top-left corner lies on the canvas.
 
+In JavaScript, `@label-anything/core` reads PNG only; `@label-anything/wasm` reads all three.
+Decode a JPEG or WebP image first, in a browser with `await decodeAsync(bytes)` of
+`@label-anything/raster`, and pass its [pixels](../reference/javascript.md#raster-pixels-and-files).
+
+A JPEG file from a phone is read upright, as viewers show it. An image that you have opened with
+Pillow is taken as it is: turn it with `ImageOps.exif_transpose(img)` first, for the engine and
+for drawing.
+
 ## In Python
 
 A file, as in the first example:
@@ -125,5 +136,5 @@ directly, not through JSON:
 
 Other languages take pixels, too: `PlaceOptions.raster` in
 [JavaScript](../reference/javascript.md), `backgroundPixels(...)` in
-[Java](../reference/java.md), and the `rgba` pointer of `la_place_json` in
-[C](../reference/c-go.md).
+[Java](../reference/java.md), and `la_options.pixels` in
+[C](../reference/c-go.md#raster-pixels).

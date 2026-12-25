@@ -28,7 +28,7 @@ const PAGE = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>showcase</title>
 <style>
   body { margin: 0; font: 16px/1.5 system-ui, sans-serif; }
-  figure { margin: 16px auto; width: 960px; }
+  figure { margin: 16px auto; max-width: 960px; }
   [hidden] { display: none !important; }
   .la-example__stage { position: relative; }
   .la-example__svg { display: block; width: 100%; height: auto; }
@@ -152,6 +152,31 @@ test("the examples start from the problems of the static figures", async ({ page
   expect(await page.evaluate(() => globalThis.labelAnythingShowcase.examples.modules.problem())).toEqual(committed("modules"));
 });
 
+test("on a phone the type is as large as on a desktop, and fewer labels are shown", async ({ page }) => {
+  /** The type sizes of the labels in px of the screen. */
+  const type = (name) =>
+    page.evaluate((n) => {
+      const { svg, result } = globalThis.labelAnythingShowcase.stages[n];
+      const scale = svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
+      return result.placements.filter((p) => p.placed).map((p) => p.text.font_size * scale);
+    }, name);
+  await page.setViewportSize({ width: 375, height: 740 });
+  await open(page, "retina");
+  const names = (await state(page, "retina")).placed;
+  expect(names.length).toBe(9);
+  for (const { id, box } of names) expect(box.x + box.w <= 200 || box.x >= 760, `${id} is beside the photograph`).toBe(true);
+  expect(Math.min(...(await type("retina")))).toBeGreaterThan(9);
+
+  await open(page, "economies");
+  const phone = (await state(page, "economies")).placed;
+  expectDisjoint(phone);
+  expect(Math.min(...(await type("economies")))).toBeGreaterThan(9);
+  // turned, or in a wider window, there is room for more
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(async () => (await state(page, "economies")).placed.length).toBeGreaterThan(3 * phone.length);
+  expect(Math.min(...(await type("economies")))).toBeGreaterThan(9);
+});
+
 test("hovering a mark or a label makes it stand out and names it, also without a label", async ({ page }) => {
   const { fig } = await open(page, "economies");
   const tip = fig.locator(".la-example__tip");
@@ -245,19 +270,18 @@ test("the map zooms and pans: more cities come, and the whole map has its first 
   expect(panned.x).toBeLessThan(zoomed.x - 50);
   expect(panned.y).toBeLessThan(zoomed.y - 20);
   expectDisjoint((await state(page, "europe")).placed);
-  // panned, the labels are pinned: every one that shows is exactly where it was on the map,
-  // those at the border too, and none is lost while its place is in view
+  // panned, the labels are pinned: every one whose place on the map shows is exactly there,
+  // those at the border too (a river's name whose place is out of sight gets one in view)
   const after = await onMap();
   expect(await page.evaluate(() => globalThis.labelAnythingShowcase.stages.europe.result.stats.pinned)).toBeGreaterThan(15);
   let stayed = 0;
   for (const [id, a] of before) {
     const b = after.get(id);
     const stillShown = inView({ x: a.x * panned.k + panned.x, y: a.y * panned.k + panned.y, w: a.w, h: a.h });
-    if (!b) expect(stillShown, `${id} lost its label`).toBe(false);
-    else if (a.shown || b.shown) {
-      expect(Math.hypot(b.x - a.x, b.y - a.y) * panned.k, `${id} moved`).toBeLessThan(0.01);
-      stayed++;
-    }
+    if (!stillShown) continue;
+    expect(b, `${id} lost its label`).toBeDefined();
+    expect(Math.hypot(b.x - a.x, b.y - a.y) * panned.k, `${id} moved`).toBeLessThan(0.01);
+    stayed++;
   }
   expect(stayed).toBeGreaterThan(15);
   // Ctrl + wheel zooms about the pointer; the wheel alone scrolls the page
@@ -285,33 +309,39 @@ test("the map is zoomed: the names that sit at their item or along their river s
     page.evaluate(() => {
       const sc = globalThis.labelAnythingShowcase;
       const v = sc.examples.europe.view;
+      const { width, height } = sc.examples.europe.problem().canvas;
       return {
-        v: { ...v },
+        v: { ...v, width, height },
         solves: sc.stages.europe.solves,
         list: sc.stages.europe.result.placements
           .filter((p) => p.placed)
           .map((p) => {
             const c = [p.box.x + p.box.w / 2, p.box.y + p.box.h / 2];
-            return { id: p.id, model: p.model, side: p.anchor_side, leader: !!p.leader, off: [c[0] - p.anchor[0], c[1] - p.anchor[1]], map: [(c[0] - v.x) / v.k, (c[1] - v.y) / v.k] };
+            return { id: p.id, model: p.model, side: p.anchor_side, turn: ((p.rotation ?? 0) * Math.PI) / 180, w: p.box.w, h: p.box.h, leader: !!p.leader, off: [c[0] - p.anchor[0], c[1] - p.anchor[1]], map: [(c[0] - v.x) / v.k, (c[1] - v.y) / v.k] };
           }),
       };
     });
   // of the labels both views have, without a leader: the cities' names that kept their
   // place beside their dot, the countries' names inside that kept theirs on the map, and
-  // the rivers' names that kept theirs along the river (re-seated by a few px: a name
-  // keeps its gap from the river in px, whatever the scale), or went over to the river's
-  // other side there, some 20 px away
+  // the rivers' names that kept theirs along the river (re-seated: a name keeps its gap
+  // from the river in px, whatever the scale), or went over to the river's other side there.
+  // A river's name whose place is out of sight gets one on the river's part in view
   const compare = (a, b) => {
     const now = new Map(b.list.map((l) => [l.id, l]));
     const t = { cities: 0, citiesMoved: 0, inside: 0, insideMoved: 0, rivers: 0, riversOver: 0, riversMoved: 0 };
     for (const l of a.list) {
       const m = now.get(l.id);
       if (!m || l.leader || m.leader) continue;
-      const onMap = Math.hypot(m.map[0] - l.map[0], m.map[1] - l.map[1]) * b.v.k;
+      const [dx, dy] = [(m.map[0] - l.map[0]) * b.v.k, (m.map[1] - l.map[1]) * b.v.k];
+      const onMap = Math.hypot(dx, dy);
       // (the whole map has its coordinates rounded to 0.1 px, a zoomed view has not)
       if (/^(capital|city)-/.test(l.id)) t[Math.hypot(m.off[0] - l.off[0], m.off[1] - l.off[1]) < 0.2 ? "cities" : "citiesMoved"]++;
-      else if (l.id.startsWith("river-")) t[onMap < 8 ? "rivers" : m.side !== l.side && onMap < 24 ? "riversOver" : "riversMoved"]++;
-      else if (l.model === "internal" && m.model === "internal") t[onMap < 0.5 ? "inside" : "insideMoved"]++;
+      else if (l.id.startsWith("river-")) {
+        const [x, y] = [l.map[0] * b.v.k + b.v.x, l.map[1] * b.v.k + b.v.y];
+        if (x + l.w / 2 < 0 || y + l.h / 2 < 0 || x - l.w / 2 > b.v.width || y - l.h / 2 > b.v.height) continue;
+        const along = Math.abs(dx * Math.cos(m.turn) + dy * Math.sin(m.turn));
+        t[along >= 8 ? "riversMoved" : m.side === l.side ? "rivers" : "riversOver"]++;
+      } else if (l.model === "internal" && m.model === "internal") t[onMap < 0.5 ? "inside" : "insideMoved"]++;
     }
     return t;
   };
@@ -331,7 +361,7 @@ test("the map is zoomed: the names that sit at their item or along their river s
   expect(into.insideMoved).toBeLessThanOrEqual(2);
   expect(into.rivers).toBeGreaterThan(8);
   // (at the new scale a river can bend into the side its name was on)
-  expect(into.riversOver).toBeLessThanOrEqual(4);
+  expect(into.riversOver).toBeLessThanOrEqual(2);
   // (a river's name gives way to a new city's dot, too)
   expect(into.riversMoved).toBeLessThanOrEqual(1);
   // zoomed out again, the names shown stay like after any zoom; "Whole map" is there to
@@ -339,7 +369,7 @@ test("the map is zoomed: the names that sit at their item or along their river s
   await fig.getByRole("button", { name: "Zoom out" }).click();
   await rest(page, "europe");
   const out = await names();
-  expect(out.v).toEqual({ k: 1, x: 0, y: 0 });
+  expect(out.v).toMatchObject({ k: 1, x: 0, y: 0 });
   expect(out.solves).toBe(zoomed.solves + 1);
   const back = compare(zoomed, out);
   expect(back.cities).toBeGreaterThan(20);

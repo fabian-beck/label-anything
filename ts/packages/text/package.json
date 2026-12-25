@@ -2,7 +2,7 @@
   "name": "@label-anything/text",
   "version": "0.1.0",
   "description": "Label Anything label placement: font metrics, simple shaping, line breaking and wrapping (pure TypeScript).",
-  "license": "MIT",
+  "license": "MIT AND OFL-1.1",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -12,11 +12,12 @@
   },
   "files": ["dist", "src", "OFL.txt"],
   "sideEffects": false,
-  "repository": { "type": "git", "url": "https://github.com/fabian-beck/label-anything", "directory": "ts/packages/text" },
+  "repository": { "type": "git", "url": "git+https://github.com/fabian-beck/label-anything.git", "directory": "ts/packages/text" },
   "homepage": "https://fabian-beck.github.io/label-anything/",
   "bugs": "https://github.com/fabian-beck/label-anything/issues",
   "publishConfig": { "access": "public" },
   "keywords": ["label placement", "labeling", "visualization", "leader lines"],
-  "scripts": { "build": "tsc -b", "test": "vitest run", "prepack": "tsc -b" },
+  "engines": { "node": ">=18" },
+  "scripts": { "build": "tsc -b", "test": "vitest run --root ../../.. ts/packages/text", "prepack": "tsc -b" },
   "dependencies": {}
 }

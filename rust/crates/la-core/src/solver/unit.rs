@@ -1,7 +1,12 @@
-//! An omitted item or `keep_with` set takes its places from less important labels: the
-//! priority repair (spec §10.3) and the removal test of a set (§9.2).
+//! What the priority repair (spec §10.3) and the removal test of the verification (§9.2) share:
+//! the places that an omitted item or `keep_with` set can take from less important labels.
 
+use super::state::pair_conflict;
 use super::{Reason, Solve};
+use crate::math::cmp_f64;
+
+/// The most candidates the search for the places of a `keep_with` set rejects (spec §10.3).
+const SET_STEPS: usize = 10_000;
 
 /// Whether item `i` is omitted for want of a place, for itself or in its `keep_with` set.
 pub fn lacks_place(s: &Solve, i: usize) -> bool {
@@ -14,146 +19,122 @@ pub fn lacks_place(s: &Solve, i: usize) -> bool {
         )
 }
 
-/// A changed item as it was: its candidate, its reason and its pin.
-type Before = (usize, Option<u32>, Option<Reason>, bool);
-
-/// Give the members of the omitted `unit` (an item, or a `keep_with` set) their places, one
-/// after the other, and remove the labels in the way (see `repair_choice`). Returns the
-/// changed items as they were, and the member that finds no place, if one does not. In a
-/// `pinned` solve such a member first gets the places that no search gave it, and pinned
-/// labels stay.
-pub fn place_unit(
-    s: &mut Solve,
-    unit: &[usize],
-    holders: &[u32],
-    pinned: bool,
-) -> (Vec<Before>, Option<usize>) {
-    let mut before = Vec::new();
-    let mut note = |s: &mut Solve, i: usize| {
-        before.push((i, s.state.placed[i], s.reasons[i].take(), s.pinned[i]));
-    };
-    // a group label has the best key of its members but its own turn: it may yet remove
-    // labels that outrank an item visited before it
-    let settled = s.model.groups.is_empty();
-    for &h in unit {
-        let mut best = repair_choice(s, h, holders, pinned);
-        if best.is_none() && pinned && !(settled && s.state.mark_covered(h, &s.cands)) {
-            if settled {
-                s.complete_free(h);
-            } else {
-                s.complete(h);
-            }
-            best = repair_choice(s, h, holders, pinned);
-        }
-        let Some((c, removed)) = best else {
-            return (before, Some(h));
-        };
-        for j in removed {
-            let j = j as usize;
-            note(s, j);
-            s.pinned[j] = false;
-            s.state.unplace(j, &s.cands);
-        }
-        note(s, h);
-        s.state.place(h, c, &s.cands);
-    }
-    (before, None)
-}
-
-/// Take back what [`place_unit`] changed.
-pub fn restore(s: &mut Solve, before: Vec<Before>) {
-    for &(i, ..) in &before {
-        s.state.unplace(i, &s.cands);
-    }
-    for (i, placed, reason, pinned) in before {
-        if let Some(c) = placed {
-            s.state.place(i, c, &s.cands);
-        }
-        s.reasons[i] = reason;
-        s.pinned[i] = pinned;
-    }
-}
-
-/// The candidate that omitted item `h` takes in the priority repair and the labels it
-/// removes: those of lower priority, each with its `keep_with` set, but in a `pinned` solve
-/// none that is pinned; the fewest, then the smallest sum of their gains, then the lowest
-/// cost. Where the budget is used up, the least important labels give their share to it
-/// (`holders`: [`Solve::budget_holders`]).
-fn repair_choice(
-    s: &mut Solve,
-    h: usize,
-    holders: &[u32],
-    pinned: bool,
-) -> Option<(u32, Vec<u32>)> {
-    let pri = s.pri;
-    let key_h = pri.prio[h].key;
-    let goes =
-        |s: &Solve, j: u32| pri.prio[j as usize].key > key_h && !(pinned && s.holds(j as usize));
-    // with the label at `k` go the others of its set
-    let join_set = |confl: &mut Vec<u32>, k: usize| {
-        for &m in pri.unit(&(confl[k] as usize)) {
-            if !confl.contains(&(m as u32)) {
-                confl.push(m as u32);
-            }
-        }
-    };
-    // ((removed labels, their gain, cost), candidate, removed)
-    type Choice = ((usize, f64, f64), u32, Vec<u32>);
-    let mut best: Option<Choice> = None;
-    let mut confl = Vec::new();
-    let mut below = s.budget_below(h, holders).to_vec();
-    below.retain(|&j| s.state.placed[j as usize].is_some() && goes(s, j));
-    for c in s.by_item[h].clone() {
-        let cand = &s.cands[c as usize];
-        if cand.evaluated && !cand.feasible {
-            continue;
-        }
-        if s.state
-            .first_conflict(cand, &s.cands, s.obs, h, |j| pri.prio[j].key <= key_h)
+/// Whether nothing but labels of strictly lower key, put into `way`, keeps the omitted item
+/// `h` from its candidate `c`.
+pub fn over_lower(s: &mut Solve, h: usize, c: u32, way: &mut Vec<u32>) -> bool {
+    let prio = &s.pri.prio;
+    let key = prio[h].key;
+    // cheap rejection first: a conflict with a higher- or equal-key label
+    let cand = &s.cands[c as usize];
+    if cand.evaluated && !cand.feasible
+        || s.state
+            .first_conflict(cand, &s.cands, s.obs, h, |j| prio[j].key <= key)
             .is_some()
-        {
-            continue;
-        }
-        s.ensure_eval(c);
-        let cand = &s.cands[c as usize];
-        if !cand.feasible {
-            continue;
-        }
-        s.state
-            .conflicts(cand, &s.cands, &s.obs.dynamic, h, &mut confl);
-        if !confl.iter().all(|&j| goes(s, j)) {
-            continue;
-        }
-        for k in 0..confl.len() {
-            join_set(&mut confl, k);
-        }
-        for &j in &below {
-            if s.budget_allows(confl.len()) {
-                break;
+    {
+        return false;
+    }
+    s.ensure_eval(c);
+    let cand = &s.cands[c as usize];
+    if !cand.feasible {
+        return false;
+    }
+    s.state.conflicts(cand, &s.cands, &s.obs.dynamic, h, way);
+    way.iter().all(|&j| prio[j as usize].key > key)
+}
+
+/// Places for all members of the omitted `keep_with` set `set`, free of each other and of
+/// every label but those of strictly lower key that `may_leave`, and the labels that leave
+/// for them (spec §10.3): those in the way with their own sets, then with a budget the least
+/// important ones (`holders`: [`Solve::budget_holders`]). Each member in turn takes its
+/// cheapest place over the fewest labels, and the next one when it is in the way of a later
+/// member that finds none.
+pub fn set_places(
+    s: &mut Solve,
+    set: &[usize],
+    holders: &[u32],
+    may_leave: impl Fn(&Solve, usize) -> bool,
+) -> Option<(Vec<u32>, Vec<u32>)> {
+    let mut places: Vec<Vec<(u32, Vec<u32>)>> = Vec::new();
+    let mut way = Vec::new();
+    for &i in set {
+        let mut own = Vec::new();
+        for c in s.by_item[i].clone() {
+            if over_lower(s, i, c, &mut way) && way.iter().all(|&j| may_leave(s, j as usize)) {
+                own.push((c, way.clone()));
             }
-            if !confl.contains(&j) {
-                confl.push(j);
-                let k = confl.len() - 1;
-                join_set(&mut confl, k);
-            }
         }
-        if !s.budget_allows(confl.len()) {
+        if own.is_empty() {
+            return None;
+        }
+        let cost = |c: u32| s.lone_cost(c);
+        crate::sort::sort_by(&mut own, |(a, wa), (b, wb)| {
+            let by_labels = wa.len().cmp(&wb.len());
+            by_labels.then(cmp_f64(cost(*a), cost(*b))).then(a.cmp(b))
+        });
+        places.push(own);
+    }
+    // depth first: `at[k]` is the place of the k-th member under trial, `met[k]` the members
+    // before it that are in the way of its places
+    let mut at = vec![0; set.len()];
+    let mut met: Vec<Vec<usize>> = vec![Vec::new(); set.len()];
+    let (mut k, mut steps) = (0, 0);
+    while k < set.len() {
+        if at[k] == places[k].len() {
+            // back to the last of these, which the others are then in the way of as well
+            let back = *met[k].iter().max()?;
+            for q in std::mem::take(&mut met[k]) {
+                if q != back && !met[back].contains(&q) {
+                    met[back].push(q);
+                }
+            }
+            k = back;
+            at[k] += 1;
             continue;
         }
-        let gain: f64 = confl.iter().map(|&j| pri.prio[j as usize].gain).sum();
-        let score = (confl.len(), gain, cand.cost);
-        let better = match &best {
-            None => true,
-            Some((b, bc, _)) => {
-                score.0 < b.0
-                    || (score.0 == b.0
-                        && (score.1 < b.1
-                            || (score.1 == b.1 && (score.2 < b.2 || (score.2 == b.2 && c < *bc)))))
-            }
+        let cand = |q: usize| &s.cands[places[q][at[q]].0 as usize];
+        let meets = |&q: &usize| {
+            let sp = s.state.spacing(set[q], set[k]);
+            pair_conflict(cand(q), cand(k), &s.obs.dynamic, sp)
         };
-        if better {
-            best = Some((score, c, confl.clone()));
+        if let Some(q) = (0..k).find(meets) {
+            if !met[k].contains(&q) {
+                met[k].push(q);
+            }
+            at[k] += 1;
+            steps += 1;
+            if steps > SET_STEPS {
+                s.gave_up = true;
+                return None;
+            }
+        } else {
+            k += 1;
+            if k < set.len() {
+                at[k] = 0;
+                met[k].clear();
+            }
         }
     }
-    best.map(|(_, c, removed)| (c, removed))
+    let mut out: Vec<u32> = Vec::new();
+    for (own, &a) in places.iter().zip(&at) {
+        for &j in &own[a].1 {
+            if !out.contains(&j) {
+                out.push(j);
+            }
+        }
+    }
+    s.add_partners(&mut out);
+    // the budget must have room for the whole set
+    let (placed, max) = (s.state.n_placed, s.model.max_labels);
+    let fits = |out: &[u32]| max.is_none_or(|m| placed + set.len() <= m + out.len());
+    for &j in s.budget_below(set[0], holders) {
+        if fits(&out) {
+            break;
+        }
+        if !out.contains(&j) && may_leave(s, j as usize) {
+            out.push(j);
+            s.add_partners(&mut out);
+        }
+    }
+    let taken = places.iter().zip(&at).map(|(own, &a)| own[a].0).collect();
+    fits(&out).then_some((taken, out))
 }

@@ -78,8 +78,8 @@
 <circle cx="251.7" cy="144.8" r="3" fill="#7aa6d8" fill-opacity="0.55" stroke="#2c5d8f" stroke-width="0.8"/>
 </g>
 <g class="leaders" fill="none" stroke="#333333" stroke-width="1" stroke-linejoin="round">
-<polyline points="256.5,167.5 256.5,196.75"/>
-<polyline points="257.4,168.1 297.9,168.1"/>
+<polyline points="259.68,166.18 280.36,186.86"/>
+<polyline points="252.9,172.6 252.9,213.1"/>
 <polyline points="241.42,172.28 212.78,200.92"/>
 <polyline points="222.92,157.52 188.98,123.58"/>
 <polyline points="242.5,124.2 242.5,94.95"/>
@@ -87,8 +87,8 @@
 </g>
 <g class="labels">
 <text x="271.2 278.78 285.55 290.27 297.04" y="153.68" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Ceres</text>
-<text x="241.23 248.19 254.96 260.71 265.04" y="207.12" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Vesta</text>
-<text x="299.7 306.96 313.69 316.79 319.88 326.62" y="172.6" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Pallas</text>
+<text x="282.16 289.12 295.89 301.64 305.97" y="197.23" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Vesta</text>
+<text x="236.57 243.83 250.56 253.66 256.75 263.48" y="224.02" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Pallas</text>
 <text x="171.99 180.88 187 194.38 197.48 204.25" y="211.56" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Hygiea</text>
 <text x="192.4 195.68 203.1 210.51" y="183.7" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Juno</text>
 <text x="144.48 152.15 157.9 162.23 166.94 173.68 180.44" y="121.66" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Astraea</text>

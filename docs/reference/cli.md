@@ -14,6 +14,7 @@ For all commands, `-` stands for stdin or stdout. Errors and warnings go to stde
 | `-o`, `--output` | the file for the result (default: stdout) |
 | `--pretty` | indents the JSON |
 | `--debug-svg out.svg` | also draws the [debug overlay](../tutorials/debugging.md#the-debug-overlay), with heatmaps |
+| `--no-clock` | solves without the [time limits](placement.md#the-time-budget), so that the result does not depend on how busy the machine is |
 | `--warmup N` | solves the problem N times before, for measuring the time |
 
 Some options set fields of the problem:
@@ -44,11 +45,15 @@ directory of its file.
   those with ids and priorities.
 * All other columns become [attributes](problem.md#items).
 * Rows with an empty label become obstacles of the class `points`.
+* The file is UTF-8 text. Commas separate its fields, or semicolons or tabs if the header has
+  no comma. Numbers have a decimal point.
+* A row with more fields than the header, a quote that is not closed, and an id that is empty
+  or given twice are errors.
 
 ## render
 
 `render problem.json result.json -o overlay.svg` draws the debug overlay of a result. If the
-name ends in `.png`, it writes a PNG.
+name ends in `.png`, it writes a PNG, of at most 400 million pixels.
 
 ## validate
 
@@ -75,33 +80,76 @@ It does not read the files that a problem names; only `place` does.
 | 1 | an invalid problem, CSV file or result |
 | 2 | another error, such as a file that cannot be read |
 
+A label without a place is not an error. If you need every label, check the
+[statistics](result.md#statistics) of the result, here with [jq](https://jqlang.org/):
+
+```sh
+--8<-- "examples/tutorials/cli/basics.sh:check"
+```
+
 ## HTTP server
 
 `serve` answers HTTP requests with a problem as the body:
 
 | Request | Answer |
 |---|---|
-| `POST /place` | the result; for an invalid problem, HTTP 422 with `{"errors": […]}` |
+| `POST /place` | the result |
 | `POST /validate` | the report `{valid, errors, warnings}` |
 | `GET /health` | `{"name": "label-anything", "version": …}` |
 
 | Option | Meaning |
 |---|---|
-| `--host`, `--port` | where it listens (default: `127.0.0.1` and 7077) |
-| `--workers` | requests solved at the same time (default: the number of CPUs) |
-| `--max-body` | the largest body in MiB (default 64); a larger one gets HTTP 413 |
-| `--allow-files` | lets problems read files although others can reach the server |
+| `--host`, `--port` | where it listens (default: `127.0.0.1` and 7077; port 0 takes a free one, which stderr names) |
+| `--workers` | requests solved at the same time (default: the number of CPUs); others wait |
+| `--max-body` | the largest body in MiB (default 64) |
+| `--allow-files` | lets problems read files, such as backgrounds and fonts |
 
-Problems may read files, such as backgrounds and fonts, only while the server listens on your
-own machine. With `--allow-files` they always may, so anyone who can reach the server can read
-files of the machine. Requests from web pages are allowed (CORS), but can never read files.
-Relative paths start at the working directory of the server.
+Relative paths start at the working directory of the server. Web pages can send requests, too
+(CORS), but only with problems that name no files.
+
+Every error has the form `{"errors": [{"pointer", "code", "message"}]}`:
+
+| Status | Meaning |
+|---|---|
+| 422 | an invalid problem ([codes](errors.md)), or a file that cannot be read |
+| 413 | the body is larger than `--max-body` |
+| 408 | the body did not arrive within three minutes |
+| 400, 404, 405 | the body is not UTF-8 text, or the path or the method is wrong |
+| 500 | an error in the engine: please [report it](https://github.com/fabian-beck/label-anything/issues) |
+
+### As a service
+
+For TLS, a login or a log of the requests, put a reverse proxy in front of the server. Let it
+wait as long as your longest solve and take bodies as large as your largest problem (in nginx:
+`proxy_read_timeout`, by default 60 s, and `client_max_body_size`, by default 1 MB).
+
+SIGTERM and Ctrl-C end the server after the requests in progress, at most 8 seconds later.
+
+Reading a problem takes up to 100 times its size in memory. Allow the service `--workers` ×
+`--max-body` × 100, which is 3.2 GB in this unit for systemd. An image can take far more, up to
+2.5 GB for a PNG of 90 kB. `MIMALLOC_PURGE_DELAY=10` returns memory to the system 10 ms after
+its use.
+
+```ini
+[Service]
+ExecStart=/usr/local/bin/label-anything serve --workers 4 --max-body 8
+Environment=MIMALLOC_PURGE_DELAY=10
+DynamicUser=yes
+ProtectHome=yes
+MemoryMax=4G
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
 
 ## The TypeScript CLI
 
 `label-anything-ts`, in the npm package `@label-anything/cli`, has the commands `place`,
 `validate` and `render` with the same options and exit codes. It runs in Node, without CSV
-input, PNG output or a server. `--engine wasm` solves with `@label-anything/wasm`.
+input, PNG output or a server. `--engine wasm` solves with `@label-anything/wasm`, which also
+reads JPEG and WebP images. Without it, `--time` needs a number 2.5 times as large for the same
+result ([the time budget](placement.md#the-time-budget)).
 
 ```sh
 --8<-- "examples/tutorials/cli/ts-cli.sh:ts"

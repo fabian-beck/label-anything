@@ -38,4 +38,5 @@ the JNI tests on Java 17.
 How the JAR bundles and loads the native library: [The native
 library](https://fabian-beck.github.io/label-anything/reference/java/#the-native-library).
 
-MIT License.
+MIT License. The native library in the JAR embeds the metrics of a subset of Noto Sans,
+Copyright 2022 The Noto Project Authors, under the SIL Open Font License 1.1 (`OFL.txt`).

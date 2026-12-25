@@ -1,7 +1,8 @@
 # Python
 
 The API of `label_anything` and of the plotting helpers in `label_anything_extras`. To
-install them and make a first call, see [Get started](../getting-started/python.md).
+install them and make a first call, see [Get started](../getting-started/python.md). The
+examples start with `import label_anything as la`.
 
 ## `la.place`
 
@@ -11,7 +12,8 @@ install them and make a first call, see [Get started](../getting-started/python.
   `la.Area(polygon)` puts the label inside an area, `la.Line(points, width=...)` along a line
   ([shapes](../tutorials/shapes.md)). Both also take a geometry of shapely, GeoPandas or
   GeoJSON; of one with several parts, the largest polygon or the longest line counts.
-* **Labels** are strings, or `la.Text`, `la.Icon`, `la.Box` and `la.Composite` objects.
+* **Labels** are strings, or `la.Text`, `la.Icon`, `la.Box` and `la.Composite` objects. A
+  missing one (`None`, `NaN`, `NA`) makes its anchor an unlabeled point.
 
 Some options have one entry per anchor:
 
@@ -22,7 +24,7 @@ Some options have one entry per anchor:
 | `marks` | the marks: radii, or `la.Mark.circle(4)`, `la.Mark.rect(8, 6)` and so on. One mark stands for all. |
 | `priority`, `tiers` | numbers |
 | `required` | booleans. A set of ids works, too. |
-| `groups`, `keep_with`, `svg_ids`, `item_placement` | `group`, `keep_with`, `svg_id` and `placement` of the [items](problem.md#items) |
+| `groups`, `keep_with`, `svg_ids`, `regions`, `item_placement` | `group`, `keep_with`, `svg_id`, `region` and `placement` of the [items](problem.md#items) |
 
 In `attrs`, dates become ISO 8601 strings, which [expressions](expressions.md) sort by time,
 and durations become seconds. Missing values (`NaN`, `NA`, `NaT`) are left out.
@@ -37,7 +39,7 @@ The others are fields of the [problem](problem.md). `None` stands for the
 | `font` (`la.Font`), `font_family`, `font_size`, `font_weight`, `font_style`, `line_height`, `font_file` | `defaults.font` |
 | `padding`, `margin`, `mark`, `wrap`, `align` | `defaults` |
 | `shaping` | `text.shaping` |
-| `background` ([below](#backgrounds)), `vector=[{"class": …, "points": …}]` | `obstacles` |
+| `background` ([below](#backgrounds)), `vector=[{"class": …, "points": …}]` with coordinates, not geometries | `obstacles` |
 | `avoid` (for labels, or a dict with `label` and `leader`), `avoid_leader` | `avoid` |
 | `aggressiveness`, `models`, `position_order` and every other field of `placement` | `placement` |
 | `leaders`: a style, or `la.Leaders(style="angles", angles=range(0, 360, 45))` | `leaders` |
@@ -145,9 +147,14 @@ or Ctrl-C on the main thread, stops the solve.
 ## Plotting helpers
 
 The helpers place labels on a finished figure and draw them. They take the options of
-`la.place` besides their own. With a `priority`, an important label may cover the dots of less
-important points, which then stay unlabeled; `avoid={"lower_items": "hard"}` keeps every dot
-visible.
+`la.place` besides their own. With a `priority`, a label that finds no other place may cover the
+dots of less important points, which then stay unlabeled; `avoid={"lower_items": "hard"}` keeps
+every dot visible.
+
+Of thousands of points, pass only those that may get a label. The others are obstacles as part
+of the chart, and the call takes a fraction of the time. The helpers give the
+[warnings](errors.md#warning-codes) of a result as Python warnings. The examples read
+`points.csv` from [`examples/tutorials/data`](gh:examples/tutorials/data).
 
 ### matplotlib
 
@@ -163,12 +170,15 @@ data, dates and categories included.
 | `fontsize`, `fontfamily`, `fontweight`, `fontstyle` | the label font, as in matplotlib |
 | `measure` | `False` measures with the bundled font, not with matplotlib |
 | `marker_size` | the size of the markers in points², as in `scatter(s=…)`: one number, or one per point |
-| `text_kw`, `leader_kw` | properties of the `Text` and `Line2D` artists, such as `color` |
+| `text_kw`, `leader_kw` | properties of the `Text` and `Line2D` artists, such as `color`. The pad of a `bbox` counts as part of the label. |
 | `draw` | `False` only solves |
 | `preset` | the [preset](presets.md) (default `"scatter"`) |
 
-It returns the `result`, the artists as `texts` and `leaders`, and `by_id`, the artists of
-each item:
+Legends, insets, colorbars and other axes in the region are always hard obstacles. A label with
+a formula, such as `"$R_0 = 2.5$"`, is measured as matplotlib draws it and never wrapped.
+
+The call returns the `result`, in pixels from the top left corner of the `region`, the artists
+as `texts` and `leaders`, and `by_id`, the artists of each item:
 
 ```python
 for artist in out.by_id["Cuba"]:
@@ -177,7 +187,15 @@ for artist in out.by_id["Cuba"]:
 
 The labels stay right at any `dpi` of `savefig`. After a change of size, limits or scale,
 call `out.remove()` and place them again. The helper draws text only; draw icons and boxes
-from the result.
+from the result. A figure with `layout="constrained"` does not count the labels in its layout:
+to save it with `bbox_inches="tight"`, add `bbox_extra_artists=out.artists`.
+
+The call fixes the limits of the axes, and so those of all panels that share them. Plot into
+every panel before you label the first:
+
+```python
+--8<-- "examples/tutorials/python/helpers_panels.py:panels"
+```
 
 `label_lines(ax, **options)` labels lines along them, in their colors, instead of a legend:
 
@@ -188,10 +206,14 @@ from the result.
 ![Three lines labeled along them by the matplotlib helper](../assets/figures/matplotlib-lines.png){ width="560" }
 
 It takes the options above, but `linewidth` in points in place of `marker_size`. By default,
-it labels the lines that a legend would list; `lines` and `labels` choose others, as artists
-or as arrays of data coordinates. `rotation=0` keeps the labels upright.
-`internal="prefer"` puts them on their lines; give them a background with
-`text_kw={"bbox": …}`.
+it labels the lines and error bars that a legend would list, and the labels keep off the other
+lines; `lines` and `labels` choose others, as artists or as arrays of data coordinates.
+`rotation=0` keeps the labels upright. `internal="prefer"` puts them on their lines; give them
+a background with `text_kw={"bbox": …}`.
+
+To write the names at the right end of the lines instead, label the last points: call
+`label_points` with `region="figure"`, `position_order=["right"]`, `fan="always"` and
+`leaders={"max_length": "20em"}`.
 
 ### Plotly
 
@@ -205,27 +227,40 @@ or as arrays of data coordinates. `rotation=0` keeps the labels upright.
 |---|---|
 | `xref` and `yref`, or `row` and `col` | the axes |
 | `font_size` | in px |
-| `marker_size` | the diameter of the markers in px (default 6) |
-| `avoid_traces` | whether the other scatter traces on these axes are obstacles (default `True`) |
+| `marker_size` | the diameter of the markers in px; by default that of the marker at the point |
+| `avoid_traces` | whether the other scatter traces on these axes, and lines such as those of `add_hline`, are obstacles (default `True`) |
 | `annotation_kw`, `line_kw` | properties of the annotations, and the line style of the leaders |
 | `add` | `False` returns `annotations` and `shapes` without adding them |
 | `preset` | the [preset](presets.md) (default `"scatter"`) |
 
 `label_lines(fig, **options)` labels the line traces that have a name along their lines;
-`traces` and `labels` choose others.
+`traces` and `labels` choose others. `fig.update_layout(showlegend=False)` hides the legend
+that they replace.
 
 The places are right for one size only, so the helper fixes the size, margins and axis ranges
-of the figure. Leave enough margin for a legend. The axes may be linear or logarithmic. Text
-is measured with the bundled font, which can differ a little from that of the browser.
+of the figure:
+
+* The axes may be linear, logarithmic or for dates. One without a range gets one that shows its
+  scatter traces. Set the range yourself if the axis has bars, heatmaps, stacked traces or error
+  bars: the helper does not know how far these reach, and raises an error.
+* In the browser, Plotly narrows the plot for a legend, a color bar or long tick labels that do
+  not fit into the margins, and labels may then overlap. Set wide enough margins first, such as
+  `fig.update_layout(margin_r=200)`.
+
+Labels keep off the annotations of the figure; `avoid={"text": "ignore"}` lets them cover these.
+Text is measured with the bundled font, which can differ a little from that of the browser. A
+label with markup such as `<i>` is measured as Plotly shows it and never wrapped.
 
 ### seaborn
 
 `label_points(ax, data=df, x=…, y=…, label=…)` takes column names, as the functions of
-seaborn do. `priority="pop"` ranks the points by the column `pop`.
+seaborn do. `priority="pop"` ranks the points by the column `pop`. The labels of a `stripplot`
+or `swarmplot` go to the dots as drawn. For a grid, such as that of `relplot`,
+`grid.map_dataframe(label_points, x=…, y=…, label=…)` labels every facet.
 
 ```python
 --8<-- "examples/tutorials/python/helpers_seaborn.py:seaborn"
 ```
 
-`label_lines(ax)` labels the lines of a `lineplot` with the names of their `hue` levels and
-removes the legend. All other options are those of the matplotlib helper.
+`label_lines(ax)` labels the lines of a `lineplot` with the names of their `hue`, `style` or
+`size` levels and removes the legend. All other options are those of the matplotlib helper.

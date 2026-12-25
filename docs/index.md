@@ -141,7 +141,7 @@ points to label ([the tutorial](tutorials/outliers.md)).
 
 * [Gallery](gallery.md): more charts, photographs, networks, maps and animations.
 * [Get started](getting-started/index.md): install it and place the first labels.
-* [Tutorials](tutorials/index.md): one task each, with code and a picture of the result.
+* [Tutorials](tutorials/index.md): one task each, with its code.
 * [How it works](https://fabian-beck.github.io/label-anything/playground/explain.html):
   step through a real solve, decision by decision.
 * [Playground](https://fabian-beck.github.io/label-anything/playground/): try every option

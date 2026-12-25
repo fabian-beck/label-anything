@@ -7,7 +7,7 @@
  * avoid. A selected paper shows what it cites and what cites it, and these papers are named
  * first.
  */
-import type { LabelResult } from "@label-anything/core";
+import type { LabelPlacement, LabelResult, PlacedLabel } from "@label-anything/core";
 import type { Pin } from "@label-anything/extras";
 import type { Control } from "../controls.js";
 import { clamp, type Obj } from "../util.js";
@@ -15,7 +15,6 @@ import { OVERSCAN, PanZoom, type Snapshot } from "./panzoom.js";
 import type { Anchors, DrawState, Item, PointerInfo, Scene, SceneHost } from "./scene.js";
 
 type P = [number, number];
-type Placement = LabelResult["placements"][number];
 
 /** data/atlas.json: positions in the unit square, papers by falling citations. */
 interface Data {
@@ -103,7 +102,7 @@ export class AtlasScene implements Scene {
   #host!: SceneHost;
   readonly #v = new PanZoom(24, () => this.#host.moved());
   /** The label each item has, or had last, and the view it was placed in. */
-  #labels = new Map<string, { p: Placement; at: Snapshot }>();
+  #labels = new Map<string, { p: PlacedLabel; at: Snapshot }>();
 
   async load(host: SceneHost): Promise<void> {
     this.#host = host;
@@ -292,15 +291,15 @@ export class AtlasScene implements Scene {
   }
 
   /** The name of a topic keeps its place on the map (its own middle), that of a paper goes with its mark (`#edge`). */
-  anchorOf(p: Placement, at: unknown): readonly number[] | undefined {
-    if (!p.box || !p.anchor) return p.anchor;
+  anchorOf(p: LabelPlacement, at: unknown): readonly number[] | undefined {
+    if (!p.placed) return undefined;
     if (p.id.startsWith("t")) return [p.box.x + p.box.w / 2, p.box.y + p.box.h / 2];
     const [x, y] = this.#edge(p, (at as Snapshot).k);
-    return [p.anchor[0]! + x, p.anchor[1]! + y];
+    return [p.anchor[0] + x, p.anchor[1] + y];
   }
 
-  anchorNow(p: Placement, at: unknown): P | undefined {
-    if (!p.box || !p.anchor) return undefined;
+  anchorNow(p: LabelPlacement, at: unknown): P | undefined {
+    if (!p.placed) return undefined;
     if (p.id.startsWith("t")) return this.#v.follow(this.anchorOf(p, at)!, at as Snapshot);
     const [cx, cy] = this.#v.toScreen(this.#paper(p.id).base);
     const [x, y] = this.#edge(p, this.#v.k);
@@ -311,9 +310,9 @@ export class AtlasScene implements Scene {
    * From the middle of a paper's mark to its edge next to the label, at scale `k`. Marks grow
    * as the map is zoomed in: a label that kept its distance from their middle would be covered.
    */
-  #edge(p: Placement, k: number): P {
-    const [x, y] = [p.anchor![0]!, p.anchor![1]!];
-    const b = p.box!;
+  #edge(p: PlacedLabel, k: number): P {
+    const [x, y] = p.anchor;
+    const b = p.box;
     const [dx, dy] = [clamp(x, b.x, b.x + b.w) - x, clamp(y, b.y, b.y + b.h) - y];
     const share = this.#radius(this.#paper(p.id), k) / (Math.hypot(dx, dy) || 1);
     return [dx * share, dy * share];
@@ -325,7 +324,7 @@ export class AtlasScene implements Scene {
 
   onResult(result: LabelResult, at: unknown): void {
     this.#solvedFor = this.#selected;
-    for (const p of result.placements) if (p.placed && p.box) this.#labels.set(p.id, { p, at: at as Snapshot });
+    for (const p of result.placements) if (p.placed) this.#labels.set(p.id, { p, at: at as Snapshot });
   }
 
   anchors(): Anchors {

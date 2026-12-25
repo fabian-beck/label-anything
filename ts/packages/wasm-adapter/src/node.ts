@@ -16,7 +16,18 @@ export { initSync, isInitialized, VERSION } from "./api.js";
 const WASM_FILE = new URL("../wasm/label_anything_bg.wasm", import.meta.url);
 
 function ensure(): void {
-  if (!api.isInitialized()) api.initSync(readFileSync(WASM_FILE));
+  if (api.isInitialized()) return;
+  let bytes: Uint8Array;
+  try {
+    bytes = readFileSync(WASM_FILE);
+  } catch (e) {
+    throw new Error(
+      "@label-anything/wasm cannot read its WebAssembly module: a bundler has to leave the package out of a " +
+        "server's code (external), or the program passes the module to init() or initSync()",
+      { cause: e },
+    );
+  }
+  api.initSync(bytes);
 }
 
 /** Solve a problem (an object or JSON text). Throws `PlaceError` if it is invalid. */

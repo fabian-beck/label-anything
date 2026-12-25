@@ -58,12 +58,12 @@
         "id": "river",
         "placed": true,
         "box": {
-          "x": 122.43172886080976,
-          "y": 134.96284081026744,
+          "x": 122.43172886080978,
+          "y": 134.9628408102674,
           "w": 60.0,
           "h": 14.0
         },
-        "rotation": -19.653824058053317,
+        "rotation": -19.653824058053285,
         "anchor": [
           200.0,
           134.0
@@ -93,14 +93,14 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.5534500162941807,
+        "cost": 0.5620041129328347,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
           "score": 0.0,
           "rank": 0
         },
-        "displacement": 5.267728609281332
+        "displacement": 5.267728609281314
       }
     ],
     "stats": {
@@ -117,7 +117,7 @@
       "candidates": 18,
       "omission_order": [],
       "priority_inversions": 0,
-      "total_cost": 0.5534500162941807,
+      "total_cost": 0.5620041129328347,
       "degraded": {},
       "grid": {
         "cell": 3.0,
@@ -130,7 +130,7 @@
         "moved": 1,
         "added": 0,
         "removed": 0,
-        "mean_displacement": 5.267728609281332
+        "mean_displacement": 5.267728609281314
       }
     },
     "debug_svg": null

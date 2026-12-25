@@ -1,14 +1,15 @@
 {
   "$comment": "Preset 'graph': node-link diagrams. Edges are 'lines'.",
-  "description": "Node-link diagrams: labels inside large nodes, else beside them; edges are soft obstacles, leaders run at multiples of 45°.",
+  "description": "Node-link diagrams: labels inside large nodes, else beside them; edges are soft obstacles, their own labels turn by at most 45°, leaders run at multiples of 45°.",
   "options": {
     "placement": {
       "models": ["internal", "adjacent", "slider", "distant"],
       "internal": "auto",
-      "position_order": "perceptual"
+      "position_order": "perceptual",
+      "rotation": 45
     },
     "avoid": {
-      "label": { "lines": 1.0, "ink": 0.1 },
+      "label": { "lines": 3.0, "ink": 0.1 },
       "leader": { "lines": 0.5 }
     },
     "leaders": {
@@ -17,7 +18,7 @@
     }
   },
   "svg_classes": [
-    { "selector": ":background", "class": "ignore" },
+    { "selector": ":background:filled", "class": "ignore" },
     { "selector": "text", "class": "text" },
     { "selector": "line, polyline, path", "class": "lines" },
     { "selector": "*", "class": "ink" }

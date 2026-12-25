@@ -268,3 +268,14 @@ def test_to_svg_with_a_raw_raster(tmp_path: Path) -> None:
     svg = res.to_svg(out)
     assert svg.startswith("<svg") and out.read_text() == svg
     assert f'viewBox="0 0 {W} {H}"' in svg
+
+
+def test_the_overlay_needs_the_svg_background_but_no_image(tmp_path: Path) -> None:
+    raw = la.place(PTS, NAMES, background=image())
+    assert f'viewBox="0 0 {W} {H}"' in la.render_svg(raw.problem or {}, raw)  # the image is the canvas
+    plan = tmp_path / "plan.svg"
+    plan.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}"/>', encoding="utf-8")
+    res = la.place(PTS, NAMES, canvas=(W, H), background=plan)
+    plan.unlink()
+    with pytest.raises(la.ValidationError, match="plan.svg"):
+        res.to_svg()

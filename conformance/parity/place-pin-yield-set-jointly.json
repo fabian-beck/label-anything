@@ -190,7 +190,7 @@
         "id": "b",
         "placed": true,
         "box": {
-          "x": 91.5,
+          "x": 13.5,
           "y": 7.0,
           "w": 15.0,
           "h": 14.0
@@ -205,7 +205,7 @@
           {
             "type": "box",
             "box": {
-              "x": 91.5,
+              "x": 13.5,
               "y": 7.0,
               "w": 15.0,
               "h": 14.0
@@ -215,35 +215,35 @@
         "leader": {
           "points": [
             [
-              53.5,
+              46.5,
               14.0
             ],
             [
-              91.5,
+              28.5,
               14.0
             ]
           ],
           "style": "straight",
           "port": [
-            91.5,
+            28.5,
             14.0
           ]
         },
-        "cost": 4.616666666666666,
+        "cost": 2.125,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
           "score": 3.0,
           "rank": 1
         },
-        "displacement": 78.0
+        "displacement": 0.0
       },
       {
         "id": "c",
         "placed": true,
         "box": {
-          "x": 15.0,
-          "y": 23.0,
+          "x": 32.88301831038078,
+          "y": 23.000000000004086,
           "w": 40.0,
           "h": 14.0
         },
@@ -251,21 +251,21 @@
           35.0,
           40.0
         ],
-        "anchor_side": "top",
-        "model": "adjacent",
+        "anchor_side": "top-right",
+        "model": "slider",
         "parts": [
           {
             "type": "box",
             "box": {
-              "x": 15.0,
-              "y": 23.0,
+              "x": 32.88301831038078,
+              "y": 23.000000000004086,
               "w": 40.0,
               "h": 14.0
             }
           }
         ],
         "leader": null,
-        "cost": 0.04166666666666667,
+        "cost": 0.28374999999989786,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -347,13 +347,13 @@
       "iterations": 0,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 466,
+      "candidates": 451,
       "omission_order": [
         "e",
         "d"
       ],
       "priority_inversions": 0,
-      "total_cost": 4.95393773244152,
+      "total_cost": 2.7043543991080847,
       "degraded": {},
       "grid": {
         "cell": 3.0,
@@ -363,10 +363,10 @@
       },
       "pinned": 1,
       "flicker": {
-        "moved": 1,
+        "moved": 0,
         "added": 2,
         "removed": 1,
-        "mean_displacement": 39.0
+        "mean_displacement": 0.0
       }
     },
     "debug_svg": null

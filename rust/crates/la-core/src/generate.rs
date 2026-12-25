@@ -2,14 +2,14 @@
 //! area and line labels and warm-start candidates (distant and boundary candidates are made in
 //! `leaders.rs` / `boundary.rs`).
 
-use crate::candidates::{is_rect_shape, Cand, Kind, Leader, Side, Turn};
-use crate::geom::polygon::{self, Rings};
+use crate::candidates::{is_rect_shape, label_shape, Cand, Kind, Leader, Side, Turn};
+use crate::geom::polygon;
 use crate::geom::shape::{sign_dir, touch_center, Shape};
 use crate::geom::{dir_of, dist_point_seg, Rect, P};
 use crate::labels::Variant;
 use crate::math::{maxf, minf, sin_cos_deg};
 use crate::model::opts::{InternalPolicy, LeaderStyle, Models, Pos};
-use crate::model::Item;
+use crate::model::{Item, WarmLeader};
 use std::sync::OnceLock;
 
 /// [`touch_center`] from the support point `s = shape.support_inflated(d, o)`.
@@ -87,54 +87,107 @@ fn push_in(shape: &Shape, o: f64, c: P, hw: f64, hh: f64) -> P {
     c - d * lo
 }
 
-/// The warm-start box of an item as a candidate of variant `vi` (whose size must match),
-/// so that an unchanged position costs no stability penalty (spec §8): a slider-kind
-/// candidate on the side its center points to when it touches the inflated mark (gap
-/// ≤ offset + 1 px), else a distant candidate with a straight leader (straight style,
-/// within the leader length limits) or with the leader it came with (see
-/// `warm_leader`). `None` when neither applies.
+/// The warm-start box of an item as candidates of variant `vi` (whose size must match), so
+/// that an unchanged position costs no stability penalty (spec §6.7, §8), the first choice
+/// first: with the leader it came with (see `warm_leader`, [`WarmLeader`]); inside its area or
+/// along its line; beside its point or on a new leader (`warm_beside`).
 pub fn warm(
     model: &crate::model::Model,
     item: &Item,
     vi: usize,
     v: &Variant,
     rect: Rect,
+) -> Vec<Cand> {
+    let members = crate::leaders::member_leaders(model, item, v, &rect);
+    let came = model
+        .warm_leaders
+        .get(&item.id)
+        .filter(|_| !item.own_only());
+    // (the leaders of a group's label follow from the box, but for the one in a column)
+    let own = |l: &&WarmLeader| members.is_empty() || matches!(l, WarmLeader::Column(_));
+    if let Some(l) = came.filter(own) {
+        if let Some(c) = warm_leader(model, item, vi, v, rect, l) {
+            return vec![c];
+        }
+    }
+    let on_leaders = matches!(came, Some(WarmLeader::Members | WarmLeader::Line { .. }));
+    if on_leaders && !members.is_empty() {
+        return Vec::from_iter(warm_spread(item, vi, v, rect, members));
+    }
+    let apart = model.warm_apart.contains(&item.id);
+    let mut out = Vec::new();
+    if let Some(area) = &item.area {
+        out.extend(area_warm(model, item, area, vi, v, rect));
+    }
+    let mut along = false;
+    if let Some(l) = &item.line {
+        out.extend(line_warm(model, item, l, vi, v, rect));
+        // pinned after a zoom: at the same place along the line, as the line now runs there
+        if out.is_empty() && !apart && model.warm_yield && model.pins(item.index) {
+            out.extend(line_reseat(item, l, vi, v, rect));
+        }
+        // a label that has left its line has no place there, unless it came beside the line's
+        // point; one of which nothing is known stays there where the line has no places
+        if out.is_empty() && !apart {
+            let mut places = Vec::new();
+            line(item, vi, v, &mut places);
+            along = !places.is_empty();
+        }
+    }
+    if (out.is_empty() && !along || apart) && !item.own_only() {
+        out.extend(warm_beside(model, item, vi, v, rect, members));
+    }
+    out
+}
+
+/// The warm-start box of a group's label that came on leaders, with those from its members,
+/// wherever it lies, but no farther from the group than a leader may be long.
+fn warm_spread(
+    item: &Item,
+    vi: usize,
+    v: &Variant,
+    rect: Rect,
+    members: Vec<Leader>,
+) -> Option<Cand> {
+    let gap = item.shape.dist_rect(&rect) - item.len.anchor_gap;
+    if gap > item.len.leader_max + 1e-9 {
+        return None;
+    }
+    Some(led(item, vi, v, rect, members))
+}
+
+/// The warm-start box `rect` as a distant candidate with `leaders`.
+fn led(item: &Item, vi: usize, v: &Variant, rect: Rect, leaders: Vec<Leader>) -> Cand {
+    let (it, vi) = (item.index as u32, vi as u16);
+    let mut c = Cand::new(it, vi, v.level, Kind::Distant, Side::Distant, 8.0, rect);
+    c.leaders = leaders;
+    c
+}
+
+/// The warm-start box of an item as the label of a point: a slider-kind candidate on the
+/// side its center points to when it touches the inflated mark (gap ≤ offset + 1 px) or came
+/// with a stub, else a distant candidate with a straight leader (straight style, within the
+/// leader length limits; for a group those from its `members`).
+fn warm_beside(
+    model: &crate::model::Model,
+    item: &Item,
+    vi: usize,
+    v: &Variant,
+    rect: Rect,
+    members: Vec<Leader>,
 ) -> Option<Cand> {
     let it = item.index as u32;
-    if let Some(area) = &item.area {
-        // inside the area: an internal candidate, turned as it was
-        if let Some(c) = area_warm(model, item, area, vi, v, rect) {
-            return Some(c);
-        }
-        if item.own_only() {
-            return None;
-        }
-    }
-    if let Some(l) = &item.line {
-        // along the line: an internal candidate, turned as it was
-        if let Some(c) = line_warm(model, item, l, vi, v, rect) {
-            return Some(c);
-        }
-        // pinned after a zoom: at the same place along the line, as the line now runs there
-        if model.warm_yield && model.pins(item.index) {
-            if let Some(c) = line_reseat(item, l, vi, v, rect, model.area_view()) {
-                return Some(c);
-            }
-        }
-        // a box that has left the line of a label that goes along it is no place: only
-        // the label beside the dot of a line without places keeps one
-        let mut places = Vec::new();
-        line(item, vi, v, model.area_view(), &mut places);
-        if !places.is_empty() || item.own_only() {
-            return None;
-        }
-    }
+    let came = model.warm_leaders.get(&item.id);
     let gap = item.shape.dist_rect(&rect);
     if gap < -1e-6 || item.shape.overlaps_rect(&rect) {
         return None; // on the own mark: internal candidates cover that
     }
     let refp = item.shape.reference();
-    if gap <= item.len.offset + 1.0 {
+    // (the stub of a box follows from the box)
+    let stub = came
+        .filter(|l| matches!(l, WarmLeader::Stub) && model.placement.stubs)
+        .and_then(|_| crate::leaders::stub_leader(item, &rect));
+    if gap <= item.len.offset + 1.0 || stub.is_some() {
         let d = rect.center() - refp;
         if d.len2() == 0.0 {
             return None;
@@ -149,7 +202,7 @@ pub fn warm(
             }
         }
         let (_, pos, rank) = best?;
-        return Some(Cand::new(
+        let mut c = Cand::new(
             it,
             vi as u16,
             v.level,
@@ -157,63 +210,88 @@ pub fn warm(
             Side::Pos(pos),
             rank + 0.25,
             rect,
-        ));
+        );
+        c.leaders.extend(stub);
+        return Some(c);
     }
-    if model.leaders.style != LeaderStyle::Straight {
-        return warm_leader(model, item, vi, v, rect);
+    if model.leaders.style != LeaderStyle::Straight && members.is_empty() {
+        return None;
     }
-    let port = rect.closest_point(refp);
+    let port = v.closest_point(&rect, refp);
     let start = crate::leaders::leader_start(model, item, port);
-    let port = rect.closest_point(start);
+    let port = v.closest_point(&rect, start);
     let l = Leader::new(vec![start, port], model.leaders.style);
     if l.len < item.len.leader_min || l.len > item.len.leader_max + 1e-9 {
         return None;
     }
-    let mut c = Cand::new(
-        it,
-        vi as u16,
-        v.level,
-        Kind::Distant,
-        Side::Distant,
-        8.0,
-        rect,
-    );
-    c.leaders = vec![l];
-    Some(c)
+    let leaders = if members.is_empty() { vec![l] } else { members };
+    Some(led(item, vi, v, rect, leaders))
 }
 
 /// cos 0.5°: the tolerance of a warm-start leader's direction.
 const COS_HALF_DEGREE: f64 = 0.999_961_923_064_171_4;
 
-/// A warm-start box away from the mark as a distant candidate with the leader it came
-/// with, moved with it (`angles`, `elbow` and `orthogonal` styles): when that leader
-/// still starts where the item's leaders start and ends on the box (both within 0.5 px),
-/// keeps within the length limits and, for `angles` and `elbow`, leaves the item along
-/// one of the allowed directions (within 0.5°). Items labeling a group take none.
+/// A warm-start box as a candidate with the leader `came` that it came with. A boundary
+/// label's leader is that of its column (§6.6). Another one is kept when it still starts
+/// where the item's leaders start and ends on the label (both within 0.5 px) and keeps to
+/// the length limits and, with the `angles` and `elbow` styles, to the allowed directions
+/// (within 0.5°); that of a fan label may be short and take any direction.
 fn warm_leader(
     model: &crate::model::Model,
     item: &Item,
     vi: usize,
     v: &Variant,
     rect: Rect,
+    came: &WarmLeader,
 ) -> Option<Cand> {
+    let make = |kind, side, rank| {
+        let (it, vi) = (item.index as u32, vi as u16);
+        Cand::new(it, vi, v.level, kind, side, rank, rect)
+    };
+    let (pts, curve, underline, fan) = match came {
+        WarmLeader::Stub | WarmLeader::Members => return None,
+        WarmLeader::Column(side) => {
+            let m = rect.center();
+            let port = match side {
+                0 => P::new(rect.x1, m.y),
+                1 => P::new(rect.x0, m.y),
+                2 => P::new(m.x, rect.y1),
+                _ => P::new(m.x, rect.y0),
+            };
+            let mut c = make(Kind::Boundary, Side::Boundary, 9.0);
+            c.bside = *side;
+            let l = crate::boundary::boundary_leader(model, item, v, &rect, *side, port);
+            if l.len > 0.0 {
+                c.leaders.push(l);
+            }
+            return Some(c);
+        }
+        WarmLeader::Line {
+            pts,
+            curve,
+            underline,
+            fan,
+        } => (pts, *curve, *underline, *fan),
+    };
     let style = model.leaders.style;
-    let pts = model.warm_leaders.get(&item.id)?;
-    if pts.len() < 2 || model.group_members(item.index).len() >= 2 {
-        return None;
-    }
     let (s0, port) = (pts[0], pts[pts.len() - 1]);
-    if s0.dist(crate::leaders::leader_start(model, item, s0)) > 0.5 {
+    // (seen from a reference point outside the mark, a start is not in the direction it was
+    // made for: that of the port or of the leader)
+    let ahead = item.shape.reference() + (pts[1] - s0);
+    let starts = |toward| s0.dist(crate::leaders::leader_start(model, item, toward)) <= 0.5;
+    if ![s0, port, ahead].into_iter().any(starts) {
         return None;
     }
-    let inside = (port.x - rect.x0)
-        .min(rect.x1 - port.x)
-        .min(port.y - rect.y0)
-        .min(rect.y1 - port.y);
-    if rect.dist_point(port) > 0.5 || inside > 0.5 {
+    let inside = minf(
+        minf(port.x - rect.x0, rect.x1 - port.x),
+        minf(port.y - rect.y0, rect.y1 - port.y),
+    );
+    let on_box = rect.dist_point(port) <= 0.5 && inside <= 0.5;
+    let on_shape = |s: Box<Shape>| s.signed_distance(port).abs() <= 0.5;
+    if !on_box && !label_shape(&rect, &v.shape).is_some_and(on_shape) {
         return None;
     }
-    if matches!(style, LeaderStyle::Angles | LeaderStyle::Elbow) {
+    if !fan && matches!(style, LeaderStyle::Angles | LeaderStyle::Elbow) {
         let d = (pts[1] - s0).norm();
         if !crate::leaders::distant_dirs(model)
             .iter()
@@ -223,31 +301,29 @@ fn warm_leader(
         }
     }
     let mut l = Leader::new(pts.clone(), style);
-    if l.len < item.len.leader_min || l.len > item.len.leader_max + 1e-9 {
+    if !fan && l.len < item.len.leader_min - 1e-9 || l.len > item.len.leader_max + 1e-9 {
         return None;
     }
-    // the `baseline` port's underline, for this variant's text (as `leaders::distant`)
-    if model.leaders.port == crate::model::opts::Port::Baseline && style != LeaderStyle::Orthogonal
-    {
-        if let Some(t) = &v.text {
-            let x0 = rect.x0 + t.x_offsets[0];
-            let far = if port.x <= rect.center().x {
-                x0 + t.widths[0]
-            } else {
-                x0
-            };
-            l.underline = Some((port, P::new(far, port.y)));
-        }
+    if curve.is_some() {
+        l.curve = curve;
+        l.bends = 0;
     }
-    let mut c = Cand::new(
-        item.index as u32,
-        vi as u16,
-        v.level,
-        Kind::Distant,
-        Side::Distant,
-        8.0,
-        rect,
-    );
+    // the `baseline` port's underline, for this variant's text (as `leaders::distant`)
+    let baseline = model.leaders.port == crate::model::opts::Port::Baseline;
+    if let (true, Some(t)) = (underline && baseline, &v.text) {
+        let x0 = rect.x0 + t.x_offsets[0];
+        let far = if port.x <= rect.center().x {
+            x0 + t.widths[0]
+        } else {
+            x0
+        };
+        l.underline = Some((port, P::new(far, port.y)));
+    }
+    let mut c = if fan {
+        make(Kind::Fan, Side::Fan, 8.0)
+    } else {
+        make(Kind::Distant, Side::Distant, 8.0)
+    };
     c.leaders = vec![l];
     Some(c)
 }
@@ -325,10 +401,10 @@ fn walk_run(run: &[P], seg: usize, t: f64, s: f64) -> Option<P> {
 }
 
 /// Candidates of variant `vi` near a warm-start box that touches the mark: its center
-/// moved `steps` px (each step forwards, then backwards) along the slider paths of the
-/// item's allowed gaps, as slider candidates (spec §6.7). For a box that a small change
-/// blocked: a nudge instead of a jump. Empty when the box is not on a slider path (it
-/// does not touch the mark, or the item has no slider model). Returns `(step index,
+/// moved `steps` px (each step forwards, then backwards; 0 is the box itself) along the
+/// slider paths of the item's allowed gaps, as slider candidates (spec §6.7). For a box that
+/// a small change blocked: a nudge instead of a jump. Empty when the box is not on a slider
+/// path (it does not touch the mark, or the item has no slider model). Returns `(step index,
 /// candidate)` pairs.
 pub fn warm_nudges(
     item: &Item,
@@ -373,7 +449,10 @@ pub fn warm_nudges(
     let it = item.index as u32;
     let mut out = Vec::new();
     for (si, &step) in steps.iter().enumerate() {
-        for s in [step, -step] {
+        for s in [step, -step]
+            .into_iter()
+            .take(if step > 0.0 { 2 } else { 1 })
+        {
             let Some(c) = walk_run(&runs[r], k, t, s) else {
                 continue;
             };
@@ -723,8 +802,8 @@ fn sample_path(
     }
 }
 
-/// Circles take internal labels by themselves from this radius on, in label heights
-/// (spec §6.3).
+/// Circles take internal labels by themselves from this radius on, in label heights (of a
+/// text: the height of its capitals with the padding, spec §6.3).
 const INTERNAL_CIRCLE: f64 = 1.5;
 
 /// Whether internal candidates apply to this item, and their rank.
@@ -746,7 +825,8 @@ pub fn internal_rank(item: &Item, v: &Variant, models: Models) -> Option<f64> {
             }
             match &item.shape {
                 Shape::Circle { r, .. } => {
-                    if *r >= INTERNAL_CIRCLE * v.h || models.has(Models::INTERNAL) {
+                    if *r >= INTERNAL_CIRCLE * (2.0 * v.inner.half) || models.has(Models::INTERNAL)
+                    {
                         allow
                     } else {
                         None
@@ -781,9 +861,6 @@ pub fn area_rank(item: &Item) -> Option<f64> {
 /// turned labels: turned back), with the label size.
 struct AreaFrame<'a> {
     shape: &'a Shape,
-    /// In a window (spec §6.5): the view, which the label box of a grid sample touches, and
-    /// the polygon cut to the view's surroundings, for the tests of boxes that touch it.
-    near: Option<(Rect, Rings)>,
     pole: P,
     radius: f64,
     em: f64,
@@ -793,41 +870,15 @@ struct AreaFrame<'a> {
 }
 
 impl AreaFrame<'_> {
-    /// The view and the polygon near it, for labels of this frame's size: the polygon cut
-    /// to the view grown by the label's size twice, 1 em, the inner padding and 1 px. A
-    /// box that touches the view is as much inside the cut polygon as inside the whole
-    /// one, and has the same room up to 1 em (spec §6.5).
-    fn near(shape: &Shape, view: Rect, hw: f64, hh: f64, em: f64, pad: f64) -> (Rect, Rings) {
-        let Shape::Polygon(p) = shape else {
-            return (view, Vec::new().into());
-        };
-        let (gx, gy) = (2.0 * hw + em + pad + 1.0, 2.0 * hh + em + pad + 1.0);
-        let cut = Rect::new(view.x0 - gx, view.y0 - gy, view.x1 + gx, view.y1 + gy);
-        let cut = p.rings.iter().map(|r| polygon::clip_ring(r, &cut));
-        let rings: Vec<_> = cut.filter(|r| r.len() >= 3).collect();
-        (view, rings.into())
-    }
-    /// The rings to test the box `r` against: the polygon cut to the view's surroundings
-    /// for a box that touches the view, else the whole polygon.
-    fn rings(&self, r: &Rect) -> Option<&Rings> {
-        match (&self.near, self.shape) {
-            (Some((view, cut)), _) if view.touches(r) => Some(cut),
-            (_, Shape::Polygon(p)) => Some(&p.rings),
-            _ => None,
-        }
-    }
     fn fits(&self, c: P) -> bool {
-        let r = Rect::from_center(c, self.hw, self.hh);
+        self.fits_less(c, 0.0)
+    }
+    /// Whether a label smaller by `d` on every side fits at `c`.
+    fn fits_less(&self, c: P, d: f64) -> bool {
+        let r = Rect::from_center(c, maxf(self.hw - d, 0.0), maxf(self.hh - d, 0.0));
         // (a box inside the polygon lies in its bounding box: the cheap test first)
-        if !self.shape.bbox().contains_rect(&r.inflate(self.pad)) {
-            return false;
-        }
-        match (self.rings(&r), self.shape) {
-            (Some(rings), Shape::Polygon(p)) => {
-                polygon::contains_rect(rings, p.even_odd, &r, self.pad)
-            }
-            _ => self.shape.contains_rect(&r, self.pad),
-        }
+        self.shape.bbox().contains_rect(&r.inflate(self.pad))
+            && self.shape.contains_rect(&r, self.pad)
     }
     /// What the place `c` lacks (spec §6.5): the room the label lacks to 1 em from the
     /// polygon's boundary, in em, plus its distance from the pole relative to the
@@ -837,12 +888,12 @@ impl AreaFrame<'_> {
     }
     /// The room the label lacks at `c` to 1 em from the polygon's boundary, in em.
     fn tight(&self, c: P) -> f64 {
-        let r = Rect::from_center(c, self.hw, self.hh);
-        let Some(rings) = self.rings(&r) else {
+        let Shape::Polygon(p) = self.shape else {
             return 0.0;
         };
+        let r = Rect::from_center(c, self.hw, self.hh);
         // (room beyond 1 em lacks nothing: no need to measure it)
-        let room = polygon::room_rect_within(rings, &r, self.em);
+        let room = polygon::room_rect_within(&p.rings, &r, self.em);
         maxf(0.0, 1.0 - room / self.em)
     }
     /// The distance of `c` from `from` relative to the polygon's size.
@@ -856,63 +907,50 @@ impl AreaFrame<'_> {
 
     /// The points of the sampling grid with spacing `step`, row by row from the top
     /// (spec §6.5): from the bounding box's top-left corner plus half the label size.
-    /// In a window: its rows and columns from the last before the view to the last whose
-    /// label boxes can touch it, however large the area is.
     fn grid(&self, step: f64, mut f: impl FnMut(P)) {
         let bb = self.shape.bbox();
         let (hw, hh) = (self.hw, self.hh);
-        let Some((view, _)) = &self.near else {
-            let mut y = bb.y0 + hh;
-            while y <= bb.y1 - hh + 1e-9 {
-                let mut x = bb.x0 + hw;
-                while x <= bb.x1 - hw + 1e-9 {
-                    f(P::new(x, y));
-                    // coordinates so large that a step no longer changes them
-                    if x + step <= x {
-                        break;
-                    }
-                    x += step;
-                }
-                if y + step <= y {
-                    break;
-                }
-                y += step;
-            }
-            return;
-        };
-        let (x0, y0) = (bb.x0 + hw, bb.y0 + hh);
-        // the last row and column before the view (the first of the grid at least)
-        let first = |lo: f64, o: f64| maxf(crate::math::floor_fast((lo - o) / step), 0.0);
-        let (xl, yl) = (
-            minf(bb.x1 - hw, view.x1 + hw) + 1e-9,
-            minf(bb.y1 - hh, view.y1 + hh) + 1e-9,
-        );
-        let mut j = first(view.y0 - hh, y0);
-        let mut y = y0 + j * step;
-        while y <= yl {
-            let mut i = first(view.x0 - hw, x0);
-            let mut x = x0 + i * step;
-            while x <= xl {
+        let mut y = bb.y0 + hh;
+        while y <= bb.y1 - hh + 1e-9 {
+            let mut x = bb.x0 + hw;
+            while x <= bb.x1 - hw + 1e-9 {
                 f(P::new(x, y));
-                i += 1.0;
                 // coordinates so large that a step no longer changes them
-                if x0 + i * step <= x {
+                if x + step <= x {
                     break;
                 }
-                x = x0 + i * step;
+                x += step;
             }
-            j += 1.0;
-            if y0 + j * step <= y {
+            if y + step <= y {
                 break;
             }
-            y = y0 + j * step;
+            y += step;
         }
     }
-    /// Whether the label box at `c` touches the view of a window (elsewhere: always).
-    fn shown(&self, c: P) -> bool {
-        self.near
-            .as_ref()
-            .is_none_or(|(view, _)| view.touches(&Rect::from_center(c, self.hw, self.hh)))
+
+    /// The places of a label that fits at no point of the grid with spacing `step` (spec
+    /// §6.5, "Narrow places"): each square between the points is split in four, and again,
+    /// where the label may still fit, until it fits at the middle of some.
+    fn between(&self, step: f64) -> Vec<P> {
+        let mut s = 0.5 * step;
+        let mut squares: Vec<P> = Vec::new();
+        self.grid(step, |c| squares.push(c + P::new(s, s)));
+        while s >= 0.5 && !squares.is_empty() && squares.len() as f64 <= AREA_SAMPLES {
+            // the label at a place in the square covers the smaller one at the middle
+            squares.retain(|&m| self.fits_less(m, s));
+            let places: Vec<P> = squares.iter().copied().filter(|&m| self.fits(m)).collect();
+            if !places.is_empty() {
+                return places;
+            }
+            s *= 0.5;
+            squares = squares
+                .iter()
+                .flat_map(|&m| {
+                    [(-s, -s), (s, -s), (-s, s), (s, s)].map(|(dx, dy)| m + P::new(dx, dy))
+                })
+                .collect();
+        }
+        Vec::new()
     }
 
     /// The places of the area's labels in this frame with what they lack (spec §6.5):
@@ -927,28 +965,29 @@ impl AreaFrame<'_> {
             let t = self.tight(c);
             (c, t + self.off(c, self.pole), t)
         };
-        // (in a window: a pole beyond the view is a place, but not one of the view's)
-        let mut far_pole = false;
         if self.fits(self.pole) {
             pts.push(sample(self.pole));
-            far_pole = self
-                .near
-                .as_ref()
-                .is_some_and(|(view, _)| !view.touches(&Rect::from_center(self.pole, hw, hh)));
         }
         let bb = self.shape.bbox();
         // an area far larger than any picture is sampled more coarsely, at about
-        // `AREA_SAMPLES` places; in a window the grid keeps to the view instead
-        let step = match &self.near {
-            None => maxf(maxf(2.0 * hh, 4.0), (bb.w() * bb.h() / AREA_SAMPLES).sqrt()),
-            Some(_) => maxf(2.0 * hh, 4.0),
-        };
+        // `AREA_SAMPLES` places
+        let step = maxf(
+            maxf(2.0 * hh, 4.0),
+            maxf(
+                (bb.w() * bb.h() / AREA_SAMPLES).sqrt(),
+                maxf(bb.w(), bb.h()) / AREA_SAMPLES,
+            ),
+        );
         let first = pts.len();
         self.grid(step, |c| {
-            if self.shown(c) && self.fits(c) {
+            if self.fits(c) {
                 pts.push(sample(c));
             }
         });
+        let between = pts.is_empty();
+        if between {
+            pts = self.between(step).into_iter().map(sample).collect();
+        }
         if pts.is_empty() {
             return Vec::new();
         }
@@ -960,8 +999,8 @@ impl AreaFrame<'_> {
         for &(c, _, _) in &pts[first..] {
             gb = gb.add_point(c);
         }
-        let rows = gb.h() < 1.5 * step;
-        let cols = gb.w() < 1.5 * step;
+        let rows = !between && gb.h() < 1.5 * step;
+        let cols = !between && gb.w() < 1.5 * step;
         if rows || cols {
             let s = step * 0.5;
             let (x1, y1) = (bb.x1 - hw + 1e-9, bb.y1 - hh + 1e-9);
@@ -973,7 +1012,7 @@ impl AreaFrame<'_> {
             self.grid(step, |c| {
                 for &(on, d) in &shifts {
                     let q = c + d;
-                    if on && q.x <= x1 && q.y <= y1 && self.shown(q) && self.fits(q) {
+                    if on && q.x <= x1 && q.y <= y1 && self.fits(q) {
                         pts.push(sample(q));
                     }
                 }
@@ -985,9 +1024,7 @@ impl AreaFrame<'_> {
             if g < pts[best].1 {
                 best = k;
             }
-            if !(far_pole && k == 0) {
-                sb = sb.add_point(c);
-            }
+            sb = sb.add_point(c);
         }
         // one sample of each cell: near the cell's middle, where the label has room
         let cell = |v: f64, lo: f64, hi: f64| {
@@ -1058,63 +1095,62 @@ impl AreaFrame<'_> {
 }
 
 /// Internal candidates of an area anchor for one variant (spec §6.5): upright ones, then
-/// the ones turned along the polygon's main axis. `view`: in a window, the working
-/// extent, where the grid's places are looked for.
-pub fn area(
-    item: &Item,
-    vi: usize,
-    v: &Variant,
-    rank: f64,
-    view: Option<Rect>,
-    out: &mut Vec<Cand>,
-) {
+/// the ones turned along the polygon's main axis; for a polygon that runs out of the view,
+/// at places in its part in view or, without any, at its pole.
+pub fn area(item: &Item, vi: usize, v: &Variant, rank: f64, out: &mut Vec<Cand>) {
     let Some(area) = &item.area else { return };
     let (hw, hh) = (v.w * 0.5, v.h * 0.5);
-    let it = item.index as u32;
-    let (em, pad) = (item.em(), item.len.inner_padding);
-    let frame = |shape, view: Option<Rect>| AreaFrame {
-        shape,
-        near: view.map(|view| AreaFrame::near(shape, view, hw, hh, em, pad)),
-        pole: area.pole,
-        radius: area.radius,
-        em,
-        hw,
-        hh,
-        pad,
+    let place = |a: &crate::model::Area, pole_only: bool, out: &mut Vec<Cand>| {
+        let places = |shape| {
+            let f = AreaFrame {
+                shape,
+                pole: a.pole,
+                radius: a.radius,
+                em: item.em(),
+                hw,
+                hh,
+                pad: item.len.inner_padding,
+            };
+            if !pole_only {
+                f.places()
+            } else if f.fits(a.pole) {
+                vec![(a.pole, f.lack(a.pole))]
+            } else {
+                Vec::new()
+            }
+        };
+        let cand = |rect: Rect, lack: f64| {
+            let mut cd = Cand::new(
+                item.index as u32,
+                vi as u16,
+                v.level,
+                Kind::Internal,
+                Side::Internal,
+                rank,
+                rect,
+            );
+            cd.inside = lack;
+            cd
+        };
+        for (c, g) in places(&a.shape) {
+            out.push(cand(Rect::from_center(c, hw, hh), g));
+        }
+        let Some(t) = a.turn.as_ref().filter(|_| can_turn(v)) else {
+            return;
+        };
+        for (c, g) in places(&t.shape) {
+            let c = a.pole + (c - a.pole).rotate(t.cos, t.sin);
+            let (bbox, turn, shape) = Turn::of(c, hw, hh, t.angle, t.cos, t.sin);
+            let mut cd = cand(bbox, g);
+            cd.turn = Some(Box::new(turn));
+            cd.lshape = Some(Box::new(shape));
+            out.push(cd);
+        }
     };
-    let cand = |rect| {
-        Cand::new(
-            it,
-            vi as u16,
-            v.level,
-            Kind::Internal,
-            Side::Internal,
-            rank,
-            rect,
-        )
-    };
-    for (c, g) in frame(&area.shape, view).places() {
-        let mut cd = cand(Rect::from_center(c, hw, hh));
-        cd.inside = g;
-        out.push(cd);
-    }
-    let Some(t) = area.turn.as_ref().filter(|_| can_turn(v)) else {
-        return;
-    };
-    // the view in the frame of the turned labels: the bounding box of the view turned back
-    let turned_view = view.map(|view| {
-        view.corners().iter().fold(Rect::EMPTY, |bb, &q| {
-            bb.add_point(area.pole + (q - area.pole).unrotate(t.cos, t.sin))
-        })
-    });
-    for (c, g) in frame(&t.shape, turned_view).places() {
-        let c = area.pole + (c - area.pole).rotate(t.cos, t.sin);
-        let (bbox, turn, shape) = Turn::of(c, hw, hh, t.angle, t.cos, t.sin);
-        let mut cd = cand(bbox);
-        cd.inside = g;
-        cd.turn = Some(Box::new(turn));
-        cd.lshape = Some(Box::new(shape));
-        out.push(cd);
+    let start = out.len();
+    place(area.part.as_deref().unwrap_or(area), false, out);
+    if out.len() == start && area.part.is_some() {
+        place(area, true, out);
     }
 }
 
@@ -1143,7 +1179,6 @@ fn area_warm(
     );
     let frame = |shape, pole| AreaFrame {
         shape,
-        near: None,
         pole,
         radius: area.radius,
         em: item.em(),
@@ -1192,8 +1227,8 @@ fn area_warm(
 /// have along the line (spec §6.5a).
 const LINE_PAIRS: f64 = 4.0;
 
-/// The chord of a stretch under a label is at least this share of the stretch's length
-/// (spec §6.5a).
+/// The chord of a stretch under a label is at least this share of the label's width, or of
+/// a shorter line's length (spec §6.5a).
 const LINE_CHORD: f64 = 0.9;
 
 /// A stretch steeper than this reads upwards (degrees from the horizontal, spec §6.5a).
@@ -1254,31 +1289,55 @@ struct Stretch {
     /// (−sin, cos): below the line as the label reads.
     lo: f64,
     hi: f64,
-    /// The length of the stretch.
-    span: f64,
+    /// The arc lengths of its ends.
+    s0: f64,
+    s1: f64,
+    /// 1 where the line runs as the label reads, −1 where it runs the other way.
+    along: f64,
     /// The length of the chord.
     chord: f64,
 }
 
 /// The stretch of `line` under a label of width `w` centered at arc length `s` (`None`:
-/// its ends coincide).
+/// its ends coincide): longer than the label where the line winds, so that its ends are
+/// the label's width apart (spec §6.5a).
 fn line_stretch(line: &crate::model::Line, s: f64, w: f64) -> Option<Stretch> {
-    let s0 = maxf(s - 0.5 * w, 0.0);
-    let s1 = minf(s + 0.5 * w, line.len);
+    let ends = |t: f64| (maxf(s - t, 0.0), minf(s + t, line.len));
+    let chord = |t: f64| {
+        let (s0, s1) = ends(t);
+        (line.at(s1).1 - line.at(s0).1).len()
+    };
+    let mut t = 0.5 * w;
+    if chord(t) < 0.999 * w && chord(w) >= w {
+        let mut lo = t;
+        t = w;
+        for _ in 0..12 {
+            let mid = 0.5 * (lo + t);
+            if chord(mid) < w {
+                lo = mid;
+            } else {
+                t = mid;
+            }
+        }
+    }
+    let (s0, s1) = ends(t);
     let (a, b) = (line.at(s0).1, line.at(s1).1);
     let d = b - a;
     if d.len() <= 1e-9 {
         return None;
     }
     let mut u = d.norm();
+    let mut along = 1.0;
     // text reads from left to right, and upwards on a vertical stretch
     if u.x < 0.0 || (u.x == 0.0 && u.y > 0.0) {
         u = -u;
+        along = -along;
     }
     let mut angle = la_expr::det_math::atan2_deg(u.y, u.x);
     // and upwards on every steep stretch, whichever way it leans
     if angle > LINE_UP {
         angle -= 180.0;
+        along = -along;
     }
     let (sin, cos) = sin_cos_deg(angle);
     let (lo, hi) = line.deviation(s0, s1, a, P::new(-sin, cos));
@@ -1289,9 +1348,29 @@ fn line_stretch(line: &crate::model::Line, s: f64, w: f64) -> Option<Stretch> {
         sin,
         lo,
         hi,
-        span: s1 - s0,
+        s0,
+        s1,
+        along,
         chord: d.len(),
     })
+}
+
+/// The stretch of `line` that a label of width `w` with its center at `c` lies on or
+/// beside, and the arc length it is centered at (spec §6.5a, "Warm start").
+fn line_stretch_at(line: &crate::model::Line, c: P, w: f64) -> Option<(f64, Stretch)> {
+    let place = |s: f64| {
+        if line.len >= w {
+            crate::math::clampf(s, 0.5 * w, line.len - 0.5 * w)
+        } else {
+            0.5 * line.len
+        }
+    };
+    let s = place(line.project(c));
+    let st = line_stretch(line, s, w)?;
+    // where the line bends, the middle of the chord is not beside the line's nearest point
+    let off = (c - st.m).dot(P::new(st.cos, st.sin));
+    let s = place(s + st.along * off);
+    Some((s, line_stretch(line, s, w)?))
 }
 
 /// What a label of size `w` × `h` lacks at arc length `s` of a line whose places lie
@@ -1312,18 +1391,27 @@ fn line_lack(s: f64, (ra, rb): (f64, f64), bend: f64, span: f64, w: f64, h: f64)
     off + bent + short
 }
 
-/// The arc lengths of the places of a label of size `w` × `h` on a line of length `len`
-/// whose places lie between `ra` and `rb` (spec §6.5a): the middle, then pairs on either
-/// side of it, evenly spread, at least a label height apart.
-fn line_positions(len: f64, (ra, rb): (f64, f64), w: f64, h: f64) -> Vec<f64> {
+/// The arc lengths between which the places of a label of variant `v` are spread along a
+/// line (spec §6.5a): the whole line, or its longest piece in view that is long enough for
+/// the label.
+fn line_range(item: &Item, line: &crate::model::Line, v: &Variant) -> (f64, f64) {
+    let whole = (0.0, line.len);
+    let Some(view) = item.view else { return whole };
+    let long = |r: &Rect| line.piece_in(r).filter(|p| p.1 - p.0 >= v.w);
+    // the label beside a line that runs along the view's edge can be in view, too
+    let reach = v.h + 0.5 * line.width + item.len.offset;
+    long(&view)
+        .or_else(|| long(&view.inflate(reach)))
+        .unwrap_or(whole)
+}
+
+/// The arc lengths of the places of a label of size `w` × `h` on a line where they lie
+/// between `ra` and `rb` (spec §6.5a): the middle, then pairs on either side of it, evenly
+/// spread, at least a label height apart.
+fn line_positions((ra, rb): (f64, f64), w: f64, h: f64) -> Vec<f64> {
     let (lo, hi) = (ra + 0.5 * w, rb - 0.5 * w);
     if hi <= lo || hi.is_nan() || lo.is_nan() {
-        let mid = 0.5 * (ra + rb);
-        return vec![if len >= w {
-            crate::math::clampf(mid, 0.5 * w, len - 0.5 * w)
-        } else {
-            0.5 * len
-        }];
+        return vec![0.5 * (ra + rb)];
     }
     let mid = 0.5 * (lo + hi);
     let pairs = minf(
@@ -1342,10 +1430,24 @@ fn line_positions(len: f64, (ra, rb): (f64, f64), w: f64, h: f64) -> Vec<f64> {
 }
 
 /// Candidates of a line anchor for one variant (spec §6.5a): at places along the line,
-/// on it and beside it, turned along it. `view`: in a window, the working extent, on
-/// whose piece of the line the places lie.
-pub fn line(item: &Item, vi: usize, v: &Variant, view: Option<Rect>, out: &mut Vec<Cand>) {
+/// on it and beside it, turned along it.
+pub fn line(item: &Item, vi: usize, v: &Variant, out: &mut Vec<Cand>) {
     let Some(line) = &item.line else { return };
+    let range = line_range(item, line, v);
+    let at = line_positions(range, v.w, v.h);
+    line_at(item, line, vi, v, range, &at, out);
+}
+
+/// The candidates of [`line`] at the arc lengths `at`, for places that lie between `range`.
+fn line_at(
+    item: &Item,
+    line: &crate::model::Line,
+    vi: usize,
+    v: &Variant,
+    range: (f64, f64),
+    at: &[f64],
+    out: &mut Vec<Cand>,
+) {
     let on = line_on_rank(item, line, v);
     let sides = line_sides(item);
     if (on.is_none() && sides.is_empty()) || line.pts.len() < 2 {
@@ -1355,14 +1457,13 @@ pub fn line(item: &Item, vi: usize, v: &Variant, view: Option<Rect>, out: &mut V
     let it = item.index as u32;
     let turnable = can_turn(v);
     let need = 0.5 * line.width + item.len.offset;
-    let range = line.range(view);
-    for s in line_positions(line.len, range, v.w, v.h) {
+    for &s in at {
         let Some(st) = line_stretch(line, s, v.w) else {
             continue;
         };
         let bend = st.hi - st.lo;
         // a label is straight: not where the line leaves it or folds under it
-        if bend > v.h + 1e-9 || st.chord < LINE_CHORD * st.span {
+        if bend > v.h + 1e-9 || st.chord < LINE_CHORD * minf(v.w, st.s1 - st.s0) {
             continue;
         }
         let turned = turnable && st.angle != 0.0 && steepness(st.angle) <= line.max_rotation;
@@ -1374,7 +1475,7 @@ pub fn line(item: &Item, vi: usize, v: &Variant, view: Option<Rect>, out: &mut V
             hw * n.x.abs() + hh * n.y.abs()
         };
         let (cos, sin) = if turned { (st.cos, st.sin) } else { (1.0, 0.0) };
-        let lack = line_lack(s, range, bend, st.span, v.w, v.h);
+        let lack = line_lack(s, range, bend, st.s1 - st.s0, v.w, v.h);
         let cand = |c: P, side: Side, rank: f64| {
             let mut cd = Cand::new(
                 it,
@@ -1395,8 +1496,9 @@ pub fn line(item: &Item, vi: usize, v: &Variant, view: Option<Rect>, out: &mut V
             cd
         };
         if let Some(rank) = on {
+            let down = if turned { n } else { P::new(0.0, 1.0) };
             out.push(cand(
-                st.m + n * (0.5 * (st.lo + st.hi)),
+                st.m + n * (0.5 * (st.lo + st.hi)) + down * v.inner.drop,
                 Side::Internal,
                 rank,
             ));
@@ -1437,18 +1539,7 @@ fn line_warm(
     if turned && !can_turn(v) {
         return None;
     }
-    let s = line.project(c);
-    let s = if line.len >= v.w {
-        crate::math::clampf(s, hw, line.len - hw)
-    } else {
-        0.5 * line.len
-    };
-    let st = line_stretch(line, s, v.w)?;
-    // a turned label still goes along the line (within 5°, the same at ±90°)
-    let off = (angle - st.angle).abs();
-    if turned && minf(off, 180.0 - off) > 5.0 {
-        return None;
-    }
+    let (s, st) = line_stretch_at(line, c, v.w)?;
     let (sin, cos) = if turned {
         sin_cos_deg(angle)
     } else {
@@ -1464,24 +1555,36 @@ fn line_warm(
     } else {
         hw * n.x.abs() + hh * n.y.abs()
     };
-    let (lo, hi) = line.deviation(maxf(s - hw, 0.0), minf(s + hw, line.len), c, n);
+    let (lo, hi) = line.deviation(st.s0, st.s1, c, n);
     let tol = 1.0 + 0.25 * v.h;
     let bend = hi - lo;
-    if bend > v.h + tol {
+    // a turned label still goes along the line: within 5° (the same at ±90°), or where the
+    // line bends, lying at it almost as well as the label turned by the chord's angle
+    let off = (angle - st.angle).abs();
+    let askew = turned && minf(off, 180.0 - off) > 5.0 && bend > st.hi - st.lo + tol;
+    if askew || bend > v.h + tol {
         return None;
     }
     let need = 0.5 * line.width + item.len.offset;
+    // on, above or below the line, whichever of the places the item has is the nearest
     let sides = line_sides(item);
     let side_of = |p: Pos| sides.iter().find(|s| s.0 == p).map(|s| (Side::Pos(p), s.1));
-    let (side, rank) = if (0.5 * (lo + hi)).abs() <= tol {
-        (Side::Internal, line_on_rank(item, line, v)?)
-    } else if (lo - (need + e)).abs() <= tol {
-        side_of(Pos::Top)?
-    } else if (hi + need + e).abs() <= tol {
-        side_of(Pos::Bottom)?
-    } else {
-        return None;
-    };
+    let drop = v.inner.drop * if turned { 1.0 } else { n.y };
+    let places = [
+        (
+            (0.5 * (lo + hi) + drop).abs(),
+            line_on_rank(item, line, v).map(|r| (Side::Internal, r)),
+        ),
+        ((lo - (need + e)).abs(), side_of(Pos::Top)),
+        ((hi + need + e).abs(), side_of(Pos::Bottom)),
+    ];
+    let mut near: Option<(f64, (Side, f64))> = None;
+    for (off, place) in places {
+        if let Some(p) = place.filter(|_| off <= tol && near.is_none_or(|n| off < n.0)) {
+            near = Some((off, p));
+        }
+    }
+    let (side, rank) = near?.1;
     if side != Side::Internal && !line.clear(c, hw, hh, cos, sin, maxf(need - tol, 0.0)) {
         return None;
     }
@@ -1494,7 +1597,8 @@ fn line_warm(
         rank,
         Rect::from_center(c, hw, hh),
     );
-    cd.inside = line_lack(s, line.range(model.area_view()), bend, st.span, v.w, v.h);
+    let range = line_range(item, line, v);
+    cd.inside = line_lack(s, range, bend, st.s1 - st.s0, v.w, v.h);
     if turned {
         let (bbox, turn, shape) = Turn::of(c, hw, hh, angle, cos, sin);
         cd.rect = bbox;
@@ -1506,85 +1610,34 @@ fn line_warm(
 
 /// With `warm_start.pin: "yield"` (spec §10.1), the warm-start box of a line item that no
 /// longer lies along the line as [`line_warm`] wants it (the view was zoomed: the stretch
-/// under the label runs and bends otherwise): the label of [`line`] at the point of the
-/// line nearest to the box's center, on the line, above or below it, whichever of these
-/// places has its center nearest across the line to the box's (the first on ties).
+/// under the label runs and bends otherwise): of the places of [`line`] at the stretch that
+/// the box lies at and up to two label heights along the line from it, the one whose center
+/// is nearest to the box's (the first on ties).
 fn line_reseat(
     item: &Item,
     line: &crate::model::Line,
     vi: usize,
     v: &Variant,
     rect: Rect,
-    view: Option<Rect>,
 ) -> Option<Cand> {
-    let on = line_on_rank(item, line, v);
-    let sides = line_sides(item);
-    if (on.is_none() && sides.is_empty()) || line.pts.len() < 2 {
-        return None;
-    }
-    let (hw, hh) = (v.w * 0.5, v.h * 0.5);
     let c0 = rect.center();
-    let s = line.project(c0);
-    let s = if line.len >= v.w {
-        crate::math::clampf(s, hw, line.len - hw)
-    } else {
-        0.5 * line.len
-    };
-    let st = line_stretch(line, s, v.w)?;
-    let bend = st.hi - st.lo;
-    if bend > v.h + 1e-9 || st.chord < LINE_CHORD * st.span {
-        return None;
+    let (s, _) = line_stretch_at(line, c0, v.w)?;
+    let (from, to) = (0.5 * v.w, line.len - 0.5 * v.w);
+    let mut at = vec![s];
+    for j in 1..=4 {
+        let d = 0.5 * v.h * j as f64;
+        at.extend([s + d, s - d].iter().filter(|&&s| s >= from && s <= to));
     }
-    let turned = can_turn(v) && st.angle != 0.0 && steepness(st.angle) <= line.max_rotation;
-    let n = P::new(-st.sin, st.cos);
-    let e = if turned {
-        hh
-    } else {
-        hw * n.x.abs() + hh * n.y.abs()
-    };
-    let (cos, sin) = if turned { (st.cos, st.sin) } else { (1.0, 0.0) };
-    let need = 0.5 * line.width + item.len.offset;
-    // the places of this stretch, by their offset across the line, as `line` makes them
-    let mut places: Vec<(f64, Side, f64)> = Vec::new();
-    if let Some(rank) = on {
-        places.push((0.5 * (st.lo + st.hi), Side::Internal, rank));
-    }
-    for &(p, rank, sign) in &sides {
-        let d = if sign < 0.0 {
-            st.lo - need - e
-        } else {
-            st.hi + need + e
-        };
-        if line.clear(st.m + n * d, hw, hh, cos, sin, need - 1e-6) {
-            places.push((d, Side::Pos(p), rank));
+    let mut near = Vec::new();
+    line_at(item, line, vi, v, line_range(item, line, v), &at, &mut near);
+    let mut best: Option<(f64, Cand)> = None;
+    for cd in near {
+        let d = cd.upright().center().dist(c0);
+        if best.as_ref().is_none_or(|b| d < b.0) {
+            best = Some((d, cd));
         }
     }
-    let d0 = (c0 - st.m).dot(n);
-    let mut best: Option<(f64, Side, f64)> = None;
-    for pl in places {
-        if best.is_none_or(|b| (pl.0 - d0).abs() < (b.0 - d0).abs()) {
-            best = Some(pl);
-        }
-    }
-    let (d, side, rank) = best?;
-    let c = st.m + n * d;
-    let mut cd = Cand::new(
-        item.index as u32,
-        vi as u16,
-        v.level,
-        Kind::Internal,
-        side,
-        rank,
-        Rect::from_center(c, hw, hh),
-    );
-    cd.inside = line_lack(s, line.range(view), bend, st.span, v.w, v.h);
-    if turned {
-        let (bbox, turn, shape) = Turn::of(c, hw, hh, st.angle, cos, sin);
-        cd.rect = bbox;
-        cd.turn = Some(Box::new(turn));
-        cd.lshape = Some(Box::new(shape));
-    }
-    Some(cd)
+    best.map(|b| b.1)
 }
 
 /// Internal candidates of one variant (spec §6.3; area anchors: [`area`]).
@@ -1592,9 +1645,10 @@ pub fn internal(item: &Item, vi: usize, v: &Variant, rank: f64, out: &mut Vec<Ca
     let hw = v.w * 0.5;
     let hh = v.h * 0.5;
     let pad = item.len.inner_padding;
+    let inner = v.inner_half(pad);
     let it = item.index as u32;
     let push = |c: P, out: &mut Vec<Cand>| {
-        let r = Rect::from_center(c, hw, hh);
+        let r = Rect::from_center(c + P::new(0.0, v.inner.drop), hw, hh);
         let dup = out.iter().any(|x| {
             x.item == it && x.variant == vi as u16 && x.kind == Kind::Internal && x.rect == r
         });
@@ -1617,7 +1671,7 @@ pub fn internal(item: &Item, vi: usize, v: &Variant, rank: f64, out: &mut Vec<Ca
         _ => centers.insert(0, shape.bbox().center()),
     }
     for c in centers {
-        if shape.contains_rect(&Rect::from_center(c, hw, hh), pad) {
+        if shape.contains_rect(&Rect::from_center(c, hw, inner), pad) {
             push(c, out);
         }
     }
@@ -1630,80 +1684,6 @@ mod tests {
 
     fn gap_to(shape: &Shape, r: &Rect, o: f64) -> f64 {
         shape.dist_rect(r) - o
-    }
-
-    /// An outline with bays and capes around (`cx`, `cy`), `n` vertices.
-    fn coast(cx: f64, cy: f64, rx: f64, ry: f64, n: usize) -> Vec<P> {
-        (0..n)
-            .map(|i| {
-                let a = i as f64 / n as f64 * std::f64::consts::TAU;
-                let w = 1.0 + 0.25 * (7.0 * a).sin() + 0.1 * (23.0 * a + 1.0).sin();
-                P::new(cx + rx * w * a.cos(), cy + ry * w * a.sin())
-            })
-            .collect()
-    }
-
-    /// In a window, a box that touches the view is tested against the polygon cut to the
-    /// view's surroundings (spec §6.5): it fits there exactly when it fits in the whole
-    /// polygon, and lacks the same.
-    #[test]
-    fn the_polygon_cut_to_the_view_serves_the_boxes_that_touch_it() {
-        let mut rng = la_expr::det_math::Pcg32::new(7);
-        let mut unit = move || f64::from(rng.next_u32()) / 4294967296.0;
-        let (mut inside, mut tight) = (0, 0);
-        for round in 0..40 {
-            // an area several times the view, the view over its middle, a coast or a corner
-            let outer = coast(
-                300.0 + 900.0 * unit(),
-                200.0 + 600.0 * unit(),
-                500.0 + 900.0 * unit(),
-                300.0 + 500.0 * unit(),
-                240,
-            );
-            let lake = coast(250.0, 180.0, 40.0, 25.0, 24);
-            let mut rings = vec![outer, lake];
-            polygon::orient_holes(&mut rings);
-            let pole = P::new(300.0, 200.0);
-            let shape = Shape::polygon(rings, false, pole);
-            let view = Rect::new(-48.0, -48.0, 448.0, 348.0);
-            let (hw, hh) = (10.0 + 40.0 * unit(), 5.0 + 6.0 * unit());
-            let (em, pad) = (12.0, if round % 2 == 0 { 2.4 } else { 0.0 });
-            let frame = |near| AreaFrame {
-                shape: &shape,
-                near,
-                pole,
-                radius: 800.0,
-                em,
-                hw,
-                hh,
-                pad,
-            };
-            let whole = frame(None);
-            let cut = frame(Some(AreaFrame::near(&shape, view, hw, hh, em, pad)));
-            for _ in 0..400 {
-                // centers whose boxes touch the view, up to its very edge
-                let c = P::new(
-                    view.x0 - hw + (view.w() + 2.0 * hw) * unit(),
-                    view.y0 - hh + (view.h() + 2.0 * hh) * unit(),
-                );
-                assert!(view.touches(&Rect::from_center(c, hw, hh)));
-                assert_eq!(whole.fits(c), cut.fits(c), "round {round}: fits at {c:?}");
-                if whole.fits(c) {
-                    inside += 1;
-                    let (a, b) = (whole.tight(c), cut.tight(c));
-                    assert!(
-                        (a - b).abs() < 1e-9,
-                        "round {round}: lacks {a} and {b} at {c:?}"
-                    );
-                    tight += usize::from(a > 0.0);
-                }
-            }
-        }
-        // the test saw both: boxes with room to spare and boxes near the boundary
-        assert!(
-            inside > 2000 && tight > 200,
-            "{inside} inside, {tight} tight"
-        );
     }
 
     #[test]

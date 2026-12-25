@@ -205,6 +205,16 @@ fn leader_segments(p: &Value) -> Vec<Segment> {
     out
 }
 
+/// The gap between the leader of placement `p` and its mark: `gap` px from the leader's start
+/// toward the item's reference point.
+fn way_back(p: &Value, gap: f64) -> Option<Segment> {
+    let xy = |v: &Value| Some([v[0].as_f64()?, v[1].as_f64()?]);
+    let (s, a) = (xy(&p["leader"]["points"][0])?, xy(&p["anchor"])?);
+    let d = (a[0] - s[0]).hypot(a[1] - s[1]);
+    let to = |k: usize| s[k] + (a[k] - s[k]) * gap / d;
+    (d > 1e-9).then(|| (s, [to(0), to(1)]))
+}
+
 /// Check one case; returns the list of failed expectations.
 fn check_place(name: &str, problem: &Value, exp: &Value) -> Vec<String> {
     let mut f = Vec::new();
@@ -293,6 +303,19 @@ fn check_place(name: &str, problem: &Value, exp: &Value) -> Vec<String> {
             let want = want.as_f64().unwrap_or(f64::NAN);
             if !got.is_some_and(|g| (g - want).abs() <= 0.01) {
                 f.push(format!("rotation.{id}: expected {want}, got {got:?}"));
+            }
+        }
+    }
+    if let Some(Value::Object(m)) = exp.get("baseline") {
+        for (id, want) in m {
+            let p = placement(&r, id).cloned().unwrap_or(Value::Null);
+            let got = p["box"]["y"].as_f64().unwrap_or(f64::NAN)
+                + p["text"]["baseline_offsets"][0]
+                    .as_f64()
+                    .unwrap_or(f64::NAN);
+            let want = want.as_f64().unwrap_or(f64::NAN);
+            if (got - want).abs() > 0.01 || got.is_nan() || want.is_nan() {
+                f.push(format!("baseline.{id}: expected {want}, got {got}"));
             }
         }
     }
@@ -391,10 +414,10 @@ fn check_place(name: &str, problem: &Value, exp: &Value) -> Vec<String> {
                     f.push(format!("font.{id}.size: expected {size}, got {got}"));
                 }
             }
-            if let Some(w) = want.get("weight") {
-                let got = &p["text"]["font_weight"];
-                if got != w {
-                    f.push(format!("font.{id}.weight: expected {w}, got {got}"));
+            for key in ["weight", "family", "style"] {
+                let got = &p["text"][format!("font_{key}")];
+                if let Some(w) = want.get(key).filter(|w| *w != got) {
+                    f.push(format!("font.{id}.{key}: expected {w}, got {got}"));
                 }
             }
             if let Some(c) = want.get("class") {
@@ -459,19 +482,31 @@ fn check_place(name: &str, problem: &Value, exp: &Value) -> Vec<String> {
             }
         }
     }
-    // independent re-check: no two leaders cross (when crossings are hard, the default)
+    let em = problem
+        .pointer("/defaults/font/size")
+        .and_then(|v| v.as_f64())
+        .unwrap_or(12.0);
+    // independent re-check: no two leaders cross, and none passes between another and its
+    // mark (when crossings are hard, the default)
     let leaders_hard = problem
         .pointer("/avoid/leader/leaders")
         .map(|v| v == "hard")
         .unwrap_or(true);
     if leaders_hard {
         let segs: Vec<Vec<Segment>> = placed.iter().map(|p| leader_segments(p)).collect();
+        let gap = problem.pointer("/leaders/anchor_gap");
+        let gap = gap.map_or(1.5, |v| px(v, em));
+        let back: Vec<Option<Segment>> = placed.iter().map(|p| way_back(p, gap)).collect();
         for i in 0..segs.len() {
             for j in i + 1..segs.len() {
-                let cross = segs[i]
-                    .iter()
-                    .any(|&(a, b)| segs[j].iter().any(|&(c, d)| seg_cross(a, b, c, d)));
-                if cross {
+                let cuts = |s: &[Segment], t: &[Segment]| {
+                    let meets = |&(a, b): &Segment| t.iter().any(|&(c, d)| seg_cross(a, b, c, d));
+                    s.iter().any(meets)
+                };
+                if cuts(&segs[i], &segs[j])
+                    || cuts(&segs[i], back[j].as_slice())
+                    || cuts(&segs[j], back[i].as_slice())
+                {
                     f.push(format!(
                         "leaders of {} and {} cross",
                         placed[i]["id"], placed[j]["id"]
@@ -482,10 +517,6 @@ fn check_place(name: &str, problem: &Value, exp: &Value) -> Vec<String> {
     }
     if exp.get("inside_canvas") == Some(&Value::Bool(true)) {
         if let Some(c) = problem.get("canvas") {
-            let em = problem
-                .pointer("/defaults/font/size")
-                .and_then(|v| v.as_f64())
-                .unwrap_or(12.0);
             let pad = c.get("padding").map(|v| px(v, em)).unwrap_or(0.0);
             let (w, h) = (
                 c["width"].as_f64().unwrap_or(0.0),
@@ -517,10 +548,6 @@ fn check_place(name: &str, problem: &Value, exp: &Value) -> Vec<String> {
     }
     if let Some(gap) = exp.get("touch_gap_max").and_then(|v| v.as_f64()) {
         // point anchors with circle marks: adjacent labels touch the mark inflated by offset
-        let em = problem
-            .pointer("/defaults/font/size")
-            .and_then(|v| v.as_f64())
-            .unwrap_or(12.0);
         let offset = problem
             .pointer("/placement/offset")
             .map(|v| px(v, em))

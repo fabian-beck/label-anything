@@ -20,7 +20,7 @@ from . import _background
 from ._errors import ValidationError
 from ._json import copied, plain, pointer_token
 from ._types import JSONDict
-from .labels import anchor_dict, font_dict, label_dict, leaders_dict, wrap_dict
+from .labels import anchor_dict, font_dict, is_missing, label_dict, leaders_dict, wrap_dict
 from .priority import Priority
 
 if TYPE_CHECKING:
@@ -237,7 +237,7 @@ def mark_dict(mark: Any) -> JSONDict:
         return {"shape": "circle", "r": float(mark)}
     if hasattr(mark, "item"):  # NumPy scalar
         return {"shape": "circle", "r": float(mark)}
-    raise TypeError(f"a mark must be a mark dict (see la.Mark) or a radius (got {mark!r})")
+    raise TypeError(f"a mark must be a mark dict (see la.Mark) or a radius (got {mark!r:.60}); one per item: marks")
 
 
 def avoid_dict(avoid: Mapping[str, Any]) -> JSONDict:
@@ -263,7 +263,7 @@ def warm_start_dict(prev: Any) -> JSONDict:
 def tier_rules(tiers: Any) -> List[JSONDict]:
     """``priority.tiers``: ``[{where, tier}]`` or ``[(where, tier)]``."""
     out: List[JSONDict] = []
-    for t in tiers:
+    for t in list_of("tiers", "one tier per item or a list of rules {where, tier}", tiers):
         if isinstance(t, Mapping):
             out.append(dict(t))
         else:
@@ -272,19 +272,11 @@ def tier_rules(tiers: Any) -> List[JSONDict]:
     return out
 
 
-def is_number_list(v: Any) -> bool:
-    """A sequence of numbers or ``None`` (an explicit value per item)."""
-    if isinstance(v, (str, bytes, Mapping, Priority)) or callable(v):
+def is_priority_list(v: Any) -> bool:
+    """A sequence with the priority of each item, not one of terms."""
+    if isinstance(v, (str, bytes, Mapping, Priority)) or callable(v) or not isinstance(v, Iterable):
         return False
-    if not isinstance(v, Iterable):
-        return False
-    if hasattr(v, "dtype"):  # NumPy array
-        return getattr(v.dtype, "kind", "") in "iuf"
-    vals = list(v)
-    return all(
-        x is None or (isinstance(x, (int, float)) and not isinstance(x, bool)) or hasattr(x, "item")
-        for x in vals
-    ) and not all(isinstance(x, Mapping) for x in vals[:1])
+    return not any(isinstance(x, Mapping) for x in v)
 
 
 def is_tier_list(v: Any) -> bool:
@@ -323,6 +315,7 @@ def make_item(
     group: Optional[str] = None,
     keep_with: Any = None,
     svg_id: Optional[str] = None,
+    region: Optional[str] = None,
     placement: Optional[Mapping[str, Any]] = None,
 ) -> JSONDict:
     """One item dict, in schema key order."""
@@ -352,6 +345,8 @@ def make_item(
         item["keep_with"] = keep_with if isinstance(keep_with, str) else [str(k) for k in keep_with]
     if svg_id is not None:
         item["svg_id"] = str(svg_id)
+    if region is not None:
+        item["region"] = str(region)
     if placement is not None:
         item["placement"] = dict(placement)
     return item
@@ -363,11 +358,7 @@ def clean_attrs(attrs: Mapping[str, Any], pointer: str = "/attrs") -> JSONDict:
     are dropped."""
     out: JSONDict = {}
     for k, v in attrs.items():
-        if isinstance(v, float) and math.isnan(v):
-            continue
-        if type(v).__name__ in ("NAType", "NaTType"):
-            continue
-        if hasattr(v, "dtype") and getattr(v, "shape", None) == () and v != v:  # NumPy NaN, NaT
+        if v is not None and is_missing(v):
             continue
         try:
             out[str(k)] = plain(v)
@@ -403,12 +394,17 @@ def _length(v: Any) -> Optional[int]:
         return None
 
 
+def list_of(name: str, what: str, values: Any) -> List[Any]:
+    """``values`` as a list; a single value is an error that says what ``name`` must be."""
+    if isinstance(values, (str, bytes, Mapping)) or not isinstance(values, Iterable):
+        raise TypeError(f"{name} must be {what} (got {values!r:.60})")
+    return list(values)
+
+
 def per_item(name: str, values: Any, n: int) -> Optional[List[Any]]:
     if values is None:
         return None
-    if isinstance(values, (str, bytes, Mapping)):
-        raise TypeError(f"{name} must be a sequence with one entry per item (got {values!r:.60})")
-    vals = list(values)
+    vals = list_of(name, "a sequence with one entry per item", values)
     if len(vals) != n:
         raise ValueError(f"{name} has {len(vals)} entries but there are {n} items")
     return vals
@@ -513,7 +509,7 @@ class Problem:
         if "warm_start" in opts:
             doc["warm_start"] = warm_start_dict(opts["warm_start"])
         if "vector" in opts:
-            self._vector = [dict(layer) for layer in opts["vector"]]
+            self._vector = [dict(layer) for layer in list_of("vector", "a list of layers", opts["vector"])]
         for k, kw in BACKGROUND_OPTIONS.items():
             if k in opts:
                 self._bg_defaults[kw] = opts[k]
@@ -573,9 +569,11 @@ class Problem:
         group: Optional[str] = None,
         keep_with: Any = None,
         svg_id: Optional[str] = None,
+        region: Optional[str] = None,
         placement: Optional[Mapping[str, Any]] = None,
     ) -> Problem:
-        """Add one item: an anchor ``(x, y)`` / :class:`Area` / :class:`Line` / dict and a label."""
+        """Add one item: an anchor ``(x, y)`` / :class:`Area` / :class:`Line` / dict and a label.
+        ``region`` names its home on the region map (default: the region at the anchor)."""
         self._items.append(
             make_item(
                 len(self._items),
@@ -590,6 +588,7 @@ class Problem:
                 group=group,
                 keep_with=keep_with,
                 svg_id=svg_id,
+                region=region,
                 placement=placement,
             )
         )
@@ -609,6 +608,7 @@ class Problem:
         groups: Optional[Iterable[Optional[str]]] = None,
         keep_with: Optional[Iterable[Any]] = None,
         svg_ids: Optional[Iterable[Optional[str]]] = None,
+        regions: Optional[Iterable[Optional[str]]] = None,
         placement: Optional[Iterable[Optional[Mapping[str, Any]]]] = None,
     ) -> Problem:
         """Add many items. ``anchors``: ``(x, y)`` pairs, an ``(N, 2)`` array or a two-column
@@ -641,14 +641,16 @@ class Problem:
         group_list = per_item("groups", groups, n)
         keep_list = per_item("keep_with", keep_with, n)
         svg_list = per_item("svg_ids", svg_ids, n)
+        region_list = per_item("regions", regions, n)
         place_list = per_item("item placement", placement, n)
         req_list: Optional[List[Any]] = None
         if required is not None:
-            req = list(required) if not isinstance(required, (set, frozenset)) else None
-            if req is not None and len(req) == n and all(isinstance(r, bool) or hasattr(r, "item") for r in req):
+            req = list_of("required", "one bool per item or the ids of the required items", required)
+            ordered = not isinstance(required, (set, frozenset))
+            if ordered and len(req) == n and all(isinstance(r, bool) or hasattr(r, "item") for r in req):
                 req_list = [bool(r) for r in req]
             else:
-                wanted = {str(r) for r in (required if req is None else req)}
+                wanted = {str(r) for r in req}
                 req_list = [
                     (str(id_list[i]) if id_list and id_list[i] is not None else str(len(self._items) + i))
                     in wanted
@@ -671,6 +673,7 @@ class Problem:
                     group=group_list[i] if group_list else None,
                     keep_with=keep_list[i] if keep_list else None,
                     svg_id=svg_list[i] if svg_list else None,
+                    region=region_list[i] if region_list else None,
                     placement=place_list[i] if place_list else None,
                 )
             )
@@ -757,10 +760,15 @@ class Problem:
         elif callable(spec):
             self._priority_fn = spec
             pr.pop("terms", None)
-        elif is_number_list(spec):
+        elif is_priority_list(spec):
             self._per_item("priority", spec)
-        else:
+        elif isinstance(spec, Iterable):
             pr["terms"] = [dict(t) for t in spec]
+        else:
+            raise TypeError(
+                "priority takes a Priority, an attribute name, one number per item or a callable "
+                f"(got {spec!r})"
+            )
         return self
 
     def _per_item(self, key: str, values: Any) -> None:

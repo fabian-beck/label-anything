@@ -1,0 +1,118 @@
+{
+  "kind": "place",
+  "name": "the label of a group that came on leaders keeps them, though it lies along the line of a member",
+  "$comment": "The box is where a label above the line would be, too. Without its leaders the label would not say any more that it names the peak as well (spec §6.7).",
+  "problem": {
+    "canvas": {
+      "width": 160,
+      "height": 100
+    },
+    "items": [
+      {
+        "id": "ridge",
+        "group": "g",
+        "anchor": {
+          "type": "line",
+          "points": [
+            [
+              27,
+              58
+            ],
+            [
+              57,
+              75
+            ],
+            [
+              86,
+              62
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "Hawaii"
+        }
+      },
+      {
+        "id": "peak",
+        "anchor": {
+          "type": "point",
+          "x": 44,
+          "y": 86
+        },
+        "label": {
+          "type": "text",
+          "text": "Hawaii"
+        },
+        "group": "g"
+      }
+    ],
+    "warm_start": {
+      "placements": [
+        {
+          "id": "ridge",
+          "placed": true,
+          "model": "distant",
+          "box": {
+            "x": 29.122,
+            "y": 45.29,
+            "w": 41.58,
+            "h": 12.564
+          },
+          "leaders": [
+            {
+              "points": [
+                [
+                  55.825,
+                  70.834
+                ],
+                [
+                  55.825,
+                  57.854
+                ]
+              ],
+              "style": "straight",
+              "member": "ridge"
+            },
+            {
+              "points": [
+                [
+                  44,
+                  82.5
+                ],
+                [
+                  44,
+                  57.854
+                ]
+              ],
+              "style": "straight",
+              "member": "peak"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 1,
+    "model": {
+      "ridge": "distant"
+    },
+    "has_leader": {
+      "ridge": true
+    },
+    "box": {
+      "ridge": {
+        "x": 29.122,
+        "y": 45.29,
+        "w": 41.58,
+        "h": 12.564,
+        "tol": 0.001
+      }
+    }
+  }
+}

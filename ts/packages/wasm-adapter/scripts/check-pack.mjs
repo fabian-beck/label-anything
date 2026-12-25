@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const missing = ["wasm/label_anything.js", "wasm/label_anything_bg.wasm", "dist/index.js", "dist/node.js", "dist/core-types/api.d.ts"].filter((f) => {
+const missing = ["wasm/label_anything.js", "wasm/label_anything_bg.wasm", "wasm/THIRD-PARTY-LICENSES.txt", "dist/index.js", "dist/node.js", "dist/core-types/api.d.ts"].filter((f) => {
   try {
     accessSync(join(root, f));
     return false;

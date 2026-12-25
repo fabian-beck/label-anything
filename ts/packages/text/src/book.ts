@@ -12,13 +12,20 @@ interface Entry {
 
 const asciiLower = (s: string): string => s.replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 32));
 
+/** The family itself, then the names of the list it may be (`Söhne, "Inter", sans-serif`). */
+const names = (family: string): string[] => [
+  family,
+  ...family.split(",").map((name) => name.replace(/^[ \t\n\f\r"']+|[ \t\n\f\r"']+$/g, "")),
+];
+
 /**
  * Fonts by `(family, weight, italic)`.
  *
  * {@link FontBook.resolve} picks the font for a request: the family (ASCII
- * case-insensitive), else `"default"`, else the family of the first registered font; within
- * the family the requested style if available; then the nearest weight (smallest |Δ|, ties
- * → the lighter weight, identical entries → the most recently registered).
+ * case-insensitive; of a list such as `Inter, sans-serif` the first one the book has), else
+ * `"default"`, else the family of the first registered font; within the family the requested
+ * style if available; then the nearest weight (smallest |Δ|, ties → the lighter weight,
+ * identical entries → the most recently registered).
  */
 export class FontBook {
   /** The fonts, or what loads them when they are first used. */
@@ -52,6 +59,18 @@ export class FontBook {
     return this.add(Font.fromBytes(data), [{ family, weight, italic }]);
   }
 
+  /**
+   * Whether a request for `family` gets a font it names: a family of the book, alone or in a
+   * list, or the generic `sans-serif`, which the bundled font is.
+   */
+  has(family: string): boolean {
+    return names(family).some((name) => this.contains(name) || asciiLower(name) === "sans-serif");
+  }
+
+  private contains(name: string): boolean {
+    return this.entries.some((e) => asciiLower(e.family) === asciiLower(name));
+  }
+
   /** The font for a request (see the class docs). Throws if the book is empty. */
   resolve(family: string, weight: number, italic: boolean): FontId {
     const key = `${weight}\u0000${italic ? 1 : 0}\u0000${family}`;
@@ -63,13 +82,8 @@ export class FontBook {
   }
 
   private resolveUncached(family: string, weight: number, italic: boolean): FontId {
-    const has = (name: string): boolean => this.entries.some((e) => asciiLower(e.family) === asciiLower(name));
-    let name = family;
-    if (!has(name)) {
-      const first = this.entries[0];
-      if (first === undefined) throw new Error("FontBook.resolve needs at least one font");
-      name = has("default") ? "default" : first.family;
-    }
+    const name = [...names(family), "default"].find((n) => this.contains(n)) ?? this.entries[0]?.family;
+    if (name === undefined) throw new Error("FontBook.resolve needs at least one font");
     const inFamily = this.entries.filter((e) => asciiLower(e.family) === asciiLower(name));
     const style = inFamily.some((e) => e.italic === italic) ? italic : !italic;
     let best: Entry | undefined;

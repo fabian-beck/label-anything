@@ -1,10 +1,6 @@
 """The matplotlib helper (docs/getting-started/python.md): label the most outlying points of
 a scatter plot; everything already drawn is an obstacle. Writes matplotlib.png."""
 
-import matplotlib
-
-matplotlib.use("Agg")
-
 # --8<-- [start:matplotlib]
 import csv
 import matplotlib.pyplot as plt

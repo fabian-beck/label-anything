@@ -30,8 +30,8 @@
 <polyline points="104.28,274.17 107.79,256.51"/>
 <polyline points="428.47,170.32 407.14,166.07"/>
 <polyline points="99.93,409.73 65.98,375.78"/>
-<polyline points="113.4,410.7 113.4,392.7"/>
-<polyline points="154.28,464.97 157.79,447.31"/>
+<polyline points="113.4,410.7 113.4,381.45"/>
+<polyline points="154.28,464.97 158.53,443.64"/>
 <polyline points="217.14,287.77 224.03,271.14"/>
 <polyline points="653.3,254.9 671.3,254.9"/>
 <polyline points="623.3,94.3 623.3,76.3"/>
@@ -43,7 +43,7 @@
 <polyline points="82.93,411.03 65.98,394.08"/>
 <polyline points="638.01,259.44 652.98,269.44"/>
 <polyline points="191.52,313.27 188.01,295.61"/>
-<polyline points="112.84,465.11 122.84,480.08"/>
+<polyline points="111.58,465.63 117.29,494.32"/>
 </g>
 <g class="labels">
 <text x="702.46 710.05 717.31 724.72 732.1 739.36 746.78 753.98 757.08 763.6" y="210.97" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">CouponView</text>
@@ -52,8 +52,8 @@
 <text x="336.88 340.94 352.16 358.9 366.28 373.04 380.63 383.72 386.82 393.59 401" y="161.39" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">ImageClient</text>
 <text x="24.85 31.14 37.87 43.99 51.25 58.67" y="359.46" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Layout</text>
 <text x="23.67 31.47 38.89 41.98 45.08 52.46 59.23" y="373.86" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Builder</text>
-<text x="81.61 88.28 94.38 101.15 108.56 112.9 120.48 123.58 126.67 133.44 140.86" y="390.78" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">EventClient</text>
-<text x="159.59 166.27 169.36 175.12 181.53 188.3 192.63 200.21 203.31 206.41 213.17 220.59" y="445.39" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">TicketClient</text>
+<text x="81.61 88.28 94.38 101.15 108.56 112.9 120.48 123.58 126.67 133.44 140.86" y="379.53" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">EventClient</text>
+<text x="160.33 167 170.09 175.85 182.26 189.03 193.36 200.95 204.04 207.14 213.91 221.32" y="441.72" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">TicketClient</text>
 <text x="225.83 233.63 240.36 247.74 255.12 261.89 268.48 272.81 280.07 284.78" y="266.46" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">BadgeStore</text>
 <text x="673.1 681.87 689.25 692.35 699.61 706.34 713.72 720.31 724.64 731.9 736.62" y="258.02" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">UploadStore</text>
 <text x="586.2 592.03 599.29 605.7 612.47 619.89 627.69 635.1 638.2 641.29 648.67 655.44" y="74.38" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">TokenBuilder</text>
@@ -65,7 +65,7 @@
 <text x="6.19 10.26 17.67 25.05 31.58 37.93 45.13 48.22 54.75" y="392.16" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">IndexView</text>
 <text x="654.78 663.54 668.25 674.98 679.11 683.44 692.34 699.07 706.48 713.86 716.96 723.73" y="280.42" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">DraftHandler</text>
 <text x="121.11 127.78 135.19 141.96 153.18 159.95 167.15 170.25 176.77" y="293.69" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">ThemeView</text>
-<text x="124.64 128.71 136.13 143.51 150.53 156.88 167.76 174.49 181.91 188.64 196.02 202.79" y="491" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">InboxManager</text>
+<text x="119.09 123.16 130.57 137.95 144.97 151.32 162.21 168.94 176.35 183.09 190.47 197.23" y="505.24" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">InboxManager</text>
 </g>
 <g class="unplaced" stroke="#d62728" stroke-width="1.2" stroke-linecap="round">
 <path d="M154.7 337.8 L160.7 343.8 M154.7 343.8 L160.7 337.8"/>
