@@ -1396,13 +1396,17 @@ The reported cost (§11) has no disorder.
   the member's own mark to the point of the label nearest to it.
 * `straight`: one segment start → port.
 * `angles`: as straight, but distant candidates are generated along the allowed rays,
-  so the segment direction is one of `leaders.angles`.
+  so the segment direction is one of `leaders.angles`. Boundary labels, whose ports are
+  given, have straight leaders in any direction.
 * `orthogonal`: `po` (one bend: vertical then horizontal, or horizontal then vertical)
   or straight when aligned. Boundary and fan labels get `po` leaders too: parallel to
   the side up to the label's row (left, right) or column (top, bottom), then straight
   into the label. Minimal bends first.
 * `elbow`: a first segment at an allowed angle, then horizontal into the label's side
-  center.
+  center. The leader of a boundary or fan label bends in the label's row (left, right) or
+  column (top, bottom) and goes from there straight into the label. Its first segment takes
+  the allowed angle, none parallel to the side, that brings it closest to the port and not
+  up to it; when there is none, the leader is straight.
 * `curved`: quadratic Bézier, flattened for collision tests (reported in `curve`).
 * `port`: `nearest` = point of the label closest to the leader's previous point;
   `side-center` = midpoint of the side facing the anchor; `baseline` = the point of the

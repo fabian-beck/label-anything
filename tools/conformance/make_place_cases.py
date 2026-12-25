@@ -1197,6 +1197,20 @@ CASES["boundary-column-straightened"] = case(
     "The wall keeps `Be` off the line, 292 − 81.048 (the widest label) = 210.952: it stays at "
     "the edge, and the other two leave it.")
 
+CASES["boundary-elbow-angles"] = case(
+    "the elbow of a boundary leader bends at a listed angle",
+    {"canvas": {"width": 220, "height": 120},
+     "placement": {"models": ["boundary"], "boundary": {"sides": ["right"], "align": "spread"}},
+     "leaders": {"style": "elbow", "angles": [30, 330]},
+     "avoid": {"leader": {"wall": "hard"}},
+     "obstacles": {"vector": [{"class": "wall", "rects": [[84, 20, 8, 20], [84, 80, 8, 20]]}]},
+     "items": [pt("up", 60, 58, "Bow"), pt("down", 60, 62, "Keel")]},
+    {"placed": 2, "max_bends": 1,
+     "box": {"up": {"x": 184.148, "y": 25.856, "w": 27.852, "h": 12.288, "tol": 0.01},
+             "down": {"x": 184.148, "y": 81.58, "w": 27.66, "h": 12.84, "tol": 0.01}}},
+    "At 30° the leaders reach the labels' rows (y = 32 and 88) past the walls; at 45° they would "
+    "bend in front of them, and the labels would not stand in the rows.")
+
 # --- backgrounds and coordinates ------------------------------------------------------
 CASES["svg-background"] = case(
     "SVG background geometry is avoided",

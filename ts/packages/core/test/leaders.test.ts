@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { Kind, Leader, labelShape, startReach } from "../src/candidates.js";
 import { cosDeg } from "../src/detmath.js";
 import { BasicEnv } from "../src/env.js";
-import { P, Rect } from "../src/geom/index.js";
+import { P, Rect, dirOf } from "../src/geom/index.js";
 import { leadersConflict, leadersParallel } from "../src/leaders.js";
 import { type LabelShape, LeaderStyle } from "../src/model/index.js";
 import { solveWith } from "../src/place.js";
@@ -194,5 +194,49 @@ describe("leaders", () => {
       }
     }
     expect(checked).toBeGreaterThan(100);
+  });
+
+  it("elbows_bend_at_the_listed_angle_next_to_their_direction", () => {
+    const eighths = Array.from({ length: 8 }, (_, k) => 45 * k);
+    let bent = 0;
+    for (const [sides, angles] of [
+      [["left", "right"], eighths],
+      [["left", "right"], [30, 150, 210, 330]],
+      [["left", "right"], [20, 70, 110, 160, 200, 250, 290, 340]],
+      [["top", "bottom"], eighths],
+    ] as const) {
+      const r = solveWith(
+        {
+          canvas: { width: 500, height: 300 },
+          placement: { models: ["boundary"], boundary: { sides } },
+          leaders: { style: "elbow", angles },
+          items: Array.from({ length: 12 }, (_, k) => ({
+            anchor: { type: "point", x: 150 + ((37 * k) % 200), y: 100 + ((23 * k) % 100) },
+            label: { type: "box", width: 40, height: 14 },
+          })),
+        },
+        new BasicEnv(),
+      ) as { placements: { leader?: { points: [number, number][] } }[] };
+      for (const { leader } of r.placements) {
+        if (!leader) continue;
+        const pts = leader.points.map(([x, y]) => new P(x, y));
+        const slope = (d: P): number => Math.abs(sides[0] === "left" ? d.y / d.x : d.x / d.y);
+        const need = pts[pts.length - 1]!.sub(pts[0]!);
+        const next = Math.min(
+          ...angles
+            .map(dirOf)
+            .filter((u) => u.x * need.x > 1e-9 && u.y * need.y > 1e-9 && slope(u) > slope(need))
+            .map(slope),
+        );
+        if (next === Infinity || slope(need) < 1e-9) {
+          expect(pts.length).toBe(2);
+        } else {
+          expect(pts.length).toBe(3);
+          expect(slope(pts[1]!.sub(pts[0]!))).toBeCloseTo(next, 6);
+          bent++;
+        }
+      }
+    }
+    expect(bent).toBeGreaterThan(20);
   });
 });
