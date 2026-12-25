@@ -11,10 +11,11 @@ figure unless ``add=False``.
 
 Positions are exact for a fixed figure size, so the helper sets ``layout.width`` /
 ``height`` (default 700 × 450) and the type and range of the axes (computed from the data
-when unset) on the figure. Linear, log and date axes are supported. Markers of the other
-scatter traces on the same axes are ``points`` obstacles and their lines ``lines``
-obstacles. Text is measured with the engine's bundled font (the browser's font may differ
-slightly; the annotations are centred on their boxes to absorb this).
+when unset) on the figure. Linear, log and date axes are supported. The markers of the
+other scatter traces on the same axes are ``points`` obstacles, their lines and those of
+shapes ``lines`` obstacles, and the figure's annotations ``text`` obstacles. Text is
+measured with the engine's bundled font (the browser's font may differ slightly; the
+annotations are centred on their boxes to absorb this).
 """
 
 from __future__ import annotations
@@ -193,6 +194,17 @@ class _Axis:
     def to_pixel(self, r: float) -> float:
         f = (r - self.r0) / (self.r1 - self.r0)
         return (f if self.ref[0] == "x" else 1.0 - f) * self.length
+
+    def locate(self, ref: Optional[str], v: Any, data: bool = False) -> float:
+        """The pixel of a position on this axis (a range value, or ``data``), on its domain or
+        on the paper (NaN: on none of them)."""
+        x = self.ref[0] == "x"
+        if (ref or self.ref[0]) == self.ref:
+            r = _read(v, self.type == "date")
+            return self.to_pixel(self.to_range(r) if data else r)
+        if ref == "paper":
+            return (_read(v) - self.d0 if x else self.d1 - _read(v)) * self.plot
+        return (_read(v) if x else 1.0 - _read(v)) * self.length if ref == f"{self.ref} domain" else math.nan
 
     def at(self, px: float) -> Any:
         """The range value at a pixel, as annotations take it."""
@@ -417,6 +429,44 @@ def _measure_markup(labels: List[Any], font_size: float, fonts: Mapping[str, Any
     return out
 
 
+def _annotation_boxes(fig: Any, axes: Tuple[_Axis, _Axis], font_size: float, fonts: Mapping[str, Any]) -> List[Any]:
+    """The outlines (canvas px) of the figure's annotations on these axes or on the paper."""
+    found = []
+    for a in fig.layout.annotations or ():
+        at, auto = [], []
+        for axis in axes:
+            d = axis.ref[0]
+            px = axis.locate(a[f"{d}ref"], a[d])
+            share = _read(a[d]) if a[f"{d}ref"] not in (None, axis.ref) else 0.5
+            if a.showarrow is not False:  # the text stands at the tail of the arrow
+                share, tail = 0.5, a[f"a{d}"]
+                if a[f"a{d}ref"] not in (None, "pixel"):
+                    px = axis.locate(a[f"a{d}ref"], tail)
+                else:
+                    px += (-10.0 if d == "x" else -30.0) if tail is None else float(tail)
+            at.append(px + (a[f"{d}shift"] or 0.0) * (1.0 if d == "x" else -1.0))
+            auto.append(0.5 if share < 1 / 3 else -0.5 if share > 2 / 3 else 0.0)
+        if a.visible is not False and all(map(math.isfinite, at)):
+            found.append((a, at, auto))
+    boxes = []
+    texts = [(a.text or "", float(a.font.size or font_size)) for a, _, _ in found]
+    for (a, (x, y), auto), (text, size), (w, _) in zip(found, texts, _text_sizes(texts, fonts)):
+        h = (1.3 * len(_shown(text)) - 0.1) * size
+        rim = 2.0 * ((1.0 if a.borderpad is None else a.borderpad) + (1.0 if a.borderwidth is None else a.borderwidth))
+        w, h = (a.width or w) + rim, (a.height or h) + rim
+        side = {"left": 0.5, "center": 0.0, "right": -0.5}.get(a.xanchor, auto[0])
+        up = {"top": 0.5, "middle": 0.0, "bottom": -0.5}.get(a.yanchor, -auto[1])
+        turn = math.radians(float(a.textangle or 0.0))
+        c, s = math.cos(turn), math.sin(turn)
+        if a.showarrow is not False:  # turned about its anchor
+            x, y = x + side * w * c - up * h * s, y + side * w * s + up * h * c
+        else:  # turned, then anchored
+            x, y = x + side * (abs(w * c) + abs(h * s)), y + up * (abs(w * s) + abs(h * c))
+        corners = ((-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2))
+        boxes.append([[x + u * c - v * s, y + u * s + v * c] for u, v in corners])
+    return boxes
+
+
 def label_points(
     fig: Any,
     x: Iterable[Any],
@@ -451,7 +501,9 @@ def label_points(
     * ``font_size``: px (default: the layout font size, else 12).
     * ``marker_size``: marker diameter in px, scalar or one per point (default: that of the
       marker drawn at the point, else 6).
-    * ``avoid_traces``: other scatter traces on these axes are obstacles.
+    * ``avoid_traces``: the scatter traces and the lines of shapes (``add_hline``) on these
+      axes are obstacles. The figure's annotations always are (``avoid={"text": "ignore"}``
+      turns that off).
     * ``add``: add the annotations and shapes to ``fig``.
     * ``annotation_kw`` / ``line_kw``: extra annotation properties / shape line style; a
       ``font`` in ``annotation_kw`` is merged into the measured one (``color``,
@@ -603,6 +655,13 @@ def _label(
         run = [p for p in pts if all(map(math.isfinite, p))]
         if "lines" in mode and avoid_traces and len(run) > 1:
             vector.append({"class": "lines", "polylines": [run], "width": float(_get(t, "line", "width") or 2.0)})
+    for shape in fig.layout.shapes or () if avoid_traces else ():
+        if shape.type != "line" or shape.visible is False:
+            continue
+        xs = [ax_x.locate(shape.xref, v, data=True) for v in (shape.x0, shape.x1)]
+        ys = [ax_y.locate(shape.yref, v, data=True) for v in (shape.y0, shape.y1)]
+        if all(map(math.isfinite, xs + ys)):
+            vector.append({"class": "lines", "polylines": [list(zip(xs, ys))], "width": float(shape.line.width or 2.0)})
 
     ids = item_ids(opts, n)
     anchors: List[Any]
@@ -642,6 +701,9 @@ def _label(
                 vector.append({"class": "points", "points": [p for p, _ in free], "r": free[0][1]})
             elif free:
                 vector.append({"class": "points", "circles": [(*p, r) for p, r in free]})
+    texts = _annotation_boxes(fig, (ax_x, ax_y), font_size, fonts)
+    if texts:
+        vector.append({"class": "text", "polygons": texts})
 
     avoid = default_avoid(opts)
     if avoid:

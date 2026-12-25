@@ -242,6 +242,30 @@ def test_a_range_that_cannot_be_worked_out_must_be_set() -> None:
         label_points(go.Figure(go.Scatter(x=[1, 2], y=[50, 100], error_y={"array": [9, 9]})), [1], [50], ["a"])
 
 
+def test_annotations_and_lines_of_shapes_are_obstacles() -> None:
+    x, y = data(60, seed=6)
+    fig = go.Figure(go.Scatter(x=x, y=y, mode="markers"))
+    first = label_points(fig, x[:30], y[:30], [f"case {i}" for i in range(30)])
+    second = label_points(fig, x[30:], y[30:], [f"control {i}" for i in range(30)])
+    for p in first.result.placed:
+        for q in second.result.placed:
+            assert min(p.box.x1, q.box.x1) <= max(p.box.x, q.box.x) or min(p.box.y1, q.box.y1) <= max(p.box.y, q.box.y)
+    fig = go.Figure(go.Scatter(x=[0, 10], y=[0, 10], mode="markers"))
+    fig.update_layout(xaxis_range=[0, 10], yaxis_range=[0, 10])
+    fig.add_vline(x=5, annotation_text="cut")                             # its text: right of it, at the top
+    fig.add_annotation(x=5, y=5, text="peak", ax=100, ay=-50)             # the text: at the tail of the arrow
+    fig.add_annotation(x=1, y=0, xref="paper", yref="paper", text="n = 9", showarrow=False)  # in the corner
+    fig.add_annotation(x=5, y=5, xref="x2", text="on another panel")
+    layers = label_points(fig, [0, 10], [0, 10], ["a", "b"]).result.problem["obstacles"]["vector"]
+    texts, = [layer["polygons"] for layer in layers if layer["class"] == "text"]
+    boxes = [[min(c) for c in zip(*t)] + [max(c) for c in zip(*t)] for t in texts]
+    assert len(boxes) == 3
+    assert boxes[0][:2] == pytest.approx([270, 0])
+    assert [(boxes[1][0] + boxes[1][2]) / 2, (boxes[1][1] + boxes[1][3]) / 2] == pytest.approx([370, 85])
+    assert boxes[2][2:] == pytest.approx([540, 270])
+    assert [(270, 270), (270, 0)] in [layer["polylines"][0] for layer in layers if layer["class"] == "lines"]
+
+
 def test_bubbles_have_their_size() -> None:
     marker = {"size": [10, 20, 40, 80], "sizemode": "area", "sizeref": 0.1, "sizemin": 9}
     fig = go.Figure(go.Scatter(x=[0, 1, 2, 3], y=[0, 1, 2, 3], mode="markers", marker=marker))
