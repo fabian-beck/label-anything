@@ -1,6 +1,7 @@
 /** Draws a result as SVG: one `<path>` per leader and one `<text>` per label. */
 import type { LabelResult } from "@label-anything/core";
 import { cssFont, type CssFont } from "./measure.js";
+import { moved, type Anchors } from "./stable.js";
 import { SVG_NS } from "./svg.js";
 
 export type Placement = LabelResult["placements"][number];
@@ -231,18 +232,14 @@ export function renderLabels(group: SVGGElement | Element, result: LabelResult, 
  * A copy of `result` with every placed label (and its leaders) moved by its anchor's
  * displacement, for following moving anchors (pan/zoom) until the next solve.
  */
-export function followAnchors(
-  result: LabelResult,
-  before: ReadonlyMap<string, readonly [number, number]>,
-  after: ReadonlyMap<string, readonly [number, number]>,
-): LabelResult {
+export function followAnchors(result: LabelResult, before: Anchors, after: Anchors): LabelResult {
   const placements = result.placements.map((p) => {
     const a = before.get(p.id);
     const b = after.get(p.id);
     if (!p.placed || !p.box || !a || !b) return b || !p.placed ? p : { ...p, placed: false };
     const dx = b[0] - a[0];
     const dy = b[1] - a[1];
-    if (dx === 0 && dy === 0) return p;
+    if (dx === 0 && dy === 0 && a[2] === b[2]) return p;
     const move = (q: readonly number[]): [number, number] => [q[0]! + dx, q[1]! + dy];
     const moveLeader = (l: Leader): Leader => ({
       ...l,
@@ -251,7 +248,7 @@ export function followAnchors(
       underline: l.underline ? l.underline.map(move) : l.underline,
       curve: l.curve ? l.curve.map(move) : l.curve,
     });
-    const out: Placement = { ...p, box: { ...p.box, x: p.box.x + dx, y: p.box.y + dy } };
+    const out: Placement = { ...p, ...moved({ box: p.box, rotation: p.rotation }, a, b) };
     if (p.leader) out.leader = moveLeader(p.leader);
     if (p.leaders) out.leaders = p.leaders.map(moveLeader);
     if (p.parts) out.parts = p.parts.map((part) => ({ ...part, box: { ...part.box, x: part.box.x + dx, y: part.box.y + dy } }));

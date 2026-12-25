@@ -841,4 +841,65 @@ describe("lines on maps", () => {
     expect(textStart(text()).x).toBeCloseTo(x0 + 15, 6);
     labels.remove();
   });
+
+  it("MapLibre: a street's name keeps its place on the street and turns with it while the map is zoomed and turned", () => {
+    const map = fakeMap();
+    const north = map.project;
+    let turn = 0; // clockwise, about the middle of the view
+    map.project = (c) => {
+      const { x, y } = north(c);
+      const [cos, sin] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
+      return { x: 200 + (x - 200) * cos - (y - 150) * sin, y: 150 + (x - 200) * sin + (y - 150) * cos };
+    };
+    map.getBearing = () => -turn;
+    const streets: Record<string, [number, number][]> = {
+      "Level Street": [[8, 49.7], [13, 49.7]],
+      "Bent Street": [[8.7, 47.2], [9.7, 48.8], [10.4, 49.3], [12.5, 48.9]],
+      "Steep Lane": [[11.3, 50.5], [11.7, 47.5]],
+    };
+    let problem: LabelProblem | undefined;
+    const engine = { place: (p: never, o: never) => ((problem = structuredClone(p)), corePlace(p, o)) };
+    const labels = labelMapLibre(map, Object.keys(streets), { engine, line: (d) => streets[d], text: (d) => d, id: (d) => d, strokeWidth: 16, measure: false, transition: 0 });
+    const first = labels.result!.placements;
+    expect(first.map((p) => p.placed)).toEqual([true, true, true]);
+    /** Where the middle of a name is drawn: its distance to the street, how far along the street it is (longitude), its angle and that of the street. */
+    const place = ({ id, box }: (typeof first)[number]) => {
+      const t = map.getCanvasContainer().querySelector(`g[data-id="${id}"]`)!.getAttribute("transform") ?? "";
+      const [, dx, dy] = (/translate\((\S+) (\S+)\)/.exec(t) ?? [0, 0, 0]).map(Number) as [number, number, number];
+      const [x, y] = [box!.x + box!.w / 2 + dx, box!.y + box!.h / 2 + dy];
+      const angle = Number(/rotate\((\S+)/.exec(t)?.[1] ?? 0);
+      const line = streets[id]!;
+      const pieces = line.slice(1).map((end, k) => {
+        const [a, b] = [map.project(line[k]!), map.project(end)];
+        const [ux, uy] = [b.x - a.x, b.y - a.y];
+        const f = Math.min(Math.max(((x - a.x) * ux + (y - a.y) * uy) / (ux * ux + uy * uy), 0), 1);
+        const askew = Math.abs(Math.sin((angle * Math.PI) / 180 - Math.atan2(uy, ux)));
+        return { off: Math.hypot(a.x + f * ux - x, a.y + f * uy - y), lng: line[k]![0] + f * (end[0] - line[k]![0]), angle, askew };
+      });
+      return pieces.reduce((a, b) => (b.off < a.off ? b : a));
+    };
+    const before = first.map(place);
+    for (const [scale, degrees] of [[130, 0], [130, 40], [100, 130]] as const) {
+      map.state.scale = scale;
+      turn = degrees;
+      map.fire("move");
+      first.map(place).forEach((now, i) => {
+        const which = `${first[i]!.id} at ${scale}, ${degrees}`;
+        expect(now.off, which).toBeLessThan(3);
+        expect(now.askew, which).toBeLessThan(0.1);
+        expect(now.lng, which).toBeCloseTo(before[i]!.lng, 1);
+        // it reads from left to right, or upwards
+        expect(now.angle, which).toBeGreaterThan(-100);
+        expect(now.angle, which).toBeLessThanOrEqual(80);
+      });
+    }
+    // the solve at the end finds the names where they are
+    map.fire("moveend");
+    expect(problem!.warm_start!.pin).toBe("yield");
+    for (const [i, p] of problem!.warm_start!.placements.entries()) {
+      const { box, rotation } = labels.result!.placements[i]!;
+      expect([box!.x, box!.y, rotation]).toEqual([p.box!.x, p.box!.y, p.rotation].map((v) => expect.closeTo(v!, 6)));
+    }
+    labels.remove();
+  });
 });

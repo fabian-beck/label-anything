@@ -6,7 +6,32 @@
 import type { LabelProblem, LabelResult } from "@label-anything/core";
 
 type WarmStart = NonNullable<LabelProblem["warm_start"]>;
-export type Anchors = ReadonlyMap<string, readonly [number, number]>;
+
+/**
+ * The point (px) that a label goes with. Where it has a `direction` (degrees), that of a line
+ * there, the label turns with it.
+ */
+export type Anchor = readonly [x: number, y: number, direction?: number];
+export type Anchors = ReadonlyMap<string, Anchor>;
+
+/** Where a label is: its box, turned about its middle by `rotation` (degrees). */
+interface Spot {
+  box: { x: number; y: number; w: number; h: number };
+  rotation?: number;
+}
+
+/** The spot of a label whose anchor went from `a` to `b`. Turned, it still reads from left to right, or upwards. */
+export function moved({ box: { x, y, w, h }, rotation }: Spot, a: Anchor, b: Anchor): Spot {
+  const turn = (b[2] ?? 0) - (a[2] ?? 0);
+  if (!turn) return { box: { x: x + (b[0] - a[0]), y: y + (b[1] - a[1]), w, h }, ...(rotation !== undefined ? { rotation } : {}) };
+  const [cos, sin] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
+  const [mx, my] = [x + w / 2 - a[0], y + h / 2 - a[1]];
+  const r = (rotation ?? 0) + turn;
+  return {
+    box: { x: b[0] + mx * cos - my * sin - w / 2, y: b[1] + mx * sin + my * cos - h / 2, w, h },
+    rotation: r - 180 * Math.ceil((r - 80) / 180),
+  };
+}
 
 /**
  * How a warm start pins the labels (`warm_start.pin`), so that they keep their places and
@@ -101,6 +126,8 @@ export class LabelMemory {
       }
       placements.push({
         ...moveLabel(p, b[0] - a[0], b[1] - a[1]),
+        // (along a line that has another direction there)
+        ...(b[2] !== a[2] ? moved({ box: p.box, rotation: p.rotation }, a, b) : {}),
         ...(pin === "yield" && p.leader ? { pin: false } : {}),
       });
     }

@@ -19,7 +19,8 @@
  * ```
  *
  * A datum with a `line` (a street, a river, a route) is labeled along it: its name follows
- * the line's direction, on a line wide enough for it (`strokeWidth`) or beside it.
+ * the line's direction, on a line wide enough for it (`strokeWidth`) or beside it. It keeps
+ * its place on the line, and turns with it, while the map is moved, zoomed and turned.
  *
  * ```js
  * labelMapLibre(map, streets, { line: (d) => d.geometry.coordinates, text: (d) => d.properties.name, strokeWidth: 6 });
@@ -145,7 +146,7 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
     return query([[-m, -m], [w + m, h + m]]).map((f) => obstacleOf(f, classes.get(f.layer?.id ?? "") ?? "features", source.project, options.lineWidth, options.pointRadius));
   };
   /** What a solve depends on that the map can change without a move. */
-  const state = (vector: VectorLayer[]) => JSON.stringify([vector, ...(overlay.positions() ?? [])]);
+  const state = (vector: VectorLayer[]) => JSON.stringify([vector, Array.from(overlay.positions() ?? [], ([id, at]) => [id, at.slice(0, 2)])]);
   let solved = "";
   const obstacles = (): LabelProblem["obstacles"] | undefined => {
     const vector = avoided();

@@ -115,6 +115,8 @@ px as `strokeWidth`:
 --8<-- "examples/tutorials/js/browser/leaflet.mjs:streets"
 ```
 
+While the map is zoomed or turned, a name stays at its place on the street and turns with it.
+
 ## Keeping it fast
 
 * **Solve about ten times per second**, not on every frame, with

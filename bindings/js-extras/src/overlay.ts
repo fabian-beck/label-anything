@@ -26,26 +26,34 @@ import {
 import { LabelMotion } from "./motion.js";
 import { renderLabels, type RenderOptions } from "./render.js";
 import { Rest } from "./rest.js";
+import { anchorAt, seatOf, type Seat } from "./seat.js";
 import { LabelMemory, type Anchors } from "./stable.js";
 import { SVG_NS } from "./svg.js";
 
 /**
  * One item of the current view, in overlay px: a point with its mark, or a line (a
- * street, an edge), whose label goes along it. For a line, (`x`, `y`) is the point
- * halfway along it (`lineMiddle`), which its label follows between solves.
+ * street, an edge), whose label goes along it.
  */
-export interface OverlayItem {
+export type OverlayItem = {
   id: string;
-  x: number;
-  y: number;
   label: Label;
-  mark?: Mark;
-  /** The points of a line anchor, whole (the engine labels the piece in view). */
-  line?: [number, number][];
-  /** The stroke width of the line in px (default 1). */
-  width?: number;
   extras?: Partial<Item>;
-}
+} & (
+  | { x: number; y: number; mark?: Mark; line?: undefined }
+  | {
+      /** The points of a line anchor, whole (the engine labels the piece in view). */
+      line: [number, number][];
+      /** The stroke width of the line in px (default 1). */
+      width?: number;
+    }
+);
+
+type Point = [number, number];
+
+/** Where items are, in overlay px: their points, or for those with a `line` the points of the line. */
+export type Places = ReadonlyMap<string, Readonly<Point> | readonly Readonly<Point>[]>;
+
+const isLine = <L extends readonly Readonly<Point>[]>(at: Readonly<Point> | L): at is L => typeof at[0] !== "number";
 
 /** The options of the map layers' items (Leaflet, MapLibre), apart from their coordinates. */
 interface MapItemOptions<D> extends LabelOptions<D> {
@@ -67,15 +75,14 @@ export interface MapRows<D, C> {
 }
 
 /**
- * The rows that have a place, each with its point (for a line the one halfway along it) and
- * its line in container px. A row without usable coordinates is left out; when every row is
- * one, the error of the map tells why. A row that the map does not show is far out of view,
- * where its label goes with it.
+ * The rows that have a place, each with its point or its line in container px. A row without
+ * usable coordinates is left out; when every row is one, the error of the map tells why. A
+ * row that the map does not show is far out of view, where its label goes with it.
  */
-function* placesOf<D, C>({ rows, pointOf, lineOf, project }: MapRows<D, C>): Generator<[D, number, [number, number], [number, number][]?]> {
+function* placesOf<D, C>({ rows, pointOf, lineOf, project }: MapRows<D, C>): Generator<[D, number, Point | Point[]]> {
   const errors: unknown[] = [];
   let usable = 0;
-  const at = (c: C, line: readonly C[]): [number, number] | null => {
+  const at = (c: C, line: readonly C[]): Point | null => {
     try {
       const p = project(c, line);
       usable++;
@@ -87,12 +94,12 @@ function* placesOf<D, C>({ rows, pointOf, lineOf, project }: MapRows<D, C>): Gen
   };
   for (const [i, d] of rows.entries()) {
     // (each hidden row in a place of its own: labels that meet make way for each other)
-    const away: [number, number] = [-1e5 * (i + 1), 0];
+    const away: Point = [-1e5 * (i + 1), 0];
     const coords = lineOf?.(d, i);
     if (coords) {
       const shown = coords.map((c) => at(c, coords)).filter((p) => p !== null);
       const line = usableLine(shown);
-      if (line) yield [d, i, lineMiddle(line), line];
+      if (line) yield [d, i, line];
       else if (shown.length < coords.length) yield [d, i, away];
       continue;
     }
@@ -108,27 +115,29 @@ function* placesOf<D, C>({ rows, pointOf, lineOf, project }: MapRows<D, C>): Gen
 export function mapItems<D, C>(source: MapRows<D, C>, [w, h]: readonly [number, number], margin: number | null): OverlayItem[] {
   const { options } = source;
   const out: OverlayItem[] = [];
-  for (const [d, i, [x, y], line] of placesOf(source)) {
+  for (const [d, i, at] of placesOf(source)) {
     // (the other accessors are called for the rows in view only)
-    if (!(line ? lineInView(line, w, h, margin) : inView(x, y, w, h, margin))) continue;
+    if (!(isLine(at) ? lineInView(at, w, h, margin) : inView(at[0], at[1], w, h, margin))) continue;
     const label = labelOf(options, d, i);
     if (!label) continue;
-    const item = { id: idOf(options, d, i), x, y, label, extras: itemExtras(options, d, i) };
-    if (line) {
+    const item = { id: idOf(options, d, i), label, extras: itemExtras(options, d, i) };
+    if (isLine(at)) {
       const width = typeof options.strokeWidth === "function" ? options.strokeWidth(d, i) : options.strokeWidth;
-      out.push({ ...item, line, ...(width !== undefined ? { width } : {}) });
+      out.push({ ...item, line: at, ...(width !== undefined ? { width } : {}) });
     } else {
       const mark = typeof options.mark === "function" ? options.mark(d, i) : (options.mark ?? { shape: "circle", r: 4 });
-      out.push({ ...item, mark });
+      out.push({ ...item, x: at[0], y: at[1], mark });
     }
   }
   return out;
 }
 
-/** Where all rows of a map layer are, also those out of view: a label follows its anchor there. */
-export function mapPositions<D, C>(source: MapRows<D, C>): Anchors {
-  return new Map(Array.from(placesOf(source), ([d, i, p]) => [idOf(source.options, d, i), p]));
+/** Where all rows of a map layer are, also those out of view: a label follows its item there. */
+export function mapPositions<D, C>(source: MapRows<D, C>): Places {
+  return new Map(Array.from(placesOf(source), ([d, i, at]) => [idOf(source.options, d, i), at]));
 }
+
+const placesIn = (items: OverlayItem[]): Places => new Map(items.map((it) => [it.id, it.line ?? [it.x, it.y]]));
 
 /** What the choice of labels depends on besides the places of the items. */
 function contentOf({ label, extras }: OverlayItem): string {
@@ -170,11 +179,12 @@ export interface OverlayConfig<D> {
   collect(): OverlayItem[];
   /**
    * Where the items are now, for moving their labels along between solves (default: the
-   * positions of `collect()`). A view that leaves items outside it unlabeled gives their
-   * positions here all the same: a label whose anchor is not listed stays where the last
+   * positions of `collect()`): the point of an item, or the points of its line, which its
+   * label stays on and turns with. A view that leaves items outside it unlabeled gives their
+   * positions here all the same: a label whose item is not listed stays where the last
    * solve put it, and would stand still while the view moves on.
    */
-  positions?(): Anchors;
+  positions?(): Places;
   /** Obstacles of the current view (overlay px). */
   obstacles?(): LabelProblem["obstacles"] | undefined;
   /**
@@ -199,6 +209,8 @@ export class Overlay<D> {
   #solvedKey: unknown;
   #solvedContent: ReadonlyMap<string, string> = new Map();
   #free: ((box: Box) => boolean) | undefined;
+  /** Where the labels along lines are on them, by the last result. */
+  #seats = new Map<string, Seat>();
 
   constructor(config: OverlayConfig<D>) {
     this.#config = config;
@@ -219,8 +231,30 @@ export class Overlay<D> {
     return this.memory.result;
   }
 
-  #anchors(items: OverlayItem[]): Map<string, readonly [number, number]> {
-    return new Map(items.map((it) => [it.id, [it.x, it.y] as const]));
+  /** The points that the labels go with: a label along a line goes with its seat there. */
+  #anchors(places: Places): Anchors {
+    return new Map(
+      Array.from(places, ([id, at]) => {
+        if (!isLine(at)) return [id, at];
+        const seat = this.#seats.get(id);
+        return [id, seat && at.length > 1 ? anchorAt(at, seat) : lineMiddle(at)];
+      }),
+    );
+  }
+
+  /** The seats of a new result, solved for items at `places`. The labels drawn stay where they are. */
+  #seat(result: LabelResult, places: Places): void {
+    if (![...places.values()].some(isLine)) return;
+    const now = this.positions();
+    const before = now && this.#anchors(now);
+    for (const p of result.placements) {
+      const at = places.get(p.id);
+      if (!p.placed || !at || !isLine(at)) continue;
+      // (a label beside the point of a short line goes with that)
+      if (p.model === "internal") this.#seats.set(p.id, seatOf(at, p));
+      else this.#seats.delete(p.id);
+    }
+    if (before) this.motion.rebase(before, this.#anchors(now));
   }
 
   /**
@@ -261,7 +295,7 @@ export class Overlay<D> {
       return undefined;
     }
     const items = c.collect();
-    const anchors = this.#anchors(items);
+    const places = placesIn(items);
     const key = c.viewKey?.();
     const content = new Map(items.map((it) => [it.id, contentOf(it)]));
     // the view only moved since the labels were placed: they stay where they are. Zoomed
@@ -270,7 +304,7 @@ export class Overlay<D> {
     const pins = c.pin !== false && typeof c.overscan === "number" && key !== undefined && this.#solvedKey !== undefined;
     const solved = this.#solvedContent;
     const same = key === this.#solvedKey && items.every(({ id }) => !solved.has(id) || solved.get(id) === content.get(id));
-    const warm = this.memory.warmStart(anchors, pins ? (same ? true : "yield") : undefined);
+    const warm = this.memory.warmStart(this.#anchors(places), pins ? (same ? true : "yield") : undefined);
     for (const p of warm?.placements ?? []) if (p.box && this.#free?.(p.box)) p.pin = false;
     this.#free = undefined;
     const obstacles = c.obstacles?.();
@@ -299,6 +333,8 @@ export class Overlay<D> {
       problem,
       options: placeOptionsOf(c.options),
       onResult: (result) => {
+        this.#seat(result, places);
+        const anchors = this.#anchors(places);
         this.memory.remember(result, anchors);
         this.#solvedKey = key;
         this.#solvedContent = content;
@@ -311,16 +347,16 @@ export class Overlay<D> {
   }
 
   /**
-   * Redraws the labels, every one moved along with its anchor (no solve), and keeps
+   * Redraws the labels, every one moved along with its item (no solve), and keeps
    * drawing while labels fade (labels that meet while the view moves make way).
    */
-  follow(anchors?: Anchors): void {
+  follow(places?: Places): void {
     this.#rest.end();
-    this.#redraw(anchors);
+    this.#redraw(places);
   }
 
-  #redraw(anchors?: Anchors): void {
-    this.#draw(anchors);
+  #redraw(places?: Places): void {
+    this.#draw(places);
     this.#animate();
   }
 
@@ -329,18 +365,19 @@ export class Overlay<D> {
    * a view asks for this in its own events, which must not fail, and the next solve reports the
    * error.
    */
-  positions(): Anchors | undefined {
+  positions(): Places | undefined {
     const c = this.#config;
     try {
-      return c.positions?.() ?? this.#anchors(c.collect());
+      return c.positions?.() ?? placesIn(c.collect());
     } catch {
       return undefined;
     }
   }
 
-  #draw(anchors?: Anchors): void {
+  #draw(places?: Places): void {
     if (!this.motion.result) return;
-    const f = this.motion.frame(anchors ?? this.positions());
+    const now = places ?? this.positions();
+    const f = this.motion.frame(now && this.#anchors(now));
     renderLabels(this.group, f.result, {
       ...this.#config.render,
       font: this.#config.font,
@@ -378,6 +415,7 @@ export class Overlay<D> {
     this.svg.remove();
     this.memory.clear();
     this.#solvedKey = undefined;
+    this.#seats.clear();
     this.motion.clear();
   }
 }
