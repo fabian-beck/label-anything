@@ -9,7 +9,9 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /** Invalid problems throw {@link LabelAnythingException} with JSON pointers. */
@@ -77,6 +79,19 @@ class ValidationIT {
     ValidationReport report = LabelAnything.validate("not json");
     assertFalse(report.valid());
     assertEquals("parse", report.errors().get(0).code());
+  }
+
+  @Test
+  void aNulDoesNotEndTheText() {
+    Set<String> replies = new HashSet<>();
+    for (NativeBackend b : TestSupport.allBackends()) {
+      for (var r : List.of(b.place("{\"items\":[]}\0x", null), b.validate("{\"items\":[]}\0x"),
+          b.renderSvg("{\"items\":[]}\0x", "{}"), b.renderSvg("{}", "{}\0x"))) {
+        assertEquals(LabelAnythingException.INVALID, r.code(), b.name() + ": " + r.text());
+      }
+      replies.add(b.place("{\"items\":[{\"id\":\"a\0b\"}]}", null).text());
+    }
+    assertEquals(1, replies.size(), replies.toString());
   }
 
   @Test
