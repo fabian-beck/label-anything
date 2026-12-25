@@ -108,8 +108,8 @@ The omission mode says what the priority order guarantees:
 ```
 
 ```text
-strict   placed 25  inversions 0  placed_weighted 0.703
-prefix   placed  2  inversions 0  placed_weighted 0.147
+strict placed 25  inversions 0  placed_weighted 0.703
+prefix placed  2  inversions 0  placed_weighted 0.147
 ```
 
 `prefix` stops at Aukel, the third city in the order, which has no place.

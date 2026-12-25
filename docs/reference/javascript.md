@@ -232,7 +232,8 @@ serveEngine(wasm.init().then(() => wasm));
 
 **Web fonts** have to be loaded in the worker too. Text is measured there, with
 `OffscreenCanvas` where available. A worker does not see the page's `@font-face` rules and would
-measure a fallback font: labels get the wrong size, without a warning.
+measure a fallback font: labels get the wrong size, without a warning. In `label-worker.js`,
+instead of `serveEngine(core)`:
 
 ```js
 const inter = new FontFace("Inter", "url(/fonts/inter.woff2)");

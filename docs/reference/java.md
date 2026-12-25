@@ -68,7 +68,7 @@ when the problem is built. It sets `priority` on every item that has none.
 
 `LabelAnything.place` returns a `LabelResult` record with one `LabelPlacement` per item, in
 input order, `omissionOrder()` and `stats()`. The
-[quick start](../getting-started/java.md#what-comes-back) shows them in use. `placement(id)`
+[quick start](../getting-started/java.md#place-labels) shows them in use. `placement(id)`
 finds the label of one item, and `byId()` gives a map of them all.
 
 A `LabelPlacement` has these fields of the [result format](result.md): `id`, `placed`,
