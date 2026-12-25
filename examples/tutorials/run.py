@@ -3,7 +3,7 @@
     python3 examples/tutorials/run.py data                        # data files are current
     python3 examples/tutorials/run.py cli --cli rust/target/release/label-anything [--ts-cli ts/packages/cli/dist/main.js]
     python3 examples/tutorials/run.py python                      # label_anything installed
-    python3 examples/tutorials/run.py c go --lib rust/target/release
+    python3 examples/tutorials/run.py c go                        # cargo build --release -p label-anything-capi
     python3 examples/tutorials/run.py java --jar bindings/java/target/label-anything-0.1.0.jar
     python3 examples/tutorials/run.py js                          # npm ci, npm run build, build:wasm
 
@@ -290,39 +290,26 @@ def lang_python(args: argparse.Namespace) -> None:
         run(f"python/{prog.name}", [args.python, str(prog)], workdir(), {"MPLBACKEND": "Agg"})
 
 
-def native_env(lib: Path) -> dict[str, str]:
-    var = "DYLD_LIBRARY_PATH" if sys.platform == "darwin" else "LD_LIBRARY_PATH"
-    return {var: f"{lib}{os.pathsep}{os.environ.get(var, '')}"}
-
-
 def lang_c(args: argparse.Namespace) -> None:
-    if not args.lib:
-        fail("c", "--lib DIR is required")
-        return
-    lib = Path(args.lib).resolve()
+    rust = ROOT / "rust"
+    library = [f"-I{rust / 'crates/la-capi/include'}", str(rust / "target/release/liblabelanything.a"), "-lm", "-lpthread", "-ldl"]
     for src in sorted((HERE / "c").glob("*.c")):
         wd = workdir()
         exe = wd / src.stem
-        build = ["cc", "-std=c99", "-Wall", "-Werror", str(src), f"-I{ROOT / 'rust/crates/la-capi/include'}", f"-L{lib}", "-llabelanything", "-o", str(exe)]
-        if run(f"c/{src.name} (build)", build, wd) is None:
+        if run(f"c/{src.name} (build)", ["cc", "-std=c99", "-Wall", "-Werror", str(src), *library, "-o", str(exe)], wd) is None:
             continue
-        p = run(f"c/{src.name}", [str(exe)], wd, native_env(lib))
+        p = run(f"c/{src.name}", [str(exe)], wd)
         if p is not None and src.stem == "outliers":
             check_result(f"c/{src.name}", last_json(p.stdout), placed_min=18)
 
 
 def lang_go(args: argparse.Namespace) -> None:
-    if not args.lib:
-        fail("go", "--lib DIR is required")
-        return
-    lib = Path(args.lib).resolve()
-    env = {"CGO_ENABLED": "1", "CGO_LDFLAGS": f"-L{lib}"}
     for pkg in sorted(p for p in (HERE / "go").iterdir() if p.is_dir()):
         wd = workdir()
         exe = wd / pkg.name
-        if run(f"go/{pkg.name} (build)", ["go", "build", "-o", str(exe), f"./{pkg.name}"], HERE / "go", env) is None:
+        if run(f"go/{pkg.name} (build)", ["go", "build", "-o", str(exe), f"./{pkg.name}"], HERE / "go", {"CGO_ENABLED": "1"}) is None:
             continue
-        p = run(f"go/{pkg.name}", [str(exe)], wd, native_env(lib))
+        p = run(f"go/{pkg.name}", [str(exe)], wd)
         if p is not None and pkg.name == "outliers":
             check_result(f"go/{pkg.name}", last_json(p.stdout), placed_min=18)
 
@@ -350,7 +337,6 @@ def main() -> int:
     ap.add_argument("langs", nargs="+", choices=[*LANGS, "all"])
     ap.add_argument("--cli", help="the label-anything executable")
     ap.add_argument("--ts-cli", help="the TypeScript CLI's entry script, ts/packages/cli/dist/main.js (runs cli/ts-*.sh)")
-    ap.add_argument("--lib", help="directory with liblabelanything (C, Go)")
     ap.add_argument("--jar", help="label-anything-<version>.jar (Java)")
     ap.add_argument("--python", default=sys.executable, help="Python with label_anything installed")
     ap.add_argument("--java", default="java")

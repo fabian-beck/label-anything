@@ -19,7 +19,8 @@ export const BACKGROUND_FRACTION = 0.9;
 const MAX_COMPOUNDS = 64;
 
 export type SelectorMode = "css" | "rules";
-export type Pseudo = "small" | "background" | "filled" | "unfilled";
+/** `root` is for `<style>` sheets only, the others are for class rules and marks. */
+export type Pseudo = "small" | "background" | "filled" | "unfilled" | "root";
 
 /**
  * Attribute value test: `=` exact, `^=` prefix, `$=` suffix, `*=` substring (as in CSS,
@@ -283,6 +284,7 @@ class P {
     if (this.peek() === 0x3a) throw this.err("pseudo-elements are not supported");
     const name = asciiLower(this.word(""));
     if (this.peek() === 0x28) throw this.err(`pseudo-class ':${name}()' is not supported`);
+    if (this.mode === "css" && name === "root") return name;
     let p: Pseudo;
     if (name === "small" || name === "background" || name === "filled" || name === "unfilled") p = name;
     else if (name === "") throw this.err("expected a pseudo-class name");
@@ -342,6 +344,9 @@ function compoundMatches(c: Compound, els: readonly Element[], i: number, ctx: M
         break;
       case "unfilled":
         ok = !el.filled;
+        break;
+      case "root":
+        ok = el.parent === null;
         break;
     }
     if (!ok) return false;

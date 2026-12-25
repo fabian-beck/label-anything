@@ -1,0 +1,74 @@
+{
+  "kind": "place",
+  "name": "a thin label above a line stays above it, though it is almost on the line",
+  "$comment": "The box is 1.5 px from its place on the line, which a warm start would accept, and at its place above the line: the nearest place that the item has counts (spec §6.5a).",
+  "problem": {
+    "canvas": {
+      "width": 200,
+      "height": 60
+    },
+    "placement": {
+      "offset": 0
+    },
+    "items": [
+      {
+        "id": "a",
+        "anchor": {
+          "type": "line",
+          "points": [
+            [
+              20,
+              30
+            ],
+            [
+              180,
+              30
+            ]
+          ]
+        },
+        "label": {
+          "type": "box",
+          "width": 30,
+          "height": 3,
+          "padding": 0
+        }
+      }
+    ],
+    "warm_start": {
+      "placements": [
+        {
+          "id": "a",
+          "placed": true,
+          "box": {
+            "x": 80,
+            "y": 27,
+            "w": 30,
+            "h": 3
+          }
+        }
+      ]
+    }
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 1,
+    "model": {
+      "a": "internal"
+    },
+    "anchor_side": {
+      "a": "top"
+    },
+    "box": {
+      "a": {
+        "x": 80,
+        "y": 27,
+        "w": 30,
+        "h": 3,
+        "tol": 0.001
+      }
+    }
+  }
+}

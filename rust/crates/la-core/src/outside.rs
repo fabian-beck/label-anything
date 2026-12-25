@@ -31,8 +31,7 @@ struct Frame<'a> {
     area: &'a Area,
     hw: f64,
     hh: f64,
-    /// The polygon's bounding box; in a window only as far as labels that touch the
-    /// working extent can meet it.
+    /// The polygon's bounding box.
     bb: Rect,
     /// Half the diagonal of the box all centers lie in: the scale of a label's distance from
     /// the pole.
@@ -40,23 +39,15 @@ struct Frame<'a> {
 }
 
 impl<'a> Frame<'a> {
-    fn new(item: &'a Item, area: &'a Area, v: &Variant, view: Option<Rect>) -> Frame<'a> {
-        let (hw, hh, o) = (v.w * 0.5, v.h * 0.5, item.len.offset);
-        let all = area.shape.bbox();
-        let bb = match view {
-            None => all,
-            Some(e) => {
-                let (gx, gy) = (v.w + o + 1.0, v.h + o + 1.0);
-                all.intersection(&Rect::new(e.x0 - gx, e.y0 - gy, e.x1 + gx, e.y1 + gy))
-            }
-        };
+    fn new(item: &'a Item, area: &'a Area, v: &Variant) -> Frame<'a> {
+        let (bb, o) = (area.shape.bbox(), item.len.offset);
         Frame {
             item,
             area,
-            hw,
-            hh,
+            hw: v.w * 0.5,
+            hh: v.h * 0.5,
             bb,
-            radius: 0.5 * crate::math::len2d(all.w() + v.w + 2.0 * o, all.h() + v.h + 2.0 * o),
+            radius: 0.5 * crate::math::len2d(bb.w() + v.w + 2.0 * o, bb.h() + v.h + 2.0 * o),
         }
     }
 
@@ -217,18 +208,6 @@ impl<'a> Frame<'a> {
     fn beside(&self, step: f64, foreign: &dyn Fn(P) -> Option<f64>) -> Vec<(P, f64)> {
         let bb = self.bb;
         let o = self.item.len.offset;
-        // (in a window: the polygon cut to `bb`, which the labels that touch the working
-        // extent see as the whole one)
-        let whole = bb == self.area.shape.bbox();
-        let cut: Vec<Vec<P>>;
-        let rings = if whole {
-            self.rings()
-        } else {
-            cut = (self.rings().iter())
-                .map(|r| polygon::clip_ring(r, &bb))
-                .collect();
-            &cut
-        };
         // (center, lack, share in other regions)
         let mut best: [Option<(P, f64, f64)>; 12] = [None; 12];
         for upright in [true, false] {
@@ -243,7 +222,7 @@ impl<'a> Frame<'a> {
             let n = clampf(crate::math::ceil_fast((hi - lo) / step), 1.0, MAX_STEPS);
             let steps = (0..=n as usize).map(|k| lo + (hi - lo) * k as f64 / n);
             for t in std::iter::once(pole).chain(steps) {
-                let Some((a, b)) = extent(rings, t - half - o, t + half + o, upright) else {
+                let Some((a, b)) = extent(self.rings(), t - half - o, t + half + o, upright) else {
                     continue;
                 };
                 for (side, u) in [a - o - across, b + o + across].into_iter().enumerate() {
@@ -303,8 +282,8 @@ fn extent(rings: &[Vec<P>], a: f64, b: f64, upright: bool) -> Option<(f64, f64)>
 }
 
 /// The candidates of variant `vi` outside the area of `item`: over its edge, then beside its
-/// outline, where it covers no mark that it may not, reads as the area's (spec §4.8) and, in
-/// a window, touches the working extent.
+/// outline, where it covers no mark that it may not and reads as the area's (spec §4.8). An
+/// area that runs out of its view has them at its part in view.
 pub fn places(
     model: &Model,
     obs: &Obstacles,
@@ -314,8 +293,7 @@ pub fn places(
     out: &mut Vec<Cand>,
 ) {
     let Some(area) = &item.area else { return };
-    let view = model.area_view();
-    let f = Frame::new(item, area, v, view);
+    let f = Frame::new(item, area.part.as_deref().unwrap_or(area), v);
     if f.bb.is_empty() {
         return;
     }
@@ -329,7 +307,7 @@ pub fn places(
     let around = obs.neighbourhood(model, item.index, &reach);
     let usable = |c: P| {
         let r = f.rect(c);
-        if view.is_none_or(|e| e.touches(&r)) && !obs.covers_mark(model, item.index, &r) {
+        if item.view.is_none_or(|e| e.touches(&r)) && !obs.covers_mark(model, item.index, &r) {
             around.foreign_share(&r)
         } else {
             None
@@ -355,7 +333,7 @@ pub fn warm(
     foreign: &dyn Fn(&Rect) -> f64,
 ) -> Option<Cand> {
     let area = item.area.as_ref()?;
-    let f = Frame::new(item, area, v, None);
+    let f = Frame::new(item, area, v);
     let c = rect.center();
     let own = f.own(c);
     if own > 0.0 || area.shape.dist_rect(&f.rect(c)) <= item.len.offset + 1.0 {

@@ -1,0 +1,248 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 160,
+      "height": 100
+    },
+    "items": [
+      {
+        "id": "ridge",
+        "group": "g",
+        "anchor": {
+          "type": "line",
+          "points": [
+            [
+              27,
+              58
+            ],
+            [
+              57,
+              75
+            ],
+            [
+              86,
+              62
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "Hawaii"
+        }
+      },
+      {
+        "id": "peak",
+        "anchor": {
+          "type": "point",
+          "x": 44,
+          "y": 86
+        },
+        "label": {
+          "type": "text",
+          "text": "Hawaii"
+        },
+        "group": "g"
+      }
+    ],
+    "warm_start": {
+      "placements": [
+        {
+          "id": "ridge",
+          "placed": true,
+          "model": "distant",
+          "box": {
+            "x": 29.122,
+            "y": 45.29,
+            "w": 41.58,
+            "h": 12.564
+          },
+          "leaders": [
+            {
+              "points": [
+                [
+                  55.825,
+                  70.834
+                ],
+                [
+                  55.825,
+                  57.854
+                ]
+              ],
+              "style": "straight",
+              "member": "ridge"
+            },
+            {
+              "points": [
+                [
+                  44,
+                  82.5
+                ],
+                [
+                  44,
+                  57.854
+                ]
+              ],
+              "style": "straight",
+              "member": "peak"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "ridge",
+        "placed": true,
+        "box": {
+          "x": 29.122,
+          "y": 45.29,
+          "w": 41.58,
+          "h": 12.564
+        },
+        "anchor": [
+          49.912434402525484,
+          80.1670461614311
+        ],
+        "anchor_side": "distant",
+        "model": "distant",
+        "dot": true,
+        "text": {
+          "lines": [
+            "Hawaii"
+          ],
+          "used": "group",
+          "truncated": false,
+          "baseline_offsets": [
+            10.643999999999998
+          ],
+          "line_widths": [
+            37.98
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              55.82486880505097,
+              70.8340923228622
+            ],
+            [
+              55.82486880505097,
+              57.854
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            55.82486880505097,
+            57.854
+          ],
+          "member": "ridge"
+        },
+        "leaders": [
+          {
+            "points": [
+              [
+                55.82486880505097,
+                70.8340923228622
+              ],
+              [
+                55.82486880505097,
+                57.854
+              ]
+            ],
+            "style": "straight",
+            "port": [
+              55.82486880505097,
+              57.854
+            ],
+            "member": "ridge"
+          },
+          {
+            "points": [
+              [
+                44.0,
+                82.5
+              ],
+              [
+                44.0,
+                57.854
+              ]
+            ],
+            "style": "straight",
+            "port": [
+              44.0,
+              57.854
+            ],
+            "member": "peak"
+          }
+        ],
+        "cost": 3.3838769233929624,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        },
+        "members": [
+          "ridge",
+          "peak"
+        ],
+        "displacement": 0.0
+      },
+      {
+        "id": "peak",
+        "placed": false,
+        "reason": "grouped",
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        }
+      }
+    ],
+    "stats": {
+      "placed": 1,
+      "total": 2,
+      "placed_weighted": 0.6131471927654585,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 1000,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 22,
+      "omission_order": [
+        "peak"
+      ],
+      "priority_inversions": 0,
+      "total_cost": 3.3838769233929624,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 54,
+        "rows": 34,
+        "classes": []
+      },
+      "flicker": {
+        "moved": 0,
+        "added": 0,
+        "removed": 0,
+        "mean_displacement": 0.0
+      }
+    },
+    "debug_svg": null
+  }
+}

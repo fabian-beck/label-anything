@@ -18,6 +18,7 @@ import {
   extraWrapVariants,
   isInvisible,
   needsComplexShaping,
+  SOFT_HYPHEN,
   truncateEnd,
   truncateMiddle,
   wrapVariants,
@@ -26,9 +27,9 @@ import {
 import type { Backends } from "./backends.js";
 import { type Env, envHasMeasureCallback, envReadFile } from "./env.js";
 import { P, Rect } from "./geom/index.js";
-import { convexHull } from "./geom/polygon.js";
+import { closestPoint, convexHull, lastCrossing } from "./geom/polygon.js";
 import { errorMessage, fmtFixed, get, items as itemsOf } from "./json.js";
-import { maxf, minf } from "./math.js";
+import { clampf, maxf, minf, signEps } from "./math.js";
 import {
   FixedKind,
   type FontSel,
@@ -42,6 +43,7 @@ import {
   type TextSpec,
   type WrapSpec,
   dataUrlBytes,
+  sameFamily,
   textAlignFactor,
 } from "./model/index.js";
 import type { DegradeOpts } from "./model/opts.js";
@@ -65,27 +67,19 @@ export class FontError extends Error {
  */
 export function userFonts(model: Model, problem: unknown, env: Env, backends: Backends): FontBook | null {
   let book: FontBook | null = null;
+  const items = itemsOf(get(problem, "items"));
   const loaded: [file: string, family: string][] = [];
-  for (let i = 0; i < model.items.length; i++) {
-    const item = model.items[i]!;
-    // [composite part index, font]
-    const fonts: [part: number | null, font: FontSel][] = [[null, item.font]];
-    const label = item.label;
-    if (label.kind === "text") fonts.push([null, label.spec.font]);
-    else if (label.kind === "composite") {
-      label.parts.forEach((p, k) => {
-        if (p.kind === "text") fonts.push([k, p.spec.font]);
-      });
-    }
-    for (const [part, f] of fonts) {
+  for (const item of model.items) {
+    for (const f of [item.font, ...texts(item.label).map((t) => t.font)]) {
       const file = f.file;
       if (file === null) continue;
-      const known = loaded.find(([fl]) => fl === file);
+      const unnamed = sameFamily(f.family, "default");
+      const known = loaded.find(([fl, fam]) => fl === file && (unnamed || sameFamily(fam, f.family)));
       if (known !== undefined) {
         f.family = known[1];
         continue;
       }
-      const ptr = fontFilePtr(itemsOf(get(problem, "items"))[i], i, part, file);
+      const ptr = fontPtr(items[item.input], item.input, "file", file);
       let bytes: Uint8Array;
       if (file.startsWith("data:")) {
         const b = dataUrlBytes(file);
@@ -98,7 +92,7 @@ export function userFonts(model: Model, problem: unknown, env: Env, backends: Ba
           throw new FontError(ptr, errorMessage(e));
         }
       }
-      const family = asciiEqIgnoreCase(f.family, "default") ? `user-font-${loaded.length}` : f.family;
+      const family = unnamed ? `user-font-${loaded.length}` : f.family;
       book ??= backends.fontBook();
       try {
         book.register(family, f.weight, f.italic, bytes);
@@ -113,26 +107,22 @@ export function userFonts(model: Model, problem: unknown, env: Env, backends: Ba
 }
 
 /**
- * Where the font file of `item`, number `i`, (of its composite part `part`) is set: the
- * part's or the label's `font.file` when it names `file`, else `defaults.font.file`.
+ * Where `item`, number `i`, gets a font from whose field `key` is `value`: the `font` of its
+ * label or of a composite part, else `defaults.font`.
  */
-function fontFilePtr(item: unknown, i: number, part: number | null, file: string): string {
+function fontPtr(item: unknown, i: number, key: string, value: string): string {
   const field = (v: unknown, k: string): unknown =>
     typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>)[k] : undefined;
-  const names = (v: unknown): boolean => field(field(v, "font"), "file") === file;
+  const names = (v: unknown): boolean => field(field(v, "font"), key) === value;
   const label = field(item, "label");
-  if (part !== null) {
-    const parts = field(label, "parts");
-    if (Array.isArray(parts) && names(parts[part])) return `/items/${i}/label/parts/${part}/font/file`;
-  }
-  if (names(label)) return `/items/${i}/label/font/file`;
-  return "/defaults/font/file";
+  if (names(label)) return `/items/${i}/label/font/${key}`;
+  const parts = field(label, "parts");
+  const part = Array.isArray(parts) ? parts.findIndex(names) : -1;
+  return part >= 0 ? `/items/${i}/label/parts/${part}/font/${key}` : `/defaults/font/${key}`;
 }
 
-function asciiEqIgnoreCase(a: string, b: string): boolean {
-  const lower = (s: string): string => s.replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 32));
-  return a.length === b.length && lower(a) === lower(b);
-}
+/** What leaders keep from the letters of other labels, in em of the label (spec §7). */
+const INK_GAP = 0.05;
 
 /** Text measurement with the host callback first, then the font book. */
 export class Measurer {
@@ -158,6 +148,13 @@ export class Measurer {
     return f;
   }
 
+  /** Whether the host measures `text`: every line of it, as the layout asks for them. */
+  byHost(font: FontSel, text: string): boolean {
+    const spec = font.spec(1);
+    const lines = text.split("\n").map((line) => line.trim()).filter((line) => line !== "");
+    return lines.every((line) => (this.env.measure?.(line, spec) ?? null) !== null);
+  }
+
   width(font: FontSel, scale: number, text: string): number {
     const size = font.size * scale;
     if (this.env.measure) {
@@ -181,13 +178,11 @@ export class Measurer {
 
   /**
    * The ink of `text` in px (spec §5.2): how far its glyphs reach above and below the
-   * baseline (the bounds of their outlines, `LAvb`), when the text is measured with simple
-   * shaping (as Rust measures it: not with shaping `full`, nor `auto` for a text with complex
-   * scripts), its font has glyph bounds and a glyph of it has an outline; else null. For
-   * boxes whose vertical metrics are the font's, not the host's.
+   * baseline, when its font has glyph bounds and a glyph of it has an outline; else null. For
+   * boxes whose vertical metrics are the font's, not the host's. (Where Rust takes the glyphs
+   * of the shaper, these are the font's own for the characters, as for the width.)
    */
   ink(font: FontSel, scale: number, text: string): [number, number] | null {
-    if (this.shaping === "full" || (this.shaping === "auto" && needsComplexShaping(text))) return null;
     const size = font.size * scale;
     const f = this.fontOf(font);
     const ink = f.inkUnits(text);
@@ -199,9 +194,9 @@ export class Measurer {
   /**
    * The outline of a text for leaders (spec §7), relative to its box's top left: the convex
    * hull of the cells of the glyphs of its `lines` (`Font.inkCells`), each line from its start
-   * (`xOffsets`) on its baseline (`baselines`). Null when a line is measured with full shaping,
-   * the font has no glyph bounds, or no glyph has an outline. For text the fonts measure, not
-   * the host.
+   * (`xOffsets`) on its baseline (`baselines`), grown by {@link INK_GAP}. Null when a line is
+   * measured with full shaping, the font has no glyph bounds, or no glyph has an outline. For
+   * text the fonts measure, not the host.
    */
   textOutline(
     font: FontSel,
@@ -212,6 +207,7 @@ export class Measurer {
   ): P[] | null {
     const size = font.size * scale;
     const f = this.fontOf(font);
+    const gap = INK_GAP * size;
     const corners: P[] = [];
     const n = Math.min(lines.length, baselines.length, xOffsets.length);
     for (let i = 0; i < n; i++) {
@@ -222,17 +218,16 @@ export class Measurer {
       const base = baselines[i]!;
       const x = xOffsets[i]!;
       for (const [x0, x1, up, down] of cells) {
-        const top = base - up;
-        const bottom = base + down;
+        const c = new Rect(x + x0, base - up, x + x1, base + down).inflate(gap);
         const k = corners.length;
-        if (k > 0 && corners[k - 2]!.x === x + x0) {
-          // where two cells meet, only the outer corners count
-          if (top < corners[k - 2]!.y) corners[k - 2] = new P(x + x0, top);
-          if (bottom > corners[k - 1]!.y) corners[k - 1] = new P(x + x0, bottom);
+        if (k > 0 && corners[k - 2]!.x === x + x0 + gap) {
+          // where two cells meet, only the corners of the taller one count
+          if (c.y0 < corners[k - 2]!.y) corners[k - 2] = new P(c.x0, c.y0);
+          if (c.y1 > corners[k - 1]!.y) corners[k - 1] = new P(c.x0, c.y1);
         } else {
-          corners.push(new P(x + x0, top), new P(x + x0, bottom));
+          corners.push(new P(c.x0, c.y0), new P(c.x0, c.y1));
         }
-        corners.push(new P(x + x1, top), new P(x + x1, bottom));
+        corners.push(new P(c.x1, c.y0), new P(c.x1, c.y1));
       }
     }
     const hull = convexHull(corners);
@@ -312,6 +307,22 @@ export interface PartLayout {
   text: TextLayout | null;
 }
 
+/**
+ * How a label lies inside its mark or on its line (spec §6.3): the same for every text
+ * of a font and size, whatever its letters.
+ */
+export interface Inner {
+  /**
+   * Half the height of its text's capitals, from those of the first line to the last
+   * baseline, with the padding; of any other label half the height of its box.
+   */
+  readonly half: number;
+  /** How far a `p` reaches below the baseline (0 without text). */
+  readonly depth: number;
+  /** How far the middle of the box is below the middle of the capitals (0 without text). */
+  readonly drop: number;
+}
+
 /** One concrete label shape (spec §5.4). */
 export class Variant {
   constructor(
@@ -333,10 +344,90 @@ export class Variant {
     /** Degradation steps this variant embodies (for `degrade_steps`). */
     public steps: string[],
     public scale: number,
+    public inner: Inner = { half: h * 0.5, depth: 0, drop: 0 },
   ) {}
+
+  /**
+   * Half the height of the label's inner box, which has to lie inside its mark with
+   * `pad` to spare (spec §6.3): that of its capitals, or more where a descender or the
+   * label's box reaches farther than that.
+   */
+  innerHalf(pad: number): number {
+    const { half, depth, drop } = this.inner;
+    return maxf(half + maxf(depth - pad, 0), this.h * 0.5 + Math.abs(drop) - pad);
+  }
 
   lines(): number {
     return this.text !== null ? this.text.lines.length : 1;
+  }
+
+  /**
+   * The radius of the corners of the label's shape, and half the width and height of the box
+   * of their centers (a circle is all corner).
+   */
+  private corners(): [number, number, number] {
+    const hw = this.w * 0.5;
+    const hh = this.h * 0.5;
+    const { shape } = this;
+    if (shape.kind === "circle") return [minf(hw, hh), 0, 0];
+    const r = shape.kind === "rounded" ? clampf(shape.r, 0, minf(hw, hh)) : 0;
+    return [r, hw - r, hh - r];
+  }
+
+  /**
+   * The way from the `nearest` port of a leader in direction `(dx, dy)` to the middle of the
+   * label's box, into `out`. The port is a corner of the box (a round one is met squarely) or
+   * the middle of a side; on a circle or a polygon it is on the line to the middle.
+   */
+  fromPort(dx: number, dy: number, out: Float64Array): void {
+    const { shape } = this;
+    const sx = signEps(dx, 1e-9);
+    const sy = signEps(dy, 1e-9);
+    if (shape.kind === "rect") {
+      // (what the last case gives, without allocating)
+      out[0] = sx * (this.w * 0.5);
+      out[1] = sy * (this.h * 0.5);
+    } else if (shape.kind === "polygon" && shape.pts.length >= 3) {
+      const m = new P(this.w * 0.5, this.h * 0.5);
+      const c = m.sub(lastCrossing([shape.pts], m, new P(-dx, -dy)));
+      out[0] = c.x;
+      out[1] = c.y;
+    } else {
+      const [r, cw, ch] = this.corners();
+      out[0] = dx * r + sx * cw;
+      out[1] = dy * r + sy * ch;
+    }
+  }
+
+  /** The point of the label's shape in the box `rect` that is closest to `p` outside it. */
+  closestPoint(rect: Rect, p: P): P {
+    const { shape } = this;
+    if (shape.kind === "polygon" && shape.pts.length >= 3) {
+      const o = new P(rect.x0, rect.y0);
+      return o.add(closestPoint([shape.pts], p.sub(o)));
+    }
+    const [r, cw, ch] = this.corners();
+    if (r === 0) return rect.closestPoint(p);
+    const q = Rect.fromCenter(rect.center(), cw, ch).closestPoint(p);
+    return q.add(p.sub(q).norm().mul(r));
+  }
+
+  /**
+   * Whether the label with the box `r` hides what lies in `b` (spec §4.4): `b` is in the box,
+   * and under each line of a text whose row it touches. Beside a shorter line it stays in
+   * view.
+   */
+  hides(r: Rect, b: Rect): boolean {
+    if (!r.containsRect(b)) return false;
+    const t = this.text;
+    if (t === null || t.lines.length < 2) return true;
+    // where the row of line `k` ends: between its descenders and the next line's capitals
+    const end = (k: number): number => r.y0 + (0.7 * t.baselines[k]! + 0.3 * t.baselines[k + 1]!);
+    return t.lines.every((_, k) => {
+      const x0 = r.x0 + (t.xOffsets[k]! - t.xOffset);
+      const under = new Rect(x0, r.y0, x0 + (t.widths[k]! + 2 * t.xOffset), r.y1);
+      return (k > 0 && b.y1 <= end(k - 1)) || (k + 1 < t.lines.length && b.y0 >= end(k)) || under.containsRect(b);
+    });
   }
 }
 
@@ -387,30 +478,81 @@ function textVariant(
   const last = lines.length > 1 ? ink(lines[lines.length - 1]) : first;
   const top = first !== null ? first[0] : asc;
   const bottom = last !== null ? last[1] : desc;
+  const p = pad * scale;
+  const [w, h, text] = textBlock(m, spec, scale, lines, [top, bottom], p);
+  text.used = used;
+  text.truncated = truncated;
+  const outline = host ? null : m.textOutline(spec.font, scale, lines, text.baselines, text.xOffsets);
+  const v = new Variant(w + 2 * p, h + 2 * p, 0, 0, text, [], RECT_SHAPE, outline, [], scale);
+  const cap = first !== null && last !== null ? m.ink(spec.font, scale, "H") : null;
+  const low = cap !== null ? m.ink(spec.font, scale, "p") : null;
+  if (cap !== null && low !== null) {
+    const base = text.baselines[text.baselines.length - 1]!;
+    const half = 0.5 * (cap[0] + base - text.baselines[0]!);
+    v.inner = { half: half + p, depth: low[1], drop: v.h * 0.5 - (base - half) };
+  }
+  return v;
+}
+
+/**
+ * `text_block`: the size of the block of `lines`, which reaches `top` above its first and
+ * `bottom` below its last baseline (spec §5.2), and its layout in a box with padding `p`. The
+ * soft hyphens that lines break at do not show, and are left out (spec §5.3).
+ */
+function textBlock(
+  m: Measurer,
+  spec: TextSpec,
+  scale: number,
+  broken: readonly string[],
+  [top, bottom]: [number, number],
+  p: number,
+): [number, number, TextLayout] {
+  const lines = broken.map((l) => l.replaceAll(SOFT_HYPHEN, ""));
   const size = spec.font.size * scale;
   const pitch = spec.font.lineHeight * size;
   const widths = lines.map((l) => m.width(spec.font, scale, l));
   let wmax = 0;
   for (const w of widths) wmax = maxf(wmax, w);
   const n = lines.length > 1 ? lines.length : 1;
-  const contentH = top + bottom + (n - 1) * pitch;
-  const p = pad * scale;
   const baselines: number[] = [];
   for (let i = 0; i < n; i++) baselines.push(p + top + i * pitch);
-  const xOffsets = lineOffsets(widths, wmax, p, spec.align);
-  const outline = host ? null : m.textOutline(spec.font, scale, lines, baselines, xOffsets);
-  return new Variant(
-    wmax + 2 * p,
-    contentH + 2 * p,
-    0,
-    0,
-    { lines, widths, baselines, xOffset: p, xOffsets, align: spec.align, fontSize: size, scale, used, truncated },
-    [],
-    RECT_SHAPE,
-    outline,
-    [],
+  const text = {
+    lines,
+    widths,
+    baselines,
+    xOffset: p,
+    xOffsets: lineOffsets(widths, wmax, p, spec.align),
+    align: spec.align,
+    fontSize: size,
     scale,
-  );
+    used: "original",
+    truncated: false,
+  };
+  return [wmax, top + bottom + (n - 1) * pitch, text];
+}
+
+/** `host_block`: {@link textBlock} of a text whose size the host gives, null for any other. */
+function hostBlock(spec: TextSpec, scale: number, p: number): [number, number, TextLayout] | null {
+  if (spec.explicit === null) return null;
+  const [w, h, lines] = spec.explicit;
+  const n = lines.length > 1 ? lines.length : 1;
+  const lineH = (h * scale) / n;
+  const baselines: number[] = [];
+  for (let i = 0; i < n; i++) baselines.push(p + lineH * (i + 0.8));
+  const text = {
+    lines: lines.slice(),
+    widths: new Array<number>(n).fill(w * scale),
+    baselines,
+    xOffset: p,
+    // host-measured lines all have the block's width
+    xOffsets: new Array<number>(n).fill(p),
+    align: spec.align,
+    fontSize: spec.font.size * scale,
+    scale,
+    used: "original",
+    truncated: false,
+  };
+  return [w * scale, h * scale, text];
 }
 
 /**
@@ -472,48 +614,25 @@ function stranded(spec: TextSpec, scale: number, text: string, lines: readonly s
   return widths.some((w, k) => w < minLine && !(k === 0 && endsWord(text, lines)));
 }
 
-/** Whether white space ends the first of the `lines` of `text`: the second one does not follow it directly. */
+/**
+ * Whether white space ends the first of the `lines` of `text`: neither does the second one
+ * follow it directly, nor a hyphen end it.
+ */
 function endsWord(text: string, lines: readonly string[]): boolean {
   if (lines.length < 2) return false;
-  const at = text.indexOf(lines[0]!);
-  return at >= 0 && !text.startsWith(lines[1]!, at + lines[0]!.length);
+  const shown = text.replaceAll(SOFT_HYPHEN, "");
+  const at = shown.indexOf(lines[0]!);
+  return at >= 0 && !shown.startsWith(lines[1]!, at + lines[0]!.length);
 }
 
 /** Normal-level variants of one text (original or alternative). */
 function textVariants(m: Measurer, spec: TextSpec, text: string, pad: number, scale: number, used: string): Variant[] {
-  if (spec.explicit !== null) {
-    const [w, h, lines] = spec.explicit;
-    const p = pad * scale;
-    const nl = lines.length > 1 ? lines.length : 1;
-    const lineH = (h * scale) / nl;
-    const baselines: number[] = [];
-    for (let i = 0; i < nl; i++) baselines.push(p + lineH * (i + 0.8));
-    return [
-      new Variant(
-        w * scale + 2 * p,
-        h * scale + 2 * p,
-        0,
-        0,
-        {
-          lines: lines.slice(),
-          widths: new Array<number>(nl).fill(w * scale),
-          baselines,
-          xOffset: p,
-          // host-measured lines all have the box's width
-          xOffsets: new Array<number>(nl).fill(p),
-          align: spec.align,
-          fontSize: spec.font.size * scale,
-          scale,
-          used,
-          truncated: false,
-        },
-        [],
-        RECT_SHAPE,
-        null,
-        [],
-        scale,
-      ),
-    ];
+  const p = pad * scale;
+  const host = hostBlock(spec, scale, p);
+  if (host !== null) {
+    const [w, h, layout] = host;
+    layout.used = used;
+    return [new Variant(w + 2 * p, h + 2 * p, 0, 0, layout, [], RECT_SHAPE, null, [], scale)];
   }
   const hard = hardLines(text);
   // the author's lines: never wrapped or truncated
@@ -608,34 +727,32 @@ function truncated(m: Measurer, spec: TextSpec, text: string, pad: number, scale
   return out;
 }
 
-function fixedVariant(kind: FixedKind, w: number, h: number, shape: LabelShape, pad: number, scale: number): Variant {
-  const p = pad * scale;
-  let s: LabelShape;
-  switch (shape.kind) {
-    case "polygon":
-      s = { kind: "polygon", pts: shape.pts.map((q) => q.mul(scale).add(new P(p, p))) };
-      break;
-    case "rounded":
-      s = { kind: "rounded", r: shape.r * scale };
-      break;
-    default:
-      s = shape;
-  }
+function fixedVariant(kind: FixedKind, w: number, h: number, shape: LabelShape, p: number): Variant {
   // The collision shape is relative to the padded box: a circle icon becomes the
   // circle inscribed in the box, a rounded box keeps its radius grown by the padding.
-  if (s.kind === "rounded") s = { kind: "rounded", r: s.r + p };
+  let s = shape;
+  if (s.kind === "polygon") s = { kind: "polygon", pts: s.pts.map((q) => q.add(new P(p, p))) };
+  else if (s.kind === "rounded") s = { kind: "rounded", r: s.r + p };
   return new Variant(
-    w * scale + 2 * p,
-    h * scale + 2 * p,
+    w + 2 * p,
+    h + 2 * p,
     0,
     0,
     null,
-    [{ kind: kind === FixedKind.Icon ? PartKind.Icon : PartKind.Box, rect: new Rect(p, p, p + w * scale, p + h * scale), text: null }],
+    [{ kind: kind === FixedKind.Icon ? PartKind.Icon : PartKind.Box, rect: new Rect(p, p, p + w, p + h), text: null }],
     s,
     null,
     [],
-    scale,
+    1,
   );
+}
+
+/** `part_block`: {@link textBlock} of a composite's part, in the box of the part (spec §5.1). */
+function partBlock(m: Measurer, spec: TextSpec, scale: number): [number, number, TextLayout] {
+  const host = hostBlock(spec, scale, 0);
+  if (host !== null) return host;
+  const [asc, desc] = m.vmetrics(spec.font, scale);
+  return textBlock(m, spec, scale, hardLines(spec.text) ?? [spec.text], [asc, desc], 0);
 }
 
 function compositeVariant(
@@ -648,15 +765,9 @@ function compositeVariant(
   scale: number,
 ): Variant {
   // measure parts
-  const sizes: [number, number, [TextSpec, number] | null][] = [];
-  for (const part of parts) {
-    if (part.kind === "text") {
-      const t = part.spec;
-      const [asc, desc] = m.vmetrics(t.font, scale);
-      const w = m.width(t.font, scale, t.text);
-      sizes.push([w, asc + desc, [t, asc]]);
-    } else sizes.push([part.w * scale, part.h * scale, null]);
-  }
+  const sizes = parts.map((part): [number, number, TextLayout | null] =>
+    part.kind === "text" ? partBlock(m, part.spec, scale) : [part.w * scale, part.h * scale, null],
+  );
   const g = gap * scale;
   const p = pad * scale;
   let main = 0;
@@ -671,7 +782,7 @@ function compositeVariant(
   const outParts: PartLayout[] = [];
   let cursor = 0;
   for (let i = 0; i < sizes.length; i++) {
-    const [w, h, t] = sizes[i]!;
+    const [w, h, text] = sizes[i]!;
     const spec = parts[i]!;
     if (i > 0) cursor += g;
     const a = row ? w : h;
@@ -680,21 +791,11 @@ function compositeVariant(
     const x = row ? p + cursor : p + off;
     const y = row ? p + off : p + cursor;
     const rect = new Rect(x, y, x + w, y + h);
-    const text: TextLayout | null =
-      t !== null
-        ? {
-            lines: [t[0].text],
-            widths: [w],
-            baselines: [y + t[1]],
-            xOffset: x,
-            xOffsets: [x],
-            align: t[0].align,
-            fontSize: t[0].font.size * scale,
-            scale,
-            used: "original",
-            truncated: false,
-          }
-        : null;
+    if (text !== null) {
+      text.xOffset += x;
+      text.xOffsets = text.xOffsets.map((dx) => dx + x);
+      text.baselines = text.baselines.map((dy) => dy + y);
+    }
     const kind = spec.kind === "text" ? PartKind.Text : spec.fixed === FixedKind.Icon ? PartKind.Icon : PartKind.Box;
     outParts.push({ kind, rect, text });
     cursor += a;
@@ -734,7 +835,7 @@ export function baseVariants(m: Measurer, item: Item): Variant[] {
       return own;
     }
     case "fixed":
-      return [fixedVariant(label.fixed, label.w, label.h, label.shape, pad, 1)];
+      return [fixedVariant(label.fixed, label.w, label.h, label.shape, pad)];
     case "composite":
       return [compositeVariant(m, label.row, label.gap.px(item.em()), label.align, label.parts, pad, 1)];
   }
@@ -787,10 +888,11 @@ export function ladderVariants(
     }
     case "shrink": {
       const f = step.f;
+      const size = smallestFont(item.label);
+      if (size === null) return []; // a label without a text keeps its size
       // no text below minFontSize: em of its size before a smaller font class, or px (spec §9.4)
       const min = options.minFontSize;
-      const size = smallestFont(item.label);
-      const floor = min.kind === "Em" ? min.value / minf(item.classScale, 1) : size !== null ? min.value / size : 0;
+      const floor = min.kind === "Em" ? min.value / minf(item.classScale, 1) : min.value / size;
       const out: Variant[] = [];
       let s = f;
       let k = 0;
@@ -816,7 +918,7 @@ export function ladderVariants(
 }
 
 /** The texts of a label. */
-function texts(label: LabelSpec): TextSpec[] {
+export function texts(label: LabelSpec): TextSpec[] {
   switch (label.kind) {
     case "text":
       return [label.spec];
@@ -845,6 +947,35 @@ function missingFrom(font: Font, text: string): number[] {
   return absent;
 }
 
+/**
+ * The warnings for font families the engine does not have, one for each, where the first
+ * label in it gets it from (spec §5.2): the texts are measured with the bundled font, while
+ * whatever draws them may have the family. None for texts whose size the host gives, nor
+ * for a family when the host measures the first text in it. `problem`: the problem of the
+ * items, for the pointers.
+ */
+export function unknownFonts(m: Measurer, problem: unknown, items: readonly Item[]): Issue[] {
+  if (m.fonts.isEmpty()) return []; // the lean entry: the host measures every text
+  const seen = new Set<string>();
+  const out: Issue[] = [];
+  for (const item of items) {
+    for (const t of texts(item.label)) {
+      const family = t.font.family;
+      if (t.explicit !== null || m.fonts.has(family) || seen.has(family)) continue;
+      seen.add(family);
+      if (m.byHost(t.font, t.text)) continue;
+      out.push(
+        new Issue(
+          fontPtr(itemsOf(get(problem, "items"))[item.input], item.input, "family", family),
+          "unknown_font",
+          `the engine has no font '${family}': its texts are measured with the bundled Noto Sans, and the label boxes may be too narrow or too wide; set font.file, pass a measure callback, or give the texts a width and height`,
+        ),
+      );
+    }
+  }
+  return out;
+}
+
 /** Most characters the message of `missing_glyphs` lists. */
 const MAX_LISTED_CHARS = 12;
 
@@ -857,26 +988,43 @@ export function missingGlyphs(m: Measurer, items: readonly Item[]): Issue | null
   if (m.fonts.isEmpty()) return null; // the lean entry: the host measures every text
   const chars = new Set<string>();
   const labels: number[] = [];
-  items.forEach((item, i) => {
+  for (const item of items) {
     let found = false;
     for (const t of texts(item.label)) {
       if (t.explicit !== null) continue;
       const font = m.fonts.font(m.fonts.resolve(t.font.family, t.font.weight, t.font.italic));
       for (const text of [t.text, ...t.alternatives]) {
         const absent = missingFrom(font, text);
-        if (absent.length === 0 || (m.env.measure?.(text, t.font.spec(1)) ?? null) !== null) continue;
+        if (absent.length === 0 || m.byHost(t.font, text)) continue;
         found = true;
         for (const cp of absent) chars.add(String.fromCodePoint(cp));
       }
     }
-    if (found) labels.push(i);
-  });
+    if (found) labels.push(item.input);
+  }
   if (labels.length === 0) return null;
   const list = [...chars].slice(0, MAX_LISTED_CHARS).join("") + (chars.size > MAX_LISTED_CHARS ? "…" : "");
   return new Issue(
     `/items/${labels[0]}/label`,
     "missing_glyphs",
     `the font has no glyph for ${list} (${labels.length} label${labels.length === 1 ? "" : "s"}): the label boxes may be too narrow or too wide; set font.file to a font with these characters, or measure the text in the host`,
+  );
+}
+
+/**
+ * The warning for texts of scripts that need full shaping, which only the Rust engine has,
+ * unless the host measures them or gives their size (spec §5.2).
+ */
+export function simplyShaped(m: Measurer, items: readonly Item[]): Issue | null {
+  if (m.fonts.isEmpty() || m.shaping === "simple") return null;
+  const unshaped = (t: TextSpec) =>
+    t.explicit === null && [t.text, ...t.alternatives].some((text) => needsComplexShaping(text) && !m.byHost(t.font, text));
+  const labels = items.filter((item) => texts(item.label).some(unshaped));
+  if (labels.length === 0) return null;
+  return new Issue(
+    `/items/${labels[0]!.input}/label`,
+    "simple_shaping",
+    `this engine measures scripts whose letters join or combine, such as Arabic, letter by letter (${labels.length} label${labels.length === 1 ? "" : "s"}): the label boxes may be too wide; measure the text in the host, or solve with the Rust engine (@label-anything/wasm)`,
   );
 }
 
@@ -905,7 +1053,7 @@ function rescale(m: Measurer, item: Item, v: Variant, s: number): Variant | null
       return textVariant(m, spec, pad, s, t.lines.slice(), t.used, t.truncated);
     }
     case "fixed":
-      return fixedVariant(label.fixed, label.w, label.h, label.shape, pad, s);
+      return null;
     case "composite":
       return compositeVariant(m, label.row, label.gap.px(item.em()), label.align, label.parts, pad, s);
   }

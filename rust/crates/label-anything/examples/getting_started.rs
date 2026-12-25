@@ -3,13 +3,11 @@
 //!
 //!   cargo run --manifest-path rust/Cargo.toml -p label-anything --example getting_started
 
-use label_anything::serde_json::json;
-use label_anything::{
-    place, place_with, render_svg, validate, Env, FontSpec, NativeEnv, TextMetrics,
-};
+// --8<-- [start:place]
+use label_anything::place;
+use serde_json::json;
 
 fn main() {
-    // --8<-- [start:place]
     let problem = json!({
         "canvas": {"width": 400, "height": 300},
         "items": [
@@ -29,9 +27,9 @@ fn main() {
             println!("{id} omitted: {}", p["reason"]);
         }
     }
+    // --8<-- [end:place]
     assert_eq!(result["stats"]["placed"], 2);
     assert_eq!(result["stats"]["hard_violations"], 0);
-    // --8<-- [end:place]
 
     // --8<-- [start:invalid]
     let invalid = json!({"items": [{"anchor": {"type": "point", "x": 100}}]});
@@ -41,18 +39,22 @@ fn main() {
     }
     assert_eq!(error.errors[0].pointer, "/items/0/anchor/y");
     // --8<-- [end:invalid]
-    let report = validate(&invalid);
+    let report = label_anything::validate(&invalid);
     assert!(!report.valid);
     assert_eq!(report.errors.len(), error.errors.len());
 
     // --8<-- [start:render]
+    use label_anything::{place_with, render_svg, NativeEnv};
+
     let env = NativeEnv::with_base_dir("path/to/the/backgrounds");
     let result = place_with(&problem, &env).unwrap();
-    let svg = render_svg(&problem, &result, &env);
+    let svg = render_svg(&problem, &result, &env).unwrap();
     // --8<-- [end:render]
     assert!(svg.starts_with("<svg"));
 
     // --8<-- [start:env]
+    use label_anything::{Env, FontSpec, TextMetrics};
+
     /// Measures text as the host draws it: here, a monospaced font.
     struct Monospace(NativeEnv);
 
@@ -64,6 +66,7 @@ fn main() {
                 descent: 0.2 * font.size,
             })
         }
+        // the default has no clock, and so no time limit
         fn now_ms(&self) -> f64 {
             self.0.now_ms()
         }

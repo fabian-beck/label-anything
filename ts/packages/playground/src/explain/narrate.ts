@@ -180,7 +180,7 @@ export function narrate(ex: Explained, k: number): Narration {
       if (e.pass === "ladder") {
         return {
           title: `Ladder: ${esc(tr.items[e.item]!.text)}`,
-          html: `<p>${it} found no free place and was deferred. The other items of its band are done, so now the <i>degradation ladder</i> tries, in this order: ${ladderList(ex)}.</p>`,
+          html: `<p>${it} was deferred. The other items of its band are done, so now the <i>degradation ladder</i> tries, in this order: ${ladderList(ex)}.</p>`,
         };
       }
       if (e.pass === "ordered") return { title: `Next: ${esc(tr.items[e.item]!.text)}`, html: `<p>${it} is next in the order of priority.</p>` };
@@ -212,6 +212,7 @@ export function narrate(ex: Explained, k: number): Narration {
       if (la && cheapest.cand !== e.chosen) {
         html += `<p>${esc(where(ex, cheapest.cand))} is cheaper by itself (${fmtCost(cheapest.cost + cheapest.dynamic)}) but would take more from the items still waiting (${fmtCost(cheapest.lookahead)}).</p>`;
       }
+      if (e.last) html += `<p>But every free candidate covers the mark of a less important item, which would then have no label. ${name(ex, e.item)} takes one only if the ladder finds no other place.</p>`;
       return { title: `Scoring ${esc(tr.items[e.item]!.text)}`, html };
     }
     case "place": {
@@ -221,6 +222,7 @@ export function narrate(ex: Explained, k: number): Narration {
       let html = `<p>${name(ex, e.item)} is placed ${esc(whereLong(ex, e.cand))}`;
       if (v.level > 0) html += `, as “${esc(candText(tr, e.cand))}” (${esc(v.steps.join(", "))})`;
       html += ".</p>";
+      if (e.last) html += `<p>It covers the mark of a less important item, for want of another place. That item stays without a label.</p>`;
       html +=
         e.killed.length > 0
           ? `<p>The label rules out ${plural(e.killed.length, "candidate")} of ${plural(items.size, "waiting item")} (crossed out): ${names(ex, [...items])}.</p>`
@@ -230,7 +232,7 @@ export function narrate(ex: Explained, k: number): Narration {
     case "defer":
       return {
         title: `Deferred: ${esc(tr.items[e.item]!.text)}`,
-        html: `<p>No candidate of ${name(ex, e.item)} is free. It waits until the other items of its band have their labels. Then the <i>degradation ladder</i> gives it more candidates.</p>`,
+        html: `<p>${name(ex, e.item)} waits until the other items of its band have their labels. Then the <i>degradation ladder</i> gives it more candidates.</p>`,
       };
     case "ladder": {
       const what = stepText(e.step);
@@ -247,7 +249,7 @@ export function narrate(ex: Explained, k: number): Narration {
         html:
           `<p>Step <i>${esc(e.step)}</i> tries ${what}${fresh > 0 ? `: ${plural(fresh, "new candidate")}` : ""}.</p>` +
           (e.chosen !== null
-            ? `<p>The cheapest free one is ${esc(where(ex, e.chosen))}${tr.candidates[e.chosen]!.cost !== null ? ` (cost ${fmtCost(tr.candidates[e.chosen]!.cost)}, including the penalty of the step)` : ""}.</p>`
+            ? `<p>The cheapest free one is ${esc(where(ex, e.chosen))}${tr.candidates[e.chosen]!.cost !== null ? ` (cost ${fmtCost(tr.candidates[e.chosen]!.cost)}, including the penalty of the step)` : ""}.${e.last ? " It covers the mark of a less important item, so the next step is tried first." : ""}</p>`
             : `<p>${none}: on to the next step.</p>`),
       };
     }
@@ -430,7 +432,9 @@ function narratePass(ex: Explained, e: Extract<TraceEvent, { type: "pass" }>): N
           : `<p>A column for ${names(ex, e.items)} was tried and undone: a less important label would have kept out a more important one.</p>`,
       };
     case "boundary":
-      return { title: "Column restacked", html: `<p>The column of ${names(ex, e.items)} is stacked anew, at a lower cost.</p>` };
+      return { title: "Column restacked", html: `<p>The labels of ${names(ex, e.items)} are laid out together as one margin column.</p>` };
+    case "straighten":
+      return { title: "Column straightened", html: `<p>The margin column cannot be laid out as a whole: ${names(ex, e.items)} move onto its line one by one.</p>` };
     case "fill":
       return { title: "Column filled", html: `<p>${names(ex, e.items)} had no label and ${e.items.length === 1 ? "joins" : "join"} the column.</p>` };
     case "repair": {

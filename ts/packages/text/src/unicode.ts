@@ -1,7 +1,7 @@
 // Code point classes used by shaping selection and line breaking (spec §5.2–5.3).
 import { COMBINING_MARKS } from "./generated/unicode-data.js";
 
-/** Unicode `White_Space` (trimmed at line starts and ends). */
+/** Unicode `White_Space` and the zero width space. */
 export function isSpace(cp: number): boolean {
   return (
     (cp >= 0x09 && cp <= 0x0d) ||
@@ -9,7 +9,7 @@ export function isSpace(cp: number): boolean {
     cp === 0x85 ||
     cp === 0xa0 ||
     cp === 0x1680 ||
-    (cp >= 0x2000 && cp <= 0x200a) ||
+    (cp >= 0x2000 && cp <= 0x200b) ||
     cp === 0x2028 ||
     cp === 0x2029 ||
     cp === 0x202f ||
@@ -18,26 +18,42 @@ export function isSpace(cp: number): boolean {
   );
 }
 
+/** The soft hyphen (U+00AD): where a word may be broken with a hyphen. Labels leave it out. */
+export const SOFT_HYPHEN = "\u00ad";
+
+export const isSoftHyphen = (cp: number): boolean => cp === 0xad;
+
+/** What a line neither starts nor ends with: white space and soft hyphens. */
+export const isTrimmed = (cp: number): boolean => isSpace(cp) || isSoftHyphen(cp);
+
 /**
- * White space, control characters and the marks that only steer shaping (soft hyphen,
- * joiners, direction marks, variation selectors): no one misses their glyph.
+ * Code points without a glyph, which only steer how others are drawn (spec §5.2): the soft
+ * hyphen, joiners, zero width spaces, direction marks, variation selectors and tags.
  */
-export function isInvisible(cp: number): boolean {
+export function isIgnorable(cp: number): boolean {
   return (
-    isSpace(cp) ||
-    cp < 0x20 ||
-    (cp >= 0x7f && cp <= 0x9f) ||
-    cp === 0xad ||
+    isSoftHyphen(cp) ||
+    cp === 0x34f ||
+    cp === 0x61c ||
+    (cp >= 0x180b && cp <= 0x180f) ||
     (cp >= 0x200b && cp <= 0x200f) ||
     (cp >= 0x202a && cp <= 0x202e) ||
     (cp >= 0x2060 && cp <= 0x206f) ||
     (cp >= 0xfe00 && cp <= 0xfe0f) ||
     cp === 0xfeff ||
-    (cp >= 0xe0100 && cp <= 0xe01ef)
+    (cp >= 0xe0000 && cp <= 0xe0fff)
   );
 }
 
-/** `White_Space` except the no-break spaces U+00A0, U+2007 and U+202F: a line may end after it. */
+/**
+ * White space, control characters and what only steers how others are drawn: no one misses
+ * their glyph.
+ */
+export function isInvisible(cp: number): boolean {
+  return isSpace(cp) || cp < 0x20 || (cp >= 0x7f && cp <= 0x9f) || isIgnorable(cp);
+}
+
+/** White space except the no-break spaces U+00A0, U+2007 and U+202F: a line may end after it. */
 export function isBreakSpace(cp: number): boolean {
   return isSpace(cp) && cp !== 0xa0 && cp !== 0x2007 && cp !== 0x202f;
 }
@@ -54,6 +70,9 @@ export function isMark(cp: number): boolean {
   }
   return lo < COMBINING_MARKS.length >> 1 && COMBINING_MARKS[2 * lo] <= cp;
 }
+
+/** Hangul syllables. */
+export const isHangul = (cp: number): boolean => cp >= 0xac00 && cp <= 0xd7af;
 
 /** CJK ideographs, syllables and full-width forms between which a line may break. */
 export function isCjk(cp: number): boolean {

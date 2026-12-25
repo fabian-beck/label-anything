@@ -1,0 +1,161 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 300,
+      "height": 120
+    },
+    "degrade": [
+      "distant",
+      "omit"
+    ],
+    "avoid": {
+      "label": {
+        "lower_items": 10
+      }
+    },
+    "items": [
+      {
+        "id": "region",
+        "anchor": {
+          "type": "area",
+          "polygon": [
+            [
+              70,
+              47
+            ],
+            [
+              130,
+              47
+            ],
+            [
+              130,
+              73
+            ],
+            [
+              70,
+              73
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "Region"
+        },
+        "priority": 2
+      },
+      {
+        "id": "river",
+        "anchor": {
+          "type": "line",
+          "points": [
+            [
+              100,
+              10
+            ],
+            [
+              100,
+              110
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "River"
+        },
+        "priority": 1
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "region",
+        "placed": true,
+        "box": {
+          "x": 78.508,
+          "y": 52.338,
+          "w": 42.98400000000001,
+          "h": 15.324000000000005
+        },
+        "anchor": [
+          100.0,
+          60.0
+        ],
+        "anchor_side": "internal",
+        "model": "internal",
+        "text": {
+          "lines": [
+            "Region"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.643999999999998
+          ],
+          "line_widths": [
+            39.384
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 1.0278245098039216,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 2.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "river",
+        "placed": false,
+        "reason": "omitted_by_priority",
+        "priority": {
+          "tier": 0,
+          "score": 1.0,
+          "rank": 1
+        },
+        "degrade_steps": [
+          "distant",
+          "omit"
+        ]
+      }
+    ],
+    "stats": {
+      "placed": 1,
+      "total": 2,
+      "placed_weighted": 0.6131471927654585,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 1604,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 80,
+      "omission_order": [
+        "river"
+      ],
+      "priority_inversions": 0,
+      "total_cost": 1.0278245098039216,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 100,
+        "rows": 40,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

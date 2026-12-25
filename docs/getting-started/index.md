@@ -12,6 +12,10 @@ environment:
 | [C and Go](c-go.md), and any language that can call C | `liblabelanything` |
 | [Command line and HTTP](cli.md), for any other language | `label-anything` |
 
+One version covers every package. Label Anything is experimental: any release can change the
+formats, the APIs and the placements without deprecation. So use an exact version, such as
+`0.1.0`, and look at your labels again when you update.
+
 !!! note "Not in the package registries yet"
 
     PyPI, npm, Maven Central and crates.io do not have the packages yet. Each page shows

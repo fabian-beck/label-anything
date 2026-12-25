@@ -1,6 +1,7 @@
 //! Constant-time widths of the substrings of a text with simple shaping (spec §5.2).
 
 use crate::kern::KerningRanges;
+use crate::unicode::is_ignorable;
 use crate::Font;
 
 /// A text prepared for measuring its substrings with simple shaping.
@@ -27,9 +28,11 @@ use crate::Font;
 #[derive(Clone, Debug)]
 pub struct MeasuredText {
     units_per_em: u16,
-    /// `advances[i]`: the sum of the advances of the first `i` glyphs, in font units.
+    /// `advances[i]`: the sum of the advances of the first `i` code points, in font units.
     advances: Vec<i64>,
     kerning: KerningRanges,
+    /// `counts[i]`: the number of glyphs of the first `i` code points.
+    counts: Vec<usize>,
 }
 
 impl MeasuredText {
@@ -37,18 +40,24 @@ impl MeasuredText {
     pub fn new(font: &Font, text: &str) -> MeasuredText {
         let mut glyphs = Vec::with_capacity(text.len());
         let mut advances = Vec::with_capacity(text.len() + 1);
+        let mut counts = Vec::with_capacity(text.len() + 1);
         let mut total = 0;
         advances.push(total);
+        counts.push(0);
         for c in text.chars() {
-            let glyph = font.glyph(c);
-            glyphs.push(glyph);
-            total += font.glyph_advance(glyph);
+            if !is_ignorable(c) {
+                let glyph = font.glyph(c);
+                glyphs.push(glyph);
+                total += font.glyph_advance(glyph);
+            }
             advances.push(total);
+            counts.push(glyphs.len());
         }
         MeasuredText {
             units_per_em: font.units_per_em(),
             advances,
             kerning: font.kerning().ranges(&glyphs),
+            counts,
         }
     }
 
@@ -73,7 +82,10 @@ impl MeasuredText {
             "code point range {start}..{end} outside 0..{}",
             self.len()
         );
-        self.advances[end] - self.advances[start] + self.kerning.adjustment(start, end)
+        let kerning = self
+            .kerning
+            .adjustment(self.counts[start], self.counts[end]);
+        self.advances[end] - self.advances[start] + kerning
     }
 
     /// [`Font::width`] of the code points `start..end` at `size` px:
@@ -96,7 +108,7 @@ mod tests {
     const BOLD: &[u8] = include_bytes!("../assets/NotoSans-Bold.metrics.ttf");
 
     /// Kerning pairs, combining marks (GDEF marks under IgnoreMarks), unmapped code points,
-    /// supplementary planes, white space and long class names.
+    /// supplementary planes, white space, long class names and code points without a glyph.
     const TEXTS: &[&str] = &[
         "",
         "A",
@@ -110,6 +122,7 @@ mod tests {
         "com.facebook.react.uimanager.layoutanimation.LayoutAnimationController$1",
         "org.springframework.beans.factory.support.DefaultListableBeanFactory",
         "XMLHttpRequestFactory std::collections::HashMap<String, Vec<u8>>",
+        "\u{200E}A\u{AD}V\u{200D}\u{200D}A \u{2764}\u{FE0F}T\u{AD}o.\u{AD}",
     ];
 
     #[test]

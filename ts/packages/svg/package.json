@@ -12,11 +12,12 @@
   },
   "files": ["dist", "src"],
   "sideEffects": false,
-  "repository": { "type": "git", "url": "https://github.com/fabian-beck/label-anything", "directory": "ts/packages/svg" },
+  "repository": { "type": "git", "url": "git+https://github.com/fabian-beck/label-anything.git", "directory": "ts/packages/svg" },
   "homepage": "https://fabian-beck.github.io/label-anything/",
   "bugs": "https://github.com/fabian-beck/label-anything/issues",
   "publishConfig": { "access": "public" },
   "keywords": ["label placement", "labeling", "visualization", "leader lines"],
-  "scripts": { "build": "tsc -b", "test": "vitest run", "prepack": "tsc -b" },
+  "engines": { "node": ">=18" },
+  "scripts": { "build": "tsc -b", "test": "vitest run --root ../../.. ts/packages/svg", "prepack": "tsc -b" },
   "dependencies": {}
 }

@@ -43,10 +43,21 @@ def test_problem_places_without_violations(path: Path) -> None:
             assert p.box.x1 <= canvas["width"] + 1e-6 and p.box.y1 <= canvas["height"] + 1e-6
 
 
+def _closed(schema: Any) -> Any:
+    """The schema without room for other fields: it is open for those of later releases only."""
+    if isinstance(schema, list):
+        return [_closed(s) for s in schema]
+    if not isinstance(schema, dict):
+        return schema
+    own = {"additionalProperties": False} if "properties" in schema else {}
+    # (the parts of a condition name only some of the fields)
+    return {**own, **{k: v if k in ("if", "then", "else") else _closed(v) for k, v in schema.items()}}
+
+
 def _result_validator() -> Any:
     jsonschema = pytest.importorskip("jsonschema")
     schema = load_json(SPEC / "schema" / "result.v1.json")
-    return jsonschema.Draft202012Validator(schema)
+    return jsonschema.Draft202012Validator(_closed(schema))
 
 
 @pytest.mark.parametrize("path", PROBLEMS[:8], ids=lambda p: p.stem)

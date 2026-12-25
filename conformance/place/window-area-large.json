@@ -1,7 +1,7 @@
 {
   "kind": "place",
-  "name": "window: an area far larger than the view is labeled at its pole, far beyond the view",
-  "$comment": "The canvas is a window on a larger drawing: with canvas.overscan, labels are placed as if the drawing went on beyond its edges. Only the grid's places near the view are tried besides the pole (spec §6.5): the work does not grow with the area.",
+  "name": "window: an area whose middle lies far beyond the view is labeled in view",
+  "$comment": "The canvas is a window on a larger drawing: with canvas.overscan, labels are placed as if the drawing went on beyond its edges. The places are those of the area's part in view (spec §6.5): the work does not grow with the area.",
   "problem": {
     "canvas": {
       "width": 160,
@@ -50,8 +50,8 @@
     },
     "box": {
       "a": {
-        "x": 985.624,
-        "y": 1056.118,
+        "x": 65.258,
+        "y": 43.838,
         "w": 29.484,
         "h": 12.324,
         "tol": 0.01

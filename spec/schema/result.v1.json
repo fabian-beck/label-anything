@@ -1,10 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://label-anything.dev/schema/result.v1.json",
+  "$id": "https://fabian-beck.github.io/label-anything/schema/result.v1.json",
   "title": "LabelResult",
-  "description": "Result of a Label Anything solve, version 1. All coordinates are canvas pixels, origin top-left, y down.",
+  "description": "Result of a Label Anything solve, version 1. All coordinates are canvas pixels, origin top-left, y down. Ignore fields that you do not know.",
   "type": "object",
-  "additionalProperties": false,
   "required": ["version", "placements", "stats"],
   "properties": {
     "version": { "const": "1" },
@@ -27,7 +26,6 @@
     },
     "box": {
       "type": "object",
-      "additionalProperties": false,
       "required": ["x", "y", "w", "h"],
       "properties": {
         "x": { "type": "number" },
@@ -38,7 +36,6 @@
     },
     "issue": {
       "type": "object",
-      "additionalProperties": false,
       "required": ["code", "message"],
       "properties": {
         "pointer": { "type": "string", "description": "JSON Pointer (RFC 6901) into the problem." },
@@ -48,7 +45,6 @@
     },
     "priorityInfo": {
       "type": "object",
-      "additionalProperties": false,
       "required": ["tier", "score", "rank"],
       "properties": {
         "required": { "type": "boolean" },
@@ -62,8 +58,8 @@
     },
     "textInfo": {
       "type": "object",
-      "additionalProperties": false,
-      "required": ["lines", "used", "baseline_offsets", "font_size"],
+      "required": ["lines", "used", "truncated", "baseline_offsets", "line_widths", "x_offset", "x_offsets", "align",
+        "font_size", "font_family", "font_weight", "scale"],
       "properties": {
         "lines": { "type": "array", "items": { "type": "string" } },
         "used": { "type": "string", "pattern": "^(original|alternative:[0-9]+|truncated|group)$" },
@@ -84,12 +80,12 @@
         "font_size": { "type": "number" },
         "font_family": { "type": "string" },
         "font_weight": { "type": "integer" },
+        "font_style": { "const": "italic", "description": "Only of an italic text (font.style)." },
         "scale": { "type": "number", "description": "Font scale applied by the shrink step (1 = none)." }
       }
     },
     "part": {
       "type": "object",
-      "additionalProperties": false,
       "required": ["type", "box"],
       "properties": {
         "type": { "enum": ["text", "icon", "box"] },
@@ -99,7 +95,6 @@
     },
     "leader": {
       "type": "object",
-      "additionalProperties": false,
       "required": ["points", "style", "port"],
       "properties": {
         "points": {
@@ -126,7 +121,7 @@
     },
     "placement": {
       "type": "object",
-      "additionalProperties": false,
+      "description": "What became of an item's label: placed or omitted (`placed`).",
       "required": ["id", "placed"],
       "properties": {
         "id": { "type": "string" },
@@ -155,16 +150,28 @@
         "cost_breakdown": { "type": "object", "additionalProperties": { "type": "number" } },
         "degrade_steps": { "type": "array", "items": { "type": "string" } },
         "priority": { "$ref": "#/$defs/priorityInfo" },
-        "reason": { "enum": ["omitted_by_priority", "no_feasible_candidate", "budget_exhausted", "keep_with", "grouped", "outside"] },
+        "reason": { "enum": ["omitted_by_priority", "no_feasible_candidate", "budget_exhausted", "keep_with", "grouped", "outside", "no_label"] },
         "blocking": { "type": "array", "items": { "type": "string" }, "description": "Hard classes that rejected candidates, most frequent first (only with explanations in output.include)." },
         "blocked_by": { "type": "array", "items": { "type": "string" }, "description": "Placed items whose label or leader conflicts with this item's best feasible candidates (spec §9.3; only with explanations in output.include)." },
         "item_shape": { "type": "object", "description": "Resolved item geometry in canvas px (only with item_shape in output.include)." },
         "displacement": { "type": "number", "description": "Distance moved relative to warm_start (px)." }
+      },
+      "if": { "properties": { "placed": { "const": true } } },
+      "then": {
+        "required": ["box", "anchor", "anchor_side", "model", "leader"],
+        "properties": { "reason": false, "blocking": false, "blocked_by": false }
+      },
+      "else": {
+        "required": ["reason"],
+        "properties": {
+          "box": false, "rotation": false, "anchor": false, "anchor_side": false, "model": false, "text": false, "parts": false,
+          "leader": false, "leaders": false, "members": false, "cost": false, "cost_breakdown": false, "item_shape": false,
+          "displacement": false
+        }
       }
     },
     "candidate": {
       "type": "object",
-      "additionalProperties": false,
       "required": ["id", "box", "model", "cost", "feasible"],
       "properties": {
         "id": { "type": "string" },
@@ -181,11 +188,10 @@
     },
     "stats": {
       "type": "object",
-      "additionalProperties": false,
       "required": ["placed", "total", "hard_violations", "leader_crossings", "runtime_ms", "omission_order", "priority_inversions"],
       "properties": {
         "placed": { "type": "integer", "minimum": 0 },
-        "total": { "type": "integer", "minimum": 0 },
+        "total": { "type": "integer", "minimum": 0, "description": "Items with a label: all but those with the reason no_label." },
         "placed_weighted": { "type": "number", "minimum": 0, "maximum": 1 },
         "required_placed": { "type": "boolean" },
         "hard_violations": { "type": "integer", "minimum": 0 },
@@ -208,7 +214,6 @@
         "pinned": { "type": "integer", "minimum": 0, "description": "Labels that kept their warm-start box as pinned labels (only with warm_start.pin)." },
         "flicker": {
           "type": "object",
-          "additionalProperties": false,
           "properties": {
             "moved": { "type": "integer" },
             "added": { "type": "integer" },
@@ -218,7 +223,6 @@
         },
         "grid": {
           "type": "object",
-          "additionalProperties": false,
           "properties": {
             "cell": { "type": "number" },
             "cols": { "type": "integer" },

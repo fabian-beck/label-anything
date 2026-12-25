@@ -27,7 +27,8 @@ Here nothing may cover an outlier, and a label pays a little for covering anothe
 | `items` | the marks of all items; areas and lines are not in it |
 | `labels`, `leaders` | the labels and leaders already placed |
 | `canvas_edge` | everything outside the canvas or `canvas.region`, and the `canvas.padding` |
-| `ink`, `text` | what SVG and images show; `text` is the text of an SVG |
+| `points` | the unlabeled points you give, and the marks of items with a [blank label](problem.md#text) |
+| `ink`, `text` | what SVG and images show; `text` is the text of an SVG, and all of an image is `ink` |
 | any other name | your own classes, from vector layers, SVG rules and images |
 
 ## Values
@@ -63,8 +64,9 @@ can touch an obstacle at its side.
   areas, faint grid lines.
 * Give leaders lower weights than labels: they are thin and hide little.
 * `lower_items` is not a class but stands for the marks of less important items. With a
-  weight, an important label may cover them
-  ([example](../tutorials/priority.md#important-labels-over-minor-marks)).
+  weight, an important label may cover them where it finds no other place
+  ([example](../tutorials/priority.md#important-labels-over-minor-marks)); with `"ignore"`,
+  anywhere.
 * `own_mark` in `avoid.label` says whether a label may cover its
   [own mark](../tutorials/shapes.md#covering-ones-own-mark).
 
@@ -74,6 +76,10 @@ Readers take a label to belong to the nearest mark. A label beside its mark is t
 never closer to another item's mark than to its own, nor to an unlabeled point, unless it
 hides that point. An item without such a place gets a
 [stub](../tutorials/leaders.md#stubs-for-labels-in-a-crowd) or a leader, or is omitted.
+
+With a weight for `lower_items`, as in the `map` preset, an important item among less important
+ones may still get a label that covers or touches their marks. If every mark has to be seen, as
+on a printed map, set `avoid.label.lower_items` to `"hard"`.
 
 `placement.own_nearest: "items"` applies this to the marks of items only, for charts whose
 labeled marks look different from the other points. `false` turns it off. In a very dense
@@ -115,5 +121,6 @@ The label of an area beside it keeps this rule without a region map, too: the ot
 that your items label then count as regions.
 
 `placement.regions` is `"strict"` (default, both rules), `"soft"` (only the costs) or
-`"off"`. Regions are not obstacles, and they have nothing to do with `canvas.region`, the
-rectangle that labels must stay in.
+`"off"`. If no name may cross a border, add the borders as lines
+([maps of countries](../tutorials/shapes.md#maps-of-countries)). Regions are not obstacles, and
+they have nothing to do with `canvas.region`, the rectangle that labels must stay in.

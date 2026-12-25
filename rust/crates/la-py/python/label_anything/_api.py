@@ -14,7 +14,7 @@ from ._background import RawRaster, raw_raster
 from ._json import dumps
 from ._types import Candidate, FontSpec, JSONDict, Length
 from .labels import FontLike, LeadersLike, WrapLike
-from .problem import Problem, apply_priority_fn, is_number_list, is_tier_list
+from .problem import Problem, apply_priority_fn, is_priority_list, is_tier_list
 from .result import Report, Result
 
 __all__ = ["place", "place_problem", "render_svg", "validate"]
@@ -100,7 +100,7 @@ def _load(problem: ProblemLike) -> JSONDict:
     if isinstance(problem, Mapping):
         return _plain(problem)[0]
     if isinstance(problem, os.PathLike):
-        with open(problem, encoding="utf-8") as f:
+        with open(problem, encoding="utf-8-sig") as f:
             from_file: JSONDict = json.load(f)
             return from_file
     if isinstance(problem, str):
@@ -174,29 +174,22 @@ def validate(problem: ProblemLike) -> Report:
     return Report.from_dict(json.loads(_native.validate_json(text)))
 
 
-def render_svg(problem: ProblemLike, result: Union[Result, Mapping[str, Any], str], *, raster: Any = None) -> str:
+def render_svg(problem: ProblemLike, result: Union[Result, Mapping[str, Any], str]) -> str:
     """The debug SVG overlay of a problem and a result."""
-    if isinstance(result, Result):
-        raw_result: Any = result.raw
-    elif isinstance(result, str):
-        raw_result = json.loads(result)
-    else:
-        raw_result = dict(result)
-    doc = _load(problem)
-    raw = raw_raster(raster) if raster is not None else None
-    return _native.render_svg(
-        dumps(doc),
-        json.dumps({k: v for k, v in raw_result.items() if k != "debug_svg"}),
-        rgba=None if raw is None else raw.data,
-        width=0 if raw is None else raw.width,
-        height=0 if raw is None else raw.height,
-    )
+    if isinstance(result, str):
+        result = json.loads(result)
+    if not isinstance(result, Result):
+        result = Result(dict(result))
+    raw = {k: v for k, v in result.raw.items() if k != "debug_svg"}
+    return Result(raw, _load(problem), raster=result._raster).to_svg()
 
 
 def _split_per_item(priority: Any, tiers: Any) -> tuple[Any, Any, Any, Any]:
     """(problem-level priority, per-item priorities, tier rules, per-item tiers)."""
     per_prio = None
-    if priority is not None and is_number_list(priority):
+    if isinstance(priority, Iterator):
+        priority = list(priority)
+    if is_priority_list(priority):
         per_prio, priority = priority, None
     per_tier = None
     if isinstance(tiers, Iterator):
@@ -271,7 +264,7 @@ def place(
     inner_padding: Optional[Length] = None,
     rotation: Optional[float] = None,
     fallback: Optional[str] = None,
-    regions: Optional[str] = None,
+    regions: Union[str, Iterable[Optional[str]], None] = None,
     prune_factor: Optional[float] = None,
     boundary: Any = None,
     fan: Optional[str] = None,
@@ -330,6 +323,7 @@ def place(
     * ``priority``: a :class:`Priority` (terms), an attribute name, a list of numbers
       (one per item) or a callable ``f(item) -> score | (tier, score)``.
     * ``tiers``: tier rules ``[{"where": expr, "tier": n}]`` or one int per item.
+    * ``regions``: a mode of ``placement.regions``, or the name of its home region per item.
     * ``measure``, ``cost``, ``progress``, ``cancelled``: host callbacks.
     """
     params = dict(locals())
@@ -358,6 +352,9 @@ def place(
         )
     }
     prio, per_prio, tier_rules_, per_tier = _split_per_item(priority, tiers)
+    homes = None if isinstance(regions, str) else regions
+    if homes is not None:
+        del options["regions"]
     p = Problem(**options)
     p.items(
         anchors,
@@ -371,6 +368,7 @@ def place(
         groups=groups,
         keep_with=keep_with,
         svg_ids=svg_ids,
+        regions=homes,
         placement=item_placement,
     )
     p.set(priority=prio, tiers=tier_rules_)

@@ -17,6 +17,18 @@ describe("validate", () => {
     expect(r.valid, JSON.stringify(r.errors)).toBe(true);
   });
 
+  it("a_report_lists_a_limited_number_of_issues", () => {
+    let r = validate({ items: new Array(1000).fill(0) });
+    expect(r.errors.length === 1000 && r.errors.every((e) => e.code === "type")).toBe(true);
+    r = validate({ items: new Array(5000).fill(0), colour: 1 });
+    expect(r.errors.length).toBe(1001);
+    expect(codes(r)[1000]).toEqual(["", "limit"]);
+    expect(codes(r)).toContainEqual(["/items/999", "type"]);
+    const weights = Object.fromEntries(Array.from({ length: 2000 }, (_, i) => [`c${i}`, 1]));
+    r = validate({ items: [], avoid: { label: weights } });
+    expect([r.valid, r.warnings.length, r.warnings[1000]!.code]).toEqual([true, 1001, "limit"]);
+  });
+
   it("unknown_properties_suggest_close_names", () => {
     const r = validate({
       items: [],
@@ -66,6 +78,47 @@ describe("validate", () => {
     expect(c).toContainEqual(["/items/2/label/height", "required"]);
     expect(c).toContainEqual(["/frobnicate", "unknown_property"]);
     expect(r.warnings[0]!.code).toBe("unknown_class");
+  });
+
+  it("texts_have_a_length_limit", () => {
+    const problem = (n: number) => {
+      const long = "😀".repeat(n);
+      return {
+        items: [
+          { anchor: point(1, 2), label: { type: "text", text: "A", alternatives: ["B", long] } },
+          { anchor: point(1, 2), label: { type: "composite", parts: [text(long)] } },
+        ],
+      };
+    };
+    expect(validate(problem(10_000)).valid).toBe(true);
+    const r = validate(problem(10_001));
+    expect(codes(r)).toEqual([
+      ["/items/0/label/alternatives/1", "limit"],
+      ["/items/1/label/parts/0/text", "limit"],
+    ]);
+    expect(r.errors[0]!.message).toBe("the text has 10001 characters (at most 10000)");
+  });
+
+  it("settings_without_effect_in_parts_warn_once", () => {
+    const composite = (part: object) => ({
+      anchor: point(1, 2),
+      label: { type: "composite", padding: 2, parts: [text("A"), part] },
+    });
+    const r = validate({
+      defaults: { wrap: { max_width: 9 }, padding: 1 },
+      items: [
+        composite({ ...text("B"), wrap: null, alternatives: [], padding: 0 }),
+        composite({ ...text("B"), wrap: { max_lines: 2 }, alternatives: ["b"] }),
+        composite({ type: "icon", width: 9, height: 9, padding: "1em" }),
+        composite({ ...text("B"), padding: 1 }),
+      ],
+    });
+    expect(r.valid, JSON.stringify(r.errors)).toBe(true);
+    expect(r.warnings.map((w) => [w.pointer, w.code, w.message])).toEqual([
+      ["/items/1/label/parts/1/alternatives", "ignored", "alternatives has no effect in a part of a composite label (1 part)"],
+      ["/items/1/label/parts/1/wrap", "ignored", "wrap has no effect in a part of a composite label (1 part)"],
+      ["/items/2/label/parts/1/padding", "ignored", "padding has no effect in a part of a composite label (2 parts)"],
+    ]);
   });
 
   it("exclusive_alternatives", () => {
@@ -165,11 +218,11 @@ describe("validate (TypeScript specifics)", () => {
   });
 
   it("knows the reserved and produced classes", () => {
-    expect(RESERVED_CLASSES).toEqual(["items", "labels", "leaders", "canvas_edge", "ink", "text"]);
+    expect(RESERVED_CLASSES).toEqual(["items", "labels", "leaders", "canvas_edge", "points", "ink", "text"]);
     const r = validate({
       items: [],
       preset: "map",
-      obstacles: { vector: [{ class: "roads" }], svg: [{ source: "<svg/>" }], raster: { source: "x.png", classmap: { "#fff": "water" } } },
+      obstacles: { vector: [{ class: "roads" }], svg: [{ source: "<svg/>" }], raster: { source: "x.png", mode: "classmap", classmap: { "#fff": "water" } } },
       avoid: { label: { roads: 1, water: 1, areas: 1, own_mark: "hard", "*": 1, ink: 1, foo: 1 }, leader: { ignore: 1, lines: 1 } },
     });
     expect(r.valid).toBe(true);
@@ -177,6 +230,12 @@ describe("validate (TypeScript specifics)", () => {
       ["/avoid/label/foo", "unknown_class"],
       ["/avoid/leader/ignore", "unknown_class"],
     ]);
+    const message = (cls: string, obstacles: object) => validate({ items: [], obstacles, avoid: { label: { [cls]: 1 } } }).warnings[0]?.message;
+    const layers = Array.from({ length: 11 }, (_, i) => ({ class: `c${i}`, points: [[1, 1]] }));
+    expect(message("lables", {})).toBe("class 'lables' is not produced by any obstacle source (did you mean 'labels'?)");
+    expect(message("rivers", { vector: layers })).toBe("class 'rivers' is not produced by any obstacle source (there are: c0, c1, c10, c2, c3, c4, c5, c6, c7, c8, …)");
+    // a classmap counts in its mode only
+    expect(message("water", { raster: { source: "x.png", classmap: { "#fff": "water" } } })).toBe("class 'water' is not produced by any obstacle source (there are: ink)");
   });
 
   it("treats undefined properties as absent and never reads the prototype chain", () => {

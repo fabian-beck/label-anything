@@ -1,0 +1,470 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 200
+    },
+    "defaults": {
+      "font": {
+        "family": "Segoe UI"
+      }
+    },
+    "items": [
+      {
+        "id": "bundled",
+        "anchor": {
+          "type": "point",
+          "x": 60,
+          "y": 60
+        },
+        "label": {
+          "type": "text",
+          "text": "Paris",
+          "font": {
+            "family": "NOTO SANS"
+          }
+        }
+      },
+      {
+        "id": "list",
+        "anchor": {
+          "type": "point",
+          "x": 160,
+          "y": 60
+        },
+        "label": {
+          "type": "text",
+          "text": "Rome",
+          "font": {
+            "family": "'Inter', sans-serif"
+          }
+        }
+      },
+      {
+        "id": "sized",
+        "anchor": {
+          "type": "point",
+          "x": 260,
+          "y": 60
+        },
+        "label": {
+          "type": "text",
+          "text": "Oslo",
+          "font": {
+            "family": "Lato"
+          },
+          "width": 24,
+          "height": 14
+        }
+      },
+      {
+        "id": "a",
+        "anchor": {
+          "type": "point",
+          "x": 60,
+          "y": 140
+        },
+        "label": {
+          "type": "text",
+          "text": "Bern"
+        }
+      },
+      {
+        "id": "b",
+        "anchor": {
+          "type": "point",
+          "x": 160,
+          "y": 140
+        },
+        "label": {
+          "type": "text",
+          "text": "Riga"
+        }
+      },
+      {
+        "id": "part",
+        "anchor": {
+          "type": "point",
+          "x": 260,
+          "y": 140
+        },
+        "label": {
+          "type": "composite",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Baku"
+            },
+            {
+              "type": "text",
+              "text": "2.3M",
+              "font": {
+                "family": "Georgia, serif"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "bundled",
+        "placed": true,
+        "box": {
+          "x": 44.304,
+          "y": 44.43600000000001,
+          "w": 31.391999999999996,
+          "h": 12.563999999999993
+        },
+        "anchor": [
+          60.0,
+          60.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Paris"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.643999999999998
+          ],
+          "line_widths": [
+            27.792
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "NOTO SANS",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.024999999999999998,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "list",
+        "placed": true,
+        "box": {
+          "x": 141.844,
+          "y": 44.712,
+          "w": 36.31200000000001,
+          "h": 12.287999999999997
+        },
+        "anchor": [
+          160.0,
+          60.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Rome"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.367999999999999
+          ],
+          "line_widths": [
+            32.712
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "'Inter', sans-serif",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.024999999999999998,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        }
+      },
+      {
+        "id": "sized",
+        "placed": true,
+        "box": {
+          "x": 246.2,
+          "y": 39.400000000000006,
+          "w": 27.600000000000023,
+          "h": 17.599999999999994
+        },
+        "anchor": [
+          260.0,
+          60.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Oslo"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            13.0
+          ],
+          "line_widths": [
+            24.0
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "Lato",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.024999999999999998,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 2
+        }
+      },
+      {
+        "id": "a",
+        "placed": true,
+        "box": {
+          "x": 44.730000000000004,
+          "y": 124.71199999999999,
+          "w": 30.539999999999992,
+          "h": 12.288000000000011
+        },
+        "anchor": [
+          60.0,
+          140.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Bern"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.367999999999999
+          ],
+          "line_widths": [
+            26.94
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "Segoe UI",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.024999999999999998,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 3
+        }
+      },
+      {
+        "id": "b",
+        "placed": true,
+        "box": {
+          "x": 145.864,
+          "y": 121.67599999999999,
+          "w": 28.27199999999999,
+          "h": 15.324000000000012
+        },
+        "anchor": [
+          160.0,
+          140.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Riga"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.643999999999998
+          ],
+          "line_widths": [
+            24.672
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "Segoe UI",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.024999999999999998,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 4
+        }
+      },
+      {
+        "id": "part",
+        "placed": true,
+        "box": {
+          "x": 230.108,
+          "y": 117.05599999999998,
+          "w": 59.78399999999999,
+          "h": 19.944000000000017
+        },
+        "anchor": [
+          260.0,
+          140.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "parts": [
+          {
+            "type": "text",
+            "box": {
+              "x": 231.90800000000002,
+              "y": 118.85599999999998,
+              "w": 28.355999999999995,
+              "h": 16.34400000000001
+            },
+            "text": {
+              "lines": [
+                "Baku"
+              ],
+              "used": "original",
+              "truncated": false,
+              "baseline_offsets": [
+                12.828
+              ],
+              "line_widths": [
+                28.356
+              ],
+              "x_offset": 0.0,
+              "x_offsets": [
+                0.0
+              ],
+              "align": "center",
+              "font_size": 12.0,
+              "font_family": "Segoe UI",
+              "font_weight": 400,
+              "scale": 1.0
+            }
+          },
+          {
+            "type": "text",
+            "box": {
+              "x": 260.264,
+              "y": 118.85599999999998,
+              "w": 27.827999999999975,
+              "h": 16.34400000000001
+            },
+            "text": {
+              "lines": [
+                "2.3M"
+              ],
+              "used": "original",
+              "truncated": false,
+              "baseline_offsets": [
+                12.828
+              ],
+              "line_widths": [
+                27.828
+              ],
+              "x_offset": 0.0,
+              "x_offsets": [
+                0.0
+              ],
+              "align": "center",
+              "font_size": 12.0,
+              "font_family": "Georgia, serif",
+              "font_weight": 400,
+              "scale": 1.0
+            }
+          }
+        ],
+        "leader": null,
+        "cost": 0.024999999999999998,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 5
+        }
+      }
+    ],
+    "stats": {
+      "placed": 6,
+      "total": 6,
+      "placed_weighted": 1.0,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 0,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 240,
+      "omission_order": [],
+      "priority_inversions": 0,
+      "total_cost": 0.15,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 134,
+        "rows": 67,
+        "classes": []
+      }
+    },
+    "debug_svg": null,
+    "warnings": [
+      {
+        "pointer": "/defaults/font/family",
+        "code": "unknown_font",
+        "message": "the engine has no font 'Segoe UI': its texts are measured with the bundled Noto Sans, and the label boxes may be too narrow or too wide; set font.file, pass a measure callback, or give the texts a width and height"
+      },
+      {
+        "pointer": "/items/5/label/parts/1/font/family",
+        "code": "unknown_font",
+        "message": "the engine has no font 'Georgia, serif': its texts are measured with the bundled Noto Sans, and the label boxes may be too narrow or too wide; set font.file, pass a measure callback, or give the texts a width and height"
+      }
+    ]
+  }
+}

@@ -1,0 +1,131 @@
+{
+  "kind": "place",
+  "name": "names on a row of bars given as lines stand on one baseline, and a pinned one stays",
+  "$comment": "Letters decide neither whether a name fits inside nor where its baseline is: Bread has no descender, Mapping two, École an accent, 1,234 a comma (spec §6.3).",
+  "problem": {
+    "canvas": {
+      "width": 560,
+      "height": 100
+    },
+    "items": [
+      {
+        "id": "Bread",
+        "anchor": {
+          "type": "line",
+          "points": [
+            [
+              15,
+              50
+            ],
+            [
+              135,
+              50
+            ]
+          ],
+          "width": 18
+        },
+        "label": {
+          "type": "text",
+          "text": "Bread"
+        }
+      },
+      {
+        "id": "Mapping",
+        "anchor": {
+          "type": "line",
+          "points": [
+            [
+              150,
+              50
+            ],
+            [
+              270,
+              50
+            ]
+          ],
+          "width": 18
+        },
+        "label": {
+          "type": "text",
+          "text": "Mapping"
+        }
+      },
+      {
+        "id": "École",
+        "anchor": {
+          "type": "line",
+          "points": [
+            [
+              285,
+              50
+            ],
+            [
+              405,
+              50
+            ]
+          ],
+          "width": 18
+        },
+        "label": {
+          "type": "text",
+          "text": "École"
+        }
+      },
+      {
+        "id": "1,234",
+        "anchor": {
+          "type": "line",
+          "points": [
+            [
+              420,
+              50
+            ],
+            [
+              540,
+              50
+            ]
+          ],
+          "width": 18
+        },
+        "label": {
+          "type": "text",
+          "text": "1,234"
+        }
+      }
+    ],
+    "warm_start": {
+      "pin": true,
+      "placements": [
+        {
+          "id": "Mapping",
+          "placed": true,
+          "box": {
+            "x": 183.066,
+            "y": 43.64,
+            "w": 53.868,
+            "h": 15.324
+          }
+        }
+      ]
+    }
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 4,
+    "anchor_side": {
+      "Bread": "internal",
+      "Mapping": "internal",
+      "École": "internal",
+      "1,234": "internal"
+    },
+    "baseline": {
+      "Bread": 54.284,
+      "Mapping": 54.284,
+      "École": 54.284,
+      "1,234": 54.284
+    }
+  }
+}

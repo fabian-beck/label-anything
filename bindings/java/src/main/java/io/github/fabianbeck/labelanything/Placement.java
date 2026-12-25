@@ -40,7 +40,7 @@ public final class Placement extends Spec {
   public enum PositionOrder implements JsonName {
     /** Top, right, bottom, left, then the diagonals (default). */
     PERCEPTUAL,
-    /** Imhof: top-right, top-left, bottom-right, bottom-left, right, left, top, bottom. */
+    /** Top-right, top-left, bottom-right, bottom-left, right, left, top, bottom. */
     CARTOGRAPHIC
   }
 

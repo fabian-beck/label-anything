@@ -5,12 +5,13 @@ TypeScript, rather than by usvg or roxmltree.
 
 ## Context
 An SVG background becomes classified obstacle geometry (spec §4.5). The Rust crate and the
-dependency-free TypeScript package must behave identically, never panic on hostile input
+dependency-free TypeScript package must behave identically, never panic on broken input
 and build for `wasm32-unknown-unknown`.
 
 ## Decision
 - **One parser, written twice**: the same modules, the same order of floating-point
-  operations and no runtime dependencies in either language.
+  operations and no runtime dependencies in either language, except the project's own math
+  (ADR solver/determinism).
 - **An iterative XML parser** that follows roxmltree's acceptance rules, checked against
   roxmltree by a differential test on random documents.
 - **Limits are errors, never panics** (spec §4.5).

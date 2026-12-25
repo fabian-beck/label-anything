@@ -1388,8 +1388,8 @@
         "id": "w30",
         "placed": true,
         "box": {
-          "x": 452.99999999999625,
-          "y": 198.31573626721445,
+          "x": 452.12132034355966,
+          "y": 195.03867965644037,
           "w": 50.063999999999965,
           "h": 12.839999999999975
         },
@@ -1398,7 +1398,7 @@
           210.0
         ],
         "anchor_side": "top-right",
-        "model": "slider",
+        "model": "adjacent",
         "text": {
           "lines": [
             "Place 30"
@@ -1422,7 +1422,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.16374999999990622,
+        "cost": 0.02500000000000061,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -2216,8 +2216,8 @@
         "id": "lake",
         "placed": true,
         "box": {
-          "x": 435.9223125,
-          "y": 180.0253125,
+          "x": 482.7199999999998,
+          "y": 158.52,
           "w": 29.79600000000005,
           "h": 12.839999999999975
         },
@@ -2250,7 +2250,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": -0.075,
+        "cost": 0.029645575239771585,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -2267,13 +2267,13 @@
       "hard_violations": 0,
       "leader_crossings": 0,
       "strategy_used": "local",
-      "iterations": 24,
+      "iterations": 2032,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 1738,
+      "candidates": 1797,
       "omission_order": [],
       "priority_inversions": 0,
-      "total_cost": 3.328801873056207,
+      "total_cost": 3.2946974482960734,
       "degraded": {},
       "grid": {
         "cell": 3.0,

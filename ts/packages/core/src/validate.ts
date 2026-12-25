@@ -24,6 +24,7 @@ import { compareCodePoints } from "./expr/index.js";
 import { attrNamesOf, checkExpr } from "./expr-check.js";
 import { PRESETS, PROBLEM_SCHEMA } from "./generated/spec-data.js";
 import { type JsonObject, asU64, errorMessage, fmtF64, get, isObject } from "./json.js";
+import { cmpStr, maxf, minf } from "./math.js";
 
 /** One validation error or warning. */
 export class Issue {
@@ -46,7 +47,7 @@ export interface Report {
 }
 
 /** Reserved obstacle classes. */
-export const RESERVED_CLASSES: readonly string[] = ["items", "labels", "leaders", "canvas_edge", "ink", "text"];
+export const RESERVED_CLASSES: readonly string[] = ["items", "labels", "leaders", "canvas_edge", "points", "ink", "text"];
 
 const hasOwnProperty = Object.prototype.hasOwnProperty;
 
@@ -95,15 +96,42 @@ export function parseIssue(text: string, e: unknown): Issue {
 
 /** Validate a problem value. */
 export function validate(problem: unknown): Report {
-  const errors: Issue[] = [];
-  schemaInterp().check(PROBLEM_SCHEMA, problem, ROOT, false, false, new Sink(errors));
-  const warnings: Issue[] = [];
-  semantic(problem, errors, warnings);
-  errors.sort(cmpIssue);
-  dedupIssues(errors);
-  warnings.sort(cmpIssue);
-  dedupIssues(warnings);
-  return { valid: errors.length === 0, errors, warnings };
+  const found = new Issues();
+  schemaInterp().check(PROBLEM_SCHEMA, problem, ROOT, false, false, new Sink(found));
+  const warnings = new Issues();
+  if (!found.full()) semantic(problem, found, warnings);
+  const errors = found.listed("errors");
+  return { valid: errors.length === 0, errors, warnings: warnings.listed("warnings") };
+}
+
+/** The most errors, and the most warnings, that a report lists (ADR architecture/validation). */
+const MAX_ISSUES = 1000;
+
+/** The issues found so far, at most one more than a report lists. */
+class Issues {
+  readonly list: Issue[] = [];
+
+  push(issue: Issue): void {
+    if (!this.full()) this.list.push(issue);
+  }
+
+  /** Whether there are more issues than a report lists. */
+  full(): boolean {
+    return this.list.length > MAX_ISSUES;
+  }
+
+  /**
+   * In the order of a report, one for each pointer and code; a last one says when there are
+   * more.
+   */
+  listed(what: string): Issue[] {
+    const issues = this.list.slice(0, MAX_ISSUES).sort(cmpIssue);
+    dedupIssues(issues);
+    if (this.full()) {
+      issues.push(new Issue("", "limit", `there are more ${what}: a report lists the first ${MAX_ISSUES}`));
+    }
+    return issues;
+  }
 }
 
 /** The derived `Ord` of Rust's `Issue`: pointer, code, message, by code points. */
@@ -173,19 +201,27 @@ function render(path: Path): string {
 
 /**
  * The known property `k` was most likely meant as: equal up to ASCII case, `_` and `-`,
- * else within an edit distance of a third of its length (at least 1); ties go to the
- * alphabetically first.
+ * else within an edit distance of a third of its length; ties go to the alphabetically
+ * first. Else the only one of which `k` is the first letter, or which is that of `k` (`w`
+ * for `width`).
  */
 function suggest(k: string, known: readonly string[]): string | null {
   const norm = (s: string): string[] => Array.from(s.replace(/[_-]/g, "").replace(/[A-Z]/g, (c) => c.toLowerCase()));
   const a = norm(k);
-  const limit = Math.max(Math.trunc(a.length / 3), 1);
+  const limit = Math.trunc(a.length / 3);
   let best: [number, string] | null = null;
   for (const cand of known) {
-    const d = editDistance(a, norm(cand));
+    const b = norm(cand);
+    if (Math.abs(a.length - b.length) > limit) continue;
+    const d = editDistance(a, b);
     if (d <= limit && (best === null || d < best[0] || (d === best[0] && cand < best[1]))) best = [d, cand];
   }
-  return best === null ? null : best[1];
+  if (best !== null) return best[1];
+  const initials = known.filter((s) => {
+    const b = norm(s);
+    return Math.min(a.length, b.length) === 1 && a[0] === b[0];
+  });
+  return initials.length === 1 ? initials[0]! : null;
 }
 
 /**
@@ -324,10 +360,10 @@ const QUICK_FAIL = new Issue("", "", "");
 /** Where errors go: collected with pointers, or just "did anything fail" (fail fast). */
 class Sink {
   /** The collected issues (`Sink::Collect`), or `null` for `Sink::Quick`. */
-  readonly out: Issue[] | null;
+  readonly out: Issues | null;
   private quickFailed = false;
 
-  constructor(out: Issue[] | null) {
+  constructor(out: Issues | null) {
     this.out = out;
   }
 
@@ -345,8 +381,9 @@ class Sink {
     else this.quickFailed = true;
   }
 
-  failed(): boolean {
-    return this.quickFailed;
+  /** Whether further errors make no difference. */
+  done(): boolean {
+    return this.out !== null ? this.out.full() : this.quickFailed;
   }
 }
 
@@ -407,9 +444,6 @@ class Kw {
   readonly allOf: readonly unknown[] | null;
   readonly anyOf: readonly unknown[] | null;
   readonly oneOf: readonly unknown[] | null;
-  readonly if: unknown;
-  readonly then: unknown;
-  readonly else: unknown;
   readonly unevaluatedProperties: unknown;
 
   constructor(o: JsonObject, defs: unknown) {
@@ -444,9 +478,6 @@ class Kw {
     this.allOf = listOf(o["allOf"]);
     this.anyOf = listOf(o["anyOf"]);
     this.oneOf = listOf(o["oneOf"]);
-    this.if = o["if"];
-    this.then = o["then"];
-    this.else = o["else"];
     this.unevaluatedProperties = o["unevaluatedProperties"];
   }
 
@@ -473,16 +504,26 @@ class Interp {
     this.defs = get(root, "$defs");
   }
 
+  /** The keywords of the schema `s`. */
+  private keywords(s: JsonObject): Kw {
+    let k = this.read.get(s);
+    if (k === undefined) {
+      k = new Kw(s, this.defs);
+      this.read.set(s, k);
+    }
+    return k;
+  }
+
   /** Fail-fast validity of `v` against `s` (no error objects). */
   valid(s: unknown, v: unknown, unit: boolean): boolean {
     const q = new Sink(null);
     this.check(s, v, ROOT, unit, false, q);
-    return !q.failed();
+    return !q.done();
   }
 
   /** Property names evaluated by `s` at `v` (for `unevaluatedProperties`); `v` is valid. */
   evaluatedOf(s: unknown, v: unknown, unit: boolean): readonly string[] {
-    return this.check(s, v, ROOT, unit, true, new Sink([]));
+    return this.check(s, v, ROOT, unit, true, new Sink(new Issues()));
   }
 
   /**
@@ -496,18 +537,14 @@ class Interp {
       sink.err(ptr, "invalid_value", () => "value not allowed here");
       return EMPTY;
     }
-    let k = this.read.get(s);
-    if (k === undefined) {
-      if (!isObject(s)) return EMPTY;
-      k = new Kw(s, this.defs);
-      this.read.set(s, k);
-    }
+    if (!isObject(s)) return EMPTY;
+    const k = this.keywords(s);
     const need = collect || k.unevaluatedProperties !== undefined;
     // only written when `need` is set
     const evaluated: string[] = need ? [] : EMPTY;
     if (k.ref !== undefined) {
       const ev = this.check(k.ref, v, ptr, unit || k.length, need, sink);
-      if (sink.failed()) return evaluated;
+      if (sink.done()) return evaluated;
       if (need) extend(evaluated, ev);
     }
     const t = k.type;
@@ -531,7 +568,7 @@ class Interp {
     }
     if (k.hasConst && !jsonEq(k.const, v)) {
       sink.err(ptr, "const", (c) => `must be ${short(c)}`, k.const);
-      if (sink.failed()) return evaluated;
+      if (sink.done()) return evaluated;
     }
     const e = k.enum;
     if (e !== null) {
@@ -544,7 +581,7 @@ class Interp {
       }
       if (!found) {
         sink.err(ptr, "enum", notInEnum, e, v);
-        if (sink.failed()) return evaluated;
+        if (sink.done()) return evaluated;
       }
     }
     if (typeof v === "number") {
@@ -576,14 +613,14 @@ class Interp {
       if (maxItems !== null && a.length > maxItems) {
         sink.err(ptr, "length", (m) => `must have at most ${m} items`, maxItems);
       }
-      if (sink.failed()) return evaluated;
+      if (sink.done()) return evaluated;
       let start = 0;
       const pre = k.prefixItems;
       if (pre !== null) {
         for (let i = 0; i < pre.length; i++) {
           if (i < a.length) {
             this.check(pre[i], a[i], idxPath(ptr, i), unit, false, sink);
-            if (sink.failed()) return evaluated;
+            if (sink.done()) return evaluated;
           }
         }
         start = pre.length;
@@ -603,17 +640,20 @@ class Interp {
             continue;
           }
           this.check(is, item, idxPath(ptr, i), unit, false, sink);
-          if (sink.failed()) return evaluated;
+          if (sink.done()) return evaluated;
         }
       }
+      // (all of these lists are lists of names)
       if (k.uniqueItems) {
-        outer: for (let i = 0; i < a.length; i++) {
-          for (let j = 0; j < i; j++) {
-            if (jsonEq(a[i], a[j])) {
-              sink.err(idxPath(ptr, i), "unique", () => "duplicate entry");
-              break outer;
-            }
+        const seen = new Set<string>();
+        for (let i = 0; i < a.length; i++) {
+          const name = a[i];
+          if (typeof name !== "string") continue;
+          if (seen.has(name)) {
+            sink.err(idxPath(ptr, i), "unique", () => "duplicate entry");
+            break;
           }
+          seen.add(name);
         }
       }
     } else if (isObject(v)) {
@@ -622,7 +662,7 @@ class Interp {
         if (get(m, rq) !== undefined) continue;
         sink.err(keyPath(ptr, rq), "required", (r) => `missing required property '${r}'`, rq);
       }
-      if (sink.failed()) return evaluated;
+      if (sink.done()) return evaluated;
       const keys = Object.keys(m);
       // the properties the schema names, then the others
       const props = k.properties;
@@ -636,7 +676,7 @@ class Interp {
           continue;
         }
         this.check(ps, val, keyPath(ptr, key), false, false, sink);
-        if (sink.failed()) return evaluated;
+        if (sink.done()) return evaluated;
         if (need) evaluated.push(key);
       }
       const ap = k.additionalProperties;
@@ -645,11 +685,11 @@ class Interp {
           const val = m[key];
           if (val === undefined || props.has(key)) continue;
           if (ap === false) {
-            sink.err(keyPath(ptr, key), "unknown_property", unknownProperty, key, props);
+            sink.err(keyPath(ptr, key), "unknown_property", unknownProperty, key, props.keys());
           } else {
             this.check(ap, val, keyPath(ptr, key), false, false, sink);
           }
-          if (sink.failed()) return evaluated;
+          if (sink.done()) return evaluated;
           if (need) evaluated.push(key);
         }
       }
@@ -658,7 +698,7 @@ class Interp {
         for (const key of keys) {
           if (m[key] === undefined) continue;
           this.check(pn, key, keyPath(ptr, key), false, false, sink);
-          if (sink.failed()) return evaluated;
+          if (sink.done()) return evaluated;
         }
       }
       for (const [key, deps] of k.dependentRequired) {
@@ -670,12 +710,12 @@ class Interp {
         }
       }
     }
-    if (sink.failed()) return evaluated;
+    if (sink.done()) return evaluated;
     const all = k.allOf;
     if (all !== null) {
       for (const sub of all) {
         const ev = this.check(sub, v, ptr, unit, need, sink);
-        if (sink.failed()) return evaluated;
+        if (sink.done()) return evaluated;
         if (need) extend(evaluated, ev);
       }
     }
@@ -697,7 +737,10 @@ class Interp {
           const first = get(any[0], "required");
           const name = Array.isArray(first) && typeof first[0] === "string" ? first[0] : "";
           sink.push(new Issue(ptrJoin(render(ptr), name), "required", `one of ${requiredNames(any)} is required`));
-        } else this.pushBest(any, v, ptr, unit, sink);
+        } else {
+          const names = this.pushBest(any, v, ptr, unit, need, sink);
+          if (need) extend(evaluated, names);
+        }
       }
     }
     const one = k.oneOf;
@@ -718,29 +761,13 @@ class Interp {
         }
         if (requiredOnly(one)) {
           sink.push(new Issue(render(ptr), "exclusive", `exactly one of ${requiredNames(one)} is required`));
-        } else this.pushBest(one, v, ptr, unit, sink);
+        } else {
+          const names = this.pushBest(one, v, ptr, unit, need, sink);
+          if (need) extend(evaluated, names);
+        }
       } else {
         sink.err(ptr, "exclusive", notExclusive, one);
-        if (sink.failed()) return evaluated;
-      }
-    }
-    const cond = k.if;
-    if (cond !== undefined) {
-      if (this.valid(cond, v, unit)) {
-        if (need) extend(evaluated, this.evaluatedOf(cond, v, unit));
-        const th = k.then;
-        if (th !== undefined) {
-          const ev = this.check(th, v, ptr, unit, need, sink);
-          if (sink.failed()) return evaluated;
-          if (need) extend(evaluated, ev);
-        }
-      } else {
-        const el = k.else;
-        if (el !== undefined) {
-          const ev = this.check(el, v, ptr, unit, need, sink);
-          if (sink.failed()) return evaluated;
-          if (need) extend(evaluated, ev);
-        }
+        if (sink.done()) return evaluated;
       }
     }
     const up = k.unevaluatedProperties;
@@ -749,25 +776,49 @@ class Interp {
         const val = v[key];
         if (val === undefined || evaluated.includes(key)) continue;
         if (up === false) {
-          sink.err(keyPath(ptr, key), "unknown_property", (key) => `unknown property '${key}'`, key);
+          sink.err(keyPath(ptr, key), "unknown_property", (key) => unknownProperty(key, this.names(s, v)), key);
         } else {
           this.check(up, val, keyPath(ptr, key), false, false, sink);
         }
-        if (sink.failed()) return evaluated;
+        if (sink.done()) return evaluated;
         evaluated.push(key);
       }
     }
     return evaluated;
   }
 
-  /** The errors of the most plausible of the alternatives `alts`, all of which failed. */
-  private pushBest(alts: readonly unknown[], v: unknown, ptr: Path, unit: boolean, sink: Sink): void {
+  /**
+   * Reports the errors of the most plausible of the alternatives `alts`, all of which failed;
+   * returns the property names it evaluates (`need`), or all when none is meant.
+   */
+  private pushBest(alts: readonly unknown[], v: unknown, ptr: Path, unit: boolean, need: boolean, sink: Sink): readonly string[] {
+    const names: (readonly string[])[] = [];
     const results = alts.map((s) => {
-      const errs: Issue[] = [];
-      this.check(s, v, ptr, unit, false, new Sink(errs));
-      return errs;
+      const errs = new Issues();
+      names.push(this.check(s, v, ptr, unit, need, new Sink(errs)));
+      return errs.list;
     });
-    for (const issue of bestAlternative(results, render(ptr))) sink.push(issue);
+    const [best, errors] = bestAlternative(results, v, render(ptr));
+    for (const issue of errors) sink.push(issue);
+    if (best >= 0) return names[best]!;
+    return isObject(v) ? Object.keys(v) : EMPTY;
+  }
+
+  /**
+   * The properties that `s` knows for the object `v`: of its alternatives, those of the one
+   * with the `type` or `shape` of `v`.
+   */
+  private names(s: unknown, v: JsonObject): string[] {
+    if (!isObject(s)) return [];
+    const k = this.keywords(s);
+    for (const [name, p] of k.properties) {
+      const tag = get(p, "const");
+      if (tag !== undefined && tag !== v[name]) return [];
+    }
+    const names = [...k.properties.keys()];
+    if (k.ref !== undefined) names.push(...this.names(k.ref, v));
+    for (const sub of [...(k.allOf ?? []), ...(k.oneOf ?? [])]) names.push(...this.names(sub, v));
+    return names;
   }
 }
 
@@ -784,9 +835,15 @@ function notInEnum(e: readonly unknown[], v: unknown): string {
   return near !== null ? `must be one of ${list} (did you mean "${near}"?)` : `must be one of ${list}`;
 }
 
-/** The message for a property `k` that is none of `props`. */
-function unknownProperty(k: string, props: ReadonlyMap<string, unknown>): string {
-  const s = suggest(k, [...props.keys()]);
+/** The values that an error of the code `const` or `enum` asks for. */
+function wanted(e: Issue): unknown[] {
+  const list = e.message.replace(/^must be (one of )?/, "").replace(/ \(did you mean.*$/, "");
+  return JSON.parse(`[${list}]`) as unknown[];
+}
+
+/** The message for a property `k` that is none of the `known` ones. */
+function unknownProperty(k: string, known: Iterable<string>): string {
+  const s = suggest(k, [...known]);
   return s !== null ? `unknown property '${k}' (did you mean '${s}'?)` : `unknown property '${k}'`;
 }
 
@@ -805,13 +862,31 @@ function requiredNames(alts: readonly unknown[]): string {
 }
 
 /**
- * Choose the most plausible failed alternative: no type error at the location, no
- * discriminator (`type`/`shape`) mismatch, then the fewest errors; ties → first.
+ * The most plausible of the failed alternatives for the value `v` (-1: none is meant), and
+ * its errors: no type error at the location, the `type` or `shape` of `v`, then the fewest
+ * errors; ties → first. None is meant when `v` has the `type` or `shape` of none: then that
+ * is the error, and what may stand for it.
  */
-function bestAlternative(results: Issue[][], ptr: string): Issue[] {
-  const discType = ptrJoin(ptr, "type");
-  const discShape = ptrJoin(ptr, "shape");
-  let best: Issue[] | null = null;
+function bestAlternative(results: Issue[][], v: unknown, ptr: string): [number, Issue[]] {
+  const tags = ["type", "shape"].map((tag) => [tag, ptrJoin(ptr, tag)] as const);
+  const isTag = (e: Issue): boolean => tags.some(([, at]) => at === e.pointer) && ["const", "enum", "required"].includes(e.code);
+  for (const [tag, at] of tags) {
+    const errs = results.map((errs) => errs.find((e) => isTag(e) && e.pointer === at));
+    if (!errs.every((e) => e !== undefined)) continue;
+    const value = get(v, tag);
+    if (value !== undefined) {
+      const all = errs.filter((e) => e.code !== "required").flatMap(wanted);
+      return [-1, [new Issue(at, "enum", notInEnum(all, value))]];
+    }
+    const meant = Object.keys(v as JsonObject).filter((k) => suggest(k, [tag]) !== null || (tag === "shape" && k === "type"));
+    const out = [errs[0]!];
+    if (meant.length > 0) {
+      const k = meant.reduce((a, b) => (b < a ? b : a));
+      out.push(new Issue(ptrJoin(ptr, k), "unknown_property", `unknown property '${k}' (did you mean '${tag}'?)`));
+    }
+    return [-1, out];
+  }
+  let best = -1;
   let b0 = 0;
   let b1 = 0;
   let b2 = 0;
@@ -823,22 +898,21 @@ function bestAlternative(results: Issue[][], ptr: string): Issue[] {
     const at = e.message.indexOf(", got ");
     if (at >= 0) otherTypes.push(e.message.slice("expected ".length, at));
   }
-  for (const errs of results) {
-    const rootType = errs.some((e) => e.pointer === ptr && e.code === "type") ? 1 : 0;
-    const disc = errs.some(
-      (e) => (e.pointer === discType || e.pointer === discShape) && (e.code === "const" || e.code === "enum"),
-    )
-      ? 1
-      : 0;
+  // (a list or an object is of another type than every value of an enum)
+  const composite = typeof v === "object" && v !== null;
+  for (let i = 0; i < results.length; i++) {
+    const errs = results[i]!;
+    const rootType = errs.some((e) => e.pointer === ptr && (e.code === "type" || (composite && (e.code === "enum" || e.code === "const")))) ? 1 : 0;
+    const tag = errs.some(isTag) ? 1 : 0;
     const n = errs.length;
-    if (best === null || rootType < b0 || (rootType === b0 && (disc < b1 || (disc === b1 && n < b2)))) {
-      best = errs;
+    if (best < 0 || rootType < b0 || (rootType === b0 && (tag < b1 || (tag === b1 && n < b2)))) {
+      best = i;
       b0 = rootType;
-      b1 = disc;
+      b1 = tag;
       b2 = n;
     }
   }
-  const out = best ?? [];
+  const out = results[best] ?? [];
   // a value outside an enum, where other alternatives take other types: name them too
   // (`must be one of "hard", "ignore", or a number`)
   if (out.length === 1 && out[0]!.pointer === ptr && out[0]!.code === "enum") {
@@ -849,7 +923,7 @@ function bestAlternative(results: Issue[][], ptr: string): Issue[] {
         at >= 0 ? `${e.message.slice(0, at)}, or ${withArticle(t)}${e.message.slice(at)}` : `${e.message}, or ${withArticle(t)}`;
     }
   }
-  return out;
+  return [best, out];
 }
 
 /** `a number`, `an integer`, `null`. */
@@ -862,7 +936,10 @@ function withArticle(t: string): string {
 // Semantic checks
 // ---------------------------------------------------------------------------------------
 
-function semantic(p: unknown, errors: Issue[], warnings: Issue[]): void {
+/** The longest text of a label, in code points (spec §5.1). */
+const MAX_TEXT_LENGTH = 10_000;
+
+function semantic(p: unknown, errors: Issues, warnings: Issues): void {
   if (!isObject(p)) return;
   const root = p;
   const itemsValue = get(root, "items");
@@ -892,12 +969,11 @@ function semantic(p: unknown, errors: Issue[], warnings: Issue[]): void {
           }
         }
       }
-      // icon/box with shape polygon need polygon points
       const label = get(it, "label");
-      checkPoly(label, errors, (i) => `/items/${i}/label`, i, 0);
+      checkLabel(label, errors, (i) => `/items/${i}/label`, i, 0);
       const parts = get(label, "parts");
       if (Array.isArray(parts)) {
-        for (let j = 0; j < parts.length; j++) checkPoly(parts[j], errors, (i, j) => `/items/${i}/label/parts/${j}`, i, j);
+        for (let j = 0; j < parts.length; j++) checkLabel(parts[j], errors, (i, j) => `/items/${i}/label/parts/${j}`, i, j);
       }
       // area anchors must have a non-degenerate polygon
       if (getPath(it, "anchor", "type") === "area") {
@@ -911,16 +987,7 @@ function semantic(p: unknown, errors: Issue[], warnings: Issue[]): void {
               ys.push(q[1]);
             }
           }
-          const n = xs.length;
-          let a = 0;
-          for (let k = 0; k < n; k++) {
-            const x0 = xs[k]!;
-            const y0 = ys[k]!;
-            const x1 = xs[(k + 1) % n]!;
-            const y1 = ys[(k + 1) % n]!;
-            a += x0 * y1 - x1 * y0;
-          }
-          if (n >= 3 && Math.abs(a) < 1e-12) {
+          if (xs.length >= 3 && isFlat(xs, ys)) {
             errors.push(new Issue(`/items/${i}/anchor/polygon`, "invalid_value", "area polygon has zero area"));
           }
         }
@@ -949,6 +1016,7 @@ function semantic(p: unknown, errors: Issue[], warnings: Issue[]): void {
       }
     }
   }
+  ignoredInParts(items ?? [], warnings);
   // expressions
   const checkExprAt = (ptr: string, v: unknown): void => {
     if (typeof v === "string") {
@@ -976,7 +1044,7 @@ function semantic(p: unknown, errors: Issue[], warnings: Issue[]): void {
     }
   }
   // unknown classes in avoid → warnings
-  const known = knownClasses(root);
+  const given = sourceClasses(root);
   const av = get(root, "avoid");
   if (isObject(av)) {
     for (const section of ["label", "leader"]) {
@@ -984,17 +1052,15 @@ function semantic(p: unknown, errors: Issue[], warnings: Issue[]): void {
       if (!isObject(m)) continue;
       for (const k of Object.keys(m)) {
         if (m[k] === undefined) continue;
-        if (k === "*" || (section === "label" && k === "own_mark") || k === "lower_items" || known.has(k)) continue;
-        warnings.push(
-          new Issue(`/avoid/${section}/${ptrToken(k)}`, "unknown_class", `class '${k}' is not produced by any obstacle source`),
-        );
+        if (k === "*" || (section === "label" && k === "own_mark") || k === "lower_items" || RESERVED_CLASSES.includes(k) || given.has(k)) continue;
+        warnings.push(unknownClass(section, k, given));
       }
     }
   }
   // degradation steps: name the steps instead of quoting the pattern
   const steps = ["alternatives", "wrap", "truncate", "distant", "boundary", "omit"];
   const degrade = get(root, "degrade");
-  for (const e of errors) {
+  for (const e of errors.list) {
     if (!e.pointer.startsWith("/degrade/") || e.code !== "pattern" || e.pointer.indexOf("/", "/degrade/".length) >= 0) continue;
     const step = Array.isArray(degrade) ? degrade[Number(e.pointer.slice("/degrade/".length))] : undefined;
     if (step === undefined) continue;
@@ -1009,32 +1075,101 @@ function semantic(p: unknown, errors: Issue[], warnings: Issue[]): void {
       e.message = `unknown step ${short(step)}${hint}: the steps are ${steps.join(", ")}, shrink:f with 0 < f ≤ 1 and distant:f with f > 1`;
     }
   }
-  // priority terms on attributes that no item has → warnings (a term on it is 0 everywhere)
-  const terms = get(get(root, "priority"), "terms");
-  if (Array.isArray(terms)) {
-    const has = (name: string): boolean => items !== null && items.some((it) => get(get(it, "attrs"), name) !== undefined);
-    for (let i = 0; i < terms.length; i++) {
-      const name = get(terms[i], "attr");
-      if (typeof name === "string" && !has(name)) {
-        warnings.push(
-          new Issue(`/priority/terms/${i}/attr`, "unknown_attr", `no item has the attribute '${name}' (in attrs): the term is 0 for every item`),
-        );
-      }
-      const expr = get(terms[i], "expr");
-      for (const a of typeof expr === "string" ? attrNamesOf(expr) : []) {
-        if (has(a)) continue;
-        warnings.push(
-          new Issue(`/priority/terms/${i}/expr`, "unknown_attr", `no item has the attribute '${a}' (in attrs): it is null for every item`),
-        );
-      }
-    }
+  // attributes that no item has → warnings (a term on one is 0 everywhere)
+  if (items === null || items.length === 0) return;
+  const attrs = new Set<string>();
+  for (const it of items) {
+    const own = get(it, "attrs");
+    if (isObject(own)) for (const name of Object.keys(own)) if (own[name] !== undefined) attrs.add(name);
+  }
+  const check = (pointer: string, name: string, effect: string): void => {
+    if (attrs.has(name)) return;
+    const near = suggest(name, Array.from(attrs));
+    const hint = near !== null ? ` (did you mean '${near}'?)` : "";
+    warnings.push(new Issue(pointer, "unknown_attr", `no item has '${name}' in its attrs${hint}: ${effect} for every item`));
+  };
+  const list = (key: string): unknown[] => {
+    const v = getPath(p, "priority", key);
+    return Array.isArray(v) ? v : [];
+  };
+  const exprs: [string, unknown][] = [];
+  list("terms").forEach((t, i) => {
+    const name = get(t, "attr");
+    if (typeof name === "string") check(`/priority/terms/${i}/attr`, name, "the term is 0");
+    exprs.push([`/priority/terms/${i}/expr`, get(t, "expr")]);
+  });
+  list("tiers").forEach((t, i) => exprs.push([`/priority/tiers/${i}/where`, get(t, "where")]));
+  exprs.push(["/priority/coverage/by", get(getPath(p, "priority", "coverage"), "by")]);
+  for (const [pointer, expr] of exprs) {
+    for (const name of typeof expr === "string" ? attrNamesOf(expr) : []) check(pointer, name, "it is null");
   }
 }
 
-/** A label or part with shape `polygon` needs polygon points; `base()` is its pointer. */
-function checkPoly(lab: unknown, errors: Issue[], base: (i: number, j: number) => string, i: number, j: number): void {
-  if (get(lab, "shape") === "polygon" && get(lab, "polygon") === undefined) {
+/**
+ * The checks of a label or a part of one, whose pointer is `base()`: a polygon has points, no
+ * text is over the limit.
+ */
+function checkLabel(label: unknown, errors: Issues, base: (i: number, j: number) => string, i: number, j: number): void {
+  if (get(label, "shape") === "polygon" && get(label, "polygon") === undefined) {
     errors.push(new Issue(`${base(i, j)}/polygon`, "required", "shape 'polygon' needs 'polygon' points"));
+  }
+  const checkText = (field: string, text: string): void => {
+    const n = [...text].length;
+    if (n <= MAX_TEXT_LENGTH) return;
+    errors.push(new Issue(`${base(i, j)}/${field}`, "limit", `the text has ${n} characters (at most ${MAX_TEXT_LENGTH})`));
+  };
+  // (the length counts UTF-16 units, at least as many as code points)
+  const long = (text: unknown): text is string => typeof text === "string" && text.length > MAX_TEXT_LENGTH;
+  const text = get(label, "text");
+  if (long(text)) checkText("text", text);
+  const alternatives = get(label, "alternatives");
+  if (Array.isArray(alternatives)) {
+    alternatives.forEach((text, k) => {
+      if (long(text)) checkText(`alternatives/${k}`, text);
+    });
+  }
+}
+
+/**
+ * Whether a polygon has no area to speak of in the box around it (spec §6.5), in whatever
+ * units it is given.
+ */
+function isFlat(xs: readonly number[], ys: readonly number[]): boolean {
+  const n = xs.length;
+  let [x0, y0, x1, y1] = [0, 0, 0, 0];
+  let twice = 0;
+  for (let k = 0; k < n; k++) {
+    const px = xs[k]! - xs[0]!;
+    const py = ys[k]! - ys[0]!;
+    const j = (k + 1) % n;
+    x0 = minf(x0, px);
+    y0 = minf(y0, py);
+    x1 = maxf(x1, px);
+    y1 = maxf(y1, py);
+    twice += px * (ys[j]! - ys[0]!) - (xs[j]! - xs[0]!) * py;
+  }
+  return twice === 0 || Math.abs(twice) < 1e-12 * ((x1 - x0) * (y1 - y0));
+}
+
+/**
+ * One warning for each setting without effect in parts of composites (spec §5.1), at the
+ * first part that has it. `null`, 0 and an empty list ask for nothing.
+ */
+function ignoredInParts(items: readonly unknown[], warnings: Issues): void {
+  for (const key of ["wrap", "alternatives", "padding"]) {
+    const set: string[] = [];
+    for (let i = 0; i < items.length; i++) {
+      const parts = getPath(items[i], "label", "parts");
+      if (!Array.isArray(parts)) continue;
+      for (let j = 0; j < parts.length; j++) {
+        const v = get(parts[j], key) ?? null;
+        if (v !== null && v !== 0 && !(Array.isArray(v) && v.length === 0)) set.push(`/items/${i}/label/parts/${j}/${key}`);
+      }
+    }
+    if (set.length > 0) {
+      const n = `${set.length} part${set.length === 1 ? "" : "s"}`;
+      warnings.push(new Issue(set[0]!, "ignored", `${key} has no effect in a part of a composite label (${n})`));
+    }
   }
 }
 
@@ -1043,9 +1178,19 @@ function oneOrMany(v: unknown): unknown[] {
   return Array.isArray(v) ? v : isObject(v) ? [v] : [];
 }
 
-/** Classes produced by the problem's obstacle sources, plus reserved classes. */
-function knownClasses(root: JsonObject): Set<string> {
-  const k = new Set<string>(RESERVED_CLASSES);
+/** The warning for `k` in a map of `avoid`, a class that is none of the sources' (`given`). */
+export function unknownClass(section: string, k: string, given: ReadonlySet<string>): Issue {
+  const names = Array.from(given).sort(cmpStr);
+  const near = suggest(k, [...RESERVED_CLASSES, ...names].filter((c) => c !== k));
+  let hint = "";
+  if (near !== null) hint = ` (did you mean '${near}'?)`;
+  else if (names.length > 0) hint = ` (there are: ${names.slice(0, 10).join(", ")}${names.length > 10 ? ", …" : ""})`;
+  return new Issue(`/avoid/${section}/${ptrToken(k)}`, "unknown_class", `class '${k}' is not produced by any obstacle source${hint}`);
+}
+
+/** The classes that the problem's obstacle sources can produce. */
+export function sourceClasses(root: object): Set<string> {
+  const k = new Set<string>();
   const pv = get(root, "preset");
   const preset = typeof pv === "string" ? pv : "auto";
   const obs = get(root, "obstacles");
@@ -1058,6 +1203,7 @@ function knownClasses(root: JsonObject): Set<string> {
       }
     }
     for (const s of oneOrMany(get(obs, "svg"))) {
+      k.add("ink"); // (what no rule matches)
       const rules = get(s, "classes");
       if (Array.isArray(rules)) {
         for (const r of rules) {
@@ -1072,8 +1218,12 @@ function knownClasses(root: JsonObject): Set<string> {
       }
     }
     for (const r of oneOrMany(get(obs, "raster"))) {
-      const c = get(r, "class");
-      if (typeof c === "string") k.add(c);
+      if (get(r, "mode") !== "classmap") {
+        const c = get(r, "class");
+        k.add(typeof c === "string" ? c : "ink");
+        continue;
+      }
+      if (get(r, "unmatched") !== "ignore") k.add("ink");
       const cm = get(r, "classmap");
       if (isObject(cm)) {
         for (const key of Object.keys(cm)) {

@@ -1,0 +1,84 @@
+{
+  "kind": "place",
+  "name": "an italic text says so in the result",
+  "$comment": "Whoever draws the labels from the result alone needs it. The bundled font has no italic and measures the text upright.",
+  "problem": {
+    "canvas": {
+      "width": 300,
+      "height": 60
+    },
+    "defaults": {
+      "font": {
+        "style": "italic"
+      }
+    },
+    "items": [
+      {
+        "id": "river",
+        "anchor": {
+          "type": "point",
+          "x": 40,
+          "y": 30
+        },
+        "label": {
+          "type": "text",
+          "text": "Rhine"
+        }
+      },
+      {
+        "id": "town",
+        "anchor": {
+          "type": "point",
+          "x": 130,
+          "y": 30
+        },
+        "label": {
+          "type": "text",
+          "text": "Basel",
+          "font": {
+            "style": "normal"
+          }
+        }
+      },
+      {
+        "id": "parts",
+        "anchor": {
+          "type": "point",
+          "x": 210,
+          "y": 30
+        },
+        "label": {
+          "type": "composite",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Lek"
+            },
+            {
+              "type": "text",
+              "text": "62 km",
+              "font": {
+                "style": "normal"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 3,
+    "font": {
+      "river": {
+        "style": "italic"
+      },
+      "town": {
+        "style": null
+      }
+    }
+  }
+}

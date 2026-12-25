@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://label-anything.dev/schema/problem.v1.json",
+  "$id": "https://fabian-beck.github.io/label-anything/schema/problem.v1.json",
   "title": "LabelProblem",
   "description": "A problem for Label Anything, version 1. Coordinates are canvas pixels, with the origin at the top left and y pointing down unless `y_axis` or `transform` say otherwise. A length is a number (px) or a string with a unit: `px`, `pt` (4/3 px) or `em` (the label's font size). Options and defaults: https://fabian-beck.github.io/label-anything/reference/",
   "type": "object",
@@ -185,7 +185,7 @@
     "className": {
       "type": "string",
       "pattern": "^[A-Za-z_][A-Za-z0-9_.:-]*$",
-      "description": "Obstacle class name. Reserved: items, labels, leaders, canvas_edge, ink, text."
+      "description": "Obstacle class name. Reserved: items, labels, leaders, canvas_edge, points, ink, text."
     },
     "avoidValue": {
       "description": "\"hard\" (never overlap), \"ignore\" (no cost), or a non-negative soft weight: per em² of covered area for labels, per em of covered length for leaders (em: the font size).",
@@ -287,7 +287,7 @@
       "properties": {
         "family": {
           "type": "string",
-          "description": "\"default\" selects the bundled Noto Sans."
+          "description": "\"default\" selects the bundled Noto Sans. Another family needs its `file`, a `measure` callback or measured text sizes; else the bundled font measures it, with a warning. Of a list (`Inter, sans-serif`) the first family the engine has is used."
         },
         "size": {
           "type": "number",
@@ -440,120 +440,92 @@
       "unevaluatedProperties": false
     },
     "anchor": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/pointAnchor"
+        },
+        {
+          "$ref": "#/$defs/areaAnchor"
+        },
+        {
+          "$ref": "#/$defs/lineAnchor"
+        }
+      ]
+    },
+    "pointAnchor": {
       "type": "object",
+      "additionalProperties": false,
       "required": [
-        "type"
+        "type",
+        "x",
+        "y"
       ],
       "properties": {
         "type": {
-          "enum": [
-            "point",
-            "area",
-            "line"
-          ]
+          "const": "point"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "mark": {
+          "$ref": "#/$defs/mark"
         }
-      },
-      "allOf": [
-        {
-          "if": {
-            "required": [
-              "type"
-            ],
-            "properties": {
-              "type": {
-                "const": "point"
-              }
-            }
-          },
-          "then": {
-            "additionalProperties": false,
-            "required": [
-              "x",
-              "y"
-            ],
-            "properties": {
-              "type": true,
-              "x": {
-                "type": "number"
-              },
-              "y": {
-                "type": "number"
-              },
-              "mark": {
-                "$ref": "#/$defs/mark"
-              }
-            }
+      }
+    },
+    "areaAnchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "polygon"
+      ],
+      "properties": {
+        "type": {
+          "const": "area"
+        },
+        "polygon": {
+          "$ref": "#/$defs/ring"
+        },
+        "holes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ring"
           }
         },
-        {
-          "if": {
-            "required": [
-              "type"
-            ],
-            "properties": {
-              "type": {
-                "const": "area"
-              }
-            }
-          },
-          "then": {
-            "additionalProperties": false,
-            "required": [
-              "polygon"
-            ],
-            "properties": {
-              "type": true,
-              "polygon": {
-                "$ref": "#/$defs/ring"
-              },
-              "holes": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/$defs/ring"
-                }
-              },
-              "dot": {
-                "$ref": "#/$defs/mark",
-                "description": "A dot in the middle of the area, for a label that does not fit inside: the label stands beside the dot, or its leader ends there. Give one where the outline of the area does not show on the drawing. Default: a circle of radius 2 for an area so small that this circle would cover it, none for others. The placement says when to draw it (dot)."
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "required": [
-              "type"
-            ],
-            "properties": {
-              "type": {
-                "const": "line"
-              }
-            }
-          },
-          "then": {
-            "additionalProperties": false,
-            "required": [
-              "points"
-            ],
-            "properties": {
-              "type": true,
-              "points": {
-                "$ref": "#/$defs/polyline",
-                "description": "The line: an edge of a node-link diagram, a street, a river. The label goes along it."
-              },
-              "width": {
-                "type": "number",
-                "minimum": 0,
-                "description": "Stroke width of the line (px). Labels beside the line keep clear of the stroke; with placement.internal auto, a text label goes on a line at least as wide as its font size (per line of text). Default: 1."
-              },
-              "dot": {
-                "$ref": "#/$defs/mark",
-                "description": "Mark drawn halfway along the line when the label falls back to a position beside that point (the placement then has dot). Default: circle r=2."
-              }
-            }
-          }
+        "dot": {
+          "$ref": "#/$defs/mark",
+          "description": "A dot in the middle of the area, for a label that does not fit inside: the label stands beside the dot, or its leader ends there. Give one where the outline of the area does not show on the drawing. Default: a circle of radius 2 for an area so small that this circle would cover it, none for others. The placement says when to draw it (dot)."
         }
-      ]
+      }
+    },
+    "lineAnchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "points"
+      ],
+      "properties": {
+        "type": {
+          "const": "line"
+        },
+        "points": {
+          "$ref": "#/$defs/polyline",
+          "description": "The line: an edge of a node-link diagram, a street, a river. The label goes along it."
+        },
+        "width": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Stroke width of the line (px). Labels beside the line keep clear of the stroke; with placement.internal auto, a text label goes on a line at least as wide as its font size (per line of text). Default: 1."
+        },
+        "dot": {
+          "$ref": "#/$defs/mark",
+          "description": "Mark drawn halfway along the line when the label falls back to a position beside that point (the placement then has dot). Default: circle r=2."
+        }
+      }
     },
     "textLabel": {
       "type": "object",
@@ -808,7 +780,7 @@
         },
         "required": {
           "type": "boolean",
-          "description": "Required items outrank everything and are never omitted while a non-required item is placed."
+          "description": "Required items outrank everything: one is omitted only when it has no place at all or another required item needs its place."
         },
         "group": {
           "type": [
@@ -1463,6 +1435,7 @@
             "type": "number"
           },
           "minItems": 1,
+          "maxItems": 360,
           "description": "Allowed directions in degrees, 0 = right, 90 = up (counter-clockwise on screen)."
         },
         "port": {
@@ -1564,7 +1537,8 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/priorityTerm"
-          }
+          },
+          "maxItems": 100
         },
         "tiers": {
           "type": "array",
@@ -1823,7 +1797,7 @@
                   "object",
                   "null"
                 ],
-                "description": "The leader the box was placed with, as in a result. With the styles angles, elbow and orthogonal, a leader of the same style moves with the box and is kept while it still fits.",
+                "description": "The leader the box was placed with, as in a result. A stub, or a leader of the style in use, moves with the box and is kept while it still fits.",
                 "properties": {
                   "points": {
                     "type": "array",
@@ -1833,8 +1807,43 @@
                   },
                   "style": {
                     "type": "string"
+                  },
+                  "stub": {
+                    "type": "boolean"
+                  },
+                  "curve": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "$ref": "#/$defs/point"
+                    }
+                  },
+                  "underline": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "$ref": "#/$defs/point"
+                    }
                   }
                 }
+              },
+              "leaders": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "object"
+                },
+                "description": "The leaders of a group's label, as in a result. The label stays on leaders, which start anew from where its members are."
+              },
+              "model": {
+                "type": "string",
+                "description": "The placement model of the label, as in a result. A label in a margin stays there, one in a column keeps its leader, and one beside an area or a line does not move into the area or onto the line."
               },
               "rotation": {
                 "type": "number",
@@ -1897,250 +1906,202 @@
       }
     },
     "markBase": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/circleMark"
+        },
+        {
+          "$ref": "#/$defs/ellipseMark"
+        },
+        {
+          "$ref": "#/$defs/rectMark"
+        },
+        {
+          "$ref": "#/$defs/polygonMark"
+        },
+        {
+          "$ref": "#/$defs/pathMark"
+        },
+        {
+          "$ref": "#/$defs/iconMark"
+        },
+        {
+          "$ref": "#/$defs/svgMark"
+        }
+      ]
+    },
+    "circleMark": {
       "type": "object",
       "required": [
         "shape"
       ],
       "properties": {
         "shape": {
-          "enum": [
-            "circle",
-            "ellipse",
-            "rect",
-            "polygon",
-            "path",
-            "icon",
-            "from_svg"
-          ]
+          "const": "circle"
+        },
+        "r": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "ellipseMark": {
+      "type": "object",
+      "required": [
+        "shape",
+        "rx",
+        "ry"
+      ],
+      "properties": {
+        "shape": {
+          "const": "ellipse"
+        },
+        "rx": {
+          "type": "number",
+          "minimum": 0
+        },
+        "ry": {
+          "type": "number",
+          "minimum": 0
+        },
+        "rotation": {
+          "type": "number",
+          "description": "Degrees, clockwise on screen (SVG convention)."
+        }
+      }
+    },
+    "rectMark": {
+      "type": "object",
+      "required": [
+        "shape",
+        "w",
+        "h"
+      ],
+      "properties": {
+        "shape": {
+          "const": "rect"
+        },
+        "w": {
+          "type": "number",
+          "minimum": 0
+        },
+        "h": {
+          "type": "number",
+          "minimum": 0
+        },
+        "corner_radius": {
+          "type": "number",
+          "minimum": 0
+        },
+        "rotation": {
+          "type": "number",
+          "description": "Degrees, clockwise on screen, around the anchor."
+        }
+      }
+    },
+    "polygonMark": {
+      "type": "object",
+      "required": [
+        "shape",
+        "points"
+      ],
+      "properties": {
+        "shape": {
+          "const": "polygon"
+        },
+        "points": {
+          "$ref": "#/$defs/ring"
+        },
+        "holes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ring"
+          }
+        },
+        "relative": {
+          "type": "boolean",
+          "description": "true: points are px offsets from the anchor; false (default): absolute input coordinates."
+        }
+      }
+    },
+    "pathMark": {
+      "type": "object",
+      "required": [
+        "shape",
+        "d"
+      ],
+      "properties": {
+        "shape": {
+          "const": "path"
+        },
+        "d": {
+          "type": "string",
+          "minLength": 1,
+          "description": "SVG path data. Its curves become polygons, true to 0.25 px of the canvas."
+        },
+        "relative": {
+          "type": "boolean",
+          "description": "true: path coordinates are px offsets from the anchor."
+        }
+      }
+    },
+    "iconMark": {
+      "type": "object",
+      "required": [
+        "shape",
+        "w",
+        "h"
+      ],
+      "properties": {
+        "shape": {
+          "const": "icon"
+        },
+        "w": {
+          "type": "number",
+          "minimum": 0
+        },
+        "h": {
+          "type": "number",
+          "minimum": 0
+        },
+        "tip": {
+          "$ref": "#/$defs/point",
+          "description": "Tip position [dx,dy] inside the icon, from its top-left corner. The tip sits on the anchor. Default: bottom-center [w/2, h]."
+        },
+        "silhouette": {
+          "$ref": "#/$defs/ring",
+          "description": "Optional outline, relative to the icon's top-left corner."
+        }
+      }
+    },
+    "svgMark": {
+      "type": "object",
+      "required": [
+        "shape"
+      ],
+      "properties": {
+        "shape": {
+          "const": "from_svg"
+        },
+        "svg_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "selector": {
+          "type": "string",
+          "minLength": 1
         }
       },
-      "allOf": [
+      "oneOf": [
         {
-          "if": {
-            "required": [
-              "shape"
-            ],
-            "properties": {
-              "shape": {
-                "const": "circle"
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "shape": true,
-              "r": {
-                "type": "number",
-                "minimum": 0
-              }
-            }
-          }
+          "required": [
+            "svg_id"
+          ]
         },
         {
-          "if": {
-            "required": [
-              "shape"
-            ],
-            "properties": {
-              "shape": {
-                "const": "ellipse"
-              }
-            }
-          },
-          "then": {
-            "required": [
-              "rx",
-              "ry"
-            ],
-            "properties": {
-              "shape": true,
-              "rx": {
-                "type": "number",
-                "minimum": 0
-              },
-              "ry": {
-                "type": "number",
-                "minimum": 0
-              },
-              "rotation": {
-                "type": "number",
-                "description": "Degrees, clockwise on screen (SVG convention)."
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "required": [
-              "shape"
-            ],
-            "properties": {
-              "shape": {
-                "const": "rect"
-              }
-            }
-          },
-          "then": {
-            "required": [
-              "w",
-              "h"
-            ],
-            "properties": {
-              "shape": true,
-              "w": {
-                "type": "number",
-                "minimum": 0
-              },
-              "h": {
-                "type": "number",
-                "minimum": 0
-              },
-              "corner_radius": {
-                "type": "number",
-                "minimum": 0
-              },
-              "rotation": {
-                "type": "number",
-                "description": "Degrees, clockwise on screen, around the anchor."
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "required": [
-              "shape"
-            ],
-            "properties": {
-              "shape": {
-                "const": "polygon"
-              }
-            }
-          },
-          "then": {
-            "required": [
-              "points"
-            ],
-            "properties": {
-              "shape": true,
-              "points": {
-                "$ref": "#/$defs/ring"
-              },
-              "holes": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/$defs/ring"
-                }
-              },
-              "relative": {
-                "type": "boolean",
-                "description": "true: points are px offsets from the anchor; false (default): absolute input coordinates."
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "required": [
-              "shape"
-            ],
-            "properties": {
-              "shape": {
-                "const": "path"
-              }
-            }
-          },
-          "then": {
-            "required": [
-              "d"
-            ],
-            "properties": {
-              "shape": true,
-              "d": {
-                "type": "string",
-                "minLength": 1,
-                "description": "SVG path data, flattened with 0.25 px tolerance."
-              },
-              "relative": {
-                "type": "boolean",
-                "description": "true: path coordinates are px offsets from the anchor."
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "required": [
-              "shape"
-            ],
-            "properties": {
-              "shape": {
-                "const": "icon"
-              }
-            }
-          },
-          "then": {
-            "required": [
-              "w",
-              "h"
-            ],
-            "properties": {
-              "shape": true,
-              "w": {
-                "type": "number",
-                "minimum": 0
-              },
-              "h": {
-                "type": "number",
-                "minimum": 0
-              },
-              "tip": {
-                "$ref": "#/$defs/point",
-                "description": "Tip position [dx,dy] inside the icon, from its top-left corner. The tip sits on the anchor. Default: bottom-center [w/2, h]."
-              },
-              "silhouette": {
-                "$ref": "#/$defs/ring",
-                "description": "Optional outline, relative to the icon's top-left corner."
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "required": [
-              "shape"
-            ],
-            "properties": {
-              "shape": {
-                "const": "from_svg"
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "shape": true,
-              "svg_id": {
-                "type": "string",
-                "minLength": 1
-              },
-              "selector": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "oneOf": [
-              {
-                "required": [
-                  "svg_id"
-                ]
-              },
-              {
-                "required": [
-                  "selector"
-                ]
-              }
-            ]
-          }
+          "required": [
+            "selector"
+          ]
         }
       ]
     },

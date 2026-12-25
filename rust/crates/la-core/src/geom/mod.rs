@@ -294,6 +294,12 @@ impl Affine {
     pub fn is_identity(&self) -> bool {
         *self == Affine::IDENTITY
     }
+    /// How much the map enlarges at most: its largest singular value.
+    pub fn max_scale(&self) -> f64 {
+        let [a, b, c, d, ..] = self.0;
+        let (p, q, r) = (a * a + b * b, c * c + d * d, a * c + b * d);
+        (0.5 * (p + q + ((p - q) * (p - q) + 4.0 * r * r).sqrt())).sqrt()
+    }
 }
 
 /// Screen direction for an angle in degrees (counter-clockwise on screen, 0 = right).
@@ -377,6 +383,11 @@ pub fn seg_len_in_rect(a: P, b: P, r: &Rect) -> f64 {
         Some((t0, t1)) => (t1 - t0) * a.dist(b),
         None => 0.0,
     }
+}
+
+/// The part of the segment `ab` inside `r`.
+pub fn seg_in_rect(a: P, b: P, r: &Rect) -> Option<(P, P)> {
+    clip_seg_rect(a, b, r).map(|(t0, t1)| (a.lerp(b, t0), a.lerp(b, t1)))
 }
 
 /// Liang–Barsky clipping: the parameter interval of `ab` inside `r`.

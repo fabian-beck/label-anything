@@ -25,7 +25,8 @@ def problem(items, width=200, height=100, padding=4, **kw):
 
 
 def placed(iid, x, y, w=30, h=10, side="top-right", model="adjacent", **kw):
-    p = {"id": iid, "placed": True, "box": {"x": x, "y": y, "w": w, "h": h}, "anchor_side": side, "model": model}
+    p = {"id": iid, "placed": True, "box": {"x": x, "y": y, "w": w, "h": h}, "anchor": [x, y + h], "anchor_side": side,
+         "model": model, "leader": None}
     p.update(kw)
     return p
 

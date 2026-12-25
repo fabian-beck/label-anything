@@ -5,22 +5,45 @@
  * @module
  */
 
-import { Cand, KEEP_BOX, type KeepFn, Kind, Leader, SIDE_DISTANT } from "./candidates.js";
+import { Cand, KEEP_BOX, type KeepFn, Kind, Leader, SIDE_DISTANT, startReach } from "./candidates.js";
 import { Evaluator, crowded } from "./cost.js";
 import { BasicEnv } from "./env.js";
-import { EPS, P, Rect, dirOf, distPointSeg, segIntersects, segSegDistXY } from "./geom/index.js";
+import { EPS, P, Rect, dirOf, distPointSeg, segCrossProper, segIntersects } from "./geom/index.js";
+import type { Shape } from "./geom/shape.js";
 import type { Variant } from "./labels.js";
-import { clampf, cmpF64, len2d, maxf, minf, signEps } from "./math.js";
+import { cmpF64, len2d, maxf, minf, signEps } from "./math.js";
 import { Attach, Effort, type Item, LeaderStyle, type Model, Port, type Pos, posAngularIndex, posDir } from "./model/index.js";
 import type { Obstacles } from "./obstacles.js";
 import { IdList } from "./spatial.js";
 
 /** Leader start on the item for a leader toward `toward` (boundary + gap, center or tip). */
 export function leaderStart(model: Model, item: Item, toward: P): P {
+  if (item.bare) return item.shape.reference();
+  return startAt(model, item.shape, item.tip, item.len.anchorGap, toward);
+}
+
+/** {@link leaderStart} at a mark, `gap` outside it. */
+function startAt(model: Model, mark: Shape, tip: boolean, gap: number, toward: P): P {
   LS[0] = toward.x;
   LS[1] = toward.y;
-  if (leaderStartIn(model, item)) return item.shape.reference();
+  if (leaderStartIn(model, mark, tip, gap)) return mark.reference();
   return new P(LS[0]!, LS[1]!);
+}
+
+/**
+ * The leaders of a group's distant label at `rect`: one per member, from its mark straight to
+ * the nearest point of the label (spec §7). They follow from the box alone, so that a warm
+ * start gives the same.
+ */
+export function memberLeaders(model: Model, item: Item, v: Variant, rect: Rect): Leader[] {
+  return model.groupMembers(item.index).map((mi) => {
+    const [, mark, tip] = model.leaderMark(item.index, mi);
+    const toward = v.closestPoint(rect, mark.reference());
+    const s0 = startAt(model, mark, tip, model.items[mi]!.len.anchorGap, toward);
+    const l = new Leader([s0, v.closestPoint(rect, s0)], model.leaders.style);
+    l.member = mi;
+    return l;
+  });
 }
 
 /**
@@ -36,14 +59,14 @@ export function ringStart(model: Model, item: Item, d: P): P {
 const LS = new Float64Array(2);
 
 /**
- * {@link leaderStart} toward the point in {@link LS}, which it replaces by the start (the
+ * {@link startAt} toward the point in {@link LS}, which it replaces by the start (the
  * same operations, without allocating or passing coordinates as arguments). Returns true
- * when the start is the item's reference point.
+ * when the start is the mark's reference point.
  */
-function leaderStartIn(model: Model, item: Item): boolean {
+function leaderStartIn(model: Model, mark: Shape, tip: boolean, gap: number): boolean {
   const attach = model.leaders.attach;
-  const refp = item.shape.reference();
-  if ((attach === Attach.Boundary || (attach === Attach.Auto && !item.tip)) && !item.bare) {
+  const refp = mark.reference();
+  if (attach === Attach.Boundary || (attach === Attach.Auto && !tip)) {
     // d = (toward - refp).norm()
     const vx = LS[0]! - refp.x;
     const vy = LS[1]! - refp.y;
@@ -54,13 +77,18 @@ function leaderStartIn(model: Model, item: Item): boolean {
       // boundary_point(d) + d * anchor_gap
       LS[0] = dx;
       LS[1] = dy;
-      item.shape.boundaryPointIn(LS);
-      const gap = item.len.anchorGap;
+      mark.boundaryPointIn(LS);
       LS[0] = LS[0]! + dx * gap;
       LS[1] = LS[1]! + dy * gap;
       return false;
     }
   }
+  return referenceIn(mark);
+}
+
+/** The reference point of a mark as the start in {@link LS}. */
+function referenceIn(mark: Shape): true {
+  const refp = mark.reference();
   LS[0] = refp.x;
   LS[1] = refp.y;
   return true;
@@ -112,7 +140,8 @@ export class Stubs {
  * (`anchor_gap` outside its boundary, or the tip of an icon mark) to the box side facing it,
  * which it meets at a right angle: a left or right side in its middle (the box centered on
  * the mark's reference point vertically), a top or bottom side within its middle half. Null
- * when the box is not beside, above or below the mark's reference point in that way.
+ * when the box is not beside, above or below the mark's reference point in that way, or the
+ * mark not in its direction.
  */
 export function stubLeader(item: Item, r: Rect): Leader | null {
   const refp = item.shape.reference();
@@ -137,6 +166,7 @@ export function stubLeader(item: Item, r: Rect): Leader | null {
     return null;
   }
   const start = item.tip ? refp : item.shape.boundaryPoint(d).add(d.mul(item.len.anchorGap));
+  if (Math.abs(start.sub(refp).cross(d)) > EPS) return null;
   const l = new Leader([start, port], LeaderStyle.Straight);
   l.stub = true;
   return l;
@@ -146,29 +176,30 @@ export function stubLeader(item: Item, r: Rect): Leader | null {
 const AC = new Float64Array(2);
 
 /**
- * Center of a label of half size (hw, hh) placed so that its port side faces direction
- * `(dx, dy)` at `(tx, ty)` (Rust `attach_label`; the port is `t` itself), into {@link AC}.
+ * Center of a label of variant `v` placed so that its port side faces direction `(dx, dy)`
+ * at `(tx, ty)` (Rust `attach_label`; the port is `t` itself), into {@link AC}.
  */
-function attachCenter(tx: number, ty: number, dx: number, dy: number, hw: number, hh: number, port: Port): void {
-  const sx = signEps(dx, 1e-9);
-  const sy = signEps(dy, 1e-9);
+function attachCenter(tx: number, ty: number, dx: number, dy: number, v: Variant, port: Port): void {
   if (port === Port.SideCenter || port === Port.Baseline) {
     if (Math.abs(dx) >= Math.abs(dy) * 0.999) {
-      AC[0] = tx + sx * hw;
+      AC[0] = tx + signEps(dx, 1e-9) * (v.w * 0.5);
       AC[1] = ty;
     } else {
       AC[0] = tx;
-      AC[1] = ty + sy * hh;
+      AC[1] = ty + signEps(dy, 1e-9) * (v.h * 0.5);
     }
     return;
   }
-  AC[0] = tx + sx * hw;
-  AC[1] = ty + sy * hh;
+  v.fromPort(dx, dy, AC);
+  AC[0] = tx + AC[0]!;
+  AC[1] = ty + AC[1]!;
 }
 
 /** The box `[x0, y0, x1, y1]` of {@link attachCenter} for a leader that ends at `(tx, ty)` in direction `d`. */
-export function attachLabel(tx: number, ty: number, d: P, hw: number, hh: number, port: Port, out: Float64Array): void {
-  attachCenter(tx, ty, d.x, d.y, hw, hh, port);
+export function attachLabel(tx: number, ty: number, d: P, v: Variant, port: Port, out: Float64Array): void {
+  attachCenter(tx, ty, d.x, d.y, v, port);
+  const hw = v.w * 0.5;
+  const hh = v.h * 0.5;
   out[0] = AC[0]! - hw;
   out[1] = AC[1]! - hh;
   out[2] = AC[0]! + hw;
@@ -338,18 +369,8 @@ export function distant(
       l.underline = [p, new P(far, p.y)];
     }
     const c = new Cand(it, vi, v.level, Kind.Distant, SIDE_DISTANT, 8 + ring * 0.5, rect);
-    const members = model.groupMembers(item.index);
-    if (members.length >= 2) {
-      // fan leaders: one per member, all ending at the label's port
-      const portPt = l.port;
-      for (const mi of members) {
-        const mem = model.items[mi]!;
-        const s0 = leaderStart(model, mem, portPt);
-        const fl = new Leader([s0, rect.closestPoint(s0)], style);
-        fl.member = mi;
-        c.leaders.push(fl);
-      }
-    } else c.leaders = [l];
+    c.leaders = memberLeaders(model, item, v, rect);
+    if (c.leaders.length === 0) c.leaders = [l];
     out.push(c);
   };
   const ref = item.shape.reference();
@@ -362,7 +383,7 @@ export function distant(
     // only built for kept candidates
     LS[0] = ref.x + dx;
     LS[1] = ref.y + dy;
-    const startAtRef = leaderStartIn(model, item);
+    const startAtRef = item.bare ? referenceIn(item.shape) : leaderStartIn(model, item.shape, item.tip, len.anchorGap);
     const sx0 = LS[0]!;
     const sy0 = LS[1]!;
     const from = model.startsInside(item) ? ringStart(model, item, d) : null;
@@ -411,7 +432,7 @@ export function distant(
           break;
         }
         case LeaderStyle.Orthogonal: {
-          attachCenter(tx, ty, dx, dy, hw, hh, Port.SideCenter);
+          attachCenter(tx, ty, dx, dy, v, Port.SideCenter);
           const cx = AC[0]!;
           const cy = AC[1]!;
           kb[0] = cx - hw;
@@ -431,7 +452,7 @@ export function distant(
           break;
         }
         case LeaderStyle.Curved: {
-          attachCenter(tx, ty, dx, dy, hw, hh, port);
+          attachCenter(tx, ty, dx, dy, v, port);
           const cx = AC[0]!;
           const cy = AC[1]!;
           kb[0] = cx - hw;
@@ -441,9 +462,9 @@ export function distant(
           if (!keep(vi)) continue;
           start ??= startAtRef ? ref : new P(sx0, sy0);
           const rect = new Rect(cx - hw, cy - hh, cx + hw, cy + hh);
-          const p0 = rect.closestPoint(start);
+          const p0 = v.closestPoint(rect, start);
           const s0 = leaderStart(model, item, p0);
-          const portPt = rect.closestPoint(s0);
+          const portPt = v.closestPoint(rect, s0);
           // straight and two bows; the flattened curve is the collision geometry
           for (const bow of BOWS) {
             const pts = curvePoints(s0, portPt, bow);
@@ -451,10 +472,11 @@ export function distant(
             const before = out.length;
             push(rect, pts, k, false);
             if (out.length > before) {
-              const l = out[out.length - 1]!.leaders[0];
-              if (l !== undefined) {
-                l.curve = [s0, ctrl, portPt];
-                l.bends = 0;
+              const ls = out[out.length - 1]!.leaders;
+              // (the leaders of a group's label are straight)
+              if (ls.length === 1) {
+                ls[0]!.curve = [s0, ctrl, portPt];
+                ls[0]!.bends = 0;
               }
             }
           }
@@ -472,7 +494,7 @@ export function distant(
             x1 = b.x1;
             y1 = b.y1;
           } else {
-            attachCenter(tx, ty, dx, dy, hw, hh, port);
+            attachCenter(tx, ty, dx, dy, v, port);
             const cx = AC[0]!;
             const cy = AC[1]!;
             x0 = cx - hw;
@@ -487,14 +509,8 @@ export function distant(
           if (!keep(vi)) continue;
           const rect = new Rect(x0, y0, x1, y1);
           if (style === LeaderStyle.Straight && port === Port.Nearest) {
-            // port = rect.closest_point(start); s0 = leader_start(port);
-            // port = rect.closest_point(s0)
-            LS[0] = clampf(sx0, x0, x1);
-            LS[1] = clampf(sy0, y0, y1);
-            const s0AtRef = leaderStartIn(model, item);
-            const s0x = LS[0]!;
-            const s0y = LS[1]!;
-            push(rect, [s0AtRef ? ref : new P(s0x, s0y), new P(clampf(s0x, x0, x1), clampf(s0y, y0, y1))], k, false);
+            const s0 = leaderStart(model, item, v.closestPoint(rect, new P(sx0, sy0)));
+            push(rect, [s0, v.closestPoint(rect, s0)], k, false);
           } else {
             start ??= startAtRef ? ref : new P(sx0, sy0);
             push(rect, [start, new P(tx, ty)], k, under !== null);
@@ -519,7 +535,7 @@ export function distant(
       // baseline: the side edge facing the item, at the underline's height
       const portPt = baseline
         ? new P(start0.x <= seed.x ? rect.x0 : rect.x1, rect.y0 + under)
-        : rect.closestPoint(start0);
+        : v.closestPoint(rect, start0);
       const start = leaderStart(model, item, portPt);
       let pts: P[];
       if (style === LeaderStyle.Orthogonal) {
@@ -666,19 +682,49 @@ export interface Spacing {
   cosMin: number;
   /** The space two labels keep: the larger of the two items' label gaps (spacing, at least margin). */
   gap: number;
+  /** The {@link roots} of the leaders of every item. */
+  roots: readonly (readonly [Root, Root])[];
+}
+
+function rootOf(sp: Spacing, c: Cand, l: Leader): Root {
+  return l.member === null ? sp.roots[c.item]![0] : sp.roots[l.member]![1];
 }
 
 /**
- * Whether two leaders of different labels conflict when `avoid.leader.leaders` is hard
- * (spec §7): a segment of one intersects a segment of the other, or the leaders come
- * closer than `clr` anywhere except where both start (leaders of neighbouring marks
- * start close together).
+ * Where a leader leads from: the reference point of its mark, and how far outside the mark it
+ * starts (`leaders.anchor_gap`), unless it starts at that point.
  */
-export function leadersConflict(a: Leader, b: Leader, clr: number): boolean {
-  // a's box grown by clr touches b's
-  const ab = a.bbox();
-  const bb = b.bbox();
-  if (!(ab.x0 - clr <= bb.x1 && bb.x0 <= ab.x1 + clr && ab.y0 - clr <= bb.y1 && bb.y0 <= ab.y1 + clr)) return false;
+export interface Root {
+  at: P;
+  gap: number;
+}
+
+/**
+ * The roots of the leaders of item `i`: of its own ones, and of the one that the label of its
+ * group has to it.
+ */
+export function roots(model: Model, i: number): readonly [Root, Root] {
+  const gap = model.items[i]!.len.anchorGap;
+  return [
+    { at: model.leaderMark(i, null)[1].reference(), gap },
+    { at: model.leaderMark(i, i)[1].reference(), gap },
+  ];
+}
+
+/** Whether leader `l` passes between leader `a`, with the root `ra`, and its mark. */
+function cutsOff(l: Leader, a: Leader, ra: Root): boolean {
+  const s = a.pts[0]!;
+  const e = s.add(ra.at.sub(s).norm().mul(ra.gap));
+  const n = l.segCount();
+  for (let k = 0; k < n; k++) if (segCrossProper(s, e, l.segA(k), l.segB(k))) return true;
+  return false;
+}
+
+/**
+ * Whether the leaders `a` and `b` with the roots `ra` and `rb` cross: a segment of one
+ * intersects a segment of the other, or passes between the other and its mark.
+ */
+function crossing(a: Leader, b: Leader, ra: Root, rb: Root): boolean {
   const na = a.segCount();
   const nb = b.segCount();
   for (let i = 0; i < na; i++) {
@@ -686,39 +732,35 @@ export function leadersConflict(a: Leader, b: Leader, clr: number): boolean {
     const q = a.segB(i);
     for (let k = 0; k < nb; k++) if (segIntersects(p, q, b.segA(k), b.segB(k))) return true;
   }
-  return clr > 0 && (vertexNear(a, b, clr) || vertexNear(b, a, clr));
+  return cutsOff(b, a, ra) || cutsOff(a, b, rb);
 }
 
 /**
- * Whether a leader segment of `a` intersects one of `b` (`seg_intersects`): a crossing,
- * whatever the policy on crossings.
+ * Whether two leaders of different labels conflict when `avoid.leader.leaders` is hard
+ * (spec §7): they cross, or come closer than `clr` anywhere except where both start, at most
+ * `near` apart (leaders of neighbouring marks start close together).
  */
-export function leadersCross(a: Cand, b: Cand): boolean {
-  for (const la of a.leaders) {
-    const n = la.segCount();
-    for (let k = 0; k < n; k++) {
-      const p = la.segA(k);
-      const q = la.segB(k);
-      for (const lb of b.leaders) {
-        const m = lb.segCount();
-        for (let t = 0; t < m; t++) {
-          const r = lb.segA(t);
-          const u = lb.segB(t);
-          if (segSegDistXY(p.x, p.y, q.x, q.y, r.x, r.y, u.x, u.y) <= EPS) return true;
-        }
-      }
-    }
-  }
-  return false;
+export function leadersConflict(a: Leader, b: Leader, ra: Root, rb: Root, clr: number, near: number): boolean {
+  // a's box grown by the largest distance that counts touches b's
+  const g = maxf(clr, maxf(ra.gap, rb.gap));
+  const ab = a.bbox();
+  const bb = b.bbox();
+  if (!(ab.x0 - g <= bb.x1 && bb.x0 <= ab.x1 + g && ab.y0 - g <= bb.y1 && bb.y0 <= ab.y1 + g)) return false;
+  return crossing(a, b, ra, rb) || (clr > 0 && (vertexNear(a, b, clr, near) || vertexNear(b, a, clr, near)));
+}
+
+/** Whether a leader of `a` crosses one of `b`, whatever the policy on crossings. */
+export function leadersCross(a: Cand, b: Cand, sp: Spacing): boolean {
+  return a.leaders.some((la) => b.leaders.some((lb) => crossing(la, lb, rootOf(sp, a, la), rootOf(sp, b, lb))));
 }
 
 /**
- * A vertex of `a` closer than `clr` to `b`, except `a`'s start when `b` starts within `clr`
+ * A vertex of `a` closer than `clr` to `b`, except `a`'s start when `b` starts within `near`
  * of it (leaders of neighbouring marks start close together; if they stay close, their
  * other vertices come close too). Leaders that do not intersect are closest at a vertex of
  * one of them.
  */
-function vertexNear(a: Leader, b: Leader, clr: number): boolean {
+function vertexNear(a: Leader, b: Leader, clr: number, near: number): boolean {
   if (b.pts.length === 0) return false;
   const b0 = b.pts[0]!;
   const nb = b.segCount();
@@ -727,7 +769,7 @@ function vertexNear(a: Leader, b: Leader, clr: number): boolean {
     const p = k < a.pts.length ? a.pts[k]! : a.underline![k - a.pts.length]!;
     let d = Infinity;
     for (let s = 0; s < nb; s++) d = minf(d, distPointSeg(p, b.segA(s), b.segB(s)));
-    if (d < clr - EPS && !(k === 0 && p.dist(b0) <= clr)) return true;
+    if (d < clr - EPS && !(k === 0 && p.dist(b0) <= near)) return true;
   }
   return false;
 }
@@ -754,9 +796,10 @@ export function leadersParallel(a: Leader, b: Leader, near: number, cosMin: numb
  */
 export function candLeadersConflict(a: Cand, b: Cand, sp: Spacing): boolean {
   const angle = a.kind === Kind.Distant && b.kind === Kind.Distant;
+  const near = sp.clr * minf(startReach(a.kind), startReach(b.kind));
   for (const la of a.leaders) {
     for (const lb of b.leaders) {
-      if (leadersConflict(la, lb, sp.clr) || (angle && leadersParallel(la, lb, sp.near, sp.cosMin))) return true;
+      if (leadersConflict(la, lb, rootOf(sp, a, la), rootOf(sp, b, lb), sp.clr, near) || (angle && leadersParallel(la, lb, sp.near, sp.cosMin))) return true;
     }
   }
   return false;

@@ -1,18 +1,17 @@
 """Leaders and leader styles (docs/tutorials/leaders.md): the same dense cluster with every
 leader style and with boundary labels, plus reading leaders from the result."""
 
-import json
 from pathlib import Path
 
+# --8<-- [start:styles]
+import json
 import label_anything as la
 
-# the cluster and the unlabeled dots of the tutorial problems
-cluster = json.loads(Path("../problems/leaders-straight.json").read_text())
+# the problem above
+cluster = json.load(open("../problems/leaders-straight.json", "rb"))
 names = [it["id"] for it in cluster["items"]]
 anchors = [(it["anchor"]["x"], it["anchor"]["y"]) for it in cluster["items"]]
 dots = cluster["obstacles"]["vector"][0]["points"]
-
-# --8<-- [start:styles]
 common = dict(
     ids=names, canvas=(480, 300), mark=la.Mark.circle(3),
     vector=[{"class": "points", "r": 2, "points": dots}],

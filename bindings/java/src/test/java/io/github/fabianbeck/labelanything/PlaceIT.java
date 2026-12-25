@@ -6,14 +6,21 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.fabianbeck.labelanything.json.Json;
+import java.lang.module.ModuleDescriptor;
+import java.lang.module.ModuleFinder;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -38,6 +45,36 @@ class PlaceIT {
         LabelAnything.backend());
     for (NativeBackend b : TestSupport.allBackends()) {
       assertEquals(LabelAnything.version(), b.version(), b.name());
+    }
+  }
+
+  @Test
+  void theJarIsAModule() throws Exception {
+    Path jar = Path.of(LabelAnything.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+    String name = LabelAnything.class.getPackageName();
+    ModuleDescriptor module = ModuleFinder.of(jar).find(name).orElseThrow().descriptor();
+    assertFalse(module.isAutomatic()); // jlink takes no automatic modules
+    assertEquals(Set.of(name, Json.class.getPackageName()),
+        module.exports().stream().map(ModuleDescriptor.Exports::source).collect(Collectors.toSet()));
+  }
+
+  @Test
+  void aLibraryThatDoesNotLoadSaysWhatItNeeds() {
+    LabelAnythingException e = assertThrows(LabelAnythingException.class,
+        () -> new JniBackend(tmp.resolve(NativeLibrary.fileName())));
+    assertTrue(e.getMessage().contains("noexec"), e.getMessage());
+  }
+
+  /** As in an application server whose applications each bring the JAR. */
+  @Test
+  void everyClassLoaderCanUseTheSameLibraryFile() throws Exception {
+    URL jar = LabelAnything.class.getProtectionDomain().getCodeSource().getLocation();
+    System.setProperty(NativeLibrary.PATH_PROPERTY, NativeLibrary.path().toString());
+    try (var app = new URLClassLoader(new URL[] {jar}, ClassLoader.getPlatformClassLoader())) {
+      assertEquals(LabelAnything.backend(), app.loadClass(LabelAnything.class.getName())
+          .getMethod("backend").invoke(null));
+    } finally {
+      System.clearProperty(NativeLibrary.PATH_PROPERTY);
     }
   }
 
@@ -115,6 +152,57 @@ class PlaceIT {
     String svg = LabelAnything.renderSvg(problem, r);
     assertTrue(svg.contains("<svg") && svg.contains("</svg>"), svg.substring(0, 40));
     assertTrue(LabelAnything.validate(problem).valid());
+  }
+
+  @Test
+  void whatDrawingNeedsIsTyped() {
+    LabelResult r = LabelAnything.place(LabelProblem.builder()
+        .canvas(400, 200).fontSize(10).labelPadding(2)
+        .item("text", 100, 100, Label.text("Paris\nii"))
+        .item("parts", 300, 100, Label.composite(Label.icon(12, 10),
+            Label.text("Order").font(Font.of("default").bold()),
+            Label.text("Service").size(50, 14)).gap(3))
+        .build());
+    LabelPlacement text = r.placement("text").orElseThrow();
+    LabelText layout = text.textLayout();
+    assertEquals(List.of(), text.parts());
+    assertEquals(List.of("Paris", "ii"), layout.lines());
+    assertEquals(Label.Align.CENTER, layout.align());
+    assertEquals(2, layout.xOffsets().get(0), 1e-9); // the widest line starts at the padding
+    assertTrue(layout.xOffsets().get(1) > 5, layout.toString());
+    assertEquals(12, layout.baselineOffsets().get(1) - layout.baselineOffsets().get(0), 1e-9);
+    assertEquals(List.of("default", 400, 10.0),
+        List.of(layout.fontFamily(), layout.fontWeight(), layout.fontSize()));
+
+    LabelPlacement row = r.placement("parts").orElseThrow();
+    assertNull(row.textLayout());
+    assertEquals(List.of(LabelPart.Type.ICON, LabelPart.Type.TEXT, LabelPart.Type.TEXT),
+        row.parts().stream().map(LabelPart::type).toList());
+    LabelPart icon = row.parts().get(0);
+    assertNull(icon.textLayout());
+    assertEquals(row.box().x() + 2, icon.box().x(), 1e-9);
+    assertEquals(12, icon.box().w(), 1e-9);
+    assertEquals(700, row.parts().get(1).textLayout().fontWeight());
+    LabelPart sized = row.parts().get(2);
+    assertEquals(List.of("Service"), sized.textLayout().lines());
+    assertEquals(50, sized.box().w(), 1e-9);
+  }
+
+  @Test
+  void placementsAreFoundById() {
+    LabelResult r = LabelAnything.place(LabelProblem.builder().canvas(300, 100)
+        .item("b", 50, 50, Label.text("Beta")).item("a", 150, 50, Label.text("Alpha"))
+        .item(null, 250, 50, Label.text("Gamma")).build());
+    assertEquals(List.of("b", "a", "2"), List.copyOf(r.byId().keySet()));
+    r.byId().forEach((id, p) -> assertEquals(p, r.placement(id).orElseThrow()));
+  }
+
+  @Test
+  void aBlankTextIsNoLabel() {
+    LabelResult r = LabelAnything.place(LabelProblem.builder().canvas(200, 100)
+        .item("a", 50, 50, Label.text("Alpha")).item("b", 150, 50, Label.text(" ")).build());
+    assertEquals(Reason.NO_LABEL, r.placement("b").orElseThrow().reason());
+    assertEquals(1, r.stats().total());
   }
 
   @Test

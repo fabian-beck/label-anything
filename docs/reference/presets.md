@@ -29,9 +29,9 @@ labels, every label may go on a leader.
 
 ## scatter
 
-Points, lines and ink cost a label the same, because an image of a chart does not tell which
-of its ink is points. If pale areas keep labels away, lower the weight of ink:
-`{"avoid": {"label": {"ink": 0.1}}}`.
+Points and ink cost a label the same, because an image of a chart does not tell which of its
+ink is points. Lines cost more: even a thin one strikes a whole name through. If pale areas keep
+labels away, lower the weight of ink: `{"avoid": {"label": {"ink": 0.1}}}`.
 
 ```json
 {
@@ -41,9 +41,9 @@ of its ink is points. If pale areas keep labels away, lower the weight of ink:
 
 ## map
 
-Labels go next to their dots, top right first. The label of an important place may cover the
-dots of less important ones, which then stay unlabeled (`lower_items`,
-[avoidance](avoidance.md#choosing-values)). To keep every dot visible, set
+Labels go next to their dots, top right first. Where the label of an important place finds no
+other place, it may cover the dots of less important ones, which then stay unlabeled
+(`lower_items`, [avoidance](avoidance.md#choosing-values)). To keep every dot visible, set
 `{"avoid": {"label": {"lower_items": "hard"}}}`.
 
 ```json
@@ -54,11 +54,12 @@ dots of less important ones, which then stay unlabeled (`lower_items`,
 
 ## graph
 
-Labels go inside large nodes, else beside them. Edges are soft obstacles (`lines`).
+Labels go inside large nodes, else beside them. Edges are soft obstacles (`lines`). The label
+of an edge turns with it up to 45°; beside a steeper one it stays upright.
 
 ```json
 {
-  --8<-- "spec/presets/graph.json:5:17"
+  --8<-- "spec/presets/graph.json:5:18"
 }
 ```
 
@@ -100,7 +101,7 @@ matches decides ([class rules](../tutorials/svg-background.md#class-rules)).
 
     ```json
     [
-      --8<-- "spec/presets/graph.json:20:23"
+      --8<-- "spec/presets/graph.json:21:24"
     ]
     ```
 

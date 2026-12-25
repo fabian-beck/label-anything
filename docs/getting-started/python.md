@@ -45,8 +45,9 @@ shows the anchors, obstacles and labels.
 
 ## Label a matplotlib chart {#matplotlib}
 
-`label_points` labels points of a finished figure. Everything already drawn is an
-obstacle:
+`label_points` labels points of a finished figure, and the labels avoid what is already
+drawn. The example reads `points.csv` from
+[`examples/tutorials/data`](gh:examples/tutorials/data):
 
 ```python
 --8<-- "examples/tutorials/python/helpers_matplotlib.py:matplotlib"
@@ -55,7 +56,8 @@ obstacle:
 ![Scatter plot with its 15 most outlying points labeled](../assets/figures/matplotlib.png){ width="560" }
 
 Call it once the size, layout, axis limits and legends of the figure are final. A label
-that does not fit is omitted.
+that does not fit is omitted. A label that finds no other place may cover points that are less
+important; `avoid={"lower_items": "hard"}` keeps every point in view.
 
 ## Next
 

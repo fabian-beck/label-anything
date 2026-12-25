@@ -37,10 +37,7 @@ type Foreign = (c: P) => number | null;
 class Frame {
   readonly hw: number;
   readonly hh: number;
-  /**
-   * The polygon's bounding box; in a window only as far as labels that touch the working
-   * extent can meet it.
-   */
+  /** The polygon's bounding box. */
   readonly bb: Rect;
   /** Half the diagonal of the box all centers lie in: the scale of a label's distance from the pole. */
   readonly radius: number;
@@ -50,19 +47,13 @@ class Frame {
     readonly item: Item,
     readonly area: Area,
     v: Variant,
-    view: Rect | null,
   ) {
     this.hw = v.w * 0.5;
     this.hh = v.h * 0.5;
     const o = item.len.offset;
-    const all = area.shape.bbox();
-    if (view === null) this.bb = all;
-    else {
-      const gx = v.w + o + 1;
-      const gy = v.h + o + 1;
-      this.bb = all.intersection(new Rect(view.x0 - gx, view.y0 - gy, view.x1 + gx, view.y1 + gy));
-    }
-    this.radius = 0.5 * len2d(all.w() + v.w + 2 * o, all.h() + v.h + 2 * o);
+    const bb = area.shape.bbox();
+    this.bb = bb;
+    this.radius = 0.5 * len2d(bb.w() + v.w + 2 * o, bb.h() + v.h + 2 * o);
     this.rings = area.shape.kind === "polygon" ? area.shape.poly.rings.list : [];
   }
 
@@ -195,11 +186,6 @@ class Frame {
   beside(step: number, foreign: Foreign): [P, number][] {
     const { bb, hw, hh } = this;
     const o = this.item.len.offset;
-    const all = this.area.shape.bbox();
-    // (in a window: the polygon cut to `bb`, which the labels that touch the working extent
-    // see as the whole one)
-    const whole = bb.x0 === all.x0 && bb.y0 === all.y0 && bb.x1 === all.x1 && bb.y1 === all.y1;
-    const rings = whole ? this.rings : this.rings.map((r) => polygon.clipRing(r, bb));
     const pole = this.area.pole;
     // [center, lack, share in other regions]
     const best: ([P, number, number] | null)[] = new Array<null>(12).fill(null);
@@ -213,7 +199,7 @@ class Frame {
       const last = toIndex(n);
       for (let k = -1; k <= last; k++) {
         const t = k < 0 ? (upright ? pole.x : pole.y) : lo + ((hi - lo) * k) / n;
-        const e = extent(rings, t - half - o, t + half + o, upright);
+        const e = extent(this.rings, t - half - o, t + half + o, upright);
         if (e === null) continue;
         for (let side = 0; side < 2; side++) {
           const u = side === 0 ? e[0] - o - across : e[1] + o + across;
@@ -278,8 +264,8 @@ function extent(rings: readonly (readonly P[])[], a: number, b: number, upright:
 export function outsidePlaces(model: Model, obs: Obstacles, item: Item, vi: number, v: Variant, out: Cand[]): void {
   const area = item.area;
   if (area === null) return;
-  const view = model.areaView();
-  const f = new Frame(item, area, v, view);
+  const { view } = item;
+  const f = new Frame(item, area.part ?? area, v);
   const bb = f.bb;
   if (bb.isEmpty()) return;
   const step = maxf(maxf(f.hh, 4), Math.sqrt(((bb.w() + v.w) * (bb.h() + v.h)) / SAMPLES));
@@ -304,7 +290,7 @@ export function outsidePlaces(model: Model, obs: Obstacles, item: Item, vi: numb
 export function warmOutside(model: Model, obs: Obstacles, item: Item, vi: number, v: Variant, rect: Rect): Cand | null {
   const area = item.area;
   if (area === null) return null;
-  const f = new Frame(item, area, v, null);
+  const f = new Frame(item, area, v);
   const c = rect.center();
   const own = f.own(c);
   if (!(own > 0 || area.shape.distRect(f.rect(c)) <= item.len.offset + 1)) return null;

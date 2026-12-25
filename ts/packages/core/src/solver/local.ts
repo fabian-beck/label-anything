@@ -10,7 +10,7 @@
  * @module
  */
 
-import { Kind } from "../candidates.js";
+import { Kind, inColumn } from "../candidates.js";
 import { envNow, envProgress } from "../env.js";
 import { EPS, Rect } from "../geom/index.js";
 import { cmpF64 } from "../math.js";
@@ -33,6 +33,11 @@ const VISIT_STEPS = 5000;
 const ITEM_STEPS = 10000;
 /** Steps of a visit's attempts that remove a label. */
 const REMOVE_STEPS = 2000;
+/**
+ * With `prefix` omission an item without a label may take this many times as many of each:
+ * every later label depends on it.
+ */
+const PREFIX_SHARE = 10;
 
 /** Steps charged for generating all places of an item (about the time they take). */
 const COMPLETE_STEPS = 1000;
@@ -43,6 +48,11 @@ const COMPLETE_DEPTH = 2;
 /** Labels in the way of a place that may move aside, and how deep such moves nest. */
 const BLOCKERS = 2;
 const DEPTH = 3;
+/**
+ * Labels in the way in an attempt that may remove some: those of a lower tier than the item
+ * visited do not count among the {@link BLOCKERS}.
+ */
+const WAY = 8;
 /** The nesting of an attempt that may remove a label. */
 const REMOVE_DEPTH = 2;
 
@@ -67,7 +77,7 @@ function itemCost(s: Solve, i: number, c: number): number {
 
 /** A place an item may take, with what rejects it: most places looked at never load their candidate. */
 interface Place {
-  /** Its static cost. */
+  /** Its static cost, and that of the marks of less important items it covers. */
   cost: number;
   cand: number;
   leader: boolean;
@@ -104,18 +114,18 @@ interface Item {
   costs: number[];
   ways: number[];
   seen: number;
-  /** It has all its candidates ({@link Solve.complete}). */
+  /** It has all its candidates ({@link Solve.complete}), and those of the whole ladder. */
   complete: boolean;
+  laddered: boolean;
   /** The area of all its places. */
   area: Rect;
   /** The changes up to its last visit, when that found nothing (else -1), and the visit's depth. */
   tried: number;
   triedDepth: number;
-  stepsLeft: number;
+  /** Steps its visits took. */
+  steps: number;
   /** Its label stays: that of a fan, which one move would break up. */
   fixed: boolean;
-  /** In a `keep_with` set, which is placed or omitted as a whole. */
-  kept: boolean;
 }
 
 export class Search {
@@ -146,7 +156,7 @@ export class Search {
   private all = false;
   private chain: Chain = [];
   /** The labels {@link inTheWay} found. */
-  private readonly way = new Int32Array(BLOCKERS);
+  private readonly way = new Int32Array(WAY);
 
   /** A search with at most `stepsLeft` steps in all its runs. */
   constructor(
@@ -170,14 +180,13 @@ export class Search {
       ways: [],
       seen: -1,
       complete: false,
+      laddered: false,
       area: Rect.EMPTY,
       tried: -1,
       triedDepth: 0,
-      stepsLeft: ITEM_STEPS,
+      steps: 0,
       fixed: c >= 0 && s.cands[c]!.kind === Kind.Fan,
-      kept: false,
     }));
-    for (const set of s.pri.sets) for (const i of set) this.items[i]!.kept = true;
     this.reach = s.state.leaderReach(rules) + s.state.marginMax() + 2 * EPS;
   }
 
@@ -203,8 +212,8 @@ export class Search {
         const r = s.reasons[i]!;
         const open = placed
           ? !it.fixed
-          : !it.kept && (r === null || r === Reason.OmittedByPriority || r === Reason.NoFeasibleCandidate);
-        if (open && !this.settled(it, depth)) {
+          : s.pri.setOf[i]! < 0 && (r === null || r === Reason.OmittedByPriority || r === Reason.NoFeasibleCandidate);
+        if (open && !this.settled(s, i, depth)) {
           if (deadlineMs > 0 && envNow(s.env) > deadlineMs) {
             s.timeGuardHit = true;
             return;
@@ -229,7 +238,7 @@ export class Search {
   follow(s: Solve, before: ArrayLike<number>): void {
     this.items.forEach((it, i) => {
       const now = s.state.placed[i]!;
-      it.fixed = now >= 0 && (s.cands[now]!.kind === Kind.Fan || s.cands[now]!.kind === Kind.Boundary);
+      it.fixed = now >= 0 && inColumn(s.cands[now]!.kind);
       if (now !== before[i]) this.note(s, i, before[i]!);
     });
   }
@@ -244,12 +253,18 @@ export class Search {
     }
   }
 
+  /** How many times the usual steps item `i` may take. */
+  private share(s: Solve, i: number): number {
+    return s.model.omission === Omission.Prefix && s.state.placed[i]! < 0 ? PREFIX_SHARE : 1;
+  }
+
   /**
-   * Whether a visit of item `it` would find nothing: nothing changed near its places since
+   * Whether a visit of item `i` would find nothing: nothing changed near its places since
    * a visit as deep.
    */
-  private settled(it: Item, depth: number): boolean {
-    if (it.stepsLeft === 0) return true;
+  private settled(s: Solve, i: number, depth: number): boolean {
+    const it = this.items[i]!;
+    if (it.steps >= ITEM_STEPS * this.share(s, i)) return true;
     if (it.tried < 0 || it.triedDepth < depth) return false;
     return this.nextChange(it.tried, it.area) === this.changes.length;
   }
@@ -294,10 +309,7 @@ export class Search {
    * for the more important item `i`, which takes its share of the budget; else -1.
    */
   private lastLabel(s: Solve, i: number): number {
-    const free = (b: number): boolean => {
-      const it = this.items[b]!;
-      return !it.fixed && !it.kept && !s.model.items[b]!.required;
-    };
+    const free = (b: number): boolean => !this.items[b]!.fixed && s.pri.setOf[b]! < 0;
     return s.budgetBelow(i, s.budgetHolders()).find(free) ?? -1;
   }
 
@@ -314,7 +326,8 @@ export class Search {
     steps: number,
   ): Chain | null {
     const it = this.items[this.root]!;
-    const most = Math.min(steps, this.stepsLeft, it.stepsLeft);
+    const share = this.share(s, this.root);
+    const most = Math.min(steps * share, Math.max(ITEM_STEPS * share - it.steps, 0), this.stepsLeft);
     this.left = most;
     this.remove = remove;
     this.chain = [move(this.root, UNDECIDED)];
@@ -322,7 +335,7 @@ export class Search {
     const found = this.place(s, 0, limit, depth);
     const used = most - this.left;
     this.spend(used);
-    it.stepsLeft -= used;
+    it.steps += used;
     if (found === null) return null;
     if (out >= 0) found[1].push(move(out, REMOVED));
     return found[1];
@@ -385,7 +398,7 @@ export class Search {
         }
       }
       if (p.seen !== now) ways[q] = this.look(s, j, p);
-      const count = this.inTheWay(p, depth, mask);
+      const count = this.inTheWay(s, p, depth, mask);
       if (count < 0 || this.meetsChain(s, p)) continue;
       if (count === 0) {
         const change = itemCost(s, j, p.cand) - old;
@@ -422,16 +435,15 @@ export class Search {
         for (let k = 1; k < found[1].length; k++) this.chain.push(found[1][k]!);
         continue;
       }
-      // at most one label is removed: that of a less important item
+      // removed are labels of less important items: any of a lower tier, and one other
       const b = this.chain[at]!.item;
       const p = s.pri.prio;
       sum += REMOVAL + p[b]!.gain;
       if (
         !this.remove ||
-        this.chain.some((m) => m.to === REMOVED) ||
+        (!this.givesWay(s, b) && this.chain.some((m) => m.to === REMOVED && !this.givesWay(s, m.item))) ||
         p[b]!.key <= p[this.root]!.key ||
-        s.model.items[b]!.required ||
-        this.items[b]!.kept ||
+        s.pri.setOf[b]! >= 0 ||
         sum >= limit
       ) {
         return null;
@@ -447,13 +459,15 @@ export class Search {
    */
   private list(s: Solve, j: number, leaders: boolean): void {
     const it = this.items[j]!;
-    if (this.all && leaders && !it.complete) {
+    const short = j === this.root && s.isShort(j);
+    if (this.all && leaders && !(short ? it.laddered : it.complete)) {
       // (no missing place is cheaper than a label that costs less than any leader)
       const c = s.state.placed[j]!;
-      const cheap = c >= 0 && s.cands[c]!.leaders.length === 0 && s.cands[c]!.cost <= s.leaderCostBound(j);
+      const cheap = c >= 0 && s.cands[c]!.leaders.length === 0 && s.loneCost(c) <= s.leaderCostBound(j);
       if (j !== this.root || !cheap) {
         it.complete = true;
-        s.complete(j);
+        it.laddered ||= short;
+        s.complete(j, short);
         this.spend(COMPLETE_STEPS);
         it.listed = -1;
       }
@@ -470,7 +484,7 @@ export class Search {
       if (!c.feasible) continue;
       const a = c.bbox().union(mark).inflate(this.reach);
       area = area.union(a);
-      places.push({ cost: c.cost, cand, leader: c.leaders.length > 0, area: a, seen: -1, way: [] });
+      places.push({ cost: s.loneCost(cand), cand, leader: c.leaders.length > 0, area: a, seen: -1, way: [] });
     }
     places.sort((a, b) => cmpF64(a.cost, b.cost) || a.cand - b.cand);
     it.places = places;
@@ -538,16 +552,29 @@ export class Search {
    * {@link way}; -1 when they cannot all move aside. `mask`: the chain's items, by their
    * number modulo 32.
    */
-  private inTheWay(p: Place, depth: number, mask: number): number {
+  private inTheWay(s: Solve, p: Place, depth: number, mask: number): number {
     const way = p.way;
     let count = 0;
+    let own = 0;
     for (let k = 0; k < way.length; k++) {
       const b = way[k]!;
       if (((mask >>> (b & 31)) & 1) === 1 && this.inChain(b)) continue;
-      if (depth === 0 || count === BLOCKERS || this.items[b]!.fixed) return -1;
+      if (!this.givesWay(s, b)) own++;
+      if (depth === 0 || own > BLOCKERS || count === WAY || this.items[b]!.fixed) return -1;
       this.way[count++] = b;
     }
     return count;
+  }
+
+  /**
+   * Whether the attempt may remove the label of item `b` whatever else it removes: that of a
+   * lower tier than the item visited.
+   */
+  private givesWay(s: Solve, b: number): boolean {
+    if (!this.remove) return false;
+    const low = s.pri.prio[b]!;
+    const high = s.pri.prio[this.root]!;
+    return low.required === high.required ? low.tier < high.tier : high.required;
   }
 
   private inChain(item: number): boolean {

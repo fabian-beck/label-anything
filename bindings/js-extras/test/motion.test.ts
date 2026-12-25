@@ -1,22 +1,22 @@
-import type { LabelResult } from "@label-anything/core";
-import { describe, expect, it } from "vitest";
-import { LabelMotion } from "../src/motion.js";
-
-type Placement = LabelResult["placements"][number];
+import type { LabelResult, PlacedLabel } from "@label-anything/core";
+import { describe, expect, it, vi } from "vitest";
+import { LabelMotion, type MotionFrame } from "../src/motion.js";
+import type { Anchors } from "../src/stable.js";
+import { placedLabel, textInfo } from "./engines.js";
 
 /** A label `[id, x, y, w, h]` of an item at `anchor`; `extra` adds fields (leader, text). */
-function lab(id: string, box: [number, number, number, number], anchor: [number, number], extra: Partial<Placement> = {}): Placement {
+function lab(id: string, box: [number, number, number, number], anchor: [number, number], extra: Partial<PlacedLabel> = {}): PlacedLabel {
   const [x, y, w, h] = box;
-  return { id, placed: true, box: { x, y, w, h }, anchor, anchor_side: "right", model: "adjacent", leader: null, ...extra };
+  return placedLabel(id, { x, y, w, h }, { anchor, ...extra });
 }
 
-function result(...placements: Placement[]): LabelResult {
-  return { version: "1", placements, stats: {} } as unknown as LabelResult;
+function result(...placements: PlacedLabel[]) {
+  return { version: "1" as const, placements, stats: {} as LabelResult["stats"] };
 }
 
-const boxOf = (f: { result: LabelResult }, id: string) => f.result.placements.find((p) => p.id === id)?.box;
-const idsOf = (f: { result: LabelResult }) => f.result.placements.map((p) => p.id);
-const rank = (r: number): Partial<Placement> => ({ priority: { tier: 0, score: 0, rank: r } as Placement["priority"] });
+const boxOf = (f: Pick<MotionFrame, "result">, id: string) => f.result.placements.find((p) => p.id === id)?.box;
+const idsOf = (f: Pick<MotionFrame, "result">) => f.result.placements.map((p) => p.id);
+const rank = (r: number) => ({ priority: { tier: 0, score: 0, rank: r } });
 const at = (...a: [string, number, number][]) => new Map<string, [number, number]>(a.map(([id, x, y]) => [id, [x, y]]));
 
 describe("LabelMotion", () => {
@@ -58,6 +58,29 @@ describe("LabelMotion", () => {
     expect(boxOf(m.frame(middle, 3000), "a")!.x).toBeCloseTo(32, 9);
     expect(boxOf(m.frame(at(["a", 54, 10], ["b", 80, 5]), 3010), "a")).toEqual({ x: 59, y: 5, w: 30, h: 20 });
     expect(boxOf(m.frame(middle, 3020), "b")!.x).toBe(82);
+  });
+
+  it("turns a label with the direction of its anchor, that of a street, but never upside down", () => {
+    const m = new LabelMotion({ moveDelay: 0 });
+    const street = (x: number, y: number, direction: number) => new Map([["a", [x, y, direction] as const]]);
+    /** Where the middle of the name is, and its rotation. */
+    const spot = (anchors: Anchors, now: number) => {
+      const { box, rotation } = m.frame(anchors, now).result.placements[0]!;
+      return [box!.x + 30, box!.y + 5, rotation].map((v) => Math.round(v! * 1e6) / 1e6 + 0);
+    };
+    // the name is 10 px above its street
+    m.target(result(lab("a", [-30, -15, 60, 10], [0, 0])), street(0, 0, 0), 0);
+    expect(spot(street(100, 50, 60), 10)).toEqual([108.660254, 45, 60]);
+    expect(spot(street(100, 50, 90), 20)).toEqual([110, 50, -90]);
+    expect(spot(street(100, 50, 180), 30)).toEqual([100, 60, 0]);
+    // it goes with another place on from now, where the street has another direction: it stays
+    const [x, y, r] = spot(street(100, 50, -30), 40) as [number, number, number];
+    m.rebase(street(100, 50, -30), street(140, 40, -10));
+    expect(spot(street(140, 40, -10), 50)).toEqual([x, y, r]);
+    // so it does when a result finds it there
+    m.target(result(lab("a", [x - 30, y - 5, 60, 10], [140, 40], { rotation: r })), street(140, 40, -10), 60);
+    expect(spot(street(140, 40, -10), 160)).toEqual([x, y, r]);
+    expect(m.moving).toBe(false);
   });
 
   it("held, starts no change; settled, it shows them all in one transition, without the delays", () => {
@@ -118,6 +141,34 @@ describe("LabelMotion", () => {
     m.frame(undefined, 2000);
     expect(boxOf(m.frame(undefined, 2000), "a")!.x).toBe(42);
     expect(m.moving).toBe(false);
+  });
+
+  // (a replay that seeks back, or `Date.now()` after the clock of the system was set)
+  it("goes on with its transitions when the time of the host jumps back", () => {
+    const run = (back: number) => {
+      const m = new LabelMotion({ duration: 300, moveDelay: 100 });
+      m.target(result(lab("a", [12, 0, 30, 20], [10, 5])), undefined, 5000);
+      m.target(result(lab("a", [32, 0, 30, 20], [10, 5])), undefined, 6000);
+      m.frame(undefined, 6200);
+      // (the step that runs back takes no time)
+      const xs = [0, 50, 100, 400].map((t) => boxOf(m.frame(undefined, 6200 - back + t), "a")!.x);
+      return { xs, moving: m.moving };
+    };
+    const steady = run(0);
+    expect(steady.xs[1]).toBeGreaterThan(steady.xs[0]!);
+    expect(steady.moving).toBe(false);
+    for (const back of [1500, 6200, 3_600_000]) {
+      const r = run(back);
+      r.xs.forEach((x, k) => expect(x).toBeCloseTo(steady.xs[k]!, 6));
+      expect(r.moving).toBe(false);
+    }
+    // frames whose time stamps are a little behind the clock do not make it run faster
+    const m = new LabelMotion({ duration: 300, appearDelay: 1000 });
+    m.target(result(), undefined, 0);
+    for (let t = 20; t < 1000; t += 20) {
+      m.target(result(lab("a", [12, 0, 30, 20], [10, 5])), undefined, t);
+      expect(idsOf(m.frame(undefined, t - 15))).toEqual([]);
+    }
   });
 
   it("fades a new label in after the appear delay and a gone one out after the hold time", () => {
@@ -250,6 +301,7 @@ describe("LabelMotion", () => {
     // b's point moves onto a's label: a new solve usually separates them soon
     const met = at(["a", 0, 0], ["b", 15, 0]);
     expect(m.frame(met, 100).opacity.size).toBe(0);
+    expect(m.moving).toBe(true); // also if nothing moves any more
     expect(m.frame(met, 249).opacity.size).toBe(0);
     m.frame(met, 250); // it did not: b makes way
     expect(m.frame(met, 325).opacity.get("b")).toBeCloseTo(0.5, 9);
@@ -266,6 +318,30 @@ describe("LabelMotion", () => {
     const met2 = at(["a", 25, 0], ["b", 30, 0]);
     for (const t of [1000, 1150, 1300]) m.frame(met2, t);
     expect(idsOf(m.frame(met2, 1400))).toEqual(["a"]);
+  });
+
+  it("knows where turned labels are: along streets and links", () => {
+    // both upright boxes are 60 wide; turned by 90 degrees they reach from y = -25 to 35
+    const up = (id: string, x: number, r: number) => lab(id, [x - 30, 0, 60, 10], [x, 5], { ...rank(r), rotation: 90 });
+    const beside = result(up("a", 0, 0), up("b", 14, 1), lab("c", [20, 0, 30, 10], [35, 5], rank(2)));
+    const m = new LabelMotion({ duration: 300 });
+    m.target(beside, undefined, 0);
+    for (const t of [0, 200, 400]) m.frame(undefined, t);
+    expect(idsOf(m.frame(undefined, 401))).toEqual(["a", "b", "c"]);
+    // d is clear of a's box, but not of the turned label
+    const met = result(up("a", 0, 0), lab("d", [-15, 20, 30, 10], [-16, 25], rank(1)));
+    const n = new LabelMotion({ duration: 300 });
+    n.target(met, undefined, 0);
+    for (const t of [0, 200, 400]) n.frame(undefined, t);
+    expect(idsOf(n.frame(undefined, 401))).toEqual(["a"]);
+  });
+
+  it("leaves a turned label at its place while it covers no other point", () => {
+    const m = new LabelMotion({ duration: 300, moveDelay: 400 });
+    const turned = (y: number) => result(lab("a", [-30, y, 60, 10], [0, 5], { rotation: 90 }), lab("b", [22, 0, 20, 10], [20, 5]));
+    m.target(turned(0), undefined, 0);
+    m.target(turned(10), undefined, 1000); // it is to move along its line; b's point is beside it
+    for (const t of [1000, 1200, 1399]) expect(boxOf(m.frame(undefined, t), "a")!.y).toBe(0);
   });
 
   it("shows a hidden label again when a new result moves it clear", () => {
@@ -342,11 +418,21 @@ describe("LabelMotion", () => {
     expect(f.opacity.get("a")).toBeCloseTo(0.5, 9);
   });
 
+  it("moves the labels of a fan along with a map, but not boundary labels", () => {
+    const m = new LabelMotion({ fans: "follow" });
+    const leader = { points: [[10, 10], [80, 10]] as [[number, number], [number, number]], style: "straight" as const, port: [80, 10] as [number, number] };
+    const beside = { anchor_side: "distant" as const, leader };
+    m.target(result(lab("a", [80, 5, 30, 10], [10, 10], { ...beside, model: "fan" }), lab("b", [80, 25, 30, 10], [10, 10], { ...beside, model: "boundary" })), undefined, 0);
+    const f = m.frame(at(["a", 15, 30], ["b", 15, 30]), 10);
+    expect([boxOf(f, "a"), boxOf(f, "b")]).toEqual([{ x: 85, y: 25, w: 30, h: 10 }, { x: 80, y: 25, w: 30, h: 10 }]);
+    expect(f.result.placements.map((p) => p.leader!.points)).toEqual([[[15, 30], [85, 30]], [[15, 30], [80, 10]]]);
+  });
+
   it("scales the text with a box that shrinks", () => {
     const m = new LabelMotion({ duration: 300, moveDelay: 0 });
-    const text = { lines: ["Alpha"], used: "original" as const, baseline_offsets: [8], font_size: 10, x_offset: 1 };
+    const text = textInfo({ lines: ["Alpha"], baseline_offsets: [8], line_widths: [38], font_size: 10, x_offset: 1 });
     m.target(result(lab("a", [0, 0, 40, 12], [0, 0], { text })), undefined, 0);
-    const small = { ...text, font_size: 8.5, baseline_offsets: [6.8], x_offset: 0.85 };
+    const small = { ...text, font_size: 8.5, baseline_offsets: [6.8], line_widths: [32.3], x_offset: 0.85, x_offsets: [0.85] };
     m.target(result(lab("a", [0, 0, 34, 10.2], [0, 0], { text: small })), undefined, 1000);
     const t0 = m.frame(undefined, 1000).result.placements[0]!.text!;
     expect(t0.font_size).toBeCloseTo(10, 9); // starts at the old size
@@ -356,9 +442,53 @@ describe("LabelMotion", () => {
     expect(m.frame(undefined, 2000).result.placements[0]!.text).toEqual(small);
   });
 
+  it("draws a label that is wrapped anew in its type size, and keeps it at its point", () => {
+    const m = new LabelMotion({ duration: 300, moveDelay: 0 });
+    const text = (...lines: string[]) => textInfo({ lines, baseline_offsets: lines.map((_, i) => 10 + 14 * i) });
+    // left of its point at (100, 50): one line, then two
+    m.target(result(lab("a", [28, 43, 70, 14], [100, 50], { text: text("Dmitri Smith") })), undefined, 0);
+    m.target(result(lab("a", [58, 36, 40, 28], [100, 50], { text: text("Dmitri", "Smith") })), undefined, 1000);
+    for (const t of [1000, 1050, 1150, 2000]) {
+      const p = m.frame(undefined, t).result.placements[0]!;
+      expect(p.text!.font_size).toBe(12);
+      expect(p.box).toEqual({ x: 58, y: 36, w: 40, h: 28 });
+    }
+  });
+
+  it("shows a changed text at once, and another variant of the same text after the move delay", () => {
+    const m = new LabelMotion({ duration: 300, moveDelay: 400 });
+    const text = (line: string, used = "original") => ({ text: { lines: [line], used, baseline_offsets: [10], font_size: 12 } as PlacedLabel["text"] });
+    const drawn = (now: number) => m.frame(undefined, now).result.placements[0]!.text!.lines[0];
+    m.target(result(lab("a", [12, 0, 50, 14], [10, 7], text("queue 98"))), undefined, 0);
+    m.target(result(lab("a", [12, 0, 62, 14], [10, 7], text("queue 1204"))), undefined, 1000);
+    expect(drawn(1000)).toBe("queue 1204");
+    m.target(result(lab("a", [12, 0, 30, 14], [10, 7], text("1204", "alternative:0"))), undefined, 2000);
+    expect(drawn(2399)).toBe("queue 1204");
+    expect(drawn(2400)).toBe("1204");
+  });
+
+  it("changes each label from one frame to the next for a user who prefers reduced motion, with the same delays", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(prefers-reduced-motion: reduce)" }));
+    const m = new LabelMotion();
+    vi.unstubAllGlobals();
+    const anchors = at(["a", 10, 5], ["b", 80, 5], ["c", 150, 5]);
+    const [a, b, c] = [lab("a", [12, 0, 30, 10], [10, 5], rank(0)), lab("b", [82, 0, 30, 10], [80, 5], rank(1)), lab("c", [152, 0, 30, 10], [150, 5], rank(2))];
+    m.target(result(a, b), anchors, 0);
+    m.target(result({ ...a, box: { x: 12, y: 8, w: 30, h: 10 } }, c), anchors, 100);
+    const drawn = [116, 340, 360, 590, 610, 620].map((t) => {
+      const f = m.frame(anchors, t);
+      expect(f.opacity.size).toBe(0);
+      return [boxOf(f, "a")!.y, ...idsOf(f).sort()].join(" ");
+    });
+    expect(drawn).toEqual(["0 a b", "0 a b", "0 a b c", "0 a b c", "8 a c", "8 a c"]);
+    // two labels that meet while the view moves are not drawn over each other
+    const near = at(["a", 10, 5], ["c", 12, 13]);
+    expect([700, 860, 880].map((t) => idsOf(m.frame(near, t)).length)).toEqual([2, 2, 1]);
+  });
+
   it("draws every solve as it is with duration 0, and uses the solve's anchors without placement anchors", () => {
     const m = new LabelMotion({ duration: 0 });
-    const bare = (x: number): Placement => ({ id: "a", placed: true, box: { x, y: 0, w: 10, h: 10 } }) as Placement;
+    const bare = (x: number): PlacedLabel => ({ id: "a", placed: true, box: { x, y: 0, w: 10, h: 10 } }) as PlacedLabel;
     const at = (x: number, y: number) => new Map<string, [number, number]>([["a", [x, y]]]);
     m.target(result(bare(12)), at(10, 5), 0);
     m.target(result(bare(40)), at(10, 5), 10);

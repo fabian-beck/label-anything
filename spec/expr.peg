@@ -1,7 +1,7 @@
 # Label Anything expression language, v1 (PEG).
 #
 # Used by priority.tiers[].where, priority.terms[].expr and priority.coverage.by.
-# Small, safe and side-effect free. Every implementation parses this grammar with a
+# Small and free of side effects. Every implementation parses this grammar with a
 # hand-written recursive-descent parser and is tested against conformance/expr/*.json.
 # Implementations: rust/crates/la-expr (Rust), ts/packages/core/src/expr (TypeScript).
 #

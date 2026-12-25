@@ -13,17 +13,20 @@ one.
 - A label pays `weight × covered area / em²` per class, a leader
   `weight × covered length / em` (spec §8): hiding one em² of a class of weight 1 costs as
   much as a leader.
-- An em² of data costs the same whatever its mark: the presets `auto` and `scatter` charge
-  points as lines, and `scatter` ink as both, since a picture does not tell which of its ink
-  is data. Internal labels of points pay nothing, since their mark already hides
-  what lies under them.
+- An em² of points costs 1 in the presets `auto` and `scatter`, and an em² of ink the same in
+  `scatter`, since a picture does not tell which of its ink is points. Internal labels of
+  points pay nothing, since their mark already hides what lies under them.
+- An em² of lines costs 3 in `auto`, `scatter` and `graph`: a thin line under a name covers
+  little of it and still strikes it through from end to end.
 - The `illustration` preset, for callouts in the margins, charges an em² of the picture as
   much as a leader.
 
 ## Consequences
 A weight means the same for every label size. Over the benchmark, labels hide 18 % fewer
-points and 19 % less line length than with fractions. In illustrations most callouts stand
-in the margins, while regions in the middle of a picture keep their labels close by.
+points and 19 % less line length than with fractions. With lines at 3 instead of 1, 360 of
+the 1,545 labels on its charts and graphs lie on a line instead of 423 of 1,544, and 369
+instead of 351 have a leader. In illustrations most callouts stand in the margins,
+while regions in the middle of a picture keep their labels close by.
 
 ## Alternatives
 - **Ink at 2 in `scatter`**: labels cover a third as many dots as at 1, but pale fills count as

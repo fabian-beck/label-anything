@@ -27,6 +27,13 @@ beside a dot.
   Without a region map the other area items count as regions, so the names of a map keep to
   their countries although nobody described the regions.
 - **A dot that is not drawn takes no room**: other labels may cover the pole.
+- **Places in the picture**: where the canvas or a region cuts an area, they are those of the
+  part inside, however far outside the middle of the whole lies (spec §2.3, §6.5; in a
+  window: ADR motion/windows).
+- **Narrow places count**: a label that fits at no point of the sampling grid is searched
+  for between them, down to a pixel, since a name outside an area that has room for it reads
+  as a mistake. Only the parts of the grid where it may still fit are searched on, which
+  costs little.
 - **Turned labels**, along the main axis by up to `placement.rotation` (45°). Turning
   costs like a worse label shape, so an upright label with 1 em of room is never turned.
 

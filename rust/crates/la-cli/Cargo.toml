@@ -3,7 +3,7 @@ name = "label-anything-cli"
 description = "Command-line interface of Label Anything (label placement): place, render, validate, bench, serve."
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license = "MIT AND OFL-1.1" # OFL-1.1: the fonts in assets/
 repository.workspace = true
 homepage.workspace = true
 rust-version.workspace = true
@@ -30,6 +30,8 @@ mimalloc = ["dep:mimalloc"]
 label-anything = { workspace = true }
 serde_json = { workspace = true }
 clap = { version = "4.5", features = ["derive"] }
-tiny_http = "0.12"
+hyper = { version = "1.9", features = ["http1", "server"] }
+hyper-util = { version = "0.1.20", features = ["tokio"] }
+tokio = { version = "1.49", features = ["macros", "net", "rt", "signal", "sync", "time"] }
 resvg = { version = "0.48", default-features = false, features = ["text"], optional = true }
 mimalloc = { version = "0.1.52", default-features = false, optional = true }

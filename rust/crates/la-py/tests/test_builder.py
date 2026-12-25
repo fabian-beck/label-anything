@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import math
 from typing import Any, Dict
 
 import pytest
@@ -64,7 +65,7 @@ def test_builder_fluent_api() -> None:
     p = (
         la.Problem(preset="map")
         .canvas(400, 300, padding=2, region=(10, 10, 380, 280))
-        .item((10, 20), "A", id="a", attrs={"pop": 3}, mark=la.Mark.rect(8, 4), priority=2.5, tier=1, required=True)
+        .item((10, 20), "A", id="a", attrs={"pop": 3}, mark=la.Mark.rect(8, 4), priority=2.5, tier=1, required=True, region="FR")
         .item(la.Area([(50, 50), (150, 50), (150, 120)]), la.Text("Lake", font=la.Font(weight="bold")), id="lake", group="water", keep_with=["a"])
         .items([(200, 200), (210, 205)], ["x", "y"], ids=["x", "y"], groups=["g", None], svg_ids=["node-x", None])
         .vector("roads", polylines=[[[0, 0], [400, 300]]], width=3)
@@ -89,6 +90,7 @@ def test_builder_fluent_api() -> None:
                 "priority": 2.5,
                 "tier": 1,
                 "required": True,
+                "region": "FR",
             },
             {
                 "id": "lake",
@@ -188,6 +190,13 @@ def test_priority_forms() -> None:
     items = res.problem["items"]
     assert items[0]["priority"] == 0.5 and "priority" not in items[1]
     assert items[1]["tier"] == 3 and "tier" not in items[0]
+    # numbers as a CSV file has them, from a generator
+    res = la.place([(1, 1), (50, 50)], ["a", "b"], canvas=(100, 100), priority=(v for v in ["7", True]))
+    assert [it["priority"] for it in res.problem["items"]] == [7.0, 1.0]
+    with pytest.raises(la.ValidationError, match=r"/items/1/priority: expected a number \(got 'high'\)"):
+        la.place([(1, 1), (50, 50)], ["a", "b"], canvas=(100, 100), priority=[1, "high"])
+    with pytest.raises(TypeError, match=r"one number per item or a callable \(got 5\)"):
+        la.Problem(priority=5)
     rules = la.place([(1, 1)], ["a"], canvas=(100, 100), tiers=[("attrs.x == 1", 2)]).problem["priority"]
     assert rules == {"tiers": [{"where": "attrs.x == 1", "tier": 2}]}
 
@@ -202,6 +211,7 @@ def test_per_item_options() -> None:
         marks=[3, None, la.Mark.ellipse(4, 2)],
         required={"b"},
         keep_with=[None, None, "set1"],
+        regions=["FR", None, "DE"],
         item_placement=[{"models": ["adjacent"]}, None, None],
     )
     items = res.problem["items"]
@@ -211,6 +221,9 @@ def test_per_item_options() -> None:
     assert items[2]["anchor"]["mark"] == {"shape": "ellipse", "rx": 4, "ry": 2}
     assert [it.get("required") for it in items] == [None, True, None]
     assert items[2]["keep_with"] == "set1"
+    assert [it.get("region") for it in items] == ["FR", None, "DE"]
+    assert "regions" not in res.problem.get("placement", {})  # one mode for all is an option of the problem
+    assert la.place([(1, 1)], ["a"], regions="soft").problem["placement"] == {"regions": "soft"}
     assert items[0]["placement"] == {"models": ["adjacent"]}
     bools = la.place([(10, 10), (40, 40)], ["a", "b"], canvas=(100, 100), required=[True, False]).problem["items"]
     assert [it.get("required") for it in bools] == [True, False]
@@ -353,6 +366,14 @@ def test_label_helpers() -> None:
     ]
 
 
+def test_a_missing_label_is_an_empty_text() -> None:
+    np = pytest.importorskip("numpy")
+    pd = pytest.importorskip("pandas")
+    missing = [None, math.nan, np.float32("nan"), np.datetime64("NaT", "s"), pd.NA, pd.NaT, la.Text(None), {"text": math.nan}]
+    items = la.Problem().items([(0, 0)] * len(missing), missing).build()["items"]
+    assert [it["label"] for it in items] == [{"type": "text", "text": ""}] * len(missing)
+
+
 def test_priority_algebra() -> None:
     P = la.Priority
     a = P.outlierness(k=3) + 2 * P.attr("x") - P.label_size() / 4
@@ -444,6 +465,14 @@ def test_areas_and_lines_take_geometries() -> None:
     line = la.Line(Geometry("MultiLineString", [((0, 0), (1, 0)), ((0, 0), (0, 5), (0, 9))]), width=2)
     assert line.to_dict()["points"] == [[0, 0], [0, 5], [0, 9]]
     assert la.Line(Geometry("LineString", ((0, 0), (1, 0)))).to_dict()["points"] == [[0, 0], [1, 0]]
+    # a ring that does not repeat its first point keeps its last one
+    assert la.Area(Geometry("Polygon", [ring[:-1], hole[:-1]])).to_dict() == area
+    # features and collections, as make_valid() and intersection() return them
+    parts = [Geometry(*g).__geo_interface__ for g in (("LineString", ring[:2]), ("Polygon", [small]), ("Polygon", [ring, hole]))]
+    collection = {"type": "GeometryCollection", "geometries": [{"type": "GeometryCollection", "geometries": parts}]}
+    assert la.Area(collection).to_dict() == area
+    assert la.Line(collection).to_dict()["points"] == [[0, 0], [9, 0]]
+    assert la.Area({"type": "Feature", "properties": {}, "geometry": collection}).to_dict() == area
 
 
 @pytest.mark.parametrize(
@@ -451,6 +480,11 @@ def test_areas_and_lines_take_geometries() -> None:
     [
         (la.Area(Geometry("Point", (1, 2))), "an area needs a Polygon or MultiPolygon (got a Point)"),
         (la.Area(Geometry("Polygon", ())), "the geometry is empty"),
+        (la.Area({"type": "Feature", "geometry": None}), "the geometry is empty"),
+        (
+            la.Area({"type": "GeometryCollection", "geometries": [{"type": "Point", "coordinates": (1, 2)}]}),
+            "an area needs a Polygon or MultiPolygon (got a GeometryCollection without one)",
+        ),
         (la.Line(Geometry("Polygon", ())), "a line needs a LineString or MultiLineString (got a Polygon)"),
         (la.Area(object()), "expected a list of (x, y) points or a geometry (got object)"),
         (la.Line([1, 2]), "expected a list of (x, y) points or a geometry (got list)"),
@@ -463,6 +497,15 @@ def test_a_bad_geometry_names_its_item(anchor: Any, message: str) -> None:
 
 
 def test_options_of_the_wrong_kind_are_named() -> None:
+    for options, message in (
+        ({"groups": True}, r"groups must be a sequence with one entry per item \(got True\)"),
+        ({"required": "a"}, r"required must be one bool per item or the ids of the required items \(got 'a'\)"),
+        ({"tiers": 2}, r"tiers must be one tier per item or a list of rules {where, tier} \(got 2\)"),
+        ({"vector": {"class": "roads"}}, r"vector must be a list of layers \(got {'class': 'roads'}\)"),
+        ({"mark": [3] * 99}, r"a mark must be a mark dict \(see la.Mark\) or a radius \(got .{60}\); one per item: marks"),
+    ):
+        with pytest.raises(TypeError, match=f"^{message}$"):
+            la.place([(1, 2)], ["a"], **options)
     with pytest.raises(TypeError, match="item placement must be a sequence with one entry per item .got {'internal'"):
         la.place([(1, 2)], ["a"], item_placement={"internal": "prefer"})  # type: ignore[arg-type]
     with pytest.raises(TypeError, match="transform needs 6 numbers .got {'scale': 2}"):

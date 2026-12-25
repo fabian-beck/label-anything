@@ -1,10 +1,6 @@
 """The seaborn helper (docs/reference/python.md): column names of a DataFrame, as in
 seaborn's own functions. Writes seaborn.png."""
 
-import matplotlib
-
-matplotlib.use("Agg")
-
 # --8<-- [start:seaborn]
 import pandas as pd
 import seaborn as sns

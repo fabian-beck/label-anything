@@ -12,10 +12,10 @@ and scales from the library, places the labels, and draws them:
 | `/d3` | D3 | `labelSelection(selection, text, options)` labels the selected SVG elements; the rest of the `<svg>` is an obstacle |
 | `/plot` | Observable Plot | `labelAnything(data, options)` is a text mark whose labels avoid each other and the marks drawn before it |
 | `/vega` | Vega | `registerVegaTransform(vega)` adds a `labelAnything` transform, used like Vega's `label` |
-| `/leaflet` | Leaflet | `labelLayer(L, data, options)` is a layer for points and lines, labeled again after every move |
+| `/leaflet` | Leaflet 1.x | `labelLayer(L, data, options)` is a layer for points and lines, labeled again after every move |
 | `/maplibre` | MapLibre GL, Mapbox GL | `labelMapLibre(map, data, options)` is an SVG overlay for points and lines that follows the map |
-| `/cytoscape` | Cytoscape.js | `labelCytoscape(cy, options)` positions Cytoscape's own node and edge labels |
-| `/sigma` | sigma.js 2 and 3 | `labelSigma(renderer, options)` replaces sigma's label renderers |
+| `/cytoscape` | Cytoscape.js ≥ 3.12 | `labelCytoscape(cy, options)` positions Cytoscape's own node and edge labels |
+| `/sigma` | sigma.js 3, and 2 from 2.3 on | `labelSigma(renderer, options)` replaces sigma's label renderers |
 | `/worker` | any | `createWorkerEngine(startWorker)` and `serveEngine(engine)` solve in a Web Worker |
 | (the package itself) | a view of your own | `Overlay` labels any element that pans and zooms; its parts are exported, too (`LabelMotion`, `renderLabels`, `canvasMeasure`, …) |
 
@@ -30,7 +30,8 @@ labelSelection(dots, (d) => d.name, {
 });
 ```
 
-None of the libraries is a dependency (Observable Plot is an optional peer dependency).
+None of the libraries is a dependency (Observable Plot and sigma.js are optional peer
+dependencies).
 The helpers solve with `@label-anything/core`, or with the `engine` you pass.
 
 How to install them: [Get started with

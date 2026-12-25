@@ -11,9 +11,9 @@ important item that comes into view takes its place first.
 
 ## Decision
 Spec §10.1:
-- **`pin: true`**: every item takes its warm-start box first, where the hard rules still
-  allow it, and nothing later moves or removes it. A more important item whose place it
-  holds waits for a solve without `pin: true`.
+- **`pin: true`**: every item takes its warm-start box first, with its leader, where the
+  hard rules still allow it, and nothing later moves or removes it; a `keep_with` set as a
+  whole. A more important item whose place it holds waits for a solve without `pin: true`.
 - **The region map does not unpin a label** (ADR obstacles/regions): its cells move with
   the view, and a box at the limit of a quarter in other regions would lose its place to a
   one-pixel pan. The same holds for whether a name beside its area reads as that area's.
@@ -24,11 +24,15 @@ Spec §10.1:
   keeps its box; newcomers take what is left.
 - **`pin: false`** on a label, as one on a leader after a zoom: it takes its cheapest place,
   its old one among them, instead of its old one first. A pinned solve has no local search
-  that would find it a better place later.
+  that would find it a better place later. The items that had a label still come before the
+  others, or two items would take turns in one place, solve by solve.
 - **No other candidates for a label sure to be pinned**, one whose box no other pinned label
   can be in the way of. With `pin: true` nothing would use them, and most labels of a panned
   map are sure: half the time of such a solve went into their candidates.
-- **The map helpers** pin after a pan and yield after a zoom by default.
+- **The map helpers** pin after a pan and yield after a zoom by default. They also yield
+  when the text or the priority of an item changes: on a resting map no zoom would come to
+  label the item that a user has picked. Rows that come do not make them yield: an app that
+  loads the rows of the view after each pan would move labels with every pan.
 - **The playground's maps have zoom levels**, a factor √2 apart. While a map is zoomed it is
   solved at these scales only: zooming in at each of them in turn with `pin: true` from the
   one before (labels on leaders are free), zooming out from the labels the level had on the
@@ -39,7 +43,8 @@ Spec §10.1:
   fits inside), so that a pinned minor label does not hold the room of what comes later.
 
 ## Consequences
-While a view is panned, no label moves and none is lost. The layout depends on the way the
+While a view is panned, no label moves and none is lost, but for the labels in a margin,
+which stay there and follow their anchors along it. The layout depends on the way the
 view came, and with `pin: true` a more important newcomer can be without a label until the
 next zoom. A pinned label may stand nearer to another item's mark than to its own.
 

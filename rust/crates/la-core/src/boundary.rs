@@ -5,10 +5,10 @@
 //! pass, which re-packs labels on each side without crossings).
 
 use crate::candidates::{Cand, Kind, Leader, Side};
-use crate::geom::{Rect, P};
+use crate::geom::{dir_of, Rect, P};
 use crate::labels::Variant;
 use crate::model::opts::LeaderStyle;
-use crate::model::{Item, Model};
+use crate::model::{Item, LabelShape, Model};
 use crate::obstacles::Obstacles;
 
 pub fn side_code(side: &str) -> u8 {
@@ -25,41 +25,53 @@ pub fn slot_area(model: &Model, obs: &Obstacles) -> Option<Rect> {
     obs.label_area.or(model.canvas)
 }
 
-/// Build the leader of a boundary label whose port is `port` on `side`.
-pub fn boundary_leader(model: &Model, item: &Item, side: u8, port: P) -> Leader {
-    let style = model.leaders.style;
+/// Build the leader of a label of variant `v` with the box `rect` in a column along `side`.
+/// Its port `port` is the middle of the side of the box that faces the picture; on a label
+/// with a shape, a leader without a bend ends where the way from there straight into the
+/// label meets the shape.
+pub fn boundary_leader(
+    model: &Model,
+    item: &Item,
+    v: &Variant,
+    rect: &Rect,
+    side: u8,
+    port: P,
+) -> Leader {
     let start = crate::leaders::leader_start(model, item, port);
     let horizontal = side <= 1;
-    let pts = match style {
-        LeaderStyle::Orthogonal | LeaderStyle::Elbow => {
-            if horizontal {
-                if (start.y - port.y).abs() < 1e-9 {
-                    vec![start, port]
-                } else {
-                    // one bend: vertical (orthogonal, po) or diagonal (elbow) to the port
-                    // row, then horizontal
-                    let mid = if style == LeaderStyle::Elbow {
-                        let dy = port.y - start.y;
-                        let sx = if port.x >= start.x { 1.0 } else { -1.0 };
-                        P::new(start.x + sx * dy.abs(), port.y)
-                    } else {
-                        P::new(start.x, port.y)
-                    };
-                    if (port.x - mid.x) * (port.x - start.x) <= 0.0 {
-                        vec![start, port]
-                    } else {
-                        vec![start, mid, port]
+    // the parts of a way into the label and along its side
+    let split = |d: P| if horizontal { (d.x, d.y) } else { (d.y, d.x) };
+    let (into, along) = split(port - start);
+    // how far the first segment goes into the picture's margin on its way to the row (left,
+    // right) or column (top, bottom) of the label; the second goes straight into the label
+    let mut run = None;
+    if along.abs() >= 1e-9 {
+        match model.leaders.style {
+            LeaderStyle::Orthogonal => run = Some(0.0),
+            LeaderStyle::Elbow => {
+                for &a in &model.leaders.angles {
+                    let (di, da) = split(dir_of(a));
+                    let r = along * (di / da);
+                    let fits = da * along > 0.0 && r * into > 0.0 && r.abs() < into.abs() - 1e-9;
+                    if fits && run.is_none_or(|best: f64| r.abs() > best.abs()) {
+                        run = Some(r);
                     }
                 }
-            } else if (start.x - port.x).abs() < 1e-9 {
-                vec![start, port]
-            } else {
-                vec![start, P::new(port.x, start.y), port]
             }
+            _ => {}
+        }
+    }
+    let pts = match (run, &v.shape) {
+        (Some(r), _) if horizontal => vec![start, P::new(start.x + r, port.y), port],
+        (Some(r), _) => vec![start, P::new(port.x, start.y + r), port],
+        (None, LabelShape::Circle | LabelShape::Polygon(_)) => {
+            let into = [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)][side as usize];
+            let port = rect.center() - v.from_port(P::new(into.0, into.1));
+            vec![crate::leaders::leader_start(model, item, port), port]
         }
         _ => vec![start, port],
     };
-    Leader::new(pts, style)
+    Leader::new(pts, model.leaders.style)
 }
 
 /// The port of a label in a column along `side` whose label center coordinate along the
@@ -109,7 +121,7 @@ pub fn column_candidate(
         rect,
     );
     c.bside = side;
-    let l = boundary_leader(model, item, side, port);
+    let l = boundary_leader(model, item, v, &rect, side, port);
     if l.len > 0.0 {
         c.leaders = vec![l];
     }
@@ -187,12 +199,83 @@ pub fn boundary_candidates(
                     rect,
                 );
                 c.bside = side_code(side);
-                let l = boundary_leader(model, item, c.bside, port);
+                let l = boundary_leader(model, item, v, &rect, c.bside, port);
                 if l.len > 0.0 {
                     c.leaders = vec![l];
                 }
                 out.push(c);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::geom::{dir_of, P};
+    use serde_json::json;
+
+    #[test]
+    fn elbows_bend_at_the_listed_angle_next_to_their_direction() {
+        let eighths: Vec<f64> = (0..8).map(|k| 45.0 * k as f64).collect();
+        let mut bent = 0;
+        for (sides, angles) in [
+            (["left", "right"], &eighths[..]),
+            (["left", "right"], &[30.0, 150.0, 210.0, 330.0]),
+            (
+                ["left", "right"],
+                &[20.0, 70.0, 110.0, 160.0, 200.0, 250.0, 290.0, 340.0],
+            ),
+            (["top", "bottom"], &eighths[..]),
+        ] {
+            let items: Vec<_> = (0..12)
+                .map(|k| {
+                    json!({
+                        "anchor": {"type": "point", "x": 150 + 37 * k % 200, "y": 100 + 23 * k % 100},
+                        "label": {"type": "box", "width": 40, "height": 14}
+                    })
+                })
+                .collect();
+            let p = json!({
+                "canvas": {"width": 500, "height": 300},
+                "placement": {"models": ["boundary"], "boundary": {"sides": sides}},
+                "leaders": {"style": "elbow", "angles": angles},
+                "items": items
+            });
+            let r = crate::place(&p, &crate::env::BasicEnv).unwrap();
+            for q in r["placements"].as_array().unwrap() {
+                let Some(pts) = q["leader"]["points"].as_array() else {
+                    continue;
+                };
+                let at =
+                    |k: usize| P::new(pts[k][0].as_f64().unwrap(), pts[k][1].as_f64().unwrap());
+                let slope = |d: P| {
+                    if sides[0] == "left" {
+                        (d.y / d.x).abs()
+                    } else {
+                        (d.x / d.y).abs()
+                    }
+                };
+                let need = at(pts.len() - 1) - at(0);
+                let next = angles
+                    .iter()
+                    .map(|&a| dir_of(a))
+                    .filter(|u| {
+                        u.x * need.x > 1e-9 && u.y * need.y > 1e-9 && slope(*u) > slope(need)
+                    })
+                    .map(slope)
+                    .fold(f64::INFINITY, f64::min);
+                if next == f64::INFINITY || slope(need) < 1e-9 {
+                    assert_eq!(pts.len(), 2, "{sides:?} {angles:?}: {q}");
+                } else {
+                    assert_eq!(pts.len(), 3, "{sides:?} {angles:?}: {q}");
+                    assert!(
+                        (slope(at(1) - at(0)) - next).abs() < 1e-6,
+                        "{sides:?} {angles:?}: {q}"
+                    );
+                    bent += 1;
+                }
+            }
+        }
+        assert!(bent > 20, "only {bent} leaders have a bend");
     }
 }

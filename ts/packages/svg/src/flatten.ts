@@ -3,13 +3,12 @@
 // transformed control points, arcs/ellipses by the sagitta formula on the largest singular
 // value of CTM · R(φ) · diag(rx, ry); all sample points lie on the exact curve.
 
+import { atan2Deg, sinCosDeg } from "./generated/detmath.js";
 import { type Affine, apply, maxScale } from "./geom.js";
 import type { Seg } from "./path.js";
 import type { Point } from "./types.js";
 
 export const MAX_CURVE_SEGMENTS = 4096;
-const TAU = 2 * Math.PI;
-const HALF_PI = Math.PI / 2;
 
 /** A flattened subpath (≥ 2 distinct points; closed subpaths do not repeat the first point). */
 export interface Subpath {
@@ -17,14 +16,14 @@ export interface Subpath {
   closed: boolean;
 }
 
-/** Segments of a sweep (radians) on a circle of radius `r` (canvas px). */
+/** Segments of a sweep (degrees) on a circle of radius `r` (canvas px). */
 export function arcSegments(r: number, sweep: number, tol: number): number {
   const sw = Math.abs(sweep);
   if (!(r > 0) || !Number.isFinite(sw) || sw === 0) return 1;
   const x = 1 - tol / r;
-  const step = x <= -1 ? TAU : 2 * Math.acos(x);
+  const step = x <= -1 ? 360 : 2 * atan2Deg(Math.sqrt((1 - x) * (1 + x)), x);
   let n = Math.ceil(sw / step);
-  const minN = Math.ceil(sw / HALF_PI);
+  const minN = Math.ceil(sw / 90);
   if (!(n >= minN)) n = minN;
   if (n < 1) return 1;
   if (n > MAX_CURVE_SEGMENTS) return MAX_CURVE_SEGMENTS;
@@ -165,9 +164,7 @@ export class Flattener {
       return;
     }
     this.ensureStarted();
-    const phi = (rot * Math.PI) / 180;
-    const sinPhi = Math.sin(phi);
-    const cosPhi = Math.cos(phi);
+    const [sinPhi, cosPhi] = sinCosDeg(rot);
     const dx2 = (x0 - x) / 2;
     const dy2 = (y0 - y) / 2;
     const x1p = cosPhi * dx2 + sinPhi * dy2;
@@ -196,16 +193,15 @@ export class Flattener {
     const uy = (y1p - cyp) / ry;
     const vx = (-x1p - cxp) / rx;
     const vy = (-y1p - cyp) / ry;
-    const theta1 = Math.atan2(uy, ux);
-    let dtheta = Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
-    if (!sweep && dtheta > 0) dtheta -= TAU;
-    else if (sweep && dtheta < 0) dtheta += TAU;
+    const theta1 = atan2Deg(uy, ux);
+    let dtheta = atan2Deg(ux * vy - uy * vx, ux * vx + uy * vy);
+    if (!sweep && dtheta > 0) dtheta -= 360;
+    else if (sweep && dtheta < 0) dtheta += 360;
     const r = maxScale(this.ctm, cosPhi * rx, -sinPhi * ry, sinPhi * rx, cosPhi * ry);
     const n = arcSegments(r, dtheta, this.tol);
     for (let k = 1; k < n; k++) {
       const t = theta1 + (dtheta * k) / n;
-      const st = Math.sin(t);
-      const ct = Math.cos(t);
+      const [st, ct] = sinCosDeg(t);
       const px = cx + rx * ct * cosPhi - ry * st * sinPhi;
       const py = cy + rx * ct * sinPhi + ry * st * cosPhi;
       this.point(px, py);
@@ -249,10 +245,10 @@ export class Flattener {
   /** Quarter ellipse arc from angle `t0` (center `c`, radii `rx`, `ry`), ending exactly at `end`. */
   corner(cx: number, cy: number, rx: number, ry: number, t0: number, ex: number, ey: number): void {
     const r = maxScale(this.ctm, rx, 0, 0, ry);
-    const n = arcSegments(r, HALF_PI, this.tol);
+    const n = arcSegments(r, 90, this.tol);
     for (let k = 1; k < n; k++) {
-      const t = t0 + (HALF_PI * k) / n;
-      this.point(cx + rx * Math.cos(t), cy + ry * Math.sin(t));
+      const [s, c] = sinCosDeg(t0 + (90 * k) / n);
+      this.point(cx + rx * c, cy + ry * s);
     }
     this.point(ex, ey);
     this.px = ex;
@@ -280,13 +276,13 @@ export function rect(
   if (rx > 0 && ry > 0) {
     f.moveTo(x + rx, y);
     f.lineTo(x + w - rx, y);
-    f.corner(x + w - rx, y + ry, rx, ry, -HALF_PI, x + w, y + ry);
+    f.corner(x + w - rx, y + ry, rx, ry, -90, x + w, y + ry);
     f.lineTo(x + w, y + h - ry);
     f.corner(x + w - rx, y + h - ry, rx, ry, 0, x + w - rx, y + h);
     f.lineTo(x + rx, y + h);
-    f.corner(x + rx, y + h - ry, rx, ry, HALF_PI, x, y + h - ry);
+    f.corner(x + rx, y + h - ry, rx, ry, 90, x, y + h - ry);
     f.lineTo(x, y + ry);
-    f.corner(x + rx, y + ry, rx, ry, Math.PI, x + rx, y);
+    f.corner(x + rx, y + ry, rx, ry, 180, x + rx, y);
   } else {
     f.moveTo(x, y);
     f.lineTo(x + w, y);
@@ -305,15 +301,15 @@ const TURNS: (Float64Array | undefined)[] = [];
 /** The largest `n` in {@link TURNS}. */
 const MAX_TURN = 128;
 
-/** `[cos t, sin t]` for `t = 2π·k/n`, `k < n`, one after the other. */
+/** `[cos t, sin t]` for `t = 360°·k/n`, `k < n`, one after the other. */
 function turn(n: number): Float64Array {
   let t = TURNS[n];
   if (t === undefined) {
     t = new Float64Array(2 * n);
     for (let k = 0; k < n; k++) {
-      const a = (TAU * k) / n;
-      t[2 * k] = Math.cos(a);
-      t[2 * k + 1] = Math.sin(a);
+      const [sin, cos] = sinCosDeg((360 * k) / n);
+      t[2 * k] = cos;
+      t[2 * k + 1] = sin;
     }
     if (n <= MAX_TURN) TURNS[n] = t;
   }
@@ -323,7 +319,7 @@ function turn(n: number): Float64Array {
 /** Full ellipse starting at angle 0, clockwise on screen. */
 export function ellipse(ctm: Affine, tol: number, cx: number, cy: number, rx: number, ry: number): Subpath[] | null {
   const r = maxScale(ctm, rx, 0, 0, ry);
-  const n = arcSegments(r, TAU, tol);
+  const n = arcSegments(r, 360, tol);
   const cs = turn(n);
   const f = new Flattener(ctm, tol);
   f.moveTo(cx + rx, cy);

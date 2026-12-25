@@ -1,7 +1,7 @@
 {
   "kind": "place",
-  "name": "pin yield: a keep_with set without places gets some when a less important label has moved",
-  "$comment": "With warm_start.pin every label keeps its warm-start box, moved with its anchor, where the hard rules still allow it, whatever its priority; the solve only adds labels around the pinned ones. b and c are a keep_with set. In the priority repair b takes the place that costs least, which leaves none to c: neither gets a label. Then d takes a place for which e's label has to go. Visited once more (spec §10.3), b avoids d's label, stands where e's was and leaves a place to c. For that d's label goes: the set has the priority of b.",
+  "name": "pin yield: a keep_with set finds its places together where the cheapest of one leaves none to the other",
+  "$comment": "With warm_start.pin every label keeps its warm-start box, moved with its anchor, where the hard rules still allow it, whatever its priority; the solve only adds labels around the pinned ones. b and c are a keep_with set. The place that costs b least leaves none to c, so the greedy pass labels neither. The priority repair looks for their places together (spec §10.3): b keeps the one it had, and c takes one for which e's label has to go. d, as important as c, gets none: the set has the priority of b.",
   "problem": {
     "canvas": {
       "width": 160,

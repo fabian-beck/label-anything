@@ -130,6 +130,15 @@ def test_leaders_starting_together():
                                placed("B", 100, 90, side="distant", model="distant",
                                       leader={"points": B[0], "style": "straight", "port": [100, 90]})]))
     assert m["hard"]["leader_near"] == 0
+    # B starts 5.5 px from A's start and 3.9 px from A's steep leader: near, unless both lead
+    # to labels of columns, whose starts may be √2 clearances (6.8 px) apart
+    prob = problem([item("A", 20, 50), item("B", 27.5, 52)])
+    for model, near in (("distant", 1), ("fan", 0), ("boundary", 0)):
+        m = evaluate(prob, result([placed("A", 52, 15, side=model, model=model,
+                                          leader={"points": [[22, 50], [52, 20]], "style": "straight", "port": [52, 20]}),
+                                   placed("B", 80, 40, side=model, model=model,
+                                          leader={"points": [[27.5, 50], [80, 45]], "style": "straight", "port": [80, 45]})]))
+        assert m["hard"]["leader_near"] == near, model
 
 
 def test_near_crossings_do_not_depend_on_the_item_order():
@@ -183,6 +192,13 @@ def test_fan_leaders_leave_crowded_marks():
     prob = problem([item("A", 20, 50), item("B", 25, 53)])
     for model, hard in (("distant", 1), ("fan", 0), ("boundary", 0)):
         m = evaluate(prob, result([placed("A", 90, 25, side=model, model=model, leader=L), omitted("B")]))
+        assert m["hard"]["leader_item"] == hard, model
+    # at 45° the leader passes B, 5.2 px from its start, at 2.2 px: that close holds up to √2
+    # clearances (6.8 px)
+    steep = {"points": [[22, 50], [52, 20]], "style": "straight", "port": [52, 20]}
+    prob = problem([item("A", 20, 50), item("B", 28, 48.5, r=1)])
+    for model, hard in (("distant", 1), ("fan", 0), ("boundary", 0)):
+        m = evaluate(prob, result([placed("A", 52, 15, side=model, model=model, leader=steep), omitted("B")]))
         assert m["hard"]["leader_item"] == hard, model
     # ... but crossing it counts
     prob = problem([item("A", 20, 50), item("B", 25.5, 49)])

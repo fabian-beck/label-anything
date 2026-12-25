@@ -56,13 +56,19 @@ item without a `priority` of its own.
 ## Results
 
 `LabelAnything.place` returns a `LabelResult`
-([example](../getting-started/java.md#what-comes-back)) with `placements()`, one
-`LabelPlacement` per item in input order, and `placement(id)`, `placed()`,
-`omissionOrder()`, `stats()`, `warnings()`, `debugSvg()` and `json()`, the result as text.
-`LabelResult.parse(json)` reads a result from elsewhere.
+([example](../getting-started/java.md#place-labels)) with `placements()`, one
+`LabelPlacement` per item in input order, and `placement(id)`, `byId()`, a map of them all,
+`placed()`, `omissionOrder()`, `stats()`, `warnings()`, `debugSvg()` and `json()`, the result as
+text. `LabelResult.parse(json)` reads a result from elsewhere.
 
 A `LabelPlacement` has the main fields of the [result format](result.md#placements), such as
-`placed()`, `box()`, `leader()`, `lines()` and `reason()`; `raw()` is the whole JSON object.
+`placed()`, `box()`, `leader()`, `lines()` and `reason()`; `raw()` is the whole JSON object. To
+[draw](../getting-started/java.md#draw-the-labels) a text, take its `textLayout()`, with the
+offsets of the lines in the box and the font; for a composite, that of each of its `parts()`.
+
+Another release can have other constants in the enums and other components in the records, so
+keep a `default` branch in every `switch`, and do not call the constructors of the records. A
+value that the JAR does not know is `null`; `raw()` has its name.
 
 ## Errors
 
@@ -73,7 +79,9 @@ An invalid problem throws a `LabelAnythingException` with one `Issue` per error
 --8<-- "examples/tutorials/java/GettingStarted.java:errors"
 ```
 
-Its `code()` is `INVALID`. Other failures, such as a missing library, have the code `ERROR`.
+Its `code()` is `INVALID`. Other failures, such as a missing library, have the code `ERROR`. A
+value that no problem can have, such as NaN, throws an `IllegalArgumentException` where you set
+it.
 
 ## Problems as JSON
 
@@ -106,19 +114,32 @@ the first entry in `obstacles.raster`.
 `liblabelanything` is loaded from the first of:
 
 1. the file or directory in the system property `labelanything.library.path`;
-2. the directories of `java.library.path`;
-3. the JAR, as `native/{os}-{arch}/{file}`, for example
+2. the JAR, as `native/{os}-{arch}/{file}`, for example
    `native/linux-x86_64/liblabelanything.so`. `{os}` is `linux`, `macos` or `windows`,
    `{arch}` is `x86_64` or `aarch64`, and `{file}` ends in `.so`, in `.dylib`, or is
    `labelanything.dll`. It is extracted to `labelanything.library.tmpdir`, by default
-   `java.io.tmpdir`.
+   `java.io.tmpdir`;
+3. the directories of `java.library.path`.
+
+A library of another version than the JAR is refused.
 
 Java 22+ calls it through the foreign function API (FFM), older versions through JNI. The
 system property `labelanything.backend` (`ffm` or `jni`) sets this.
+
+* **Containers**: the temporary directory must be writable and not mounted `noexec`. If there is
+  none, unpack the library into the image and set `labelanything.library.path`. On Linux, the
+  library needs glibc, at least the version of the system it was built on; it does not load on
+  Alpine.
+* **Application servers**: put the JAR where all applications share it, such as the `lib`
+  directory of Tomcat. Each class loader with a JAR of its own loads the library again, and a
+  redeployed application leaves its library and worker threads behind until the JVM exits.
+* **Fat JARs**: the manifest needs `Multi-Release: true`, or Java 22+ uses JNI, too. If you
+  rename (shade) the package, only FFM works.
 
 ## Limitations
 
 * There is no callback for measuring text. Measure it in Java and pass
   `Label.text(…).size(w, h).lines(…)`.
-* A solve cannot be cancelled. `timeBudgetMs` limits its time.
+* A solve cannot be cancelled. `timeBudgetMs` limits the search for places, but not the
+  preparation, such as measuring the texts.
 * Relative file paths in JSON text start at the working directory of the process.

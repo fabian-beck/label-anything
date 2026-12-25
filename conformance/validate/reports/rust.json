@@ -152,6 +152,22 @@
       ],
       "warnings": []
     },
+    "validate/area-zero.json": {
+      "valid": false,
+      "errors": [
+        {
+          "pointer": "/items/1/anchor/polygon",
+          "code": "invalid_value",
+          "message": "area polygon has zero area"
+        },
+        {
+          "pointer": "/items/2/anchor/polygon",
+          "code": "invalid_value",
+          "message": "area polygon has zero area"
+        }
+      ],
+      "warnings": []
+    },
     "validate/bad-degrade-step.json": {
       "valid": false,
       "errors": [
@@ -208,6 +224,11 @@
           "pointer": "/items/0/label/wrap/max_lines",
           "code": "range",
           "message": "must be <= 1000"
+        },
+        {
+          "pointer": "/leaders/angles",
+          "code": "length",
+          "message": "must have at most 360 items"
         }
       ],
       "warnings": []
@@ -275,13 +296,7 @@
           "message": "unknown identifier 'nope' (at 0)"
         }
       ],
-      "warnings": [
-        {
-          "pointer": "/priority/terms/1/attr",
-          "code": "unknown_attr",
-          "message": "no item has the attribute 'x' (in attrs): the term is 0 for every item"
-        }
-      ]
+      "warnings": []
     },
     "validate/fallback-enum.json": {
       "valid": false,
@@ -328,6 +343,22 @@
           "pointer": "/items/0/keep_with/0",
           "code": "unknown_ref",
           "message": "unknown item id 'zz'"
+        }
+      ],
+      "warnings": []
+    },
+    "validate/label-type.json": {
+      "valid": false,
+      "errors": [
+        {
+          "pointer": "/items/0/label/type",
+          "code": "enum",
+          "message": "must be one of \"text\", \"icon\", \"box\", \"composite\""
+        },
+        {
+          "pointer": "/items/1/label/parts/0/type",
+          "code": "enum",
+          "message": "must be one of \"text\", \"icon\", \"box\" (did you mean \"text\"?)"
         }
       ],
       "warnings": []
@@ -387,7 +418,7 @@
         {
           "pointer": "/items/0/anchor/mark/rx",
           "code": "unknown_property",
-          "message": "unknown property 'rx'"
+          "message": "unknown property 'rx' (did you mean 'r'?)"
         }
       ],
       "warnings": []
@@ -396,19 +427,36 @@
       "valid": false,
       "errors": [
         {
-          "pointer": "/items/0/anchor/mark/h",
-          "code": "unknown_property",
-          "message": "unknown property 'h'"
-        },
+          "pointer": "/items/0/anchor/mark/shape",
+          "code": "required",
+          "message": "missing required property 'shape'"
+        }
+      ],
+      "warnings": []
+    },
+    "validate/mark-type-for-shape.json": {
+      "valid": false,
+      "errors": [
         {
           "pointer": "/items/0/anchor/mark/shape",
           "code": "required",
           "message": "missing required property 'shape'"
         },
         {
-          "pointer": "/items/0/anchor/mark/w",
+          "pointer": "/items/0/anchor/mark/type",
           "code": "unknown_property",
-          "message": "unknown property 'w'"
+          "message": "unknown property 'type' (did you mean 'shape'?)"
+        }
+      ],
+      "warnings": []
+    },
+    "validate/mark-unknown-shape.json": {
+      "valid": false,
+      "errors": [
+        {
+          "pointer": "/items/0/anchor/mark/shape",
+          "code": "enum",
+          "message": "must be one of \"circle\", \"ellipse\", \"rect\", \"polygon\", \"path\", \"icon\", \"from_svg\""
         }
       ],
       "warnings": []
@@ -485,6 +533,17 @@
           "pointer": "/warm_start/placements/0/pin",
           "code": "type",
           "message": "expected boolean, got string"
+        }
+      ],
+      "warnings": []
+    },
+    "validate/position-order-entry.json": {
+      "valid": false,
+      "errors": [
+        {
+          "pointer": "/placement/position_order/1",
+          "code": "enum",
+          "message": "must be one of \"top\", \"right\", \"bottom\", \"left\", \"top-right\", \"bottom-right\", \"top-left\", \"bottom-left\" (did you mean \"right\"?)"
         }
       ],
       "warnings": []
@@ -613,9 +672,19 @@
       "errors": [],
       "warnings": [
         {
+          "pointer": "/priority/coverage/by",
+          "code": "unknown_attr",
+          "message": "no item has 'region' in its attrs: it is null for every item"
+        },
+        {
           "pointer": "/priority/terms/1/expr",
           "code": "unknown_attr",
-          "message": "no item has the attribute 'pip' (in attrs): it is null for every item"
+          "message": "no item has 'pip' in its attrs (did you mean 'pop'?): it is null for every item"
+        },
+        {
+          "pointer": "/priority/tiers/0/where",
+          "code": "unknown_attr",
+          "message": "no item has 'popp' in its attrs (did you mean 'pop'?): it is null for every item"
         }
       ]
     },
@@ -626,7 +695,7 @@
         {
           "pointer": "/priority/terms/1/attr",
           "code": "unknown_attr",
-          "message": "no item has the attribute 'poop' (in attrs): the term is 0 for every item"
+          "message": "no item has 'poop' in its attrs (did you mean 'pop'?): the term is 0 for every item"
         }
       ]
     },

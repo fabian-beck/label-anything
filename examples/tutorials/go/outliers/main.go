@@ -1,14 +1,14 @@
 // Label the outliers of a chart (docs/tutorials/outliers.md), in Go through the C ABI.
 //
 //	cd examples/tutorials/go && go build -o /tmp/outliers ./outliers
-//	cd <a copy of examples/tutorials/data> && LD_LIBRARY_PATH=.../rust/target/release /tmp/outliers
+//	cd <a copy of examples/tutorials/data> && /tmp/outliers
 //
 // Prints the result JSON (result.v1) on stdout.
 package main
 
 /*
 #cgo CFLAGS: -I${SRCDIR}/../../../../rust/crates/la-capi/include
-#cgo LDFLAGS: -L${SRCDIR}/../../../../rust/target/release -llabelanything
+#cgo LDFLAGS: ${SRCDIR}/../../../../rust/target/release/liblabelanything.a -lm -lpthread -ldl
 #include <stdlib.h>
 #include "label_anything.h"
 */
@@ -25,8 +25,8 @@ func main() {
 	problem, _ := os.ReadFile("outliers.json") // chart, points and labels
 	cs := C.CString(string(problem))
 	var result *C.char
-	rc := C.la_place_json(cs, nil, 0, 0, &result) // C.LA_OK on success
-	fmt.Println(C.GoString(result))               // the result, or the errors
+	rc := C.la_place_json(cs, nil, &result) // C.LA_OK on success
+	fmt.Println(C.GoString(result))         // the result, or the errors
 	C.la_free(result)
 	// --8<-- [end:place]
 	C.free(unsafe.Pointer(cs))

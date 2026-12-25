@@ -13,6 +13,7 @@
 //! any other error.
 
 mod csv;
+mod serve;
 
 #[cfg(feature = "mimalloc")]
 #[global_allocator]
@@ -71,19 +72,20 @@ enum Cmd {
     Render(RenderArgs),
     /// Validate a problem; exit code 1 when it is invalid.
     ///
-    /// Errors and warnings go to stderr, the report with --json to stdout. Files referenced
-    /// by the problem (backgrounds, fonts) are read only by `place`.
+    /// Errors and warnings go to stderr, the report with --json to stdout. The files that the
+    /// problem names (backgrounds, fonts) are not read.
     Validate(ValidateArgs),
-    /// Run the regression suite (delegates to bench/run.py with this binary as the `rust` solver).
+    /// For developers of the engine: run its regression suite, in a clone of the repository.
     ///
-    /// Python: $LA_BENCH_PYTHON, else bench/.venv's interpreter when present, else python3.
-    /// Arguments after `--` are passed to bench/run.py unchanged.
+    /// Runs bench/run.py with this binary as the `rust` solver. Python: $LA_BENCH_PYTHON, else
+    /// bench/.venv's interpreter when present, else python3. Arguments after `--` are passed
+    /// to bench/run.py unchanged.
     Bench(BenchArgs),
     /// HTTP server: POST /place and POST /validate with a JSON body, GET /health.
     ///
-    /// Relative file paths in problems resolve against the working directory. Problems may
-    /// read files only when the server listens on a loopback address, or with --allow-files,
-    /// and never when the request comes from a web page (it has an Origin header).
+    /// Problems may read files only with --allow-files, and never when the request comes from
+    /// a web page (it has an Origin header). Relative paths resolve against the working
+    /// directory. Ctrl-C or SIGTERM ends the server once the requests in progress are answered.
     Serve(ServeArgs),
 }
 
@@ -94,23 +96,25 @@ struct PlaceArgs {
     problem: Option<String>,
     /// Output result file (`-` = stdout, the default).
     #[arg(short, long, default_value = "-")]
-    output: String,
-    /// Also write the debug SVG overlay (with heatmaps and candidates).
+    output: PathBuf,
+    /// Also write the debug SVG overlay (with heatmaps and candidates); `-` = stdout, with
+    /// the result in a file.
     #[arg(long)]
     debug_svg: Option<PathBuf>,
     /// Pretty-print the result.
     #[arg(long)]
     pretty: bool,
-    /// Solve this many times before the reported solve (steady-state timing, as in a
-    /// host application that solves repeatedly).
+    /// Solve without the wall-clock guards: the same result on any machine, however busy
+    /// it is.
+    #[arg(long)]
+    no_clock: bool,
+    /// For benchmarks: solve this many times before the reported solve, as a host
+    /// application does that solves repeatedly.
     #[arg(long, default_value_t = 0)]
     warmup: u32,
-    /// Solve without a clock (no wall-clock guards; deterministic, for parity tests).
-    #[arg(long, hide = true)]
-    no_clock: bool,
 
     /// Time budget in ms (solver.time_budget_ms).
-    #[arg(long, allow_negative_numbers = true, help_heading = "Problem options")]
+    #[arg(long, allow_negative_numbers = true, value_parser = finite, help_heading = "Problem options")]
     time: Option<f64>,
     /// How long to search for good places (solver.effort); low skips the local search.
     #[arg(long, value_parser = ["low", "medium", "high"], help_heading = "Problem options")]
@@ -136,7 +140,7 @@ struct PlaceArgs {
     #[arg(long, help_heading = "Problem options")]
     background: Option<PathBuf>,
     /// Default font size in px (defaults.font.size).
-    #[arg(long, allow_negative_numbers = true, help_heading = "Problem options")]
+    #[arg(long, allow_negative_numbers = true, value_parser = finite, help_heading = "Problem options")]
     font_size: Option<f64>,
     /// Place at most this many labels, in priority order (priority.budget.max_labels).
     #[arg(long, help_heading = "Problem options")]
@@ -145,8 +149,9 @@ struct PlaceArgs {
     #[arg(long, value_parser = ["strict", "prefix"], help_heading = "Problem options")]
     omission: Option<String>,
 
-    /// CSV file with anchors, or `-` for stdin: one item per row, with x, y and label
-    /// columns; the other columns become attrs (numbers where they parse as numbers).
+    /// CSV file with anchors (UTF-8; commas, semicolons or tabs), or `-` for stdin: one item
+    /// per row, with x, y and label columns; the other columns become attrs (numbers where
+    /// they parse as numbers).
     #[arg(long, help_heading = "CSV input")]
     anchors: Option<String>,
     /// Column of the x coordinates.
@@ -174,10 +179,10 @@ struct RenderArgs {
     problem: String,
     /// Result JSON file of this problem (from `place`), or `-` for stdin.
     result: String,
-    /// Output file: SVG, or PNG when it ends in .png (rasterized with the bundled Noto
-    /// Sans); `-` writes the SVG to stdout.
+    /// Output file: SVG, or PNG when it ends in .png, with the labels in the problem's own
+    /// fonts; `-` writes the SVG to stdout.
     #[arg(short, long, default_value = "-")]
-    output: String,
+    output: PathBuf,
 }
 
 /// The arguments of `validate`.
@@ -222,13 +227,13 @@ struct BenchArgs {
 /// The arguments of `serve`.
 #[derive(clap::Args)]
 struct ServeArgs {
-    /// Port to listen on.
+    /// Port to listen on (0: a free one, named in the first line on stderr).
     #[arg(long, default_value_t = 7077)]
     port: u16,
     /// Address to listen on (127.0.0.1: this machine only; 0.0.0.0: every interface).
     #[arg(long, default_value = "127.0.0.1")]
     host: String,
-    /// Let problems read files (backgrounds, fonts) also on a non-loopback --host.
+    /// Let problems read files: the backgrounds and fonts they name.
     #[arg(long)]
     allow_files: bool,
     /// Requests solved at the same time [default: the number of CPUs].
@@ -247,6 +252,8 @@ enum Failure {
     Input(String),
     /// Anything else (exit code 2).
     Other(String),
+    /// Nobody reads stdout any more, as after `| head` (exit code 2, no message).
+    ClosedPipe,
 }
 
 impl From<String> for Failure {
@@ -255,10 +262,16 @@ impl From<String> for Failure {
     }
 }
 
+/// A number that JSON has (`parse` alone takes `inf` and `nan`, too).
+fn finite(s: &str) -> Result<f64, String> {
+    let x = s.parse().ok().filter(|x: &f64| x.is_finite());
+    x.ok_or_else(|| "not a finite number".to_string())
+}
+
 /// `--canvas WxH`.
 fn parse_canvas(s: &str) -> Result<(f64, f64), String> {
     s.split_once(['x', 'X'])
-        .and_then(|(w, h)| Some((w.trim().parse().ok()?, h.trim().parse().ok()?)))
+        .and_then(|(w, h)| Some((finite(w.trim()).ok()?, finite(h.trim()).ok()?)))
         .ok_or_else(|| "expected WxH, e.g. 800x600".to_string())
 }
 
@@ -272,21 +285,38 @@ fn read_input(path: &str) -> Result<String, String> {
     } else {
         s = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
     }
+    Ok(without_bom(s))
+}
+
+/// The text without a leading byte order mark.
+fn without_bom(mut s: String) -> String {
     if s.starts_with('\u{feff}') {
         s.drain(..'\u{feff}'.len_utf8());
     }
-    Ok(s)
+    s
 }
 
-fn write_output(path: &str, data: &str) -> Result<(), String> {
-    if path == "-" {
+/// Write an output (`-` = stdout).
+fn write_output(path: &Path, data: &[u8]) -> Result<(), Failure> {
+    if path == Path::new("-") {
         let mut out = std::io::stdout().lock();
-        out.write_all(data.as_bytes())
+        return out
+            .write_all(data)
             .and_then(|_| out.write_all(b"\n"))
-            .map_err(|e| e.to_string())
-    } else {
-        std::fs::write(path, data).map_err(|e| format!("{path}: {e}"))
+            .map_err(|e| match e.kind() {
+                std::io::ErrorKind::BrokenPipe => Failure::ClosedPipe,
+                _ => Failure::Other(format!("stdout: {e}")),
+            });
     }
+    let failure = |e: std::io::Error| Failure::Other(format!("{}: {e}", path.display()));
+    let mut file = std::fs::File::create(path).map_err(failure)?;
+    file.write_all(data).map_err(|e| {
+        // the next program would take a part for the whole (a device or a pipe stays)
+        if file.metadata().is_ok_and(|m| m.is_file()) {
+            let _ = std::fs::canonicalize(path).and_then(std::fs::remove_file);
+        }
+        failure(e)
+    })
 }
 
 fn env_for(path: Option<&str>) -> NativeEnv {
@@ -299,6 +329,12 @@ fn env_for(path: Option<&str>) -> NativeEnv {
     }
 }
 
+/// Print a line on stderr. A closed stderr or a full disk behind it is no reason to fail
+/// (`eprintln!` panics).
+fn say(line: &str) {
+    let _ = writeln!(std::io::stderr(), "{line}");
+}
+
 fn print_issues(kind: &str, issues: &[Issue]) {
     for e in issues {
         let pointer = if e.pointer.is_empty() {
@@ -306,7 +342,7 @@ fn print_issues(kind: &str, issues: &[Issue]) {
         } else {
             &e.pointer
         };
-        eprintln!("{kind:<7} {pointer} [{}] {}", e.code, e.message);
+        say(&format!("{kind:<7} {pointer} [{}] {}", e.code, e.message));
     }
 }
 
@@ -365,13 +401,14 @@ fn main() -> ExitCode {
             ExitCode::from(1)
         }
         Err(Failure::Input(e)) => {
-            eprintln!("label-anything: {e}");
+            say(&format!("label-anything: {e}"));
             ExitCode::from(1)
         }
         Err(Failure::Other(e)) => {
-            eprintln!("label-anything: {e}");
+            say(&format!("label-anything: {e}"));
             ExitCode::from(2)
         }
+        Err(Failure::ClosedPipe) => ExitCode::from(2),
     }
 }
 
@@ -381,7 +418,7 @@ fn run(cli: Cli) -> Result<ExitCode, Failure> {
         Cmd::Render(args) => render(args),
         Cmd::Validate(args) => validate(args),
         Cmd::Bench(args) => bench(args),
-        Cmd::Serve(args) => serve(args),
+        Cmd::Serve(args) => serve::serve(args),
     }
 }
 
@@ -469,6 +506,12 @@ fn problem_options(args: &PlaceArgs) -> Result<Vec<(&'static [&'static str], Val
 }
 
 fn place(args: PlaceArgs) -> Result<ExitCode, Failure> {
+    let stdout = Some(Path::new("-"));
+    if args.debug_svg.as_deref() == stdout && Some(args.output.as_path()) == stdout {
+        return Err(Failure::Other(
+            "only one of --output and --debug-svg can go to stdout".into(),
+        ));
+    }
     let (mut p, mut env) = load_problem(&args)?;
     let errors: Vec<Issue> = problem_options(&args)?
         .into_iter()
@@ -483,8 +526,7 @@ fn place(args: PlaceArgs) -> Result<ExitCode, Failure> {
         return Ok(ExitCode::from(1));
     }
     let validation_warnings = report.warnings.clone();
-    // without a clock there are no wall-clock guards: the result depends only on
-    // the iteration budgets (parity tests)
+    // without a clock there are no wall-clock guards
     env.clock = !args.no_clock;
     for _ in 0..args.warmup {
         label_anything::place_validated(&p, &env, label_anything::validate(&p))
@@ -503,8 +545,8 @@ fn place(args: PlaceArgs) -> Result<ExitCode, Failure> {
         .collect();
     print_issues("warning", &more);
     if let Some(path) = args.debug_svg {
-        if let Some(svg) = result.get("debug_svg").and_then(|s| s.as_str()) {
-            std::fs::write(&path, svg).map_err(|e| format!("{}: {e}", path.display()))?;
+        if let Some(svg) = result["debug_svg"].as_str() {
+            write_output(&path, svg.as_bytes())?;
         }
         result["debug_svg"] = Value::Null;
     }
@@ -514,7 +556,7 @@ fn place(args: PlaceArgs) -> Result<ExitCode, Failure> {
         serde_json::to_string(&result)
     }
     .map_err(|e| e.to_string())?;
-    write_output(&args.output, &text)?;
+    write_output(&args.output, text.as_bytes())?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -576,8 +618,8 @@ fn render(args: RenderArgs) -> Result<ExitCode, Failure> {
         .map_err(|e| Failure::Invalid(vec![e]))?;
     let report = label_anything::validate(&p);
     if !report.valid {
-        print_issues("warning", &report.warnings);
-        return Err(Failure::Invalid(report.errors));
+        print_report(&report);
+        return Ok(ExitCode::from(1));
     }
     let r: Value = serde_json::from_str(&read_input(&result)?)
         .map_err(|e| Failure::Input(format!("{result}: invalid JSON: {e}")))?;
@@ -586,16 +628,15 @@ fn render(args: RenderArgs) -> Result<ExitCode, Failure> {
     // the solve's warnings: those of the validation, and what it found while preparing
     print_issues("warning", &result_warnings(&r));
     let env = env_for(Some(&problem));
-    let svg = label_anything::render_svg(&p, &r, &env);
-    let png = Path::new(&output)
+    let svg = label_anything::render_svg(&p, &r, &env).map_err(|e| e.to_string())?;
+    let png = output
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("png"));
     if png {
-        let png = svg_to_png(&svg, &label_fonts(&p, &r, &env)?)?;
-        std::fs::write(&output, png).map_err(|e| format!("{output}: {e}"))?;
-        return Ok(ExitCode::SUCCESS);
+        write_output(&output, &svg_to_png(&svg, &label_fonts(&p, &r, &env)?)?)?;
+    } else {
+        write_output(&output, svg.as_bytes())?;
     }
-    write_output(&output, &svg)?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -603,14 +644,12 @@ fn validate(args: ValidateArgs) -> Result<ExitCode, Failure> {
     let text = read_input(&args.problem)?;
     let report = label_anything::validate_json(&text);
     if args.json {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&report).unwrap_or_default()
-        );
+        let report = serde_json::to_string_pretty(&report).unwrap_or_default();
+        write_output(Path::new("-"), report.as_bytes())?;
     } else {
         print_report(&report);
         if report.valid {
-            eprintln!("valid");
+            say("valid");
         }
     }
     Ok(if report.valid {
@@ -678,9 +717,15 @@ fn bench(args: BenchArgs) -> Result<ExitCode, Failure> {
     })
 }
 
-/// Check that a result belongs to a problem: one placement per item, with the item's id,
-/// in input order.
+/// Check that a result belongs to a problem: of this format version, with one placement per
+/// item, with the item's id, in input order.
 fn check_result(problem: &Value, result: &Value) -> Result<(), String> {
+    if result["version"] != "1" {
+        return Err(format!(
+            "its version must be \"1\", not {}",
+            result["version"]
+        ));
+    }
     let placements = result["placements"]
         .as_array()
         .ok_or("it has no \"placements\" array")?;
@@ -708,164 +753,6 @@ fn check_result(problem: &Value, result: &Value) -> Result<(), String> {
     Ok(())
 }
 
-fn serve(args: ServeArgs) -> Result<ExitCode, Failure> {
-    let ServeArgs {
-        host,
-        port,
-        allow_files,
-        workers,
-        max_body: max_body_mib,
-    } = args;
-    let host = host.as_str();
-    let server =
-        tiny_http::Server::http((host, port)).map_err(|e| format!("{host}:{port}: {e}"))?;
-    let loopback = host == "localhost"
-        || host
-            .parse::<std::net::IpAddr>()
-            .is_ok_and(|ip| ip.is_loopback());
-    let files = loopback || allow_files;
-    let workers = workers.map(usize::from).unwrap_or_else(|| {
-        std::thread::available_parallelism()
-            .map(|n| n.get())
-            .unwrap_or(4)
-    });
-    eprintln!(
-        "label-anything serving on http://{host}:{port} (POST /place, POST /validate; {workers} workers; file access {})",
-        if files { "on" } else { "off; --allow-files turns it on" }
-    );
-    // every worker takes the next request: a long solve does not hold up the others
-    let server = std::sync::Arc::new(server);
-    let threads: Vec<_> = (0..workers)
-        .map(|_| {
-            let server = std::sync::Arc::clone(&server);
-            std::thread::spawn(move || {
-                for req in server.incoming_requests() {
-                    respond(req, files, u64::from(max_body_mib) << 20);
-                }
-            })
-        })
-        .collect();
-    for t in threads {
-        let _ = t.join();
-    }
-    Ok(ExitCode::SUCCESS)
-}
-
-fn header(k: &str, v: &str) -> tiny_http::Header {
-    tiny_http::Header::from_bytes(k.as_bytes(), v.as_bytes()).expect("valid header")
-}
-
-/// Answers one request of `serve`. `files`: problems may read files; `max_body`: the
-/// largest request body in bytes.
-fn respond(mut req: tiny_http::Request, files: bool, max_body: u64) {
-    let cors = header("Access-Control-Allow-Origin", "*");
-    let post = req.method() == &tiny_http::Method::Post;
-    // A request with an Origin header comes from a web page. Any page may ask this server
-    // to solve a problem (CORS, above), so such a problem must not read files: the page
-    // would learn which files exist, and see images through the debug overlay.
-    let from_page = req.headers().iter().any(|h| h.field.equiv("Origin"));
-    let mut body = String::new();
-    if post {
-        // one byte more than allowed tells a body that is too large from one that fits
-        let read = req
-            .as_reader()
-            .take(max_body.saturating_add(1))
-            .read_to_string(&mut body);
-        let too_large =
-            req.body_length().is_some_and(|n| n as u64 > max_body) || body.len() as u64 > max_body;
-        let error = if too_large {
-            Some((
-                413,
-                format!(
-                    "the request body is larger than {} MiB (--max-body)",
-                    max_body >> 20
-                ),
-            ))
-        } else if read.is_err() {
-            Some((400, "the request body is not UTF-8 text".to_string()))
-        } else {
-            None
-        };
-        if let Some((status, message)) = error {
-            let resp = tiny_http::Response::from_string(json!({ "error": message }).to_string())
-                .with_status_code(status)
-                .with_header(header("Content-Type", "application/json"))
-                .with_header(cors);
-            answer(req, resp);
-            return;
-        }
-    }
-    let body = body.strip_prefix('\u{feff}').unwrap_or(&body);
-    let path = req.url().split('?').next().unwrap_or("");
-    if req.method() == &tiny_http::Method::Options {
-        // CORS preflight: browsers send it before a POST with Content-Type: application/json
-        let resp = tiny_http::Response::empty(204)
-            .with_header(cors)
-            .with_header(header("Access-Control-Allow-Methods", "POST, GET, OPTIONS"))
-            .with_header(header("Access-Control-Allow-Headers", "Content-Type"))
-            .with_header(header("Access-Control-Max-Age", "86400"));
-        answer(req, resp);
-        return;
-    }
-    let (status, text) = match (req.method(), path) {
-        // malformed JSON is an invalid problem, as on the command line: 422 here, a
-        // `parse` error in the report of /validate
-        (tiny_http::Method::Post, "/place") => {
-            let mut env = NativeEnv::new();
-            env.allow_files = files && !from_page;
-            // a panic answers this request with 500 and leaves the worker to the next one
-            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                label_anything::place_json_with(body, &env)
-            })) {
-                Ok(Ok(r)) => (200, r),
-                Ok(Err(e)) => (422, format!("{{\"errors\":{e}}}")),
-                Err(_) => (500, internal_error()),
-            }
-        }
-        (tiny_http::Method::Post, "/validate") => {
-            match std::panic::catch_unwind(|| {
-                serde_json::to_string(&label_anything::validate_json(body)).unwrap_or_default()
-            }) {
-                Ok(report) => (200, report),
-                Err(_) => (500, internal_error()),
-            }
-        }
-        (tiny_http::Method::Get, "/") | (tiny_http::Method::Get, "/health") => (
-            200,
-            json!({"name": "label-anything", "version": label_anything::VERSION}).to_string(),
-        ),
-        _ => (404, json!({"error": "not found"}).to_string()),
-    };
-    let resp = tiny_http::Response::from_string(text)
-        .with_status_code(status)
-        .with_header(header("Content-Type", "application/json"))
-        .with_header(cors);
-    answer(req, resp);
-}
-
-/// Sends a response in one write. `Request::respond` writes the header and the body
-/// separately, and TCP then holds the body back until the client has acknowledged the
-/// header: on a kept-alive connection, most clients take 40 ms for that.
-fn answer<R: Read>(req: tiny_http::Request, resp: tiny_http::Response<R>) {
-    let mut bytes = Vec::new();
-    let head = req.method() == &tiny_http::Method::Head;
-    let version = req.http_version().clone();
-    if resp
-        .raw_print(&mut bytes, version, req.headers(), head, None)
-        .is_ok()
-    {
-        // a client that is gone needs no answer
-        let mut writer = req.into_writer();
-        let _ = writer.write_all(&bytes).and_then(|_| writer.flush());
-    }
-}
-
-/// The body of an HTTP 500 answer: an error in the engine, not in the problem.
-fn internal_error() -> String {
-    json!({"errors": [{"pointer": "", "code": "internal", "message": "internal error (panic) in label placement"}]})
-        .to_string()
-}
-
 /// Rasterize an SVG (the debug overlay) to PNG with the bundled Noto Sans and `label_fonts`.
 #[cfg(feature = "png")]
 fn svg_to_png(svg: &str, label_fonts: &[(String, Vec<u8>)]) -> Result<Vec<u8>, String> {
@@ -889,8 +776,14 @@ fn svg_to_png(svg: &str, label_fonts: &[(String, Vec<u8>)]) -> Result<Vec<u8>, S
     let tree =
         usvg::Tree::from_str(svg, &opt).map_err(|e| format!("cannot render the SVG: {e}"))?;
     let size = tree.size().to_int_size();
-    let mut pixmap =
-        tiny_skia::Pixmap::new(size.width(), size.height()).ok_or("the image is empty")?;
+    let (width, height) = (size.width(), size.height());
+    // the picture is in memory twice, with four bytes per pixel
+    if u64::from(width) * u64::from(height) > 400_000_000 {
+        return Err(format!(
+            "a PNG of {width} x {height} pixels is too large (400 million at most); write .svg instead"
+        ));
+    }
+    let mut pixmap = tiny_skia::Pixmap::new(width, height).ok_or("the image is empty")?;
     resvg::render(&tree, tiny_skia::Transform::default(), &mut pixmap.as_mut());
     pixmap
         .encode_png()
@@ -925,13 +818,15 @@ mod tests {
     fn canvas_sizes() {
         assert_eq!(parse_canvas("800x600"), Ok((800.0, 600.0)));
         assert_eq!(parse_canvas("800X600.5"), Ok((800.0, 600.5)));
-        assert!(parse_canvas("800x").is_err() && parse_canvas("800,600").is_err());
+        for bad in ["800x", "800,600", "infx600"] {
+            assert!(parse_canvas(bad).is_err());
+        }
     }
 
     #[test]
     fn results_of_other_problems() {
         let p = json!({"items": [{"id": "a"}, {}]});
-        let r = |ids: &[&str]| json!({"placements": ids.iter().map(|i| json!({"id": i})).collect::<Vec<_>>()});
+        let r = |ids: &[&str]| json!({"version": "1", "placements": ids.iter().map(|i| json!({"id": i})).collect::<Vec<_>>()});
         assert!(check_result(&p, &r(&["a", "1"])).is_ok());
         assert_eq!(
             check_result(&p, &r(&["a"])).unwrap_err(),
@@ -941,6 +836,8 @@ mod tests {
             check_result(&p, &r(&["a", "b"])).unwrap_err(),
             "placement 1 is 'b', item 1 is '1'"
         );
-        assert!(check_result(&p, &json!({})).is_err());
+        for other in [json!({}), json!({"version": "1"}), json!(null)] {
+            assert!(check_result(&p, &other).is_err());
+        }
     }
 }

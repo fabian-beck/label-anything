@@ -1,0 +1,61 @@
+{
+  "kind": "svg",
+  "name": "css geometry",
+  "description": "The geometry properties as declarations override the attributes: lengths with and without units, and percentages. A percentage as the size of the root is ignored, a length is not.",
+  "svg": [
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"100\">",
+    "<style>circle { r: 10px } #b { width: 50%; height: 0.5em }</style>",
+    "<circle id=\"a\" cx=\"99\" cy=\"30\" r=\"1\" style=\"cx: 20px\"/>",
+    "<rect id=\"b\" x=\"1\" y=\"2\" width=\"1\" height=\"1\"/>",
+    "<circle id=\"c\" cx=\"50\" cy=\"50\" style=\"r: 5; cy: 70px\"/>",
+    "<ellipse id=\"d\" cx=\"50\" cy=\"50\" rx=\"3\" ry=\"4\" style=\"rx: 6px\"/>",
+    "<use id=\"e\" href=\"#d\" x=\"1\" y=\"1\" style=\"x: 10px\"/>",
+    "</svg>"
+  ],
+  "expect": {
+    "warnings": [],
+    "width": 100,
+    "elements": {
+      "a": {
+        "bbox": [
+          10,
+          20,
+          20,
+          20
+        ]
+      },
+      "b": {
+        "bbox": [
+          1,
+          2,
+          50,
+          8
+        ]
+      },
+      "c": {
+        "bbox": [
+          45,
+          65,
+          10,
+          10
+        ]
+      },
+      "d": {
+        "bbox": [
+          44,
+          46,
+          12,
+          8
+        ]
+      },
+      "e": {
+        "bbox": [
+          54,
+          47,
+          12,
+          8
+        ]
+      }
+    }
+  }
+}

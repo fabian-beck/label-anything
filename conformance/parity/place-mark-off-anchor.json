@@ -1,0 +1,333 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 300,
+      "height": 120
+    },
+    "items": [
+      {
+        "id": "offsets",
+        "anchor": {
+          "type": "point",
+          "x": 60,
+          "y": 60,
+          "mark": {
+            "shape": "polygon",
+            "points": [
+              [
+                -5,
+                -5
+              ],
+              [
+                5,
+                -5
+              ],
+              [
+                0,
+                5
+              ]
+            ]
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Offsets"
+        }
+      },
+      {
+        "id": "path",
+        "anchor": {
+          "type": "point",
+          "x": 120,
+          "y": 60,
+          "mark": {
+            "shape": "path",
+            "d": "M-5 -5 L5 -5 L0 5 Z"
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Path"
+        }
+      },
+      {
+        "id": "relative",
+        "anchor": {
+          "type": "point",
+          "x": 180,
+          "y": 60,
+          "mark": {
+            "shape": "polygon",
+            "relative": true,
+            "points": [
+              [
+                -5,
+                -5
+              ],
+              [
+                5,
+                -5
+              ],
+              [
+                0,
+                5
+              ]
+            ]
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Relative"
+        }
+      },
+      {
+        "id": "beside",
+        "anchor": {
+          "type": "point",
+          "x": 240,
+          "y": 60,
+          "mark": {
+            "shape": "polygon",
+            "points": [
+              [
+                250,
+                55
+              ],
+              [
+                260,
+                55
+              ],
+              [
+                255,
+                65
+              ]
+            ]
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Beside"
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "offsets",
+        "placed": true,
+        "box": {
+          "x": 68.94291116568837,
+          "y": 73.94291116568839,
+          "w": 43.82400000000001,
+          "h": 12.900000000000006
+        },
+        "anchor": [
+          60.0,
+          60.0
+        ],
+        "anchor_side": "distant",
+        "model": "distant",
+        "text": {
+          "lines": [
+            "Offsets"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.98
+          ],
+          "line_widths": [
+            40.224
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              0.8098295282239376,
+              6.262606880710142
+            ],
+            [
+              68.94291116568837,
+              73.94291116568839
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            68.94291116568837,
+            73.94291116568839
+          ]
+        },
+        "cost": 3.7882312466933357,
+        "degrade_steps": [
+          "distant:2"
+        ],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "path",
+        "placed": false,
+        "reason": "no_feasible_candidate",
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        },
+        "degrade_steps": [
+          "alternatives",
+          "wrap",
+          "distant",
+          "distant:2",
+          "omit"
+        ]
+      },
+      {
+        "id": "relative",
+        "placed": true,
+        "box": {
+          "x": 156.024,
+          "y": 41.16,
+          "w": 47.952,
+          "h": 12.840000000000003
+        },
+        "anchor": [
+          180.0,
+          60.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Relative"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            44.352
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.024999999999999998,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 2
+        }
+      },
+      {
+        "id": "beside",
+        "placed": true,
+        "box": {
+          "x": 229.42,
+          "y": 41.16,
+          "w": 41.16,
+          "h": 12.840000000000003
+        },
+        "anchor": [
+          240.0,
+          60.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Beside"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            37.56
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.024999999999999998,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 3
+        }
+      }
+    ],
+    "stats": {
+      "placed": 3,
+      "total": 4,
+      "placed_weighted": 0.7536976112592702,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 2000,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 344,
+      "omission_order": [
+        "path"
+      ],
+      "priority_inversions": 0,
+      "total_cost": 3.8382312466933355,
+      "degraded": {
+        "distant": 1
+      },
+      "grid": {
+        "cell": 3.0,
+        "cols": 100,
+        "rows": 40,
+        "classes": []
+      }
+    },
+    "debug_svg": null,
+    "warnings": [
+      {
+        "pointer": "/items/0/anchor/mark",
+        "code": "mark_off_anchor",
+        "message": "the mark lies around the origin, not around its anchor: its points are absolute; as offsets from the anchor they need \"relative\": true"
+      },
+      {
+        "pointer": "/items/1/anchor/mark",
+        "code": "mark_off_anchor",
+        "message": "the mark lies around the origin, not around its anchor: its points are absolute; as offsets from the anchor they need \"relative\": true"
+      }
+    ]
+  }
+}

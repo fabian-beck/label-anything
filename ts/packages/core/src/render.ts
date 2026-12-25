@@ -1,5 +1,5 @@
 /**
- * Debug SVG overlay (spec §11): placed labels, leaders, candidates, a cost
+ * Debug SVG overlay: placed labels, leaders, candidates, a cost
  * heatmap per class, item shapes and unplaced labels with their reasons; port of
  * `rust/crates/la-render/src/lib.rs` (the same bytes for the same inputs).
  *
@@ -27,10 +27,16 @@ export interface DebugData {
   rotations: number[];
 }
 
-/** Escape text for XML. */
+/** What XML cannot hold, even escaped: control characters and halves of surrogate pairs. */
+const NOT_XML = /[\0-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]/gu;
+
+/**
+ * Escape text for XML. What XML cannot hold, even escaped, becomes U+FFFD: control
+ * characters, as in the colours of a log line.
+ */
 export function esc(s: string): string {
   let o = "";
-  for (const c of s) {
+  for (const c of s.replace(NOT_XML, "\ufffd")) {
     switch (c) {
       case "&":
         o += "&amp;";
@@ -147,7 +153,7 @@ export function debugSvg(model: Model | null, result: unknown, debug: DebugData 
         r = r.union(Rect.xywh(num(get(b, "x"), 0), num(get(b, "y"), 0), num(get(b, "w"), 0), num(get(b, "h"), 0)));
       }
     }
-    if (model !== null) for (const it of model.items) r = r.union(it.shape.bbox());
+    if (model !== null) for (const it of [...model.items, ...model.unlabeled]) r = r.union(it.shape.bbox());
     canvas = r.isEmpty() ? null : r.inflate(20);
   }
   const vb = canvas ?? new Rect(0, 0, 100, 100);
@@ -211,7 +217,7 @@ export function debugSvg(model: Model | null, result: unknown, debug: DebugData 
   // items
   if (model !== null) {
     s += '<g id="items">';
-    for (const it of model.items) {
+    for (const it of [...model.items, ...model.unlabeled]) {
       if (it.area !== null) {
         s += shapeSvg(it.area.shape, 'fill="#bbdefb" fill-opacity="0.5" stroke="#1565c0" stroke-width="0.75"');
       }
@@ -228,10 +234,12 @@ export function debugSvg(model: Model | null, result: unknown, debug: DebugData 
   let leaders = "";
   let labels = "";
   let unplaced = "";
+  const byInput = new Map(model?.items.map((it) => [it.input, it]));
   const drawText = (t: unknown, ox: number, oy: number): string => {
     const size = num(get(t, "font_size"), 12);
     const fw = get(t, "font_weight");
     const weight = typeof fw === "number" && Number.isInteger(fw) ? fw : 400;
+    const style = get(t, "font_style") === "italic" ? ' font-style="italic"' : "";
     const name = str(get(t, "font_family"));
     const family = name === "" || name === "default" ? "" : ` font-family="'${esc(name)}', Noto Sans, Arial, sans-serif"`;
     const xo = num(get(t, "x_offset"), 0);
@@ -242,7 +250,7 @@ export function debugSvg(model: Model | null, result: unknown, debug: DebugData 
     let out = "";
     for (let k = 0; k < lines.length && k < bases.length; k++) {
       const x = k < xs.length ? num(xs[k], xo) : xo;
-      out += `<text x="${f(ox + x)}" y="${f(oy + num(bases[k], 0))}" font-size="${f(size)}" font-weight="${weight}"${family} fill="#000000">${esc(str(lines[k]))}</text>`;
+      out += `<text x="${f(ox + x)}" y="${f(oy + num(bases[k], 0))}" font-size="${f(size)}" font-weight="${weight}"${style}${family} fill="#000000">${esc(str(lines[k]))}</text>`;
     }
     return out;
   };
@@ -288,7 +296,8 @@ export function debugSvg(model: Model | null, result: unknown, debug: DebugData 
       }
       labels += "</g>";
     } else if (model !== null) {
-      const it = model.items[k];
+      // (an item without a label misses none)
+      const it = byInput.get(k);
       if (it !== undefined) {
         const c = it.anchor;
         const join = (v: unknown): string => {

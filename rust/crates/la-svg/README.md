@@ -7,7 +7,7 @@ SVG backgrounds for [Label Anything](https://fabian-beck.github.io/label-anythin
 label placement engine for charts, maps and diagrams. The crate parses an SVG document,
 resolves styles and transforms, and returns what the document draws as polygons,
 polylines and text boxes in canvas pixels, classified by CSS-like selectors. It has no
-dependencies. The npm package `@label-anything/svg` does the same in TypeScript.
+dependencies outside the project. The npm package `@label-anything/svg` does the same in TypeScript.
 
 To place labels, use the crate [`label-anything`](https://crates.io/crates/label-anything),
 which builds on this one.

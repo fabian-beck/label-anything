@@ -1,7 +1,7 @@
 {
   "kind": "place",
-  "name": "window: a long narrow area whose pole is far beyond the view is named near the view",
-  "$comment": "The canvas is a window on a larger drawing: with canvas.overscan, labels are placed as if the drawing went on beyond its edges. The pole of the area is at (-370, 64). Its label goes over the area's edge, to the place nearest to the pole that touches the working extent.",
+  "name": "window: a long narrow area whose pole is far beyond the view is named in the view",
+  "$comment": "The canvas is a window on a larger drawing: with canvas.overscan, labels are placed as if the drawing went on beyond its edges. The pole of the area is at (-370, 64). Its label goes over the edge of the area's part in the canvas, at the middle of that part.",
   "problem": {
     "canvas": {
       "width": 160,
@@ -62,8 +62,8 @@
     },
     "box": {
       "strait": {
-        "x": -99.88,
-        "y": 57.38,
+        "x": 50,
+        "y": 57,
         "w": 60,
         "h": 14,
         "tol": 0.01

@@ -1,0 +1,94 @@
+{
+  "kind": "place",
+  "name": "internal auto: the letters of a name do not decide whether a circle is large enough for it",
+  "$comment": "Letters decide neither whether a name fits inside nor where its baseline is: Bread has no descender, Mapping two, École an accent, 1,234 a comma (spec §6.3). A circle takes a label by itself from a radius of 1.5 times the height of the capitals with the padding: 1.5 · 12.168 = 18.25 px.",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 100
+    },
+    "items": [
+      {
+        "id": "Go18.5",
+        "anchor": {
+          "type": "point",
+          "x": 50,
+          "y": 50,
+          "mark": {
+            "shape": "circle",
+            "r": 18.5
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Go"
+        }
+      },
+      {
+        "id": "Up18.5",
+        "anchor": {
+          "type": "point",
+          "x": 140,
+          "y": 50,
+          "mark": {
+            "shape": "circle",
+            "r": 18.5
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Up"
+        }
+      },
+      {
+        "id": "Go18",
+        "anchor": {
+          "type": "point",
+          "x": 230,
+          "y": 50,
+          "mark": {
+            "shape": "circle",
+            "r": 18
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Go"
+        }
+      },
+      {
+        "id": "Up18",
+        "anchor": {
+          "type": "point",
+          "x": 320,
+          "y": 50,
+          "mark": {
+            "shape": "circle",
+            "r": 18
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Up"
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 4,
+    "model": {
+      "Go18.5": "internal",
+      "Up18.5": "internal",
+      "Go18": "adjacent",
+      "Up18": "adjacent"
+    },
+    "baseline": {
+      "Go18.5": 54.284,
+      "Up18.5": 54.284
+    }
+  }
+}

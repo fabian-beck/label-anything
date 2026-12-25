@@ -6,8 +6,7 @@ placement around the true shape ⊕ offset) are tried in the item's position
 order; a position is taken if the label box stays inside the label area and
 does not overlap (beyond 0.5 px) placed labels, other items' marks, or hard
 classes. Area anchors first try an internal box at their pole. No leaders, no
-degradation ladder, no local search — a classic baseline (Christensen et al.'s
-"greedy" in the label placement literature).
+degradation ladder, no local search.
 
     python -m bench.solvers.greedy problem.json -o result.json
 """

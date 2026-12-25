@@ -95,11 +95,13 @@ def figure(problem_path: Path, result: dict[str, Any], out: Path) -> None:
 
 
 def python_figure(python: str, program: str, output: str, name: str, tmp: Path) -> None:
-    """Run a Python tutorial program in a copy of the data and keep the image it writes."""
+    """Run a Python tutorial program in a copy of the data and keep the image it writes, drawn
+    with the defaults of matplotlib, as a reader gets it, whatever this machine's settings."""
     work = tmp / name
     shutil.copytree(HERE / "data", work / "data")
     shutil.copytree(HERE / "problems", work / "problems")
-    subprocess.run([python, str(HERE / "python" / program)], cwd=work / "data", check=True, env={**os.environ, "MPLBACKEND": "Agg"})
+    env = {**os.environ, "MPLBACKEND": "Agg", "MATPLOTLIBRC": os.devnull}
+    subprocess.run([python, str(HERE / "python" / program)], cwd=work / "data", check=True, env=env)
     shutil.copyfile(work / "data" / output, FIGURES / f"{name}.png")
 
 

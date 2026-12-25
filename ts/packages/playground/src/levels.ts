@@ -91,7 +91,7 @@ export class ZoomLevels {
     let labels = this.#levels.get(level);
     if (!labels) this.#levels.set(level, (labels = new Map()));
     for (const p of result.placements) {
-      if (p.placed && p.box) labels.set(p.id, { p, at });
+      if (p.placed) labels.set(p.id, { p, at });
       // (an item beyond the view was not decided)
       else if (p.reason !== "outside") labels.set(p.id, null);
     }

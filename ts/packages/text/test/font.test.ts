@@ -140,6 +140,15 @@ describe("FontBook", () => {
     expect(book.resolve("default", 100, false)).toBe(0);
   });
 
+  it("takes the first family of a list there is", () => {
+    const book = bundledFontBook();
+    const inter = book.register("Inter", 400, false, regular());
+    expect(book.resolve("Söhne, 'inter', sans-serif", 400, false)).toBe(inter);
+    expect(book.resolve("Noto Sans, Inter", 700, false)).toBe(1);
+    expect(book.resolve("Georgia, serif", 400, false)).toBe(0);
+    expect(["Inter", "system-ui, sans-serif", "Georgia, serif", ""].map((f) => book.has(f))).toEqual([true, true, false, false]);
+  });
+
   it("prefers registered fonts and the requested style", () => {
     const book = bundledFontBook();
     const italic = book.register("default", 400, true, regular());

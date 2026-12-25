@@ -1,7 +1,8 @@
 /**
  * Live SVG → markup for `obstacles.svg`: computed styles are inlined (so that stylesheet
  * rules such as `path.line { fill: none }` are seen by the engine's SVG parser), the label
- * layer itself is left out, and labeled marks get ids for `svg_id` / `auto_mark_items`.
+ * layer itself is left out, and labeled marks get ids for `svg_id` / `auto_mark_items`. What
+ * an HTML page may hold and XML may not is left out as well: it draws nothing.
  */
 import { elementById, elementGeometry, parseSvg, type Scene } from "@label-anything/svg";
 
@@ -9,14 +10,19 @@ export const SVG_NS = "http://www.w3.org/2000/svg";
 
 /** Inherited properties: inlined only where they differ from the parent's computed value. */
 const PAINT = ["fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-opacity", "visibility"];
-const INHERITED = [...PAINT, "font-family", "font-size", "font-weight", "text-anchor", "dominant-baseline"];
+const INHERITED = [...PAINT, "font-family", "font-size", "font-weight", "text-anchor", "dominant-baseline", "direction"];
 /** Elements that draw no text and no children (a `<title>`): only their paint shows. */
 const SHAPES = new Set(["circle", "ellipse", "line", "path", "polygon", "polyline", "rect"]);
 /** Non-inherited properties and their initial value: inlined only when not at it. */
 const OWN = [["display", "inline"], ["opacity", "1"], ["vector-effect", "none"]] as const;
 
+/** Names XML allows (the ASCII ones). HTML also has `@click`, or `inkscape:label` with no declared prefix. */
+const XML_NAME = /^[A-Za-z_][\w.-]*$/;
+/** Comments (HTML allows `--` in them) and the characters XML does not allow. */
+const NOT_XML = /<!--[^]*?-->|[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu;
+
 export interface SnapshotOptions {
-  /** Elements that will be labeled: they get an id (if they have none) for `svg_id`. */
+  /** Elements that will be labeled: they get an id (if they have none of their own) for `svg_id`. */
   marks?: readonly Element[];
   /** Subtrees to leave out (e.g. the label layer). */
   exclude?: (element: Element) => boolean;
@@ -45,32 +51,48 @@ export function snapshotSvg(root: SVGSVGElement | Element, options: SnapshotOpti
       : undefined;
   const prefix = `la${(snapshotCounter++).toString(36)}m`;
   let next = 0;
+  /** The ids met so far: an id means the first element that has it. */
+  const taken = new Set<string>();
   const clone = root.cloneNode(true) as Element;
 
-  const walk = (a: Element, b: Element, parentStyle: readonly string[] | undefined): void => {
-    const style = computed ? inlineStyle(a, b, computed(a), parentStyle) : undefined;
+  const walk = (a: Element, b: Element, parentStyle: readonly string[] | undefined, shows = true): void => {
+    const style = computed && shows ? inlineStyle(a, b, computed(a), parentStyle) : undefined;
+    const length = style ? textLength(a) : 0;
+    if (length > 0) b.setAttribute("textLength", String(length));
+    for (const n of b.getAttributeNames()) if (!XML_NAME.test(n) && !b.getAttributeNode(n)?.namespaceURI) b.removeAttribute(n);
     const k = wanted.get(a);
+    let id = b.getAttribute("id");
     if (k !== undefined) {
-      let id = b.getAttribute("id");
-      if (!id) {
+      if (!id || taken.has(id)) {
         id = `${prefix}${next++}`;
         b.setAttribute("id", id);
       }
       ids[k] = id;
+      // a bar of length 0 draws nothing, but its label has a place all the same
+      for (const n of ["width", "height", "r"]) if (Number.parseFloat(b.getAttribute(n) ?? "") === 0) b.setAttribute(n, "0.01");
     }
-    if (SHAPES.has(a.localName)) return;
+    if (id) taken.add(id);
+    const within = shows && !SHAPES.has(a.localName);
     let ca = a.firstElementChild;
     let cb = b.firstElementChild;
     while (ca && cb) {
       const na = ca.nextElementSibling;
       const nb = cb.nextElementSibling;
-      if (options.exclude?.(ca)) b.removeChild(cb);
-      else walk(ca, cb, style);
+      if (options.exclude?.(ca) || !XML_NAME.test(ca.localName)) b.removeChild(cb);
+      else walk(ca, cb, style, within);
       ca = na;
       cb = nb;
     }
   };
   walk(root, clone, undefined);
+  // without a viewBox, the drawing is as large as the page lays it out, whatever its attributes say
+  if (!clone.hasAttribute("viewBox")) {
+    const cs = view?.getComputedStyle?.(root);
+    for (const side of ["width", "height"]) {
+      const size = cs?.getPropertyValue(side) ?? "";
+      if (size.endsWith("px") && Number.parseFloat(size) > 0) clone.setAttribute(side, size);
+    }
+  }
   const XS = (root.ownerDocument?.defaultView as { XMLSerializer?: new () => { serializeToString(n: Node): string } } | null)?.XMLSerializer;
   let source: string;
   if (XS) {
@@ -79,7 +101,20 @@ export function snapshotSvg(root: SVGSVGElement | Element, options: SnapshotOpti
     source = clone.outerHTML;
     if (!/^<svg[^>]*\sxmlns=/.test(source)) source = source.replace(/^<svg/, `<svg xmlns="${SVG_NS}"`);
   }
-  return { source, ids };
+  return { source: source.replace(NOT_XML, ""), ids };
+}
+
+/**
+ * How long the browser draws a text or a line of one: in its own font, with the page's spacing
+ * and capitals. 0 where it draws none, where the page says it, and for a text with parts.
+ */
+function textLength(e: Element): number {
+  if (!/^(text|tspan|textPath)$/.test(e.localName) || e.hasAttribute("textLength") || e.querySelector("tspan,textPath,a")) return 0;
+  try {
+    return (e as SVGTextContentElement).getComputedTextLength?.() ?? 0;
+  } catch {
+    return 0; // (Firefox, for a text that is not drawn)
+  }
 }
 
 /** Inlines the computed styles `cs` of `a` in its copy `b`; gives the inherited ones, in the order of `INHERITED`. */
@@ -94,15 +129,33 @@ function inlineStyle(a: Element, b: Element, cs: CSSStyleDeclaration, parent: re
     const v = cs.getPropertyValue(p);
     if (v && v !== initial) css += `${p}:${v};`;
   }
-  if (css) b.setAttribute("style", css);
-  // A CSS transform (stylesheet or style) on an element without a transform attribute.
-  const t = a.hasAttribute("transform") ? "" : cs.getPropertyValue("transform");
-  if (t && t !== "none") {
-    const origin = cs.getPropertyValue("transform-origin").split(/\s+/).map((s) => Number.parseFloat(s));
-    const [ox, oy] = [origin[0] || 0, origin[1] || 0];
-    b.setAttribute("transform", ox || oy ? `translate(${ox},${oy}) ${t} translate(${-ox},${-oy})` : t);
+  // (a strict content security policy forbids the attribute)
+  if (css && "style" in b) (b as SVGElement).style.cssText = css;
+  const r = a.localName === "circle" && cs.getPropertyValue("r");
+  if (r) b.setAttribute("r", r);
+  // What CSS moves is where the browser says, relative to its parent.
+  const given = (p: string) => !["", "none"].includes(cs.getPropertyValue(p));
+  if (["translate", "rotate", "scale"].some(given) || (!a.hasAttribute("transform") && given("transform"))) {
+    const t = transformFrom(a.parentElement, a);
+    if (t) {
+      b.setAttribute("transform", t);
+      // (what the element's own style says of it is in the matrix)
+      for (const p of ["transform", "transform-origin", "transform-box", "translate", "rotate", "scale"]) (b as SVGElement).style.removeProperty(p);
+    }
   }
   return mine;
+}
+
+/**
+ * What `transform` shows the user units of `inner` in those of `outer`, as the browser lays them
+ * out; empty where it does not.
+ */
+export function transformFrom(outer: Element | null, inner: Element): string {
+  const from = (outer as Partial<SVGGraphicsElement> | null)?.getScreenCTM?.();
+  const to = (inner as Partial<SVGGraphicsElement>).getScreenCTM?.();
+  if (!from || !to || from.a * from.d === from.b * from.c) return "";
+  const m = from.inverse().multiply(to);
+  return `matrix(${m.a},${m.b},${m.c},${m.d},${m.e},${m.f})`;
 }
 
 /** The root's viewBox mapping (root user units → viewport px) as an SVG matrix. */

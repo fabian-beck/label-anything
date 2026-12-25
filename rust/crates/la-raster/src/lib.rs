@@ -45,6 +45,8 @@ mod grid;
 mod process;
 mod rgba;
 mod srgb_lut;
+#[cfg(feature = "parallel")]
+mod workers;
 
 pub use backdrop::backdrop_luma;
 pub use base64::decode_base64;
@@ -54,6 +56,8 @@ pub use error::{RasterError, RasterErrorKind};
 pub use grid::{GridSpec, RasterPlacement};
 pub use process::{process, ClassCoverage, Mode};
 pub use rgba::{rgba_from_base64, Rgba};
+#[cfg(feature = "parallel")]
+pub use workers::workers;
 
 /// The examples of the README are tested with the documentation.
 #[cfg(doctest)]

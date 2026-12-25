@@ -11,10 +11,13 @@ import pytest  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
-def _close_figures() -> Iterator[None]:
-    yield None
+def _matplotlib() -> Iterator[None]:
+    """The defaults of matplotlib, whatever the machine's ``matplotlibrc`` says, and no figure left."""
     try:
         import matplotlib.pyplot as plt
     except ImportError:
+        yield None
         return
+    plt.rcdefaults()
+    yield None
     plt.close("all")

@@ -23,6 +23,7 @@ same = la.place_problem(Path("../problems/raster-ink.json"))
 assert [(p.id, p.box) for p in same.placements] == [(p.id, p.box) for p in res.placements]
 
 # --8<-- [start:numpy]
+import label_anything as la
 import numpy as np
 from PIL import Image
 

@@ -7,13 +7,13 @@
       "position_order": "perceptual"
     },
     "avoid": {
-      "label": { "points": 1.0, "lines": 1.0, "ink": 1.0, "axes": "hard" },
+      "label": { "points": 1.0, "lines": 3.0, "ink": 1.0, "axes": "hard" },
       "leader": { "points": 0.2, "lines": 0.5, "axes": 1.0 }
     },
     "leaders": { "style": "straight" }
   },
   "svg_classes": [
-    { "selector": ":background", "class": "ignore" },
+    { "selector": ":background:filled", "class": "ignore" },
     { "selector": "[id^='patch_'] > path[style='fill: #ffffff']",
       "class": "ignore" },
     { "selector": "text, [id^='text_'] *, [id^='legend_'] *", "class": "text" },

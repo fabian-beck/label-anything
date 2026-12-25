@@ -19,13 +19,13 @@
 <g class="leaders" fill="none" stroke="#333333" stroke-width="1" stroke-linejoin="round">
 </g>
 <g class="labels">
-<text x="62.73 69.02 75.75 80.58 87.96 94.73 97.85 105.23 112.65 120.03 127.41 130.5" y="113.12" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Large bubble</text>
+<text x="62.73 69.02 75.75 80.58 87.96 94.73 97.85 105.23 112.65 120.03 127.41 130.5" y="114.28" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Large bubble</text>
 <text x="208.62 219.5 226.27 233.65 236.75 244.16" y="65.08" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Medium</text>
 <text x="234.63 241.22 252.44 259.17 262.27" y="160.08" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Small</text>
-<text x="392.07 398.74 401.84 404.94 408.03 415.41 421.16" y="95.12" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Ellipse</text>
-<text x="524.01 531.48 538.74 543.07 549.8 554.13 560.9 568.28 571.4 577.16 583.89 588.61" y="209.5" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Rotated card</text>
+<text x="392.07 398.74 401.84 404.94 408.03 415.41 421.16" y="96.28" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Ellipse</text>
+<text x="524.01 531.48 538.74 543.07 549.8 554.13 560.9 568.28 571.4 577.16 583.89 588.61" y="209.28" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Rotated card</text>
 <text x="82.24 88.31 93.27 96.37 103.1 110.51 117.89 120.99" y="235.32" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Triangle</text>
-<text x="239.56 246.82 253.56 257.89" y="295.36" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Path</text>
+<text x="239.56 246.82 253.56 257.89" y="295.14" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Path</text>
 <text x="317.5 324.76 327.86 335.28 338.4 342 346.33 349.42 356.8 359.92 367.18 374.6 377.72 382.05 389.47 396.24 399.36 406.09 413.5 419.26 426.68 433.94 438.9" y="212.32" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Pin (tip on the anchor)</text>
 <text x="522.58 530.05 536.81 544.19 547.29 554.55" y="318.4" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">Region</text>
 <g transform="rotate(-35.15 566 96)">

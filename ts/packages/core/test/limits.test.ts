@@ -4,7 +4,6 @@
 import { describe, expect, it } from "vitest";
 import { PlaceError } from "../src/api.js";
 import { BasicEnv } from "../src/env.js";
-import { MAX_GRID_CELLS } from "../src/obstacles.js";
 import { solveWith } from "../src/place.js";
 
 const item = (id: string, x: number, y: number): unknown => ({
@@ -31,9 +30,23 @@ describe("grid limits", () => {
     );
     const g = (r.stats as Record<string, unknown>).grid as { cell: number; cols: number; rows: number };
     expect(g.cell).toBeGreaterThan(4);
-    expect(g.cols * g.rows).toBeLessThanOrEqual(MAX_GRID_CELLS);
+    expect(g.cols * g.rows).toBeLessThanOrEqual(16_000_000);
     expect(Math.ceil(50000 / g.cell)).toBe(g.cols);
     expect((r.stats as Record<string, unknown>).placed).toBe(2);
+  });
+
+  it("the_grids_of_many_classes_have_fewer_cells", () => {
+    // 98 classes of a vector layer, and those that the raster can give, whether it does or not
+    const classes = Array.from({ length: 98 }, (_, i) => ({ class: `c${i}`, points: [[i, i]] }));
+    const rgba = { width: 2, height: 1, data: "AAAA//////8=" }; // a black pixel, a white one
+    const raster = { rgba, mode: "classmap", classmap: { "#000": "c1", "#123": "d", "#456": "ignore" }, scale: 0.01 };
+    const problem = { canvas: { width: 4000, height: 3000 }, items: [item("a", 100, 100)], obstacles: { vector: classes, raster: [raster, raster] } };
+    const grid = (solver: object) => (solveWith({ ...problem, solver }, new BasicEnv()).stats as { grid: { cell: number; cols: number; rows: number; classes: string[] } }).grid;
+    const { cell, cols, rows, classes: names } = grid({});
+    expect([cell, names.length, cols * rows]).toEqual([Math.sqrt(12e6 / 64e4) * 1.25, 99, 740 * 555]); // ("d" has no pixel)
+    expect(grid({ grid_cell: 5 }).cols).toBe(800);
+    const e = placeError({ ...problem, solver: { grid_cell: 4 } });
+    expect(e.errors[0]!.message).toBe("the grid would have 750000 cells (at most 640000 for each of 100 obstacle classes): use a larger solver.grid_cell");
   });
 
   it("explicit_grid_cell_over_the_limit_is_an_error", () => {

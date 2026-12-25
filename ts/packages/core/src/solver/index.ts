@@ -12,12 +12,12 @@ import { type Env, envCancelled, envNow } from "../env.js";
 import { adjacent, area, areaRank, internal, internalRank, line, warm, warmNudges } from "../generate.js";
 import { type P, Rect } from "../geom/index.js";
 import { type Measurer, type Variant, fullSize, ladderVariants } from "../labels.js";
+import { MIN_ANGLE, Stubs, distant, distantDirs, refinedDirs, roots } from "../leaders.js";
 import { outsidePlaces } from "../outside.js";
-import { MIN_ANGLE, Stubs, distant, distantDirs, refinedDirs } from "../leaders.js";
 import { cosDeg } from "../detmath.js";
-import { cmpF64, len2d, minf } from "../math.js";
+import { cmpF64, len2d, maxf, minf } from "../math.js";
 import { type Item, type Model, Models, Omission, labelGap } from "../model/index.js";
-import type { Obstacles } from "../obstacles.js";
+import { AvoidKind, type Obstacles } from "../obstacles.js";
 import type { Priorities } from "../priority.js";
 import { StaticIndex } from "../spatial.js";
 import { newWindow } from "../grid/occupancy.js";
@@ -64,7 +64,6 @@ export type Reach =
 
 const FIRST: Reach = { kind: "first" };
 
-/** Everything the solver works on. */
 /**
  * The models whose candidates an item gets: a label that lies in its area or along its line
  * or nowhere (`placement.fallback`: `none`) does not go on a leader
@@ -74,6 +73,25 @@ function ownModels(item: Item, models: Models): Models {
   return item.ownOnly() ? ((models & ~(Models.DISTANT | Models.BOUNDARY)) as Models) : models;
 }
 
+/**
+ * The variant of ladder level `level` that the warm-start box `b` is the box of: the nearest
+ * in size, with width and height within 0.5 px (the first of equally near ones); −1 without.
+ */
+function sizedLike(variants: readonly Variant[], level: number, b: Rect): number {
+  let best = -1;
+  let off = 0;
+  for (const [k, v] of variants.entries()) {
+    const dw = Math.abs(v.w - b.w());
+    const dh = Math.abs(v.h - b.h());
+    if (v.level === level && dw <= 0.5 && dh <= 0.5 && (best < 0 || dw + dh < off - 1e-9)) {
+      best = k;
+      off = dw + dh;
+    }
+  }
+  return best;
+}
+
+/** Everything the solver works on. */
 export class Solve {
   cands: Cand[] = [];
   /** Candidate ids per item (all generated levels). */
@@ -91,10 +109,17 @@ export class Solve {
   levelDone: number[];
   /** Level-0 distant candidates not generated yet (they are created on demand). */
   distantPending: boolean[];
-  /** Whether the last pruning dropped a candidate. */
-  private pruned = false;
   /** Items that list all their feasible level-0 places beside (or in) their marks. */
   private readonly besideKept: boolean[];
+  /**
+   * Whether an item has got all the places it can have without a label (see
+   * {@link complete}).
+   */
+  exhausted: boolean[];
+  /** Whether the pruning dropped a place of an item (spec §6.7). */
+  private pruned: boolean[];
+  /** The labels after the greedy pass, whose places its candidates were filtered by (spec §6.7). */
+  first: Int32Array;
   /**
    * Candidates of each item dropped during generation because their box covers an item
    * mark (reported as `items` among the blocking classes).
@@ -137,8 +162,8 @@ export class Solve {
   farDirs: [number, P][];
   /** Stubs (spec §6.9), when `placement.stubs` is `auto`. */
   readonly stubs: Stubs | null;
-  /** The items whose lists hold all their places (see {@link complete}). */
-  completed: boolean[];
+  /** A search for the places of a `keep_with` set stopped at its limit (spec §10.3). */
+  gaveUp = false;
   iterations = 0;
   timeGuardHit = false;
   /** The host cancelled the solve (sticky once seen; see {@link pollCancel}). */
@@ -173,12 +198,14 @@ export class Solve {
       pri.prio.map((p) => p.key),
       model.items.map((it) => it.len.clearance),
       model.items.map((it) => it.em()),
+      model.items.map((_, i) => roots(model, i)),
       model.items.map((it) => labelGap(it.len)),
       cosDeg(MIN_ANGLE),
       obs.dynamic.lowerCover
         ? new LowerMarks(
             model.items.map((it) => it.mark()),
             model.items.map((_, k) => model.groupRep(k)),
+            model.items.map((it) => obs.dynamic.labelLower.kind !== AvoidKind.Ignore && !it.extended()),
             model.extent,
             obs.indexCell,
           )
@@ -190,6 +217,9 @@ export class Solve {
     this.levelDone = new Array<number>(n).fill(0);
     this.distantPending = new Array<boolean>(n).fill(false);
     this.besideKept = new Array<boolean>(n).fill(false);
+    this.exhausted = new Array<boolean>(n).fill(false);
+    this.pruned = new Array<boolean>(n).fill(false);
+    this.first = new Int32Array(n).fill(-1);
     this.warmCand = new Array<number | null>(n).fill(null);
     this.pinned = new Array<boolean>(n).fill(false);
     this.warmLadder = new Array<number | null | undefined>(n).fill(undefined);
@@ -202,7 +232,6 @@ export class Solve {
     this.refined = new Array<boolean>(n).fill(false);
     this.farDirs = this.distantDirs.concat(this.refinedDirs);
     this.stubs = Stubs.of(model, obs);
-    this.completed = new Array<boolean>(n).fill(false);
     this.evaluator = new Evaluator(model, obs, env);
   }
 
@@ -368,10 +397,10 @@ export class Solve {
     if (item.line !== null) {
       // line anchors: places along the line; beside the dot halfway along it only when
       // the label has none (spec §6.5a)
-      line(item, vi, v, this.model.areaView(), inside);
+      line(item, vi, v, inside);
     } else {
       const rank = areaRank(item);
-      if (rank !== null) area(item, vi, v, rank, this.model.areaView(), inside);
+      if (rank !== null) area(item, vi, v, rank, inside);
     }
     if (inside.length === 0 && item.ownOnly()) {
       // no place in the area or along the line: no label
@@ -395,11 +424,11 @@ export class Solve {
 
   /**
    * Give item `i` all its places (spec §10.2): every statically feasible candidate, those
-   * that the pruning and the placed-label filter of §6.7 dropped included; for an item
-   * without a label, over the whole ladder.
+   * that the pruning and the placed-label filter of §6.7 dropped included; with `ladder`,
+   * those of the whole ladder.
    */
-  complete(i: number): void {
-    this.addPlaces(i, Infinity, false);
+  complete(i: number, ladder: boolean): void {
+    this.addPlaces(i, Infinity, false, ladder);
   }
 
   /**
@@ -409,15 +438,20 @@ export class Solve {
    * {@link EXPLAIN_CANDIDATES} whether blocked or not, when they are to explain its omission.
    */
   completeFree(i: number): void {
-    this.addPlaces(i, this.model.output.explanations ? EXPLAIN_CANDIDATES : 0, true);
+    this.addPlaces(i, this.model.output.explanations ? EXPLAIN_CANDIDATES : 0, true, true);
   }
 
   /** Exchange the candidates of item `i` for {@link feasibleUnfiltered}. */
-  private addPlaces(i: number, k: number, free: boolean): void {
+  private addPlaces(i: number, k: number, free: boolean, ladder: boolean): void {
     if (this.model.isGroupMember(i) || this.model.isBeyond(i)) return;
     const placed = this.state.placed[i]!;
-    if (placed < 0) for (let si = this.levelDone[i]!; si < this.model.ladder.length; si++) this.ladderCandidates(i, si);
-    this.completed[i] = true;
+    if (ladder) {
+      this.model.ladder.forEach((step, si) => {
+        if (this.levelDone[i]! <= si) this.ladderCandidates(i, si);
+        if (step.kind === "distant") this.refineDistant(i, si + 1);
+      });
+      this.exhausted[i] = true;
+    }
     // (the rejected ones stay for the explanation of an omitted item, spec §9.3)
     if (this.model.output.explanations) for (const c of this.byItem[i]!) this.ensureEval(c);
     const [all, blocked] = this.feasibleUnfiltered(i, k, free);
@@ -433,6 +467,60 @@ export class Solve {
       this.cands.push(c);
     }
     this.byItem[i] = ids;
+  }
+
+  /** The boxes, with their leaders, that labels have left since the greedy pass. */
+  left(): Rect[] {
+    const out: Rect[] = [];
+    this.first.forEach((c, i) => {
+      if (c >= 0 && c !== this.state.placed[i]) out.push(this.cands[c]!.bbox());
+    });
+    return out;
+  }
+
+  /**
+   * Whether a free place of the omitted item `i` can be missing among its candidates
+   * (spec §10.3); `left`: {@link left}.
+   */
+  lacksPlaces(i: number, left: readonly Rect[]): boolean {
+    if (this.exhausted[i]) return false;
+    // (an item can lose its label before it has come to all steps)
+    let steps = 0;
+    for (const step of this.model.ladder) if (step.kind !== "omit") steps += 1;
+    if (this.pruned[i] || this.distantPending[i] || steps > this.levelDone[i]!) return true;
+    const reach = this.reach(i);
+    return left.some((r) => reach === null || reach.touches(r));
+  }
+
+  /**
+   * A box around every label with its leader that item `i` can have, and the gaps they
+   * keep; `null` for an item whose labels can be anywhere.
+   */
+  private reach(i: number): Rect | null {
+    const item = this.model.items[i]!;
+    const models = this.models[i]!;
+    if (
+      Models.has(models, Models.BOUNDARY) ||
+      item.area !== null ||
+      item.line !== null ||
+      this.model.groupMembers(i).length > 0
+    ) {
+      return null;
+    }
+    const len = item.len;
+    let far = len.offset + len.stubLength;
+    if (Models.has(models, Models.DISTANT)) far = maxf(far, len.anchorGap + len.leaderMax);
+    let w = 0;
+    let h = 0;
+    for (const v of this.variants[i]!) {
+      w = maxf(w, v.w);
+      h = maxf(h, v.h);
+    }
+    const gap = this.state.leaderReach(this.obs.dynamic) + this.state.marginMax() + 1;
+    const dx = far + w + gap;
+    const dy = far + h + gap;
+    const b = item.shape.bbox();
+    return new Rect(b.x0 - dx, b.y0 - dy, b.x1 + dx, b.y1 + dy);
   }
 
   /**
@@ -456,8 +544,7 @@ export class Solve {
         .filter((c) => c.feasible)
         .sort(byCost)
         .slice(0, EXPLAIN_CANDIDATES);
-      // (the list of a completed item lacks none)
-      if (open && best.length === 0 && !this.completed[i]) {
+      if (open && best.length === 0 && !this.exhausted[i]) {
         best = this.feasibleUnfiltered(i, EXPLAIN_CANDIDATES, false)[0].sort(byCost);
       }
       blocked = best.length > 0;
@@ -586,10 +673,9 @@ export class Solve {
     if (Number.isFinite(best)) lim = model.placement.pruneFactor * Math.abs(best) + 1 + minf(best, 0);
     const ids: number[] = [];
     const byItem = this.byItem[i]!;
-    this.pruned = false;
     for (const c of kept) {
       if (c.feasible && c.cost > lim) {
-        this.pruned = true;
+        this.pruned[i] = true;
         continue;
       }
       ids.push(this.cands.length);
@@ -606,17 +692,18 @@ export class Solve {
    */
   generateLevel0(): void {
     const n = this.model.items.length;
-    const warm = this.variants.map((_, i) => this.warmCandidate(i));
+    const warm = this.variants.map((_, i) => (this.pollCancel() ? null : this.warmCandidate(i)));
     const sure = this.surePins(warm);
     for (let i = 0; i < n; i++) {
+      if (this.pollCancel()) break;
       const m = this.models[i]!;
       this.distantPending[i] = Models.has(m, Models.DISTANT);
       if (!sure[i]) {
         this.generate(i, range(this.variants[i]!.length), m & ~Models.DISTANT, 0);
-        this.besideKept[i] = !this.pruned;
+        this.besideKept[i] = !this.pruned[i]!;
       }
       const c = warm[i]!;
-      if (c === null) continue;
+      if (c === null || this.outOfSight(i, c)) continue;
       this.warmCand[i] = this.cands.length;
       this.byItem[i]!.push(this.cands.length);
       this.cands.push(c);
@@ -646,6 +733,7 @@ export class Solve {
       if (n > 0 && lacking > frac * nLabeled) {
         if (this.trace !== null) this.trace.crowded(lacking, n);
         for (let i = 0; i < n; i++) {
+          if (this.pollCancel()) break;
           const add = crowdedModels & ~this.models[i]!;
           if (add !== 0) {
             this.models[i] = this.models[i]! | add;
@@ -667,28 +755,33 @@ export class Solve {
     );
   }
 
-  /**
-   * The warm-start box of item `i` as an extra level-0 candidate of the variant of its size
-   * (`null` when not statically feasible).
-   */
+  /** The warm-start box of item `i` as an extra level-0 candidate of the variant of its size. */
   private warmCandidate(i: number): Cand | null {
     const { model } = this;
     const item = model.items[i]!;
     const b = model.warm.get(item.id);
     if (b === undefined || b === null || model.isGroupMember(i) || model.isBeyond(i)) return null;
-    const vs = this.variants[i]!;
-    const vi = vs.findIndex((v) => v.level === 0 && Math.abs(v.w - b.w()) <= 0.5 && Math.abs(v.h - b.h()) <= 0.5);
+    const vi = sizedLike(this.variants[i]!, 0, b);
     if (vi < 0) return null;
     this.warmBox[i] = [vi, b];
-    const v = vs[vi]!;
-    const c = warm(model, this.obs, item, vi, v, b);
-    if (c === null) return null;
-    c.warm = true;
-    c.pin = model.pins(i) && !model.warmYield;
-    c.level = 0;
-    c.setVariantShape(v);
-    this.evaluator.eval(c, v, null);
-    return c.feasible ? c : null;
+    return this.warmAs(i, vi, b);
+  }
+
+  /**
+   * The warm-start box `rect` of item `i` as an extra candidate of its variant `vi`: the first
+   * statically feasible one that it can be (see {@link warm}).
+   */
+  private warmAs(i: number, vi: number, rect: Rect): Cand | null {
+    const { model } = this;
+    const v = this.variants[i]![vi]!;
+    for (const c of warm(model, this.obs, model.items[i]!, vi, v, rect)) {
+      c.warm = true;
+      c.pin = model.pins(i) && !model.warmYield;
+      c.setVariantShape(v);
+      this.evaluator.eval(c, v, null);
+      if (c.feasible) return c;
+    }
+    return null;
   }
 
   /**
@@ -702,7 +795,6 @@ export class Solve {
     const sure = new Array<boolean>(warm.length).fill(false);
     if (!m.warmPin || m.warmYield || m.maxLabels !== null) return sure;
     const places = warm.map((c, i) => this.pinPlace(i, c));
-    for (const set of this.pri.sets) for (const i of set) places[i] = Rect.EMPTY;
     const dy = this.obs.dynamic;
     const reach = 1e-6 + state.leaderReach(dy) + state.marginMax();
     const ix = new StaticIndex(
@@ -712,8 +804,12 @@ export class Solve {
     );
     warm.forEach((c, i) => {
       const place = places[i]!;
-      // (the `auto` preset counts the items without a place beside their marks)
-      if (c === null || place.isEmpty() || (m.autoCrowded !== null && c.kind === Kind.Distant)) return;
+      if (c === null || place.isEmpty()) return;
+      // (a `keep_with` set may lose its pins; the `auto` preset counts the items without a
+      // place beside their marks; a box out of view may give way to another place)
+      const view = m.items[i]!.view;
+      const outOfView = view !== null && !view.touches(c.rect);
+      if (this.pri.setOf[i]! >= 0 || (m.autoCrowded !== null && c.kind === Kind.Distant) || outOfView) return;
       const clash = (j: number): boolean => {
         const o = warm[j]!;
         return j !== i && (o === null || pairConflict(c, o, dy, state.spacing(i, j)) || state.pairLower(c, o));
@@ -737,11 +833,27 @@ export class Solve {
     const b = m.warm.get(item.id);
     // (with a `warmBox`: a full label, not feasible there)
     if (b === undefined || b === null || this.warmBox[i] !== null) return Rect.EMPTY;
-    // however it is turned, with a leader that starts at the gap from the mark
+    // however it is turned, with leaders that start at the gap from the marks
     const r = 0.5 * len2d(b.w(), b.h()) + 0.5;
-    let place = Rect.fromCenter(b.center(), r, r).union(mark.inflate(item.len.anchorGap));
-    for (const p of m.warmLeaders.get(item.id) ?? []) place = place.addPoint(p);
+    const gap = item.len.anchorGap;
+    let place = Rect.fromCenter(b.center(), r, r).union(mark.inflate(gap));
+    for (const k of m.groupMembers(i)) place = place.union(m.leaderMark(i, k)[1].bbox().inflate(gap));
+    const l = m.warmLeaders.get(item.id);
+    if (l?.kind === "line") for (const p of l.pts.concat(l.curve ?? [])) place = place.addPoint(p);
     return place;
+  }
+
+  /**
+   * Whether the warm-start box `c` of item `i`, an area or a line, has gone out of view while
+   * one of the item's other candidates lies in view (spec §6.7).
+   */
+  private outOfSight(i: number, c: Cand): boolean {
+    const view = this.model.items[i]!.view;
+    if (view === null || view.touches(c.rect)) return false;
+    return this.byItem[i]!.some((k) => {
+      const o = this.cands[k]!;
+      return o.feasible && view.containsRect(o.rect);
+    });
   }
 
   /** Generate the pending level-0 distant candidates of item `i` (once). */
@@ -775,11 +887,36 @@ export class Solve {
   }
 
   /**
-   * Soft costs of candidate `c` of item `i` against the placed labels and leaders
-   * (`State.dynamicCost`).
+   * What candidate `c` of item `i` costs the solver besides its static cost: the soft costs
+   * against the placed labels and leaders (`State.dynamicCost`), and the marks of less
+   * important items it covers (`State.coverCost`).
    */
   dynamicCost(i: number, c: number): number {
-    return this.state.dynamicCost(this.cands[c]!, this.cands, this.obs, i);
+    const cand = this.cands[c]!;
+    return this.state.dynamicCost(cand, this.cands, this.obs, i) + this.state.coverCost(cand);
+  }
+
+  /** What candidate `c` costs the solver whatever labels are around it. */
+  loneCost(c: number): number {
+    const cand = this.cands[c]!;
+    return cand.cost + this.state.coverCost(cand);
+  }
+
+  /**
+   * Whether candidate `c` is a last resort: its label covers the mark of a less important
+   * item (spec §10.1).
+   */
+  isLast(c: number): boolean {
+    return this.state.coverCost(this.cands[c]!) > 0;
+  }
+
+  /**
+   * Whether item `i` still lacks a good place: it has no label, or its label is a last resort
+   * (with `prefix` omission that is good: the marks it covers do not end the prefix).
+   */
+  isShort(i: number): boolean {
+    const c = this.state.placed[i]!;
+    return c < 0 || (this.model.omission !== Omission.Prefix && this.isLast(c));
   }
 
   /** Whether `priority.budget.max_labels` labels are placed. */
@@ -796,14 +933,11 @@ export class Solve {
 
   /**
    * With a budget (`priority.budget`), the placed items, the least important first (for
-   * {@link budgetBelow}): by key, as a group label or a `keep_with` set can have a better one
-   * than its place in the total order.
+   * {@link budgetBelow}).
    */
   budgetHolders(): readonly number[] {
     if (this.model.maxLabels === null) return NO_ITEMS;
-    const { order, prio } = this.pri;
-    const holders = order.filter((j) => this.state.placed[j]! >= 0).reverse();
-    return holders.sort((a, b) => prio[b]!.key - prio[a]!.key);
+    return this.pri.order.filter((j) => this.state.placed[j]! >= 0).reverse();
   }
 
   /**
@@ -815,6 +949,16 @@ export class Solve {
     let k = 0;
     while (k < holders.length && prio[holders[k]!]!.key > prio[h]!.key) k += 1;
     return holders.slice(0, k);
+  }
+
+  /**
+   * Add the placed partners of the labels `out` that leave: a `keep_with` set leaves as a
+   * whole.
+   */
+  addPartners(out: number[]): void {
+    for (let k = 0, n = out.length; k < n; k++) {
+      for (const m of this.pri.unit(out[k]!)) if (this.state.placed[m]! >= 0 && !out.includes(m)) out.push(m);
+    }
   }
 
   /** Lower bound of the static cost of any leadered candidate of item `i`. */
@@ -901,8 +1045,7 @@ export class Solve {
     const item = this.model.items[i]!;
     const b = this.model.warm.get(item.id);
     if (b === undefined || b === null) return null;
-    const same = (v: Variant) => Math.abs(v.w - b.w()) <= 0.5 && Math.abs(v.h - b.h()) <= 0.5;
-    if (this.variants[i]!.some((v) => v.level === 0 && same(v))) return null;
+    if (sizedLike(this.variants[i]!, 0, b) >= 0) return null;
     const steps = this.model.ladder.slice();
     for (let si = 0; si < steps.length; si++) {
       const step = steps[si]!;
@@ -913,17 +1056,10 @@ export class Solve {
         continue;
       }
       const vs = this.variants[i]!;
-      const vi = vs.findIndex((v) => v.level === level && same(v));
+      const vi = sizedLike(vs, level, b);
       if (vi < 0) continue;
-      const v = vs[vi]!;
-      const c = warm(this.model, this.obs, item, vi, v, b);
-      if (c === null) return null;
-      c.warm = true;
-      c.pin = this.model.pins(i) && !this.model.warmYield;
-      c.level = level;
-      c.setVariantShape(v);
-      this.evaluator.eval(c, v, null);
-      if (!c.feasible) return null;
+      const c = this.warmAs(i, vi, b);
+      if (c === null || this.outOfSight(i, c)) return null;
       const id = this.cands.length;
       this.byItem[i]!.push(id);
       this.cands.push(c);
@@ -934,9 +1070,9 @@ export class Solve {
   }
 
   /**
-   * The warm-start box of item `i` nudged along its slider path (steps of 0.05, 0.1, 0.2,
-   * 0.4 and 0.8 em, both ways), as statically feasible level-0 candidates with their step
-   * index; made once.
+   * The warm-start box of item `i` on its slider path, there and nudged along it (steps of
+   * 0.05, 0.1, 0.2, 0.4 and 0.8 em, both ways), as statically feasible level-0 candidates with
+   * their step index; made once.
    */
   warmNudges(i: number): [number, number][] {
     const known = this.warmNudge[i];
@@ -947,7 +1083,7 @@ export class Solve {
       const [vi, rect] = wb;
       const item = this.model.items[i]!;
       const em = item.em();
-      const steps = [0.05 * em, 0.1 * em, 0.2 * em, 0.4 * em, 0.8 * em];
+      const steps = [0, 0.05, 0.1, 0.2, 0.4, 0.8].map((k) => k * em);
       const v = this.variants[i]![vi]!;
       for (const [si, c] of warmNudges(item, vi, v, rect, steps, this.models[i]!)) {
         c.level = 0;
@@ -985,7 +1121,9 @@ export class Solve {
    * more important item covers its mark (§4.4).
    */
   inPrefix(i: number): boolean {
-    return this.state.placed[i]! >= 0 || this.reasons[i] === Reason.Grouped || this.state.markCovered(i, this.cands);
+    const reason = this.reasons[i];
+    if (this.state.placed[i]! >= 0 || reason === Reason.Grouped || reason === Reason.Outside) return true;
+    return this.state.markCovered(i, this.cands);
   }
 
   /**

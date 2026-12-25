@@ -13,7 +13,8 @@ use la_core::DebugData;
 use serde_json::Value;
 use std::fmt::Write;
 
-/// Escape text for XML.
+/// Escape text for XML. What XML cannot hold, even escaped, becomes U+FFFD: control
+/// characters, as in the colours of a log line.
 pub fn esc(s: &str) -> String {
     let mut o = String::with_capacity(s.len());
     for c in s.chars() {
@@ -23,6 +24,8 @@ pub fn esc(s: &str) -> String {
             '>' => o.push_str("&gt;"),
             '"' => o.push_str("&quot;"),
             '\'' => o.push_str("&#39;"),
+            '\t' | '\n' | '\r' => o.push(c),
+            '\0'..='\x1f' | '\u{fffe}' | '\u{ffff}' => o.push(char::REPLACEMENT_CHARACTER),
             c => o.push(c),
         }
     }
@@ -111,7 +114,7 @@ pub fn debug_svg(model: Option<&Model>, result: &Value, debug: Option<&DebugData
             }
         }
         if let Some(m) = model {
-            for it in &m.items {
+            for it in m.items.iter().chain(&m.unlabeled) {
                 r = r.union(&it.shape.bbox());
             }
         }
@@ -234,7 +237,7 @@ pub fn debug_svg(model: Option<&Model>, result: &Value, debug: Option<&DebugData
     // items
     if let Some(m) = model {
         s.push_str(r#"<g id="items">"#);
-        for it in &m.items {
+        for it in m.items.iter().chain(&m.unlabeled) {
             if let Some(a) = &it.area {
                 s.push_str(&shape_svg(
                     &a.shape,
@@ -357,6 +360,10 @@ pub fn debug_svg(model: Option<&Model>, result: &Value, debug: Option<&DebugData
                         )
                     }
                 };
+                let style = match t["font_style"].as_str() {
+                    Some("italic") => r#" font-style="italic""#,
+                    _ => "",
+                };
                 let xo = t["x_offset"].as_f64().unwrap_or(0.0);
                 // each line where it starts (aligned, spec §5.1), else at the block's edge
                 let xs = t["x_offsets"].as_array();
@@ -373,11 +380,12 @@ pub fn debug_svg(model: Option<&Model>, result: &Value, debug: Option<&DebugData
                         .unwrap_or(xo);
                     let _ = write!(
                         out,
-                        r##"<text x="{}" y="{}" font-size="{}" font-weight="{}"{} fill="#000000">{}</text>"##,
+                        r##"<text x="{}" y="{}" font-size="{}" font-weight="{}"{}{} fill="#000000">{}</text>"##,
                         f(ox + x),
                         f(oy + base.as_f64().unwrap_or(0.0)),
                         f(size),
                         weight,
+                        style,
                         family,
                         esc(line.as_str().unwrap_or(""))
                     );
@@ -419,8 +427,9 @@ pub fn debug_svg(model: Option<&Model>, result: &Value, debug: Option<&DebugData
             }
             labels.push_str("</g>");
         } else if let Some(m) = model {
-            if let Some(it) = m.items.get(k) {
-                let c = it.anchor;
+            // (an item without a label misses none)
+            if let Ok(i) = m.items.binary_search_by_key(&k, |it| it.input) {
+                let c = m.items[i].anchor;
                 let mut title = format!("{id} unplaced: {}", p["reason"].as_str().unwrap_or(""));
                 // (with the explanations of `output.include`)
                 if p.get("blocking").is_some() {
@@ -576,6 +585,18 @@ pub fn base64(data: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn escaped_text_is_xml() {
+        assert_eq!(
+            esc("a < \"b\" & 'c'>"),
+            "a &lt; &quot;b&quot; &amp; &#39;c&#39;&gt;"
+        );
+        assert_eq!(
+            esc("\x1b[31mA\x0bB\t😀\r\n\u{fffe}"),
+            "\u{fffd}[31mA\u{fffd}B\t😀\r\n\u{fffd}"
+        );
+    }
 
     #[test]
     fn png_tint_has_one_color_at_every_opacity() {

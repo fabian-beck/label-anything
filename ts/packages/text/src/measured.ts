@@ -22,16 +22,19 @@ import type { KerningRanges } from "./kern.js";
  */
 export class MeasuredText {
   private readonly unitsPerEm: number;
-  /** `advances[i]`: the sum of the advances of the first `i` glyphs, in font units. */
+  /** `advances[i]`: the sum of the advances of the first `i` code points, in font units. */
   private readonly advances: Float64Array;
   private readonly kerning: KerningRanges;
+  /** `counts[i]`: the number of glyphs of the first `i` code points. */
+  private readonly counts: Uint32Array;
 
   /** Maps `text` to glyphs and prepares its ranges, in time linear in its length. */
   constructor(font: Font, text: string) {
-    const { glyphs, n, advances } = font.glyphRun(text);
+    const { glyphs, counts, advances } = font.glyphRun(text);
     this.unitsPerEm = font.unitsPerEm;
     this.advances = advances;
-    this.kerning = font.kerningRanges(glyphs, n);
+    this.counts = counts;
+    this.kerning = font.kerningRanges(glyphs, counts[counts.length - 1]!);
   }
 
   /** The number of code points of the text (lone surrogates count as code points). */
@@ -52,7 +55,8 @@ export class MeasuredText {
     if (!(Number.isInteger(start) && Number.isInteger(end) && 0 <= start && start <= end && end <= this.len())) {
       throw new RangeError(`code point range ${start}..${end} outside 0..${this.len()}`);
     }
-    return this.advances[end] - this.advances[start] + this.kerning.adjustment(start, end);
+    const kerning = this.kerning.adjustment(this.counts[start]!, this.counts[end]!);
+    return this.advances[end] - this.advances[start] + kerning;
   }
 
   /**

@@ -103,10 +103,14 @@ class Greedy {
   done: Uint8Array;
   /**
    * The items of the running band by live candidates and rank, with outdated entries of
-   * items whose count changed since; and the band's key (-1: none).
+   * items whose count changed since; and the band: its key (-1: none), and whether it is
+   * `late`.
    */
   heap = new ItemHeap();
   bandKey = -1;
+  bandLate = false;
+  /** The items of the second round (see {@link bandOrder}). */
+  late: Uint8Array;
   /** Scratch of {@link lookahead}: the candidates each item would lose, and those items. */
   killed: Uint32Array;
   touched: number[] = [];
@@ -121,6 +125,7 @@ class Greedy {
     for (let k = 0; k < s.nLevel0; k++) this.alive[k] = s.cands[k]!.feasible ? 1 : 0;
     this.live = new Int32Array(n);
     this.done = new Uint8Array(n);
+    this.late = new Uint8Array(n);
     this.killed = new Uint32Array(n);
   }
 }
@@ -160,8 +165,14 @@ export function run(s: Solve): void {
     let finish: number | null = null;
     for (let k = 0; k < order.length; k++) {
       const i = order[k]!;
+      if (k % 64 === 0) s.pollCancel();
       if (s.model.warmYield) pin(s, g, [i]);
       if (g.done[i]) continue;
+      if (s.cancelled) {
+        g.done[i] = 1;
+        s.reasons[i] = Reason.BudgetExhausted;
+        continue;
+      }
       if (!cut && k % 64 === 63) {
         if (finish === null) {
           if (guardPassed(s, started, budgetGuard)) {
@@ -189,19 +200,19 @@ export function run(s: Solve): void {
       // fails every step cuts the prefix, unless the label of a more important item covers
       // its mark (spec §9.2) — every member's, for a `keep_with` set
       if (s.trace !== null) s.trace.pick(i, g.live[i]!, "ordered");
-      if (!processUnit(s, g, i, true)) {
-        if (!s.pri.unit(i).every((m) => s.inPrefix(m))) cut = true;
-      }
+      if (!processUnit(s, g, i, true) && !s.pri.unit(i).every((m) => s.inPrefix(m))) cut = true;
     }
     return;
   }
   // bands in key order; with `pin: "yield"` the bands of the items that had a label first:
   // they settle among themselves, by priority, before a newcomer takes a place
   const [order, had] = bandOrder(s);
+  for (const i of order.slice(had)) g.late[i] = 1;
   let r = 0;
   while (r < order.length) {
     const key = s.pri.prio[order[r]!]!.key;
-    const end = r < had ? had : order.length;
+    const late = r >= had;
+    const end = late ? order.length : had;
     const band: number[] = [];
     while (r < end && s.pri.prio[order[r]!]!.key === key) {
       band.push(order[r]!);
@@ -222,6 +233,7 @@ export function run(s: Solve): void {
     const capped = capMayHit(s, band);
     if (!capped && s.model.weights.stability > 0) keepWarm(s, g, band);
     g.bandKey = capped ? -1 : key;
+    g.bandLate = late;
     g.heap.clear();
     for (const i of band) if (!g.done[i]) g.heap.push(capped ? 0 : g.live[i]!, s.pri.prio[i]!.rank, i);
     let tried = 0;
@@ -278,12 +290,12 @@ function keepWarm(s: Solve, g: Greedy, band: readonly number[]): void {
 
 /**
  * The items in the order of their bands, and how many of them come in a first round: all,
- * in total order; with `pin: "yield"` (spec §10.1) the items that had a label, in total
- * order, and then the others.
+ * in total order; with `pin: "yield"` or a label that a pinned solve frees (spec §10.1) the
+ * items that had a label, in total order, and then the others.
  */
 function bandOrder(s: Solve): [number[], number] {
   const order = s.pri.order.slice();
-  if (!s.model.warmYield) return [order, order.length];
+  if (!s.model.warmYield && !order.some((i) => s.model.frees(i))) return [order, order.length];
   const first = order.filter((i) => s.model.hadLabel(i));
   const rest = order.filter((i) => !s.model.hadLabel(i));
   return [first.concat(rest), first.length];
@@ -292,28 +304,48 @@ function bandOrder(s: Solve): [number[], number] {
 /**
  * Pinned labels (`warm_start.pin`, spec §10.1): the `items`, in their order, keep their
  * warm-start boxes where these are statically feasible, free of the labels placed before
- * them and within the label budget. Before any band every item, whatever its key; with
- * `pin: "yield"` the items of a band when its turn comes. The box is the level-0
- * warm-start candidate, else that of a ladder variant (a label the previous solve
- * degraded). Not for the members of `keep_with` sets.
+ * them and within the label budget; the members of a `keep_with` set at the first one, all
+ * of them or none. Before any band every item, whatever its key; with `pin: "yield"` the
+ * items of a band when its turn comes.
  */
 function pin(s: Solve, g: Greedy, items: readonly number[]): void {
   for (const i of items) {
-    if (g.done[i] || s.pri.setOf[i]! >= 0 || !s.model.pins(i)) continue;
-    let c: number | null;
-    const w = s.warmCand[i];
-    if (w !== null && w !== undefined) {
-      // (level-0 candidates are tracked: dead once a pinned label is in the way)
-      c = g.alive[w] ? w : null;
-    } else {
-      c = s.warmLadderCandidate(i);
-      if (c !== null && !s.state.isFree(s.cands[c]!, s.cands, s.obs, i)) c = null;
+    const members = s.pri.unit(i);
+    if (members[0] !== i || members.some((m) => g.done[m] || !s.model.pins(m))) continue;
+    const before = members.length > 1 ? { alive: g.alive.slice(), live: g.live.slice() } : null;
+    let held = 0;
+    while (held < members.length && pinOne(s, g, members[held]!)) held += 1;
+    if (held < members.length && before !== null) {
+      for (const m of members.slice(0, held)) {
+        s.state.unplace(m, s.cands);
+        s.pinned[m] = false;
+        s.reasons[m] = null;
+        g.done[m] = 0;
+      }
+      g.alive = before.alive;
+      g.live = before.live;
     }
-    if (c === null) continue;
-    if (!s.budgetAllows()) continue;
-    commit(s, g, i, c);
-    s.pinned[i] = true;
   }
+}
+
+/**
+ * Pin item `i` to its warm-start box, if that is free: the level-0 warm-start candidate, else
+ * that of a ladder variant (a label the previous solve degraded).
+ */
+function pinOne(s: Solve, g: Greedy, i: number): boolean {
+  let c: number | null;
+  const w = s.warmCand[i];
+  if (w !== null && w !== undefined) {
+    // (level-0 candidates are tracked: dead once a pinned label is in the way)
+    c = g.alive[w] ? w : null;
+  } else {
+    c = s.warmLadderCandidate(i);
+    if (c !== null && !s.state.isFree(s.cands[c]!, s.cands, s.obs, i)) c = null;
+  }
+  if (c === null || !s.budgetAllows()) return false;
+  commit(s, g, i, c);
+  s.pinned[i] = true;
+  return true;
 }
 
 /**
@@ -404,10 +436,13 @@ function processUnit(s: Solve, g: Greedy, i: number, ladder: boolean): boolean {
   return true;
 }
 
-/** Try level 0 and then, with `ladder`, the ladder: a failure then decides the item. */
+/**
+ * Try level 0 and then, with `ladder`, the ladder: a failure then decides the item. A label
+ * covers the mark of a less important item only when no step finds it another place.
+ */
 function placeItem(s: Solve, g: Greedy, i: number, ladder: boolean): boolean {
-  const c0 = bestLevel0(s, g, i);
-  if (c0 !== null) return commitWithinBudget(s, g, i, c0);
+  let last = bestLevel0(s, g, i);
+  if (last !== null && !s.isLast(last)) return commitWithinBudget(s, g, i, last);
   if (!ladder) return false;
   // a label the previous solve degraded keeps its box while that is free (ADR motion/warm-starts)
   if (s.model.weights.stability > 0) {
@@ -422,14 +457,17 @@ function placeItem(s: Solve, g: Greedy, i: number, ladder: boolean): boolean {
     let ids: readonly number[] = s.ladderCandidates(i, si);
     let choice = bestFree(s, ids);
     // no place in the directions of the first search: those between them
-    if (choice === null && step.kind === "distant") {
+    if (step.kind === "distant" && (choice === null || s.isLast(choice))) {
       const more = s.refineDistant(i, si + 1);
-      choice = bestFree(s, more);
+      const c = bestFree(s, more);
+      if (choice === null || (c !== null && !s.isLast(c))) choice = c;
       ids = ids.concat(more);
     }
     if (s.trace !== null) s.trace.ladder(i, stepName(step), ids, choice);
-    if (choice !== null) return commitWithinBudget(s, g, i, choice);
+    if (choice !== null && !s.isLast(choice)) return commitWithinBudget(s, g, i, choice);
+    last ??= choice;
   }
+  if (last !== null) return commitWithinBudget(s, g, i, last);
   g.done[i] = 1;
   s.reasons[i] = Reason.NoFeasibleCandidate;
   if (s.trace !== null) s.trace.omitted(i);
@@ -470,7 +508,9 @@ function commit(s: Solve, g: Greedy, i: number, c: number): void {
       g.alive[k] = 0;
       g.live[j] -= 1;
       if (killed !== null) killed.push(k);
-      if (!g.done[j] && g.bandKey === s.pri.prio[j]!.key) g.heap.push(g.live[j]!, s.pri.prio[j]!.rank, j);
+      if (!g.done[j] && g.bandKey === s.pri.prio[j]!.key && g.bandLate === (g.late[j] === 1)) {
+        g.heap.push(g.live[j]!, s.pri.prio[j]!.rank, j);
+      }
     }
   }
   if (killed !== null) s.trace!.placed(i, c, killed);
@@ -528,8 +568,9 @@ function bestLevel0(s: Solve, g: Greedy, i: number): number | null {
   const idx: number[] = [];
   for (let k = 0; k < m; k++) idx.push(k);
   idx.sort((a, b) => cmpF64(scoredCost[a]!, scoredCost[b]!) || scoredId[a]! - scoredId[b]!);
+  // (when coordinates are so large that every cost overflows: the first)
   let bestTotal = Infinity;
-  let bestC = 4294967295;
+  let bestC = scoredId[idx[0]!]!;
   const laIds: number[] | null = tr !== null ? [] : null;
   const laVals: number[] | null = tr !== null ? [] : null;
   for (let t = 0; t < m && t < LOOKAHEAD_TOP; t++) {

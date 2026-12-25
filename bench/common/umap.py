@@ -1,4 +1,4 @@
-"""UMAP (McInnes, Healy & Melville 2018) in numpy and scipy, for the benchmark's embedding plots: a fixed seed gives
+"""UMAP in numpy and scipy, for the benchmark's embedding plots: a fixed seed gives
 the same layout on every machine, without the numba stack of ``umap-learn``.
 
 The steps are those of the reference implementation: the exact ``k`` nearest neighbours, each point's fuzzy

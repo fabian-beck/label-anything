@@ -14,8 +14,9 @@
  * labelMapLibre(map, data, { engine, ... });             // every helper accepts it
  * ```
  *
- * The worker may prepare before it serves: `await init()` of `@label-anything/wasm`, fonts to
- * load. Solves asked for meanwhile wait, and reject when the preparation throws.
+ * An engine that has to be prepared (`init()` of `@label-anything/wasm`, fonts to load) is
+ * served as a promise: `serveEngine(wasm.init().then(() => wasm))`. Solves asked for meanwhile
+ * wait, and reject with its error when the preparation fails.
  *
  * Problems, results and raster pixels are copied: the caller keeps its pixels and can
  * solve with them again. Text is measured in the worker (with `OffscreenCanvas` where
@@ -28,6 +29,7 @@
  * given a factory, and rejects every later solve if it was given a worker.
  */
 import { PlaceError, type Issue, type LabelProblem, type LabelResult, type PlaceOptions } from "@label-anything/core";
+import { checkOptions, type Kinds } from "./check.js";
 import type { AsyncEngine, Engine } from "./engine.js";
 import { canvasMeasure, type MeasureFn } from "./measure.js";
 
@@ -60,9 +62,19 @@ interface WorkerLike {
 }
 
 export interface WorkerEngine extends AsyncEngine {
-  /** Stops the worker; pending solves reject. */
+  /** Stops the worker for good: pending and later solves reject. */
   terminate(): void;
 }
+
+const OPTIONS: Kinds<PlaceOptions> = {
+  priority: ["function"],
+  cost: ["function"],
+  measure: ["function"],
+  progress: ["function"],
+  signal: ["object"],
+  raster: ["object"],
+  readFile: ["function"],
+};
 
 interface Pending {
   request: Request;
@@ -75,14 +87,16 @@ interface Pending {
 /**
  * An asynchronous engine backed by a worker that runs {@link serveEngine}. Pass a factory, or
  * a worker (which cannot be started again after it failed or, without `SharedArrayBuffer`, to
- * abort a solve).
+ * abort a solve). The browser reports neither a worker that never serves an engine nor one
+ * that closes itself (`self.close()`): their solves stay pending until `terminate()` rejects
+ * them.
  */
 export function createWorkerEngine(worker: WorkerLike | (() => WorkerLike)): WorkerEngine {
   const factory = typeof worker === "function" ? worker : undefined;
   let w: WorkerLike | undefined = typeof worker === "function" ? undefined : worker;
   let next = 1;
   const pending = new Map<number, Pending>();
-  /** Why the worker is gone, when it cannot be replaced. */
+  /** Why there is no worker any more: the given one failed, or `terminate()`. */
   let gone: Error | undefined;
 
   const failAll = (error: unknown) => {
@@ -94,10 +108,8 @@ export function createWorkerEngine(worker: WorkerLike | (() => WorkerLike)): Wor
     }
   };
   const connect = (): WorkerLike => {
-    if (w) return w;
-    if (!factory) throw gone ?? new Error("createWorkerEngine: the worker was terminated");
-    w = attach(factory());
-    return w;
+    if (gone) throw gone;
+    return (w ??= attach(factory!()));
   };
   /** The worker failed: nothing it was asked will be answered, and it is not asked again. */
   const failed = (target: WorkerLike, error: Error) => {
@@ -131,13 +143,22 @@ export function createWorkerEngine(worker: WorkerLike | (() => WorkerLike)): Wor
       if ("result" in msg) p.resolve(msg.result);
       else p.reject(msg.error.errors ? new PlaceError(msg.error.errors) : new Error(msg.error.message));
     });
-    target.addEventListener("error", (e: ErrorEvent) => failed(target, new Error(`label worker failed: ${e.message}`)));
+    target.addEventListener("error", (e: ErrorEvent) => {
+      // a script that does not load or parse gives no message, and only the factory names it
+      const why = e.message || `its script did not load, or is not valid${factory ? `: ${factory}` : ""}`;
+      failed(target, new Error(`label worker failed: ${why}`));
+    });
     target.addEventListener("messageerror", () => failed(target, new Error("label worker failed: a message could not be read")));
     return target;
   }
 
   return {
     place(problem, options = {}) {
+      try {
+        checkOptions("place", options, OPTIONS);
+      } catch (error) {
+        return Promise.reject(error);
+      }
       if (options.priority || options.cost) {
         return Promise.reject(new TypeError("createWorkerEngine: priority and cost callbacks cannot be sent to a worker"));
       }
@@ -196,8 +217,8 @@ export function createWorkerEngine(worker: WorkerLike | (() => WorkerLike)): Wor
     terminate() {
       w?.terminate();
       w = undefined;
-      gone = undefined;
-      failAll(new Error("label worker terminated"));
+      gone = new Error("label worker terminated");
+      failAll(gone);
     },
   };
 }
@@ -207,8 +228,17 @@ export interface ServeOptions {
   measure?: MeasureFn | null;
 }
 
-/** Answers {@link createWorkerEngine} requests in a worker. */
-export function serveEngine(engine: Engine, options: ServeOptions = {}, scope: { onmessage: unknown; postMessage(m: unknown): void } = globalThis as never): void {
+/** Answers {@link createWorkerEngine} requests in a worker, with an engine or the promise of one. */
+export function serveEngine(
+  engine: Engine | PromiseLike<Engine>,
+  options: ServeOptions = {},
+  scope: { onmessage: unknown; postMessage(m: unknown): void } = globalThis as never,
+): void {
+  if ("then" in engine) {
+    const serve = (ready: Engine) => serveEngine(ready, options, scope);
+    engine.then(serve, (error) => serve({ place: () => { throw error; } }));
+    return;
+  }
   const measure = options.measure === undefined ? canvasMeasure() : (options.measure ?? undefined);
   const answer = ({ id, problem, raster, abort, progress }: Request) => {
     const signal = abort ? ({ get aborted() { return Atomics.load(abort, 0) === 1; } } as unknown as AbortSignal) : undefined;

@@ -88,8 +88,7 @@ impl Pos {
     }
 }
 
-/// Perceptual order: the engine's own, inspired by Bobák et al. (2026) in putting top
-/// first; not their measured PerceptPPO order (top, bottom, right, top-right, ...).
+/// Perceptual order: the sides from the top on, then the corners.
 pub const PERCEPTUAL: [Pos; 8] = [
     Pos::Top,
     Pos::Right,
@@ -100,7 +99,7 @@ pub const PERCEPTUAL: [Pos; 8] = [
     Pos::TopLeft,
     Pos::BottomLeft,
 ];
-/// Cartographic order (Yoeli 1972).
+/// Cartographic order: the corners from the top right on, then the sides.
 pub const CARTOGRAPHIC: [Pos; 8] = [
     Pos::TopRight,
     Pos::TopLeft,

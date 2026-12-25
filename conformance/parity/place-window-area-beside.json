@@ -50,8 +50,8 @@
         "id": "strait",
         "placed": true,
         "box": {
-          "x": -99.875,
-          "y": 57.375,
+          "x": 50.0,
+          "y": 57.0,
           "w": 60.0,
           "h": 14.0
         },
@@ -59,7 +59,7 @@
           -370.0,
           64.0
         ],
-        "anchor_side": "right",
+        "anchor_side": "top",
         "model": "adjacent",
         "text": {
           "lines": [
@@ -84,7 +84,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.28902950181345544,
+        "cost": 0.1285714285714286,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -104,10 +104,10 @@
       "iterations": 0,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 16,
+      "candidates": 13,
       "omission_order": [],
       "priority_inversions": 0,
-      "total_cost": 0.28902950181345544,
+      "total_cost": 0.1285714285714286,
       "degraded": {},
       "grid": {
         "cell": 3.0,

@@ -23,6 +23,9 @@ concurrency:
   group: ci-${{ github.ref }}-${{ contains(fromJSON('["push", "pull_request"]'), github.event_name) && 'push' || github.run_id }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -343,14 +346,19 @@ jobs:
       - run: cargo build --release --manifest-path rust/Cargo.toml -p label-anything-capi -p label-anything-cli
       - name: C
         run: |
-          cc examples/c/main.c -Irust/crates/la-capi/include -Lrust/target/release -llabelanything -o la-c
-          LD_LIBRARY_PATH=rust/target/release ./la-c
+          cc examples/c/main.c -Irust/crates/la-capi/include rust/target/release/liblabelanything.a -lm -lpthread -ldl -o la-c
+          ./la-c
+      - name: C with the shared library
+        run: |
+          # linked with the library's path, as CMake does, the program looks for the name with the version
+          cc examples/c/main.c -Irust/crates/la-capi/include rust/target/release/liblabelanything.so -o la-c-shared
+          readelf -d la-c-shared | grep -F '[liblabelanything.so.0.1.0]'
+          ln -sf liblabelanything.so rust/target/release/liblabelanything.so.0.1.0
+          LD_LIBRARY_PATH=rust/target/release ./la-c-shared
       - name: Go
-        run: cd examples/go && LD_LIBRARY_PATH=../../rust/target/release go run .
+        run: cd examples/go && go run .
       - name: Tutorial programs and problems of the docs (CLI, C, Go)
-        run: >
-          python3 examples/tutorials/run.py cli c go
-          --cli rust/target/release/label-anything --lib rust/target/release
+        run: python3 examples/tutorials/run.py cli c go --cli rust/target/release/label-anything
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"

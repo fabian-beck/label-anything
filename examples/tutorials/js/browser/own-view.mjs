@@ -15,7 +15,7 @@ export function labelView(container, places, view, engine) {
     size,
     overscan,
     font: resolveFont({ family: "Arial, sans-serif", size: 12 }),
-    render: { halo: "white" },
+    render: { halo: "white", fill: "#222" },
     options: { engine, preset: "map" },    // the options of all helpers
     viewKey: () => view.k,    // stays the same while the view only pans
     collect: () => places    // the items in and around the view

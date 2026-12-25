@@ -11,8 +11,10 @@ and one omitted (shortened):
     { "id": "a", "placed": true,
       "model": "adjacent", "anchor_side": "top", "anchor": [60, 60],
       "box": { "x": 42.05, "y": 41.4, "w": 35.89, "h": 15.6 },
-      "text": { "lines": ["Alpha"], "used": "original", "font_size": 12,
-                "x_offsets": [1.8], "baseline_offsets": [10.92] },
+      "text": { "lines": ["Alpha"], "used": "original", "truncated": false,
+                "font_family": "default", "font_size": 12, "font_weight": 400,
+                "scale": 1, "align": "center", "line_widths": [32.29],
+                "x_offset": 1.8, "x_offsets": [1.8], "baseline_offsets": [10.92] },
       "leader": null },
     { "id": "b", "placed": true,
       "model": "distant", "anchor_side": "distant", "anchor": [250, 60],
@@ -47,6 +49,9 @@ and one omitted (shortened):
 Take the baselines from the result: the box fits the letters, not the full line height. Over
 a busy background, a halo around the text looks better than the box.
 
+A composite label has `parts` instead of `text`. Draw each text in them the same way, from its
+own `box` and `text`.
+
 ## Placements
 
 | Field | Meaning |
@@ -59,18 +64,21 @@ a busy background, a halo around the text looks better than the box.
 | `model` | the [kind of place](placement.md#candidate-models): `adjacent`, `slider`, `internal`, `distant` or `boundary`; `fan` for a [fan label](placement.md#fan-labels) |
 | `anchor_side` | the side of the mark: `top`, `right`, `bottom`, `left`, `top-right`, `bottom-right`, `top-left` or `bottom-left`; else as `model` |
 | `text` | the [text as placed](#text) |
-| `parts` | for composites: the `type`, `box` and `text` of each part |
+| `parts` | for composites: the `type` and `box` of each part, and the [`text`](#text) of a text part |
 | `leader` | the [leader](#leader) or `null` |
-| `leaders`, `members` | for a `group`: one leader per member, and the ids of the members |
+| `leaders`, `members` | for a `group`: one leader per member of a distant label, and the ids of the members |
 | `cost` | the label's [cost](placement.md#costs) |
 | `degrade_steps` | the [ladder](placement.md#the-degradation-ladder) steps tried for the item |
 | `priority` | `rank` (0 is the most important), `tier`, `score` and the score's `terms`; `required`; `reserved` if [coverage](../tutorials/priority.md#more-ways-to-rank) lifted the item; `font_class` |
 | `displacement` | with `warm_start`: how far the label moved, in px |
 | `reason` | why an omitted item has no label, below |
 
+An omitted label has only `id`, `placed`, `reason`, `priority` and `degrade_steps`.
+
 With `output.include`, there are also `cost_breakdown` and `item_shape`, and for omitted
 items `blocking` (the obstacle classes in the way, most frequent first) and `blocked_by` (the
-ids of the placed labels in the way).
+ids of the placed labels in the way). If `blocking` is empty, the label does not fit into its
+area or along its line.
 
 ### Reasons
 
@@ -80,6 +88,7 @@ ids of the placed labels in the way).
 | `no_feasible_candidate` | it has no place, whatever the other labels: the canvas edge, hard obstacles or marks are in the way |
 | `keep_with` | another label of its `keep_with` set has no place |
 | `grouped` | it shares the label of its `group` |
+| `no_label` | its [text](problem.md#text) is blank: it counts as an unlabeled point, not as an item without a label |
 | `outside` | its point lies beyond the [overscan](../tutorials/interactive-maps.md#overscan) of a window |
 | `budget_exhausted` | the solve was cancelled, or ran out of time, before the item had its turn |
 
@@ -93,12 +102,13 @@ that would have no place anyway.
 | `lines` | the lines as placed |
 | `used` | `original`, `alternative:0` (the index of the alternative), `truncated` or `group` |
 | `truncated` | whether the text was shortened with an ellipsis |
-| `x_offsets` | the left end of each line, from `box.x` |
+| `x_offsets` | the left end of each line, from `box.x`; if you gave the size of the text, always the padding |
 | `baseline_offsets` | the baseline of each line, from `box.y` |
 | `line_widths` | the width of each line |
 | `x_offset` | the left edge of the text, from `box.x`: the padding |
 | `align` | `center`, `start` or `end` |
 | `font_size`, `font_family`, `font_weight` | the font as placed |
+| `font_style` | `italic`, only for an italic text |
 | `scale` | less than 1 if the label was shrunk |
 
 ### Leader
@@ -116,7 +126,7 @@ that would have no place anyway.
 
 | Field | Meaning |
 |---|---|
-| `placed`, `total` | the number of labels and of items |
+| `placed`, `total` | the number of labels, and of items that have a text to place |
 | `placed_weighted` | the share of labels placed, where important ones count more |
 | `required_placed` | whether every `required` item has its label |
 | `omission_order` | the ids of the omitted items, least important first |

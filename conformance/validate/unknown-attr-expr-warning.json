@@ -27,7 +27,16 @@
         {
           "expr": "attrs.poop / attrs[\"pip\"] + attrs.pop - attrs.poop"
         }
-      ]
+      ],
+      "tiers": [
+        {
+          "where": "attrs.pop > 2 && attrs.popp > 1",
+          "tier": 1
+        }
+      ],
+      "coverage": {
+        "by": "attrs.region"
+      }
     }
   },
   "expect": {
@@ -40,6 +49,14 @@
       },
       {
         "pointer": "/priority/terms/1/expr",
+        "code": "unknown_attr"
+      },
+      {
+        "pointer": "/priority/tiers/0/where",
+        "code": "unknown_attr"
+      },
+      {
+        "pointer": "/priority/coverage/by",
         "code": "unknown_attr"
       }
     ]

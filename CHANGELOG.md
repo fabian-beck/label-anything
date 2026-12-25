@@ -4,8 +4,8 @@ What changed for people who use Label Anything: the formats, the options, the pl
 and the APIs. One version covers every package. The reasons behind a change are in the
 [decision records](docs/adr/README.md).
 
-While the version is 0.x, a minor version (0.2.0) may change formats, APIs and placements
-without deprecation. A patch version (0.1.1) changes them only to fix an error.
+Label Anything is experimental: any release can change the formats, the APIs and the
+placements without deprecation.
 
 ## Unreleased
 
@@ -14,7 +14,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 ### The engine
 
 - One problem format and one result format in JSON, with versioned schemas (`problem.v1`,
-  `result.v1`). The validator reports every error with its place in the problem and a code.
+  `result.v1`). The validator reports every error with its place in the problem and a code,
+  and the result warns of what is probably a mistake.
 - Labels for points, for areas of any shape, and for lines such as streets, rivers and the
   edges of a network. A label stands beside its mark, inside its area or along its line. The
   name of an area it does not fit into goes over the edge or beside the outline, where it does
@@ -57,7 +58,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 ### Options that are gone
 
 Problems written for an earlier state of the repository may set options that no longer
-exist. Such a problem is rejected.
+exist. Such a problem is rejected. In the JavaScript helpers, `canvasPadding` replaces
+`padding`; in C, `la_place_json` takes the pixels in a `la_options`.
 
 <details>
 <summary>What to write instead</summary>

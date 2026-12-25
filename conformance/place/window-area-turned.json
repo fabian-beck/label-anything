@@ -1,7 +1,7 @@
 {
   "kind": "place",
-  "name": "window: a slanted area through the view has its turned label at its pole, as without a window",
-  "$comment": "The canvas is a window on a larger drawing: with canvas.overscan, labels are placed as if the drawing went on beyond its edges. A 1400 × 26 px strip at 30° through the view; its pole lies beyond the view.",
+  "name": "window: a slanted area through the view has its turned label on its part in view",
+  "$comment": "The canvas is a window on a larger drawing: with canvas.overscan, labels are placed as if the drawing went on beyond its edges. A 1400 × 26 px strip at 30° through the view; its middle lies beyond the overscan. The label goes along the main axis of the part in view, whose ends the view cuts aslant.",
   "problem": {
     "canvas": {
       "width": 160,
@@ -49,12 +49,12 @@
       "fjord": "internal"
     },
     "rotation": {
-      "fjord": 30
+      "fjord": 28.899
     },
     "box": {
       "fjord": {
-        "x": 388.128,
-        "y": 212.2,
+        "x": 67.967,
+        "y": 27.354,
         "w": 63.744,
         "h": 15.6,
         "tol": 0.01

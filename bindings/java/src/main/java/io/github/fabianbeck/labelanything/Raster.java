@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * A raster background (spec §4.6): an image file, encoded image bytes (PNG, JPEG, WebP), or
@@ -19,7 +20,7 @@ import java.util.Map;
 public final class Raster extends Spec {
   final Pixels pixels;
 
-  private Raster(Map<String, Object> json, Pixels pixels) {
+  Raster(Map<String, Object> json, Pixels pixels) {
     super(json);
     this.pixels = pixels;
   }
@@ -44,6 +45,8 @@ public final class Raster extends Spec {
    * Raw RGBA8 pixels (row-major, straight alpha, {@code width * height * 4} bytes from the
    * buffer's position). A direct buffer is passed to the native library in place. The
    * buffer is not copied: do not modify it while a solve runs.
+   *
+   * @throws IllegalArgumentException if the buffer has fewer bytes than the size needs
    */
   public static Raster pixels(int width, int height, ByteBuffer rgba) {
     return new Raster(Map.of(), Pixels.of(width, height, rgba));
@@ -70,6 +73,16 @@ public final class Raster extends Spec {
       return "image/webp";
     }
     return "application/octet-stream";
+  }
+
+  @Override
+  Object jsonValue() {
+    return pixels == null ? json : pointerJson();
+  }
+
+  @Override
+  public boolean equals(Object o) {
+    return super.equals(o) && Objects.equals(pixels, ((Raster) o).pixels);
   }
 
   /** Whether this raster is raw pixels. */

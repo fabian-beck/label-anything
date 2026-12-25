@@ -2,7 +2,8 @@
 
 use crate::candidates::{Block, Cand, Kind, Leader};
 use crate::cost::{Breakdown, Evaluator};
-use crate::labels::{TextLayout, Variant};
+use crate::labels::{texts, TextLayout, Variant};
+use crate::model::{FontSel, LabelSpec};
 use crate::solver::verify::Verification;
 use crate::solver::Solve;
 use serde_json::{json, Map, Value};
@@ -64,8 +65,8 @@ fn leader_json(l: &Leader, s: &Solve) -> Value {
     Value::Object(m)
 }
 
-fn text_json(t: &TextLayout, family: &str, weight: u16) -> Value {
-    object(&mut [
+fn text_json(t: &TextLayout, font: &FontSel) -> Value {
+    let mut text = object(&mut [
         ("lines", json!(t.lines)),
         ("used", json!(t.used)),
         ("truncated", json!(t.truncated)),
@@ -75,13 +76,18 @@ fn text_json(t: &TextLayout, family: &str, weight: u16) -> Value {
         ("x_offsets", json!(t.x_offsets)),
         ("align", json!(t.align.name())),
         ("font_size", json!(t.font_size)),
-        ("font_family", json!(family)),
-        ("font_weight", json!(weight)),
+        ("font_family", json!(font.family)),
+        ("font_weight", json!(font.weight)),
         ("scale", json!(t.scale)),
-    ])
+    ]);
+    if font.italic {
+        text["font_style"] = json!("italic");
+    }
+    text
 }
 
-fn parts_json(v: &Variant, c: &Cand, family: &str, weight: u16) -> Value {
+fn parts_json(v: &Variant, c: &Cand, label: &LabelSpec) -> Value {
+    let mut specs = texts(label).into_iter();
     Value::Array(
         v.parts
             .iter()
@@ -91,13 +97,15 @@ fn parts_json(v: &Variant, c: &Cand, family: &str, weight: u16) -> Value {
                 put(&mut m, "type", json!(p.kind.name()));
                 put(&mut m, "box", box_json(&r));
                 if let Some(t) = &p.text {
-                    let mut tj = text_json(t, family, weight);
-                    // part baselines are relative to the label box; report them relative to the part
+                    let spec = specs.next().expect("a text part of the label");
+                    let mut tj = text_json(t, &spec.font);
+                    // the offsets are relative to the label box; report them relative to the part
                     if let Some(o) = tj.as_object_mut() {
-                        let rel: Vec<f64> = t.baselines.iter().map(|b| b - p.rect.y0).collect();
-                        put(o, "baseline_offsets", json!(rel));
+                        let rel =
+                            |v: &[f64], from: f64| v.iter().map(|x| json!(x - from)).collect();
+                        put(o, "baseline_offsets", rel(&t.baselines, p.rect.y0));
                         put(o, "x_offset", json!(0.0));
-                        put(o, "x_offsets", json!([0.0]));
+                        put(o, "x_offsets", rel(&t.x_offsets, p.rect.x0));
                     }
                     put(&mut m, "text", tj);
                 }
@@ -229,18 +237,32 @@ pub fn build(
 ) -> Value {
     let model = s.model;
     let n = model.items.len();
-    let mut placements = Vec::with_capacity(n);
+    let mut placements = Vec::with_capacity(n + model.unlabeled.len());
+    // the items without a label (spec §5.1), at their places in the input order
+    let mut unlabeled = model.unlabeled.iter().map(|it| {
+        let mut entry = json!({"id": it.id, "placed": false, "reason": "no_label"});
+        if model.output.explanations {
+            entry["blocking"] = json!([]);
+            entry["blocked_by"] = json!([]);
+        }
+        (it.input, entry)
+    });
+    let mut next_unlabeled = unlabeled.next();
     let mut total_cost = 0.0;
     let mut degraded: std::collections::BTreeMap<&str, i64> = std::collections::BTreeMap::new();
     let mut flicker = (0i64, 0i64, 0i64, 0.0f64, 0usize);
     for i in 0..n {
         let item = &model.items[i];
+        while let Some((_, entry)) = next_unlabeled.take_if(|u| u.0 < item.input) {
+            placements.push(entry);
+            next_unlabeled = unlabeled.next();
+        }
         let mut m = Map::with_capacity(12);
         put(&mut m, "id", json!(item.id));
         match s.state.placed[i] {
             Some(cid) => {
-                let dynamic = s.dynamic_cost(i, cid);
                 let c = &s.cands[cid as usize];
+                let dynamic = s.state.dynamic_cost(c, &s.cands, s.obs, i);
                 let v = &s.variants[i][c.variant as usize];
                 put(&mut m, "placed", json!(true));
                 put(&mut m, "box", box_json(&c.upright()));
@@ -255,12 +277,11 @@ pub fn build(
                 if item.extended() && !item.bare && c.kind != Kind::Internal {
                     put(&mut m, "dot", json!(true));
                 }
-                let fam = &item.font.family;
                 if let Some(t) = &v.text {
-                    put(&mut m, "text", text_json(t, fam, item.font.weight));
+                    put(&mut m, "text", text_json(t, &item.font));
                 }
                 if !v.parts.is_empty() {
-                    put(&mut m, "parts", parts_json(v, c, fam, item.font.weight));
+                    put(&mut m, "parts", parts_json(v, c, &item.label));
                 }
                 match c.leaders.len() {
                     0 => {
@@ -379,6 +400,7 @@ pub fn build(
         }
         placements.push(Value::Object(m));
     }
+    placements.extend(next_unlabeled.into_iter().chain(unlabeled).map(|u| u.1));
     // stats
     let placed = s.state.n_placed;
     let gain_all: f64 = s.pri.prio.iter().map(|p| p.gain).sum();

@@ -1,26 +1,51 @@
 //! Distant candidates with leaders (spec §6.4, §7).
 
 use crate::candidates::{Cand, Kind, Leader, Side};
-use crate::geom::{dir_of, Rect, P};
+use crate::geom::{dir_of, shape::Shape, Rect, P};
 use crate::labels::Variant;
-use crate::math::minf;
+use crate::math::{maxf, minf};
 use crate::model::opts::{Attach, Effort, LeaderStyle, Port, Pos};
 use crate::model::{Item, Model};
 use crate::obstacles::FreeSpace;
 
-/// Leader start on the item for a leader toward `toward` (boundary + gap, center or tip).
+/// Leader start on the item for a leader toward `toward` (boundary + gap, center or tip; in an
+/// area without a dot its middle).
 pub fn leader_start(model: &Model, item: &Item, toward: P) -> P {
+    if item.bare {
+        return item.shape.reference();
+    }
+    start_at(model, &item.shape, item.tip, item.len.anchor_gap, toward)
+}
+
+/// [`leader_start`] at a mark, `gap` outside it.
+fn start_at(model: &Model, mark: &Shape, tip: bool, gap: f64, toward: P) -> P {
     let at_ref = match model.leaders.attach {
-        Attach::Auto => item.tip,
+        Attach::Auto => tip,
         Attach::Center => true,
         Attach::Boundary => false,
-    } || item.bare;
-    let refp = item.shape.reference();
+    };
+    let refp = mark.reference();
     let d = (toward - refp).norm();
     if at_ref || d.len2() == 0.0 {
         return refp;
     }
-    item.shape.boundary_point(d) + d * item.len.anchor_gap
+    mark.boundary_point(d) + d * gap
+}
+
+/// The leaders of a group's distant label at `rect`: one per member, from its mark straight
+/// to the nearest point of the label (spec §7). They follow from the box alone, so that a
+/// warm start gives the same.
+pub fn member_leaders(model: &Model, item: &Item, v: &Variant, rect: &Rect) -> Vec<Leader> {
+    let leader = |&mi: &usize| {
+        let (_, mark, tip) = model.leader_mark(item.index, Some(mi as u32));
+        let toward = v.closest_point(rect, mark.reference());
+        let s0 = start_at(model, mark, tip, model.items[mi].len.anchor_gap, toward);
+        let mut l = Leader::new(vec![s0, v.closest_point(rect, s0)], model.leaders.style);
+        l.member = Some(mi as u32);
+        l
+    };
+    let members = model.group_members(item.index);
+    members.iter().map(leader).collect()
 }
 
 /// Where the distance of a distant label in direction `d` is measured from: the mark's
@@ -78,7 +103,7 @@ impl<'a> Stubs<'a> {
 /// it, which it meets at a right angle: a left or right side in its middle (the box
 /// centered on the mark's reference point vertically), a top or bottom side within its
 /// middle half. `None` when the box is not beside, above or below the mark's reference
-/// point in that way.
+/// point in that way, or the mark not in its direction.
 pub fn stub_leader(item: &Item, r: &Rect) -> Option<Leader> {
     let refp = item.shape.reference();
     let m = r.center();
@@ -100,30 +125,28 @@ pub fn stub_leader(item: &Item, r: &Rect) -> Option<Leader> {
     } else {
         item.shape.boundary_point(d) + d * item.len.anchor_gap
     };
+    if (start - refp).cross(d).abs() > crate::geom::EPS {
+        return None;
+    }
     let mut l = Leader::new(vec![start, port], LeaderStyle::Straight);
     l.stub = true;
     Some(l)
 }
 
-/// Place a label of half size (hw, hh) so that its port side faces direction `d` at `t`.
-pub(crate) fn attach_label(t: P, d: P, hw: f64, hh: f64, port: Port) -> (Rect, P) {
-    let sx = crate::math::sign_eps(d.x, 1e-9);
-    let sy = crate::math::sign_eps(d.y, 1e-9);
-    match port {
+/// Place a label of variant `v` so that its port side faces direction `d` at `t`.
+pub(crate) fn attach_label(t: P, d: P, v: &Variant, port: Port) -> (Rect, P) {
+    let (hw, hh) = (v.w * 0.5, v.h * 0.5);
+    let c = match port {
         Port::SideCenter | Port::Baseline => {
             if d.x.abs() >= d.y.abs() * 0.999 {
-                let c = P::new(t.x + sx * hw, t.y);
-                (Rect::from_center(c, hw, hh), t)
+                P::new(t.x + crate::math::sign_eps(d.x, 1e-9) * hw, t.y)
             } else {
-                let c = P::new(t.x, t.y + sy * hh);
-                (Rect::from_center(c, hw, hh), t)
+                P::new(t.x, t.y + crate::math::sign_eps(d.y, 1e-9) * hh)
             }
         }
-        Port::Nearest => {
-            let c = P::new(t.x + sx * hw, t.y + sy * hh);
-            (Rect::from_center(c, hw, hh), t)
-        }
-    }
+        Port::Nearest => t + v.from_port(d),
+    };
+    (Rect::from_center(c, hw, hh), t)
 }
 
 /// The box (width `w`, height `h`) of a label whose leader ends at `t` on its `baseline`
@@ -294,18 +317,8 @@ pub fn distant(
             8.0 + ring as f64 * 0.5,
             rect,
         );
-        let members = model.group_members(item.index);
-        if members.len() >= 2 {
-            // fan leaders: one per member, all ending at the label's port
-            let port_pt = l.port;
-            for &mi in members {
-                let mem = &model.items[mi];
-                let s0 = leader_start(model, mem, port_pt);
-                let mut fl = Leader::new(vec![s0, rect.closest_point(s0)], style);
-                fl.member = Some(mi as u32);
-                c.leaders.push(fl);
-            }
-        } else {
+        c.leaders = member_leaders(model, item, v, &rect);
+        if c.leaders.is_empty() {
             c.leaders = vec![l];
         }
         out.push(c);
@@ -348,7 +361,7 @@ pub fn distant(
                 }
                 LeaderStyle::Orthogonal => {
                     let t = from + d * r;
-                    let (rect, port_pt) = attach_label(t, d, hw, hh, Port::SideCenter);
+                    let (rect, port_pt) = attach_label(t, d, v, Port::SideCenter);
                     if !keep(vi, &rect) {
                         continue;
                     }
@@ -362,13 +375,13 @@ pub fn distant(
                 }
                 LeaderStyle::Curved => {
                     let t = from + d * r;
-                    let (rect, _) = attach_label(t, d, hw, hh, port);
+                    let (rect, _) = attach_label(t, d, v, port);
                     if !keep(vi, &rect) {
                         continue;
                     }
-                    let port_pt = rect.closest_point(start);
+                    let port_pt = v.closest_point(&rect, start);
                     let s0 = leader_start(model, item, port_pt);
-                    let port_pt = rect.closest_point(s0);
+                    let port_pt = v.closest_point(&rect, s0);
                     // straight and two bows; the flattened curve is the collision geometry
                     for bow in [0.0, 0.3, -0.3] {
                         let pts = curve_points(s0, port_pt, bow);
@@ -377,7 +390,8 @@ pub fn distant(
                         push(rect, pts, k, false, out);
                         if out.len() > c {
                             c = out.len() - 1;
-                            if let Some(l) = out[c].leaders.first_mut() {
+                            // (the leaders of a group's label are straight)
+                            if let [l] = out[c].leaders.as_mut_slice() {
                                 l.curve = Some([s0, ctrl, port_pt]);
                                 l.bends = 0;
                             }
@@ -388,16 +402,16 @@ pub fn distant(
                     let t = from + d * r;
                     let (rect, mut port_pt) = match under {
                         Some(u) => (attach_baseline(t, d, v.w, v.h, u), t),
-                        None => attach_label(t, d, hw, hh, port),
+                        None => attach_label(t, d, v, port),
                     };
                     if !keep(vi, &rect) {
                         continue;
                     }
                     let mut s0 = start;
                     if style == LeaderStyle::Straight && port == Port::Nearest {
-                        port_pt = rect.closest_point(start);
+                        port_pt = v.closest_point(&rect, start);
                         s0 = leader_start(model, item, port_pt);
-                        port_pt = rect.closest_point(s0);
+                        port_pt = v.closest_point(&rect, s0);
                     }
                     push(rect, vec![s0, port_pt], k, under.is_some(), out);
                 }
@@ -419,7 +433,7 @@ pub fn distant(
                 if start.x <= seed.x { rect.x0 } else { rect.x1 },
                 rect.y0 + u,
             ),
-            None => rect.closest_point(start),
+            None => v.closest_point(&rect, start),
         };
         let start = leader_start(model, item, port_pt);
         let pts = match style {
@@ -532,7 +546,7 @@ pub const MIN_ANGLE: f64 = 10.0;
 
 /// Spacing rules between the leaders of two items (spec §7).
 #[derive(Clone, Copy, Debug)]
-pub struct Spacing {
+pub struct Spacing<'a> {
     /// The larger clearance of the two items (`ItemLengths::clearance`).
     pub clr: f64,
     /// Distant leaders starting closer than this (the larger font size) must diverge.
@@ -541,24 +555,67 @@ pub struct Spacing {
     pub cos_min: f64,
     /// The space two labels keep: the larger of the two items' label gaps.
     pub gap: f64,
+    /// The [`roots`] of the leaders of every item.
+    pub roots: &'a [[Root; 2]],
+}
+
+impl Spacing<'_> {
+    /// The roots of leader `la` of candidate `a` and leader `lb` of candidate `b`.
+    fn roots_of(&self, (a, la): (&Cand, &Leader), (b, lb): (&Cand, &Leader)) -> [Root; 2] {
+        [(a, la), (b, lb)].map(|(c, l)| {
+            self.roots[l.member.unwrap_or(c.item) as usize][usize::from(l.member.is_some())]
+        })
+    }
+}
+
+/// Where a leader leads from: the reference point of its mark, and how far outside the mark
+/// it starts (`leaders.anchor_gap`), unless it starts at that point.
+#[derive(Clone, Copy, Debug)]
+pub struct Root {
+    pub at: P,
+    pub gap: f64,
+}
+
+impl Root {
+    /// The way from the start of leader `l` back to its mark.
+    fn way_back(self, l: &Leader) -> (P, P) {
+        let start = l.pts[0];
+        (start, start + (self.at - start).norm() * self.gap)
+    }
+}
+
+/// The roots of the leaders of item `i`: of its own ones, and of the one that the label of its
+/// group has to it.
+pub fn roots(model: &Model, i: usize) -> [Root; 2] {
+    let gap = model.items[i].len.anchor_gap;
+    [None, Some(i as u32)].map(|member| Root {
+        at: model.leader_mark(i, member).1.reference(),
+        gap,
+    })
+}
+
+/// Whether the leaders `a` and `b` with the given roots cross: a segment of one intersects a
+/// segment of the other, or passes between the other and its mark.
+fn crossing(a: &Leader, b: &Leader, [ra, rb]: [Root; 2]) -> bool {
+    let cuts = |l: &Leader, (p, q): (P, P)| {
+        l.segments()
+            .any(|(r, t)| crate::geom::seg_cross_proper(p, q, r, t))
+    };
+    a.segments().any(|(p, q)| {
+        b.segments()
+            .any(|(r, t)| crate::geom::seg_intersects(p, q, r, t))
+    }) || cuts(b, ra.way_back(a))
+        || cuts(a, rb.way_back(b))
 }
 
 /// Whether two leaders of different labels conflict when `avoid.leader.leaders` is hard
-/// (spec §7): a segment of one intersects a segment of the other, or the leaders come
-/// closer than `clr` anywhere except where both start (leaders of neighbouring marks
-/// start close together).
-pub fn leaders_conflict(a: &Leader, b: &Leader, clr: f64) -> bool {
-    if !a.bbox().inflate(clr).touches(&b.bbox()) {
-        return false;
-    }
-    for (p, q) in a.segments() {
-        if b.segments()
-            .any(|(r, t)| crate::geom::seg_intersects(p, q, r, t))
-        {
-            return true;
-        }
-    }
-    clr > 0.0 && (vertex_near(a, b, clr) || vertex_near(b, a, clr))
+/// (spec §7): they cross, or come closer than `clr` anywhere except where both start, at
+/// most `near` apart (leaders of neighbouring marks start close together).
+pub fn leaders_conflict(a: &Leader, b: &Leader, roots: [Root; 2], clr: f64, near: f64) -> bool {
+    let reach = maxf(clr, maxf(roots[0].gap, roots[1].gap));
+    a.bbox().inflate(reach).touches(&b.bbox())
+        && (crossing(a, b, roots)
+            || clr > 0.0 && (vertex_near(a, b, clr, near) || vertex_near(b, a, clr, near)))
 }
 
 /// Whether two leaders start closer than `near` and leave in directions less than
@@ -581,32 +638,28 @@ pub fn leaders_parallel(a: &Leader, b: &Leader, near: f64, cos_min: f64) -> bool
 /// same direction.
 pub fn cand_leaders_conflict(a: &Cand, b: &Cand, sp: Spacing) -> bool {
     let angle = a.kind == Kind::Distant && b.kind == Kind::Distant;
+    let near = sp.clr * minf(a.kind.start_reach(), b.kind.start_reach());
     a.leaders.iter().any(|la| {
         b.leaders.iter().any(|lb| {
-            leaders_conflict(la, lb, sp.clr)
+            leaders_conflict(la, lb, sp.roots_of((a, la), (b, lb)), sp.clr, near)
                 || (angle && leaders_parallel(la, lb, sp.near, sp.cos_min))
         })
     })
 }
 
-/// Whether a leader segment of `a` intersects one of `b`: a crossing, whatever the policy
-/// on crossings.
-pub fn leaders_cross(a: &Cand, b: &Cand) -> bool {
+/// Whether a leader of `a` crosses one of `b`, whatever the policy on crossings.
+pub fn leaders_cross(a: &Cand, b: &Cand, sp: Spacing) -> bool {
     a.leaders.iter().any(|la| {
-        la.segments().any(|(p, q)| {
-            b.leaders.iter().any(|lb| {
-                lb.segments()
-                    .any(|(r, t)| crate::geom::seg_intersects(p, q, r, t))
-            })
-        })
+        let mut others = b.leaders.iter();
+        others.any(|lb| crossing(la, lb, sp.roots_of((a, la), (b, lb))))
     })
 }
 
 /// A vertex of `a` closer than `clr` to `b`, except `a`'s start when `b` starts within
-/// `clr` of it (leaders of neighbouring marks start close together; if they stay close,
+/// `near` of it (leaders of neighbouring marks start close together; if they stay close,
 /// their other vertices come close too). Leaders that do not intersect are closest at a
 /// vertex of one of them.
-fn vertex_near(a: &Leader, b: &Leader, clr: f64) -> bool {
+fn vertex_near(a: &Leader, b: &Leader, clr: f64, near: f64) -> bool {
     let Some(&b0) = b.pts.first() else {
         return false;
     };
@@ -616,7 +669,7 @@ fn vertex_near(a: &Leader, b: &Leader, clr: f64) -> bool {
         for (r, t) in b.segments() {
             d = minf(d, crate::geom::dist_point_seg(p, r, t));
         }
-        if d < clr - crate::geom::EPS && !(k == 0 && p.dist(b0) <= clr) {
+        if d < clr - crate::geom::EPS && !(k == 0 && p.dist(b0) <= near) {
             return true;
         }
     }
@@ -626,6 +679,7 @@ fn vertex_near(a: &Leader, b: &Leader, clr: f64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::candidates::label_shape;
 
     fn leader(pts: &[(f64, f64)]) -> Leader {
         Leader::new(
@@ -634,23 +688,31 @@ mod tests {
         )
     }
 
+    /// A leader to the origin that starts `gap` px outside its mark.
+    fn root(gap: f64) -> Root {
+        Root {
+            at: P::new(0.0, 0.0),
+            gap,
+        }
+    }
+
+    fn conflict(a: &Leader, b: &Leader, clr: f64) -> bool {
+        leaders_conflict(a, b, [root(0.0); 2], clr, clr)
+    }
+
     #[test]
     fn crossing_and_near_leaders_conflict() {
         let a = leader(&[(0.0, 0.0), (100.0, 0.0)]);
         // crossing
-        assert!(leaders_conflict(
-            &a,
-            &leader(&[(50.0, -20.0), (50.0, 20.0)]),
-            0.0
-        ));
+        assert!(conflict(&a, &leader(&[(50.0, -20.0), (50.0, 20.0)]), 0.0));
         // a port 2 px from the other leader reads as a crossing (T-junction)
         let t = leader(&[(50.0, 40.0), (50.0, 2.0)]);
-        assert!(leaders_conflict(&a, &t, 4.8));
-        assert!(leaders_conflict(&t, &a, 4.8));
-        assert!(!leaders_conflict(&a, &t, 1.5));
+        assert!(conflict(&a, &t, 4.8));
+        assert!(conflict(&t, &a, 4.8));
+        assert!(!conflict(&a, &t, 1.5));
         // a bend near the other leader counts too
         let bend = leader(&[(30.0, 40.0), (30.0, 3.0), (-20.0, 3.0)]);
-        assert!(leaders_conflict(&a, &bend, 4.8));
+        assert!(conflict(&a, &bend, 4.8));
     }
 
     #[test]
@@ -658,13 +720,66 @@ mod tests {
         // starts 3 px apart, leaving in different directions: no conflict
         let a = leader(&[(0.0, 0.0), (0.0, -50.0)]);
         let b = leader(&[(3.0, 0.0), (40.0, -40.0)]);
-        assert!(!leaders_conflict(&a, &b, 4.8));
+        assert!(!conflict(&a, &b, 4.8));
         // parallel at 3 px: the far ends are close as well
         let c = leader(&[(3.0, 0.0), (3.0, -50.0)]);
-        assert!(leaders_conflict(&a, &c, 4.8));
+        assert!(conflict(&a, &c, 4.8));
         // a leader passing another leader's start is no start-start approach
         let d = leader(&[(-20.0, 2.0), (20.0, 2.0)]);
-        assert!(leaders_conflict(&a, &d, 4.8));
+        assert!(conflict(&a, &d, 4.8));
+    }
+
+    #[test]
+    fn steep_leaders_of_a_column_pass_the_starts_beside_them() {
+        // starts 5 px apart: at 45 degrees the first passes the second's at 3.5 px
+        let a = leader(&[(0.0, 0.0), (30.0, 30.0)]);
+        let b = leader(&[(0.0, 5.0), (30.0, 50.0)]);
+        assert!(conflict(&a, &b, 4.8));
+        let near = 4.8 * Kind::Fan.start_reach();
+        assert!(!leaders_conflict(&a, &b, [root(0.0); 2], 4.8, near));
+    }
+
+    #[test]
+    fn no_leader_passes_between_another_and_its_mark() {
+        // dots of radius 3 at the origin and beside it: the leaders start 1.5 px outside, the
+        // first one goes up and then to the right
+        let a = leader(&[(0.0, -4.5), (0.0, -30.0), (40.0, -30.0)]);
+        let to = |x: f64, y: f64, gap: f64| Root {
+            at: P::new(x, y),
+            gap,
+        };
+        for (y, crosses) in [(-3.5, true), (-2.5, false)] {
+            let b = leader(&[(3.0, y), (-60.0, y)]);
+            let rb = to(7.5, y, 1.5);
+            assert_eq!(leaders_conflict(&a, &b, [root(1.5), rb], 4.8, 4.8), crosses);
+            assert_eq!(leaders_conflict(&b, &a, [rb, root(1.5)], 4.8, 4.8), crosses);
+        }
+        // the way back leads to the mark, whatever the direction of the first segment
+        let bent = leader(&[(0.0, -4.5), (30.0, -4.5), (40.0, -30.0)]);
+        let b = leader(&[(3.0, -3.5), (-60.0, -3.5)]);
+        assert!(leaders_conflict(
+            &bent,
+            &b,
+            [root(1.5), to(7.5, -3.5, 1.5)],
+            4.8,
+            4.8
+        ));
+        // a leader from the reference point has no such way
+        let from = leader(&[(0.0, 0.0), (0.0, -30.0)]);
+        let b = leader(&[(3.0, 1.0), (-60.0, 1.0)]);
+        assert!(!leaders_conflict(
+            &from,
+            &b,
+            [root(1.5), to(7.5, 1.0, 1.5)],
+            4.8,
+            4.8
+        ));
+        // a gap wider than the clearance counts all the same
+        let high = leader(&[(0.0, -13.0), (0.0, -50.0)]);
+        let b = leader(&[(40.0, -4.5), (-60.0, -4.5)]);
+        let rb = to(44.5, -4.5, 1.5);
+        assert!(!leaders_conflict(&high, &b, [root(1.5), rb], 4.8, 4.8));
+        assert!(leaders_conflict(&high, &b, [root(10.0), rb], 4.8, 4.8));
     }
 
     #[test]
@@ -672,8 +787,8 @@ mod tests {
         let a = leader(&[(0.0, 0.0), (100.0, 0.0)]);
         let mut u = leader(&[(60.0, 40.0), (60.0, 10.0)]);
         u.underline = Some((P::new(60.0, 10.0), P::new(80.0, 3.0)));
-        assert!(leaders_conflict(&a, &u, 4.8));
-        assert!(!leaders_conflict(&a, &u, 2.5));
+        assert!(conflict(&a, &u, 4.8));
+        assert!(!conflict(&a, &u, 2.5));
     }
 
     #[test]
@@ -687,5 +802,92 @@ mod tests {
         // starts farther apart than `near`, or the rule off
         assert!(!leaders_parallel(&a, &nearly, 6.0, cos10));
         assert!(!leaders_parallel(&a, &nearly, 12.0, 1.0));
+    }
+
+    #[test]
+    fn a_group_label_has_a_leader_from_each_member() {
+        let at = [(180.0, 150.0), (200.0, 120.0), (220.0, 150.0)];
+        let items: Vec<_> = at
+            .iter()
+            .map(|(x, y)| {
+                serde_json::json!({
+                    "anchor": {"type": "point", "x": x, "y": y, "mark": {"shape": "circle", "r": 4}},
+                    "label": {"type": "text", "text": "Three"},
+                    "group": "g"
+                })
+            })
+            .collect();
+        let p = serde_json::json!({
+            "canvas": {"width": 400, "height": 300},
+            "placement": {"models": ["distant"]},
+            "leaders": {"anchor_gap": 2},
+            "items": items
+        });
+        let r = crate::place(&p, &crate::env::BasicEnv).unwrap();
+        let leaders = r["placements"][0]["leaders"].as_array().unwrap();
+        assert_eq!(leaders.len(), 3);
+        for (l, (x, y)) in leaders.iter().zip(at) {
+            let c = |k: usize| l["points"][0][k].as_f64().unwrap();
+            let d = P::new(c(0), c(1)).dist(P::new(x, y));
+            assert!((d - 6.0).abs() < 1e-6, "{d}");
+        }
+        // passed back, the label keeps them
+        let mut again = p.clone();
+        again["warm_start"] = r.clone();
+        let again = crate::place(&again, &crate::env::BasicEnv).unwrap();
+        assert_eq!(
+            again["placements"][0]["leaders"],
+            r["placements"][0]["leaders"]
+        );
+    }
+
+    #[test]
+    fn leaders_end_on_the_shape_of_their_label() {
+        use crate::model::LabelShape;
+        let triangle = vec![P::new(13.0, 0.0), P::new(26.0, 26.0), P::new(0.0, 26.0)];
+        let shapes = [
+            ("circle", LabelShape::Circle),
+            ("rounded:6", LabelShape::Rounded(6.0)),
+            ("polygon", LabelShape::Polygon(triangle)),
+        ];
+        let mut checked = 0;
+        for (name, shape) in shapes {
+            for style in ["straight", "orthogonal", "elbow", "curved"] {
+                for placement in [
+                    serde_json::json!({"models": ["distant"]}),
+                    serde_json::json!({"models": ["boundary"]}),
+                    serde_json::json!({"fan": "always", "position_order": ["right"]}),
+                ] {
+                    let items: Vec<_> = (0..6)
+                        .map(|k| {
+                            serde_json::json!({
+                                "anchor": {"type": "point", "x": 150, "y": 90 + 4 * k},
+                                "label": {"type": "box", "width": 26, "height": 26, "padding": 0,
+                                    "shape": name, "polygon": [[13, 0], [26, 26], [0, 26]]}
+                            })
+                        })
+                        .collect();
+                    let p = serde_json::json!({
+                        "canvas": {"width": 300, "height": 200},
+                        "placement": placement,
+                        "leaders": {"style": style},
+                        "items": items
+                    });
+                    let r = crate::place(&p, &crate::env::BasicEnv).unwrap();
+                    for q in r["placements"].as_array().unwrap() {
+                        let Some(port) = q["leader"]["port"].as_array() else {
+                            continue;
+                        };
+                        let c = |v: &serde_json::Value| v.as_f64().unwrap();
+                        let (x, y) = (c(&q["box"]["x"]), c(&q["box"]["y"]));
+                        let s = label_shape(&Rect::new(x, y, x + 26.0, y + 26.0), &shape).unwrap();
+                        let d = s.signed_distance(P::new(c(&port[0]), c(&port[1])));
+                        assert!(d.abs() < 0.02, "{name} {style} {placement}: {d} px in {q}");
+                        checked += 1;
+                    }
+                }
+            }
+        }
+        assert!(checked > 100, "only {checked} leaders");
     }
 }

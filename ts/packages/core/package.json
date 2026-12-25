@@ -7,17 +7,48 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
-    "./lean": { "types": "./dist/lean.d.ts", "default": "./dist/lean.js" },
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./lean": {
+      "types": "./dist/lean.d.ts",
+      "default": "./dist/lean.js"
+    },
     "./package.json": "./package.json"
   },
-  "files": ["dist", "src", "!dist/conformance", "!src/conformance"],
+  "files": [
+    "dist",
+    "src",
+    "!dist/conformance",
+    "!src/conformance"
+  ],
   "sideEffects": false,
-  "repository": { "type": "git", "url": "https://github.com/fabian-beck/label-anything", "directory": "ts/packages/core" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fabian-beck/label-anything.git",
+    "directory": "ts/packages/core"
+  },
   "homepage": "https://fabian-beck.github.io/label-anything/",
   "bugs": "https://github.com/fabian-beck/label-anything/issues",
-  "publishConfig": { "access": "public" },
-  "keywords": ["label placement", "labeling", "visualization", "leader lines"],
-  "scripts": { "build": "tsc -b", "test": "vitest run --root ../../.. ts/packages/core", "prepack": "tsc -b" },
-  "dependencies": { "@label-anything/text": "0.1.0", "@label-anything/svg": "0.1.0", "@label-anything/raster": "0.1.0" }
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "label placement",
+    "labeling",
+    "visualization",
+    "leader lines"
+  ],
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "build": "tsc -b",
+    "test": "vitest run --root ../../.. ts/packages/core",
+    "prepack": "tsc -b"
+  },
+  "dependencies": {
+    "@label-anything/text": "0.1.0",
+    "@label-anything/svg": "0.1.0",
+    "@label-anything/raster": "0.1.0"
+  }
 }
