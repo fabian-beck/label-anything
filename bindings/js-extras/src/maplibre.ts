@@ -159,7 +159,7 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
   const byClass = (costs: object) => Object.fromEntries(Object.entries(costs).map(([id, cost]) => [classes.get(id) ?? id, cost]));
   const overlay = new Overlay<D>({
     container: map.getCanvasContainer(),
-    options: { ...options, avoid: { ...(label && { label: byClass(label) }), ...(leader && { leader: byClass(leader) }) } },
+    options: { ...options, avoid: { ...options.avoid, ...(label && { label: byClass(label) }), ...(leader && { leader: byClass(leader) }) } },
     font,
     render: { halo: "white", ...options },
     size,

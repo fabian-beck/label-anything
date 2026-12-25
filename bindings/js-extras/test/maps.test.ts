@@ -689,6 +689,12 @@ describe("avoided layers of MapLibre", () => {
     expect(stations.map((d) => boxes()[d.name]!.y < 90)).toEqual([true, false, false, false, false]);
   });
 
+  it("passes on what it does not know in `avoid`, so that the engine can name a typo", () => {
+    const onError = vi.fn();
+    labeled(fakeMap(), [{ name: "Mole", at: [10.5, 49] }], { avoid: { labels: { roads: "hard" } } as object, onError });
+    expect(String(onError.mock.lastCall)).toMatch(/avoid.*labels.*did you mean.*label/s);
+  });
+
   it("solves again when features come after the map has stopped, and moves the labels that are on them", () => {
     const stations = [0, 1, 2, 3].map((i): Station => ({ name: `Stop ${i}`, at: [9 + (i % 2) * 2, 49 - (i >> 1)] }));
     // water north of the first two, where their labels stand
