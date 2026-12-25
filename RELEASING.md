@@ -17,8 +17,6 @@ and the JAR. A release is a tag `vX.Y.Z` on `main` whose CI run is green.
 4. **The first release only.**
     * Check again that `label-anything` is free on crates.io and PyPI, and create the
       organization `label-anything` on npm, which gives the scope `@label-anything`.
-    * Turn on *Private vulnerability reporting* in the security settings of the repository:
-      `SECURITY.md` sends reporters there.
     * The site of the tag is the documentation of the release. Replace what it says about
       packages that are not published yet: the note in `docs/getting-started/index.md`, the
       sections *Install* of the pages for Python, JavaScript, Rust and the command line, the

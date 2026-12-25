@@ -54,9 +54,9 @@ with warnings, without solving.
 ## Files and other services
 
 `place` reads the files a problem names (backgrounds, fonts) relative to the working
-directory. `place_with` takes an environment, here one with another base directory. For
-problems from an untrusted source, `NativeEnv::without_files` reads no files. `render_svg`
-draws the [debug overlay](../tutorials/debugging.md).
+directory. `place_with` takes an environment, here one with another base directory; one from
+`NativeEnv::without_files` reads no files. `render_svg` draws the
+[debug overlay](../tutorials/debugging.md).
 
 ```rust
 --8<-- "rust/crates/label-anything/examples/getting_started.rs:render"

@@ -104,9 +104,8 @@ A label without a place is not an error. If you need every label, check the
 | `--max-body` | the largest body in MiB (default 64) |
 | `--allow-files` | lets problems read files, such as backgrounds and fonts |
 
-With `--allow-files`, anyone who can reach the server can see images, drawings and fonts of the
-machine. Relative paths start at the working directory of the server. Requests from web pages
-are allowed (CORS), but can never read files.
+Relative paths start at the working directory of the server. Web pages can send requests, too
+(CORS), but only with problems that name no files.
 
 Every error has the form `{"errors": [{"pointer", "code", "message"}]}`:
 
@@ -120,17 +119,16 @@ Every error has the form `{"errors": [{"pointer", "code", "message"}]}`:
 
 ### As a service
 
-The server has no TLS, no access control and no log of the requests; a reverse proxy adds
-them. Let the proxy wait as long as your longest solve and take bodies as large as your
-largest problem (in nginx: `proxy_read_timeout`, by default 60 s, and `client_max_body_size`,
-by default 1 MB).
+For TLS, a login or a log of the requests, put a reverse proxy in front of the server. Let it
+wait as long as your longest solve and take bodies as large as your largest problem (in nginx:
+`proxy_read_timeout`, by default 60 s, and `client_max_body_size`, by default 1 MB).
 
 SIGTERM and Ctrl-C end the server after the requests in progress, at most 8 seconds later.
 
 Reading a problem takes up to 100 times its size in memory. Allow the service `--workers` ×
 `--max-body` × 100, which is 3.2 GB in this unit for systemd. An image can take far more, up to
-2.5 GB for a PNG of 90 kB: check the images of strangers first. `MIMALLOC_PURGE_DELAY=10`
-returns memory to the system 10 ms after its use.
+2.5 GB for a PNG of 90 kB. `MIMALLOC_PURGE_DELAY=10` returns memory to the system 10 ms after
+its use.
 
 ```ini
 [Service]

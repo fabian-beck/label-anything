@@ -74,7 +74,7 @@ impl NativeEnv {
             ..NativeEnv::default()
         }
     }
-    /// An environment that reads no files, for problems from an untrusted source.
+    /// An environment that reads no files.
     pub fn without_files() -> NativeEnv {
         NativeEnv {
             allow_files: false,

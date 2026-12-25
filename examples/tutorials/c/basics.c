@@ -35,7 +35,7 @@ int main(void) {
 
     /* --8<-- [start:options] */
     la_options options = LA_OPTIONS_INIT;
-    options.flags = LA_NO_FILES;    /* the problem comes from a stranger */
+    options.flags = LA_NO_FILES;    /* a problem that needs a file is invalid */
     options.timeout_ms = 2000;
     rc = la_place_json(problem, &options, &result);
     /* --8<-- [end:options] */

@@ -5,7 +5,7 @@ TypeScript, rather than by usvg or roxmltree.
 
 ## Context
 An SVG background becomes classified obstacle geometry (spec §4.5). The Rust crate and the
-dependency-free TypeScript package must behave identically, never panic on hostile input
+dependency-free TypeScript package must behave identically, never panic on broken input
 and build for `wasm32-unknown-unknown`.
 
 ## Decision

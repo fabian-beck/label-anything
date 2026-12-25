@@ -42,7 +42,7 @@ The first three return a code:
 
 | Option | Use |
 |---|---|
-| `LA_NO_FILES` in `flags` | reads no files; a problem that needs one is invalid. Set it for [problems of strangers](gh:SECURITY.md#what-a-host-has-to-do). Without it, relative paths start at the working directory of the process. |
+| `LA_NO_FILES` in `flags` | reads no files; a problem that needs one is invalid. Without it, relative paths start at the working directory of the process. |
 | `LA_NO_CLOCK` in `flags` | solves without the [time limits](placement.md#the-time-budget) of the engine, so that the result does not depend on how busy the machine is |
 | `timeout_ms` | ends the solve after this time |
 | `cancel` | points to an `int32_t` that another thread sets to 1 to end the solve. Write it atomically, such as with `atomic_store` or `std::atomic<int32_t>`. |
