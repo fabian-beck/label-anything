@@ -36,6 +36,9 @@ __all__ = ["PlotlyLabels", "label_lines", "label_points"]
 
 _DEFAULT_SIZE = (700.0, 450.0)
 _DEFAULT_MARGIN = {"l": 80.0, "r": 80.0, "t": 100.0, "b": 80.0}
+_DEFAULT_COLORWAY = (
+    "#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf",
+)
 #: The traces whose points and lines the helper knows.
 _SCATTER = ("scatter", "scattergl")
 
@@ -365,6 +368,43 @@ def _radii(trace: Any, n: int) -> List[float]:
     return [max(v, marker.sizemin or 0.0) if v > 0 else 0.0 for v in scaled]
 
 
+#: The point between two others where a step line of a ``line.shape`` turns.
+_STEPS: Dict[str, Any] = {
+    "hv": lambda a, b: [(b[0], a[1])],
+    "vh": lambda a, b: [(a[0], b[1])],
+    "hvh": lambda a, b: [((a[0] + b[0]) / 2.0, a[1]), ((a[0] + b[0]) / 2.0, b[1])],
+    "vhv": lambda a, b: [(a[0], (a[1] + b[1]) / 2.0), (b[0], (a[1] + b[1]) / 2.0)],
+}
+
+
+def _runs(trace: Any, points: List[Tuple[float, float]]) -> List[List[Tuple[float, float]]]:
+    """The stretches of a trace's line between its gaps, as drawn (canvas px)."""
+    runs: List[List[Tuple[float, float]]] = [[]]
+    turn = _STEPS.get(_get(trace, "line", "shape"))
+    for p in points:
+        if all(map(math.isfinite, p)):
+            runs[-1] += (turn(runs[-1][-1], p) if turn and runs[-1] else []) + [p]
+        elif not trace.connectgaps:
+            runs.append([])
+    return [r for r in runs if len(r) > 1]
+
+
+def _color(fig: Any, trace: Any) -> str:
+    """The colour plotly.js gives the line of a trace: its own, that of its markers, or the
+    colour of the colorway at its place among all traces but the hidden ones."""
+    for part in ("line", "marker"):
+        own = _get(trace, part, "color")
+        if isinstance(own, str):
+            return own
+    place = 0
+    for t in fig.data:
+        if t is trace or t == trace:
+            break
+        place += t.visible is not False
+    colorway = _layout(fig, "colorway") or _DEFAULT_COLORWAY
+    return str(colorway[place % len(colorway)])
+
+
 _TAG = re.compile(r"(<[^<>]*>)")
 
 
@@ -522,7 +562,7 @@ def _is_line_trace(t: Any) -> bool:
     if getattr(t, "type", None) not in _SCATTER:
         return False
     mode = getattr(t, "mode", None)
-    return mode is None or "lines" in mode
+    return _is_shown(t) and (mode is None or "lines" in mode)
 
 
 def label_lines(
@@ -546,10 +586,10 @@ def label_lines(
 
     Every label goes along its line (a line anchor, spec §6.5a): above or below it,
     turned to the direction of the stretch under it, as an annotation with ``textangle``
-    in the colour of the line.
+    in the colour of the line. Of a line with gaps, the longest run is labeled.
 
     * ``traces``: the traces to label, or their indices in ``fig.data`` (default: the
-      scatter traces of these axes that draw lines and have a ``name``).
+      visible scatter traces of these axes that draw lines and have a ``name``).
     * ``labels``: one label per trace (default: the traces' names).
     * ``xref`` / ``yref`` (or ``row`` / ``col``), ``font_size``, ``avoid_traces``, ``add``,
       ``annotation_kw``, ``line_kw``, ``**opts``: as for :func:`label_points`;
@@ -573,6 +613,8 @@ def label_lines(
     label_list = list(labels) if labels is not None else [getattr(t, "name", None) or "" for t in picked]
     if len(label_list) != len(picked):
         raise ValueError(f"labels must have one entry per trace ({len(label_list)}, {len(picked)})")
+    if any(_get(t, "stackgroup") for t in picked):
+        raise ValueError("stacked traces are not supported: they are drawn at their sums")
     return _label(
         fig, [], [], label_list, picked, xref=xref, yref=yref, row=row, col=col, font_size=font_size,
         marker_size=None, avoid_traces=avoid_traces, add=add, annotation_kw=annotation_kw,
@@ -652,9 +694,9 @@ def _label(
         mode = getattr(t, "mode", None) or ("lines+markers" if len(pts) < 20 else "lines")
         if "markers" in mode:
             markers.append([(p, r) for p, r in zip(pts, _radii(t, len(pts))) if all(map(math.isfinite, p))])
-        run = [p for p in pts if all(map(math.isfinite, p))]
-        if "lines" in mode and avoid_traces and len(run) > 1:
-            vector.append({"class": "lines", "polylines": [run], "width": float(_get(t, "line", "width") or 2.0)})
+        runs = _runs(t, pts) if "lines" in mode and avoid_traces else []
+        if runs:
+            vector.append({"class": "lines", "polylines": runs, "width": float(_get(t, "line", "width") or 2.0)})
     for shape in fig.layout.shapes or () if avoid_traces else ():
         if shape.type != "line" or shape.visible is False:
             continue
@@ -684,10 +726,10 @@ def _label(
             sizes = _sizes(marker_size, n)
             marks = [la.Mark.circle(sizes[i] / 2.0) for i in keep]
     else:
-        # a line anchor per trace: its finite points (a line needs a length)
+        # a line anchor per trace: its longest run (a line needs a length)
         keep, anchors, marks = [], [], None
         for i, t in enumerate(lines):
-            run = [p for p in drawn(t) if all(map(math.isfinite, p))]
+            run = max(_runs(t, drawn(t)), key=len, default=[])
             if any(q != run[0] for q in run) and not is_missing(label_list[i]) and label_list[i] != "":
                 keep.append(i)
                 anchors.append(la.Line(run, width=float(_get(t, "line", "width") or 2.0)))
@@ -735,7 +777,7 @@ def _label(
     line.update(line_kw or {})
     annotations: List[Dict[str, Any]] = []
     shapes: List[Dict[str, Any]] = []
-    colors = {ids[i]: _get(lines[i], "line", "color") for i in keep} if lines is not None else {}
+    colors = {ids[i]: _color(fig, lines[i]) for i in keep} if lines is not None else {}
     for p in res.placed:
         if p.box is None:
             continue
@@ -753,7 +795,7 @@ def _label(
         # in the line's colour unless the caller chose one
         if p.rotation:
             ann["textangle"] = p.rotation
-        if isinstance(colors.get(p.id), str) and "color" not in font_kw:
+        if p.id in colors and "color" not in font_kw:
             ann["font"]["color"] = colors[p.id]
         ann.update(akw)
         annotations.append(ann)

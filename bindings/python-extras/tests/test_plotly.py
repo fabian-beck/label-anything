@@ -240,6 +240,8 @@ def test_a_range_that_cannot_be_worked_out_must_be_set() -> None:
     assert shown_range(fig, "yaxis") == [0, 120]
     with pytest.raises(ValueError, match="yaxis: .* error bars"):
         label_points(go.Figure(go.Scatter(x=[1, 2], y=[50, 100], error_y={"array": [9, 9]})), [1], [50], ["a"])
+    with pytest.raises(ValueError, match="stacked traces"):
+        label_lines(go.Figure(go.Scatter(x=[1, 2], y=[50, 100], stackgroup="a", name="a")))
 
 
 def test_annotations_and_lines_of_shapes_are_obstacles() -> None:
@@ -325,7 +327,7 @@ def test_label_lines_labels_line_traces_along_them() -> None:
     # up to the right on screen is counter-clockwise: a negative angle, as Plotly counts
     assert rising["textangle"] < 0 < falling["textangle"]
     assert rising["textangle"] == pytest.approx(out.result.placements[0].rotation)
-    assert rising["font"]["color"] == "#1f77b4" and "color" not in falling["font"]
+    assert rising["font"]["color"] == "#1f77b4" and falling["font"]["color"] == "#EF553B"
     assert len(fig.layout.annotations) == 2
     # the label stands beside its line: near it, at the x of its annotation
     assert abs(rising["y"] - 0.2 * rising["x"]) < 1.5
@@ -343,3 +345,24 @@ def test_label_lines_takes_traces_labels_and_options() -> None:
     with pytest.raises(ValueError, match="one entry per trace"):
         label_lines(fig, [0, 1], ["only one"])
     assert label_lines(fig, []).annotations == []
+
+
+def test_label_lines_takes_the_colour_that_plotly_gives_the_line() -> None:
+    xs = list(range(20))
+    fig = go.Figure(layout={"colorway": ["#111111", "#222222", "#333333"], "showlegend": False})
+    for k, kw in enumerate([{"line": {"color": "red"}}, {}, {"visible": False}, {"marker": {"color": "green"}}, {}]):
+        fig.add_scatter(x=xs, y=[k] * 20, mode="lines", name=f"line {k}", **kw)
+    colors = {a["text"]: a["font"]["color"] for a in label_lines(fig).annotations}
+    # a trace with its own colour takes a place in the colorway, a hidden one does not
+    assert colors == {"line 0": "red", "line 1": "#222222", "line 3": "green", "line 4": "#111111"}
+
+
+def test_label_lines_follows_the_line_as_drawn() -> None:
+    fig = go.Figure(layout={"showlegend": False, "xaxis_range": [0, 10], "yaxis_range": [0, 10]})
+    fig.add_scatter(x=[0, 5, 10], y=[2, 4, 4], line_shape="hv", name="steps")
+    fig.add_scatter(y=[None, 9, 8, None, 7, 6, 5], name="gap")  # x: 0, 1, 2, ...
+    items = label_lines(fig, regions=[None, "R"], vector=[{"region": "R", "rects": [[0, 0, 9, 9]]}]).result.problem["items"]
+    steps, gap = [[(round(x / 54, 6), round(10 - y / 27, 6)) for x, y in it["anchor"]["points"]] for it in items]
+    assert steps == [(0, 2), (5, 2), (5, 4), (10, 4), (10, 4)]
+    assert gap == [(4, 7), (5, 6), (6, 5)]
+    assert [it.get("region") for it in items] == [None, "R"]
