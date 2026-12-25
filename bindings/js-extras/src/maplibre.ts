@@ -132,8 +132,11 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
     return [c.clientWidth, c.clientHeight] as const;
   };
   const layers = options.avoidLayers ?? [];
-  const query = (box?: [Point, Point]) => (layers.length ? (map.queryRenderedFeatures?.(box, { layers }) ?? []) : []);
-  const avoided = () => featureObstacles(map, query(), options.lineWidth ?? 2, options.pointRadius ?? 3);
+  const query = (box: [Point, Point]) => (layers.length ? (map.queryRenderedFeatures?.(box, { layers }) ?? []) : []);
+  const avoided = () => {
+    const [w, h] = size(), m = marksMargin(overscan) ?? 0;
+    return featureObstacles(map, query([[-m, -m], [w + m, h + m]]), options.lineWidth ?? 2, options.pointRadius ?? 3);
+  };
   /** What a solve depends on that the map can change without a move. */
   const state = (vector: VectorLayer[]) => JSON.stringify([vector, ...(overlay.positions() ?? [])]);
   let solved = "";

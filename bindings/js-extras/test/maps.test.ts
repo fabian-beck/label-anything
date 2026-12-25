@@ -579,6 +579,13 @@ describe("avoided layers of MapLibre", () => {
     }
   });
 
+  it("knows the features beyond the edge, where labels are placed as well", () => {
+    const map = fakeMap([{ layer: { id: "water" }, geometry: { type: "Polygon", coordinates: [box(12.6, 48, 14, 49)] } }]);
+    const pier: Station = { name: "Pier", at: [12.9, 48.5] }; // 40 px beyond the right edge
+    const { boxes } = labeled(map, [pier], { avoidLayers: ["water"], avoid: { label: { water: "hard" } } });
+    expect(boxes()).toEqual({});
+  });
+
   it("solves again when features come after the map has stopped, and moves the labels that are on them", () => {
     const stations = [0, 1, 2, 3].map((i): Station => ({ name: `Stop ${i}`, at: [9 + (i % 2) * 2, 49 - (i >> 1)] }));
     // water north of the first two, where their labels stand
