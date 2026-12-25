@@ -14,7 +14,9 @@
  * none moves; after a zoom those beside their nodes stay there. In between, labels follow
  * their nodes, and of two that meet the less important one fades out; after a solve they glide
  * into their new places and fade in and out (`transition`). Labels are drawn by a
- * replacement of sigma's label renderer; omitted labels are hidden via `nodeReducer`.
+ * replacement of sigma's label renderer. Sigma's hover shows the names of the omitted ones, and
+ * the app may set its reducers at any time: a name that one blanks comes back in its place, and
+ * a name that one changes or adds is placed.
  *
  * With `edgeLabels` (default: sigma's `renderEdgeLabels` setting), the labels of edges are
  * placed along their lines, turned to the edge's direction, and drawn by a replacement of
@@ -46,7 +48,9 @@ import { LabelMemory } from "./stable.js";
 
 type P = { x: number; y: number };
 type Attrs = Record<string, unknown>;
-type DisplayData = { x: number; y: number; size: number; label?: string | null; hidden?: boolean };
+type DisplayData = { x: number; y: number; size: number; label?: string | null; hidden?: boolean; highlighted?: boolean };
+type EdgeData = { size?: number; label?: string | null; hidden?: boolean };
+type Reducer = (key: string, data: Attrs) => Attrs;
 type Placement = LabelResult["placements"][number];
 
 /** The parts of a graphology graph used here. */
@@ -62,7 +66,7 @@ export interface GraphLike {
 export interface SigmaLike {
   getGraph(): GraphLike;
   getNodeDisplayData(key: string): DisplayData | undefined;
-  getEdgeDisplayData?(key: string): { size?: number; label?: string | null; hidden?: boolean } | undefined;
+  getEdgeDisplayData?(key: string): EdgeData | undefined;
   framedGraphToViewport(p: P): P;
   scaleSize?(size: number): number;
   getDimensions(): { width: number; height: number };
@@ -74,9 +78,9 @@ export interface SigmaLike {
     off?(e: string, f: () => void): unknown;
     getState?(): { ratio?: number; angle?: number };
   };
-  on(e: string, f: () => void): unknown;
-  removeListener?(e: string, f: () => void): unknown;
-  off?(e: string, f: () => void): unknown;
+  on(e: string, f: (event: { node: string }) => void): unknown;
+  removeListener?(e: string, f: (event: { node: string }) => void): unknown;
+  off?(e: string, f: (event: { node: string }) => void): unknown;
   /** Reads the graph again and draws. */
   refresh?(): unknown;
   /** Draws in the next frame (sigma 3). */
@@ -135,12 +139,16 @@ export interface SigmaLabels {
 }
 
 type DrawLabel = (ctx: CanvasRenderingContext2D, data: DisplayData & { key: string }, settings: Attrs) => void;
-type DrawEdgeLabel = (ctx: CanvasRenderingContext2D, edge: { key: string }, source: P, target: P, settings: Attrs) => void;
+type DrawEdgeLabel = (ctx: CanvasRenderingContext2D, edge: EdgeData & { key: string }, source: P, target: P, settings: Attrs) => void;
 
 /** The id of an edge's label in problems and results. */
 const edgeId = (key: string) => `edge:${key}`;
 
+/** The helper of each renderer: a new one replaces it, as two would wrap each other's reducers. */
+const helpers = new WeakMap<SigmaLike, SigmaLabels>();
+
 export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {}): SigmaLabels {
+  helpers.get(renderer)?.remove();
   const runner = new LatestRunner(resolveEngine(options.engine));
   const memory = new LabelMemory();
   const graph = renderer.getGraph();
@@ -263,39 +271,70 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
     }
     ctx.restore();
   };
-  const draw: DrawLabel = (ctx, data) => paint(ctx, data.key, data.x, data.y);
+  const v3 = renderer.getSetting("defaultDrawNodeLabel") !== undefined;
+  const hoverKey = v3 ? "defaultDrawNodeHover" : "hoverRenderer";
+  let hovered: string | undefined;
+  /**
+   * Whether sigma shows the node's name itself, on its hover layer: under the pointer and if the
+   * node is highlighted. (An app that wants none of that sets a function without arguments.)
+   */
+  const above = (data: DisplayData & { key: string }, settings: Attrs) =>
+    (data.key === hovered || data.highlighted) && ((settings[hoverKey] as DrawLabel | undefined)?.length ?? 0) > 0;
+  // (the app's reducer may have blanked a name for a while)
+  const draw: DrawLabel = (ctx, data, settings) => {
+    if ((options.text || data.label) && !above(data, settings)) paint(ctx, data.key, data.x, data.y);
+  };
   const drawEdge: DrawEdgeLabel = (ctx, edge, source, target) => {
     const id = edgeId(edge.key);
     const e = edges.get(id);
-    if (e) paint(ctx, id, (source.x + target.x) / 2 + e.dx, (source.y + target.y) / 2 + e.dy);
+    if (e && (options.edgeText || edge.label)) paint(ctx, id, (source.x + target.x) / 2 + e.dx, (source.y + target.y) / 2 + e.dy);
   };
-  const v3 = renderer.getSetting("defaultDrawNodeLabel") !== undefined;
-  const drawKey = v3 ? "defaultDrawNodeLabel" : "labelRenderer";
-  const previousDraw = renderer.getSetting(drawKey);
-  const previousReducer = renderer.getSetting("nodeReducer") as ((key: string, data: Attrs) => Attrs) | null | undefined;
-  renderer.setSetting(drawKey, draw);
-  renderer.setSetting("nodeReducer", (key: string, data: Attrs) => {
-    const out = previousReducer ? previousReducer(key, data) : data;
-    return shown.has(key) ? { ...out, forceLabel: true } : { ...out, label: null };
-  });
 
-  const edgeLabels = options.edgeLabels ?? renderer.getSetting("renderEdgeLabels") === true;
-  const edgeDrawKey = v3 ? "defaultDrawEdgeLabel" : "edgeLabelRenderer";
-  const previousEdgeDraw = renderer.getSetting(edgeDrawKey);
-  const previousEdgeReducer = renderer.getSetting("edgeReducer") as ((key: string, data: Attrs) => Attrs) | null | undefined;
-  const previousRenderEdgeLabels = renderer.getSetting("renderEdgeLabels");
-  if (edgeLabels) {
-    renderer.setSetting(edgeDrawKey, drawEdge);
-    renderer.setSetting("renderEdgeLabels", true);
-    renderer.setSetting("edgeReducer", (key: string, data: Attrs) => {
-      const out = previousEdgeReducer ? previousEdgeReducer(key, data) : data;
-      return shown.has(edgeId(key)) ? { ...out, forceLabel: true } : { ...out, label: null };
-    });
-  }
-
-  // the camera state the remembered labels were placed for, and whether the graph changed since
+  // the camera state the remembered labels were placed for, the names sigma had then, and
+  // whether the graph or a name in it changed since
   let solvedKey: string | undefined;
-  let graphChanged = false;
+  let names = new Map<string, string>();
+  let graphChanged = true;
+
+  // sigma's settings that are ours while the helper is there, with the app's own values
+  const taken = new Map<string, { ours: unknown; app: unknown }>();
+  const take = (setting: string, ours: unknown) => {
+    taken.set(setting, { ours, app: renderer.getSetting(setting) });
+    renderer.setSetting(setting, ours);
+  };
+  /**
+   * Puts a reducer of ours around the app's: sigma is to draw every label that is placed, however
+   * small the node. The others keep their names, which sigma shows under the pointer; `draw`
+   * leaves them out.
+   */
+  const wrap = (setting: string, idOf: (key: string) => string) => {
+    const app = renderer.getSetting(setting) as Reducer | null | undefined;
+    const ours: Reducer = (key, data) => {
+      const out = app ? app(key, data) : data;
+      const id = idOf(key);
+      const outermost = taken.get(setting)!.ours === ours;
+      if (outermost && !graphChanged && out.label && !out.hidden && names.get(id) !== String(out.label)) changed();
+      return shown.has(id) ? { ...out, forceLabel: true } : out;
+    };
+    take(setting, ours);
+  };
+  const edgeLabels = options.edgeLabels ?? renderer.getSetting("renderEdgeLabels") === true;
+  const reducers: [setting: string, idOf: (key: string) => string][] = [["nodeReducer", (key) => key]];
+  if (edgeLabels) reducers.push(["edgeReducer", edgeId]);
+  /** Before sigma draws: the app may have set a reducer of its own, as some do at every hover. */
+  const wrapReducers = () => {
+    const theirs = reducers.filter(([setting]) => renderer.getSetting(setting) !== taken.get(setting)!.ours);
+    for (const [setting, idOf] of theirs) wrap(setting, idOf);
+    // sigma 2 has read the graph by then, and forgets that a setting changed
+    if (theirs.length && !v3) renderer.refresh?.();
+  };
+  take(v3 ? "defaultDrawNodeLabel" : "labelRenderer", draw);
+  if (edgeLabels) {
+    take(v3 ? "defaultDrawEdgeLabel" : "edgeLabelRenderer", drawEdge);
+    take("renderEdgeLabels", true);
+  }
+  for (const [setting, idOf] of reducers) wrap(setting, idOf);
+
   const prepare = (): Solve | undefined => {
     // a change of a setting or of the graph leaves the graph's own coordinates in sigma's
     // display data; rendering brings them into the view
@@ -308,14 +347,14 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
     const items: LabelProblem["items"] = [];
     const anchors = new Map<string, readonly [number, number]>();
     const pos = new Map<string, DisplayData & P>();
+    names = new Map();
     graph.forEachNode((key, attrs) => {
       const d = viewport(key);
       if (!d) return;
       pos.set(key, d);
+      names.set(key, String(d.label ?? ""));
       if (!inView(d.x, d.y, width, height, marksMargin(overscan))) return;
-      // the label sigma would show (our reducer hides omitted ones in the display data)
-      const shown = previousReducer ? previousReducer(key, attrs) : attrs;
-      const text = options.text ? options.text(key, attrs) : (shown.label as string | null | undefined);
+      const text = options.text ? options.text(key, attrs) : d.label;
       const label = labelOf<SigmaNode>({ text: () => text }, { key, attributes: attrs }, 0);
       if (!label) return;
       const r = renderer.scaleSize ? renderer.scaleSize(d.size) : d.size;
@@ -327,16 +366,16 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
     if (options.avoidEdges !== false || edgeLabels) {
       const scale = (size: number) => (renderer.scaleSize ? renderer.scaleSize(size) : size);
       graph.forEachEdge((k, attrs, s, t) => {
+        const data = renderer.getEdgeDisplayData?.(k) ?? (attrs as EdgeData);
+        if (data.hidden) return;
+        const id = edgeId(k);
+        names.set(id, String(data.label ?? ""));
         const a = pos.get(s);
         const b = pos.get(t);
         if (!a || !b) return;
         if (options.avoidEdges !== false) polylines.push([[a.x, a.y], [b.x, b.y]]);
         if (!edgeLabels) return;
-        const data = renderer.getEdgeDisplayData?.(k);
-        if (data?.hidden) return;
-        // the label sigma would show (our reducer hides omitted ones in the display data)
-        const shownAttrs = previousEdgeReducer ? previousEdgeReducer(k, attrs) : attrs;
-        const text = options.edgeText ? options.edgeText(k, attrs) : (shownAttrs.label as string | null | undefined);
+        const text = options.edgeText ? options.edgeText(k, attrs) : data.label;
         const label = labelOf<SigmaNode>({ text: () => text }, { key: k, attributes: attrs }, 0);
         // the drawn part of the edge: between the outlines of its nodes
         const d = Math.hypot(b.x - a.x, b.y - a.y);
@@ -348,11 +387,10 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
           [b.x - ux * rb, b.y - uy * rb],
         ]);
         if (!line || !lineInView(line, width, height, marksMargin(overscan))) return;
-        const id = edgeId(k);
         const mid = lineMiddle(line);
         anchors.set(id, mid);
         labeled.set(id, { source: s, target: t, dx: mid[0] - (a.x + b.x) / 2, dy: mid[1] - (a.y + b.y) / 2 });
-        items.push({ id, anchor: lineAnchor(line, scale(data?.size ?? 1)), label });
+        items.push({ id, anchor: lineAnchor(line, scale(data.size ?? 1)), label });
       });
     }
     // the camera only panned since the labels were placed, over the same graph: they
@@ -415,21 +453,33 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
   };
   const camera = renderer.getCamera();
   const graphEvents = ["nodeAdded", "nodeDropped", "edgeAdded", "edgeDropped", "nodeAttributesUpdated", "cleared"];
-  camera.on("updated", schedule);
-  renderer.on("resize", schedule);
-  renderer.on("afterRender", rendered);
   const changed = () => {
     graphChanged = true;
     schedule();
   };
+  const hover = (key?: string) => {
+    hovered = key;
+    render();
+  };
+  const enter = (e: { node: string }) => hover(e.node);
+  const leave = () => hover();
+  camera.on("updated", schedule);
+  renderer.on("resize", schedule);
+  renderer.on("beforeRender", wrapReducers);
+  renderer.on("afterRender", rendered);
+  renderer.on("enterNode", enter);
+  renderer.on("leaveNode", leave);
   for (const e of graphEvents) graph.on?.(e, changed);
   solve();
 
   const off = (target: { removeListener?(e: string, f: () => void): unknown; off?(e: string, f: () => void): unknown }, e: string, f: () => void) =>
     target.removeListener ? target.removeListener(e, f) : target.off?.(e, f);
 
-  return {
-    update: solve,
+  const labels: SigmaLabels = {
+    update() {
+      graphChanged = true;
+      solve();
+    },
     remove() {
       if (timer !== undefined) clearTimeout(timer);
       if (frame !== undefined) globalThis.cancelAnimationFrame?.(frame);
@@ -439,15 +489,12 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
       runner.cancel();
       off(camera, "updated", schedule);
       off(renderer, "resize", schedule);
+      off(renderer, "beforeRender", wrapReducers);
       off(renderer, "afterRender", rendered);
+      off(renderer, "enterNode", enter as () => void);
+      off(renderer, "leaveNode", leave);
       for (const e of graphEvents) off(graph, e, changed);
-      renderer.setSetting(drawKey, previousDraw);
-      renderer.setSetting("nodeReducer", previousReducer ?? null);
-      if (edgeLabels) {
-        renderer.setSetting(edgeDrawKey, previousEdgeDraw);
-        renderer.setSetting("edgeReducer", previousEdgeReducer ?? null);
-        renderer.setSetting("renderEdgeLabels", previousRenderEdgeLabels);
-      }
+      for (const [setting, { ours, app }] of taken) if (renderer.getSetting(setting) === ours) renderer.setSetting(setting, app);
       shown = new Map();
       renderer.refresh?.();
     },
@@ -455,4 +502,6 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
       return memory.result;
     },
   };
+  helpers.set(renderer, labels);
+  return labels;
 }
