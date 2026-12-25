@@ -645,7 +645,8 @@ without a map every home is open space and the terms of regions (§8) are 0.
 * `text`: measured with the built-in shaper (§5.2) unless `width`/`height` are given, or
   with the host's measurement where a binding takes one (a `measure(text, font)` callback
   returning width, ascent and descent; called with the empty string for a font's vertical
-  metrics; none: the built-in measurement).
+  metrics; none: the built-in measurement). A text (or an alternative) longer than 10 000
+  code points is a validation error (`limit`).
 * `icon`, `box`: fixed `width × height`; `shape` (`rect`, `rounded:r`, `circle`,
   `polygon` with `polygon` points) is used for exact collision tests.
 * `composite`: parts laid out in a `row` (default) or `column`, `gap` (default 0)
@@ -771,8 +772,9 @@ text contains line feeds is laid out by them instead (*hard breaks*, below).
 **Lines.** The line `[s..e]` is the text from `s` to `e` without trailing white space. The
 first line starts at the first position that is not white space; after a line ending at
 `e` the next one starts after `e`, skipping white space. A blank text is one empty line.
-The searches below scan in ascending order and stop at the first candidate that does not
-fit.
+A line is taken to be no narrower than a shorter one with the same start. Where widths break
+this rule (a host's, or full shaping inside a word), the lines still fit, but another choice
+of them may as well.
 
 `greedy(W)`: the line starting at `s` is the rest of the text if `width([s..n−1]) ≤ W`;
 otherwise it ends at the last break `k ≥ s` with `width([s..k]) ≤ W`. If even the first
@@ -780,29 +782,20 @@ break after `s` does not fit, the line ends inside the segment `[s..t]` (`t` = t
 break*): at the last fitting `e ∈ [s, t)` that is not followed by a combining mark, else
 at the first such `e`, else at `t`.
 
-`balanced(N, M)` (`M` optional): the candidate widths are `width([s..k])` for every line
-start `s` (the first one and the one after each break) and every `k ≥ s` among the
-breaks and `n−1`; with `M`, `k` runs in ascending order and stops at the first width
-`> M`, and `M` is a candidate itself. Candidates narrower than the *floor* are dropped:
-the widest first segment of a line, `max_s width([s..t])` over the same line starts (`t` =
-the first break `≥ s`, or `n−1`), and with `M` at most `M`. Sorted ascending without
-duplicates, the smallest candidate `c` such that `greedy(c)` has at most `N` lines is found
-by binary search
-(`lo = 0`, `hi = last`; `mid = ⌊(lo + hi)/2⌋`; `hi = mid` if `greedy(c[mid])` has at most
-`N` lines, else `lo = mid + 1`). The result is `greedy(c[lo])`, or `greedy(M)` if that still
-has more than `N` lines.
+`balanced(N, M)` (`M` optional) is `greedy(c)` for the smallest width `c` (at most `M`) at
+which it has at most `N` lines and no emergency break, or `greedy(M)` if there is none.
 
 `truncate_end(text, W)`: the text itself if it fits; else `p + "…"` for the longest prefix
-`p` of `m` code points (`m = 1, 2, …` in ascending order, skipping `m` where `text[m]` is a
-combining mark, trailing white space removed) such that `p + "…"` fits; `"…"` if none does.
+`p` of `m` code points (`1 ≤ m < n`, `text[m]` not a combining mark; trailing white space
+removed) such that `p + "…"` fits; `"…"` if none does.
 
 `truncate_middle(text, W, L)`: the text is trimmed (`n` code points). If `greedy(W)` has at
-most `L` lines, that is the result. Otherwise a binary search (`lo = 1`, `hi = n`, as
-above) finds the smallest `r` such that `greedy(W)` of `left + "…" + right` has at most `L`
-lines, where `left` is the first `⌈(n−r)/2⌉` code points, shortened while the code point
-after it is a combining mark, and `right` the last `⌊(n−r)/2⌋`, shortened while it starts
-with a combining mark, both without the white space next to `…`; the result is that
-`greedy(W)`.
+most `L` lines, that is the result. Otherwise a binary search (`lo = 1`, `hi = n`;
+`mid = ⌊(lo + hi)/2⌋`; `hi = mid` if `mid` will do, else `lo = mid + 1`) finds the smallest
+`r` such that `greedy(W)` of `left + "…" + right` has at most `L` lines, where `left` is the
+first `⌈(n−r)/2⌉` code points, shortened while the code point after it is a combining mark,
+and `right` the last `⌊(n−r)/2⌋`, shortened while it starts with a combining mark, both
+without the white space next to `…`; the result is that `greedy(W)`.
 
 **Hard breaks.** A text label whose text contains a line feed (U+000A) has a single
 normal variant: the lines between its line feeds (a carriage return right before a line

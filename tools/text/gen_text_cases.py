@@ -474,6 +474,11 @@ BREAK_TEXTS = [
     "x", "1.5.3", "a.1", "1.a", ",5",
 ]
 
+PARAGRAPH = (
+    "A label names a mark in a few words, so nobody expects a paragraph here. When one arrives anyway, its lines are "
+    "still the best of all ways to break it: no more than allowed, as even as the words permit (3.5 of them, say), and "
+    "none ends inside a word. Only lines of about the right length are measured; To, Ty, AV and Wa are kerned.")
+
 WRAP_TEXTS = [
     "org.example.package.ClassName", "java.util.concurrent.ConcurrentHashMap", "XMLHttpRequestFactory",
     "The quick brown fox jumps over the lazy dog", "std::collections::HashMap<String, Vec<u8>>",
@@ -482,13 +487,13 @@ WRAP_TEXTS = [
     "\u4e2d\u6587\u6807\u7b7e\u6d4b\u8bd5\u6587\u672c", "Supercalifragilisticexpialidocious",
     "\u0395\u03bb\u03bb\u03b7\u03bd\u03b9\u03ba\u03ac \u03ba\u03b1\u03b9 \u0420\u0443\u0441\u0441\u043a\u0438\u0439 \u0442\u0435\u043a\u0441\u0442",
     "Cr\u00e8me br\u00fbl\u00e9e \u00e0 la carte", "e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301",
-    "multiple   spaces   between   words", "  leading and trailing  ", "AVAVAV AVAVAV", "x",
+    "multiple   spaces   between   words", "  leading and trailing  ", "AVAVAV AVAVAV", "x", PARAGRAPH,
 ]
 
 TRUNCATE_TEXTS = [
     "org.example.package.ClassName", "The quick brown fox jumps over the lazy dog",
     "java.util.concurrent.ConcurrentHashMap", "Cr\u00e8me br\u00fbl\u00e9e \u00e0 la carte",
-    "e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301", "Supercalifragilisticexpialidocious", "short",
+    "e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301", "Supercalifragilisticexpialidocious", "short", PARAGRAPH,
 ]
 
 
