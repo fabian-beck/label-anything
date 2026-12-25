@@ -82,11 +82,11 @@ engine in a [worker](#web-workers), the page itself needs none
 it.
 
 * **Loading.** `init()` fetches `label_anything_bg.wasm` from next to the glue code; serve
-  it as `application/wasm`. Bundlers that understand `new URL("…", import.meta.url)` copy
-  the file: Vite, webpack 5, Parcel, esbuild with a loader. `init(input)` loads it from a
-  URL, a `Response`, the bytes or a compiled `WebAssembly.Module`. `initSync(bytesOrModule)`
-  loads it synchronously, e.g. in a worker that received the module. Without a bundler,
-  map the package with an import map ([`examples/web/`](gh:examples/web/index.html)).
+  it as `application/wasm`. Vite, webpack 5 and Parcel copy the file, esbuild needs
+  [a hint](#bundlers). `init(input)` loads it from a URL, a `Response`, the bytes or a compiled
+  `WebAssembly.Module`. `initSync(bytesOrModule)` loads it synchronously, e.g. in a worker that
+  received the module. Without a bundler, map the package with an import map
+  ([`examples/web/`](gh:examples/web/index.html)).
 * **Size.** About 1 MB gzip, or 0.9 MB without the image decoders. `features()`
   lists what is compiled in. Raster pixels work in every build; in browsers, it is faster
   to decode images with the platform (`createImageBitmap`, a canvas) and pass the pixels.
@@ -107,6 +107,29 @@ it.
 * Memory grows to the needs of the largest solve and is freed only with the instance.
 * Text is measured with the bundled Noto Sans, a font file read through `readFile`, or
   your `measure` callback.
+
+## Bundlers and TypeScript {#bundlers}
+
+Vite, webpack 5 and most other tools need no settings. These do:
+
+* **TypeScript** finds `@label-anything/core/lean` and the helpers (`@label-anything/extras/d3`,
+  …) when `moduleResolution` is `bundler`, `node16` or `nodenext`, but not when it is `node`.
+  Before version 5.7, it needs `skipLibCheck`, too.
+* **Parcel** finds them with `"@parcel/resolver-default": { "packageExports": true }` in
+  `package.json`.
+* **esbuild** copies the WebAssembly module with the option `--loader:.wasm=file` when you
+  import its address:
+
+    ```js
+    import { init } from "@label-anything/wasm";
+    import url from "@label-anything/wasm/label_anything_bg.wasm";
+    await init(url);
+    ```
+
+* **Vite 5** needs `optimizeDeps: { exclude: ["@label-anything/wasm"] }` to load the WebAssembly
+  module from its development server.
+* A **content security policy** has to allow the WebAssembly module with `'wasm-unsafe-eval'` in
+  its `script-src`.
 
 ## Visualization libraries
 
@@ -173,6 +196,9 @@ cost: `"options": "{\"avoid\": {\"label\": {\"trend\": 0.5}}}"`.
 ```js
 --8<-- "examples/tutorials/js/browser/vega.mjs:mark"
 ```
+
+Vega's types do not know the transform. In TypeScript, write it as
+`{ type: "labelAnything", … } as unknown as vega.Transforms`.
 
 ### Maps and graphs
 
