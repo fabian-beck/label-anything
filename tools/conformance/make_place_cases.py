@@ -506,6 +506,16 @@ CASES["leader-past-empty-corner"] = case(
     "box: below the first line and right of the second, outside the outline of the text, so a "
     "is placed (spec §7, text outline).")
 
+CASES["leader-beside-letters"] = case(
+    "a leader does not touch the letters of another label",
+    {"canvas": {"width": 260, "height": 160}, "placement": {"position_order": ["right"], "aggressiveness": "high"},
+     "items": [pt("b", 60, 60, "Alexandria\nEg", priority=2),
+               pt("a", 75, 85, "Zed", priority=1,
+                  placement={"models": ["distant"], "position_order": ["top-right"]})]},
+    {"placed_ids": ["b"], "blocking": {"a": ["labels"]}},
+    "The labels of `leader-past-empty-corner`, with a's point 1 px higher: its leader would pass "
+    "less than 0.05 em from the g.")
+
 CASES["boundary-labels"] = case(
     "boundary model: labels in the margins with leaders",
     {"canvas": {"width": 400, "height": 240}, "placement": {"models": ["boundary"],

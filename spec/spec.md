@@ -1377,9 +1377,10 @@ The reported cost (§11) has no disorder.
   than `max_length` are not generated, except those of boundary labels (§6.6).
 * **Text outline.** A leader passes through another text label when a segment passes
   through the label's box and its *text outline*, shrunk by `EPS` (each edge moved inwards
-  by `EPS`): the convex hull of the cells of its glyphs. Line `i` has a cell for each code
-  point `k` whose glyph has an outline (`yMin ≠ yMax`, §5.2), from `x_offsets[i] + W(k)` to
-  `x_offsets[i] + W(k + 1)` and from `baselines[i] − yMax·s/upm` to
+  by `EPS`): the convex hull of the cells of its glyphs, each grown by 0.05 em on every
+  side, so that a line 1 px wide does not touch the letters. Line `i` has a cell for each
+  code point `k` whose glyph has an outline (`yMin ≠ yMax`, §5.2), from `x_offsets[i] + W(k)`
+  to `x_offsets[i] + W(k + 1)` and from `baselines[i] − yMax·s/upm` to
   `baselines[i] − yMin·s/upm`, where `W(k)` is the simple-shaping width of the line's first
   `k` code points at the font size `s` (§5.2). Labels without an outline use their box:
   icons, boxes and composite labels, turned labels, text the host measures, lines measured
