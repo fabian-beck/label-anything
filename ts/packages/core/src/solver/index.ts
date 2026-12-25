@@ -784,11 +784,14 @@ export class Solve {
 
   /**
    * With a budget (`priority.budget`), the placed items, the least important first (for
-   * {@link budgetBelow}).
+   * {@link budgetBelow}): by key, as a group label or a `keep_with` set can have a better one
+   * than its place in the total order.
    */
   budgetHolders(): readonly number[] {
     if (this.model.maxLabels === null) return NO_ITEMS;
-    return this.pri.order.filter((j) => this.state.placed[j]! >= 0).reverse();
+    const { order, prio } = this.pri;
+    const holders = order.filter((j) => this.state.placed[j]! >= 0).reverse();
+    return holders.sort((a, b) => prio[b]!.key - prio[a]!.key);
   }
 
   /**

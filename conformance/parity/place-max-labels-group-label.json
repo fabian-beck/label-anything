@@ -1,0 +1,271 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 240,
+      "height": 100
+    },
+    "preset": "none",
+    "degrade": [
+      "omit"
+    ],
+    "priority": {
+      "budget": {
+        "max_labels": 2
+      }
+    },
+    "weights": {
+      "lookahead": 0,
+      "starve": 0
+    },
+    "items": [
+      {
+        "id": "H",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 50
+        },
+        "priority": 1.0,
+        "label": {
+          "type": "text",
+          "text": "H",
+          "width": 30,
+          "height": 10,
+          "padding": 0
+        },
+        "placement": {
+          "models": [
+            "adjacent"
+          ],
+          "position_order": [
+            "top"
+          ]
+        },
+        "group": "g"
+      },
+      {
+        "id": "M",
+        "anchor": {
+          "type": "point",
+          "x": 102,
+          "y": 50
+        },
+        "priority": 4.0,
+        "label": {
+          "type": "text",
+          "text": "M",
+          "width": 30,
+          "height": 10,
+          "padding": 0
+        },
+        "placement": {
+          "models": [
+            "adjacent"
+          ],
+          "position_order": [
+            "top"
+          ]
+        },
+        "group": "g"
+      },
+      {
+        "id": "B",
+        "anchor": {
+          "type": "point",
+          "x": 50,
+          "y": 50
+        },
+        "priority": 3.0,
+        "label": {
+          "type": "text",
+          "text": "B",
+          "width": 40,
+          "height": 10,
+          "padding": 0
+        },
+        "placement": {
+          "models": [
+            "adjacent"
+          ],
+          "position_order": [
+            "right",
+            "left"
+          ]
+        }
+      },
+      {
+        "id": "L",
+        "anchor": {
+          "type": "point",
+          "x": 200,
+          "y": 50
+        },
+        "priority": 2.0,
+        "label": {
+          "type": "text",
+          "text": "L",
+          "width": 30,
+          "height": 10,
+          "padding": 0
+        },
+        "placement": {
+          "models": [
+            "adjacent"
+          ],
+          "position_order": [
+            "top"
+          ]
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "H",
+        "placed": true,
+        "box": {
+          "x": 86.0,
+          "y": 36.997588007059214,
+          "w": 30.0,
+          "h": 10.0
+        },
+        "anchor": [
+          101.0,
+          50.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "H"
+          ],
+          "used": "group",
+          "truncated": false,
+          "baseline_offsets": [
+            8.0
+          ],
+          "line_widths": [
+            30.0
+          ],
+          "x_offset": 0.0,
+          "x_offsets": [
+            0.0
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.5247990005882678,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 1.0,
+          "rank": 3
+        },
+        "members": [
+          "H",
+          "M"
+        ]
+      },
+      {
+        "id": "M",
+        "placed": false,
+        "reason": "grouped",
+        "priority": {
+          "tier": 0,
+          "score": 4.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "B",
+        "placed": true,
+        "box": {
+          "x": 7.0,
+          "y": 45.0,
+          "w": 40.0,
+          "h": 10.0
+        },
+        "anchor": [
+          50.0,
+          50.0
+        ],
+        "anchor_side": "left",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "B"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            8.0
+          ],
+          "line_widths": [
+            40.0
+          ],
+          "x_offset": 0.0,
+          "x_offsets": [
+            0.0
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.25,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 3.0,
+          "rank": 1
+        }
+      },
+      {
+        "id": "L",
+        "placed": false,
+        "reason": "omitted_by_priority",
+        "priority": {
+          "tier": 0,
+          "score": 2.0,
+          "rank": 2
+        }
+      }
+    ],
+    "stats": {
+      "placed": 2,
+      "total": 4,
+      "placed_weighted": 0.4144299250118474,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 1013,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 5,
+      "omission_order": [
+        "L",
+        "M"
+      ],
+      "priority_inversions": 0,
+      "total_cost": 0.7747990005882678,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 80,
+        "rows": 34,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

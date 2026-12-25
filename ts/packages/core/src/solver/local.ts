@@ -295,14 +295,11 @@ export class Search {
    * for the more important item `i`, which takes its share of the budget; else -1.
    */
   private lastLabel(s: Solve, i: number): number {
-    if (s.model.maxLabels === null) return -1;
-    for (let k = s.pri.order.length - 1; k >= 0; k--) {
-      const b = s.pri.order[k]!;
-      if (s.pri.prio[b]!.key <= s.pri.prio[i]!.key) break;
+    const free = (b: number): boolean => {
       const it = this.items[b]!;
-      if (s.state.placed[b]! >= 0 && !it.fixed && !it.kept && !s.model.items[b]!.required) return b;
-    }
-    return -1;
+      return !it.fixed && !it.kept && !s.model.items[b]!.required;
+    };
+    return s.budgetBelow(i, s.budgetHolders()).find(free) ?? -1;
   }
 
   /**

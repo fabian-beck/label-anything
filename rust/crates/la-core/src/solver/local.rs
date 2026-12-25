@@ -307,19 +307,13 @@ impl Search {
     /// With a label budget (`priority.budget`), the least important label that may be removed
     /// for the more important item `i`, which takes its share of the budget.
     fn last_label(&self, s: &Solve, i: usize) -> Option<usize> {
-        s.model.max_labels?;
-        let lower = |&&b: &&usize| s.pri.prio[b].key > s.pri.prio[i].key;
         let free = |&b: &usize| {
             let it = &self.items[b];
-            s.state.placed[b].is_some() && !it.fixed && !it.kept && !s.model.items[b].required
+            !it.fixed && !it.kept && !s.model.items[b].required
         };
-        s.pri
-            .order
-            .iter()
-            .rev()
-            .take_while(lower)
-            .copied()
-            .find(free)
+        let holders = s.budget_holders();
+        let below = s.budget_below(i, &holders).iter();
+        below.map(|&b| b as usize).find(free)
     }
 
     /// The cheapest way to place the item visited, below `limit`, with moves nested up to

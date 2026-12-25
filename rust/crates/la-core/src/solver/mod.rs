@@ -23,6 +23,7 @@ use crate::model::Model;
 use crate::obstacles::Obstacles;
 use crate::priority::Priorities;
 use state::{pair_conflict, LowerMarks, State};
+use std::cmp::Reverse;
 
 /// Why an item ended up unplaced.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -851,14 +852,17 @@ impl<'a> Solve<'a> {
     }
 
     /// With a budget (`priority.budget`), the placed items, the least important first (for
-    /// [`Solve::budget_below`]).
+    /// [`Solve::budget_below`]): by key, as a group label or a `keep_with` set can have a
+    /// better one than its place in the total order.
     pub fn budget_holders(&self) -> Vec<u32> {
         if self.model.max_labels.is_none() {
             return Vec::new();
         }
         let placed = |&&j: &&usize| self.state.placed[j].is_some();
         let from_last = self.pri.order.iter().rev();
-        from_last.filter(placed).map(|&j| j as u32).collect()
+        let mut holders: Vec<u32> = from_last.filter(placed).map(|&j| j as u32).collect();
+        crate::sort::sort_by_key(&mut holders, |&j| Reverse(self.pri.prio[j as usize].key));
+        holders
     }
 
     /// The `holders` ([`Solve::budget_holders`]) of strictly lower key than item `h`: the

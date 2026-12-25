@@ -1481,7 +1481,8 @@ lower index first; `id`: code-point order; `anchor_x`: smaller x first, then ind
   such attribute that an `expr` term reads by name (`attrs.pop`, `attrs["pop"]`).
 * Coverage: with `priority.coverage = {by, min_per_group: n}`, the top-n items (in total
   order) of every group get `reserved = true`.
-* `keep_with` sets are handled as one unit with the maximum key of their members.
+* `keep_with` sets are handled as one unit with the maximum key of their members. A group
+  label (`item.group`) has the maximum key of its members as well. The total order stays.
 
 ### 9.2 Omission modes
 
@@ -1719,7 +1720,9 @@ with labels of strictly lower key (not required), takes the candidate with the f
 labels (then the smallest sum of their gains, then the lowest cost, then the lowest
 candidate id) within the label budget, and those labels are removed and visited in their
 turn. Where a budget has no room for the candidate, the labels of strictly lower key (not
-required) give theirs, the least important first, and count among those removed. After the repair the removal test of §9.2 finds no inversion. Then the align pass
+required) give theirs, the least important first (lowest key, then last in the total
+order), and count among those removed. After the repair the removal test of §9.2 finds no
+inversion. Then the align pass
 (§6.10) brings neighbouring leaders in line, and all hard constraints are re-verified
 exactly. A violation found here is a bug; the offending lower-key label is removed and the
 item reported as omitted.

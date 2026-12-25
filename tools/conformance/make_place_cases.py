@@ -287,6 +287,22 @@ CASES["max-labels-make-room"] = case(
     "B on its right blocks the only place of H, so the greedy pass labels B and L. The local search "
     "moves B to its left and removes L, as only two labels are allowed (spec §10.2).")
 
+CASES["max-labels-group-label"] = case(
+    "a group label, as important as its best member, keeps its share of the budget before less important labels",
+    {"canvas": {"width": 240, "height": 100}, "preset": "none", "degrade": ["omit"],
+     "priority": {"budget": {"max_labels": 2}}, "weights": {"lookahead": 0, "starve": 0},
+     "items": [{"id": id_, "anchor": {"type": "point", "x": x, "y": 50}, "priority": priority,
+                "label": {"type": "text", "text": id_, "width": w, "height": 10, "padding": 0},
+                "placement": {"models": ["adjacent"], "position_order": order}, **group}
+               for id_, x, w, priority, order, group in [("H", 100, 30, 1.0, ["top"], {"group": "g"}),
+                                                         ("M", 102, 30, 4.0, ["top"], {"group": "g"}),
+                                                         ("B", 50, 40, 3.0, ["right", "left"], {}),
+                                                         ("L", 200, 30, 2.0, ["top"], {})]]},
+    {"placed": 2, "placed_ids": ["B", "H"], "unplaced_ids": ["L"], "reasons": {"M": "grouped"},
+     "anchor_side": {"B": "left", "H": "top"}, "priority_inversions": 0},
+    "The group label H has the key of its member M, but its turn is the last. B on its right blocks "
+    "its only place: B moves to its left, and L gives its share of the budget (spec §9.1, §10.2).")
+
 CASES["required-first"] = case(
     "a required item outranks higher scores",
     {"canvas": {"width": 200, "height": 60}, "placement": ONE_SLOT, "degrade": ["omit"],
