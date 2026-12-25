@@ -11,9 +11,15 @@ labels move little. A d3-force layout, labeled every 4th tick:
 Solved from scratch each time, the labels would jump much farther.
 [Pan and zoom maps](interactive-maps.md#warm-starts) explains warm starts and pins.
 
-Where many points move through a crowd, as planes on a radar, add `"pin": "yield"` to the
-warm start: fewer labels then jump from one side of their point to another. In return, new
-labels wait until a place comes free ([pins](interactive-maps.md#a-pan-moves-no-label)).
+Where so many points move that not all labels fit, as planes on a busy radar, add
+`"pin": "yield"` to the warm start: fewer labels then jump from one side of their point to
+another. In return, new labels wait until a place comes free
+([pins](interactive-maps.md#a-pan-moves-no-label)). Where there is room for every label, they
+are calmer without a pin.
+
+With priorities, the JavaScript helpers and the `map` preset let an important label
+[cover minor points](priority.md#important-labels-over-minor-marks) on its way. Where every
+point must stay in view, set `avoid.label.lower_items` to `"hard"`.
 
 ## Smooth transitions
 

@@ -216,8 +216,10 @@ streets and rivers, named along them. For Cytoscape and sigma, see
 
 `Overlay` is what the map helpers are made of. It draws labels in an `<svg>` over any
 element, such as your canvas with zoom and pan: you say where the items are now, it solves,
-pins the labels while the view only pans, and moves them smoothly. For an item with a `line`,
-`positions` gives the points of the line: the label stays at its place on it and turns with it.
+pins the labels while the view only pans, and moves them smoothly. (For
+[points that move](../tutorials/moving-points.md) themselves, `pin: false` is calmer.) For an
+item with a `line`, `positions` gives the points of the line: the label stays at its place on
+it and turns with it.
 
 ```js
 --8<-- "examples/tutorials/js/browser/own-view.mjs:view"
