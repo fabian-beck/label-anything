@@ -28,10 +28,11 @@
  * ```
  */
 import type { LabelProblem, LabelResult, VectorLayer } from "@label-anything/core";
+import { pick, type Kinds } from "./check.js";
 import type { LabelOptions, Mark, Overscan } from "./options.js";
-import { avoidByClass, classesOf, mapLook, marksMargin, resolveFont, resolveOverscan } from "./options.js";
-import { mapItems, mapPositions, Overlay, setRows, type MapRows } from "./overlay.js";
-import type { RenderOptions } from "./render.js";
+import { avoidByClass, checkHelper, classesOf, mapLook, marksMargin, resolveFont, resolveOverscan, SHARED } from "./options.js";
+import { MAP, mapItems, mapPositions, Overlay, setRows, type MapRows } from "./overlay.js";
+import { LOOK, type RenderOptions } from "./render.js";
 
 /** What the maps take as a position, and a position of GeoJSON. */
 type LngLatLike = readonly number[] | { lng: number; lat: number } | { lon: number; lat: number };
@@ -121,6 +122,16 @@ export interface MapLibreLabelOptions<D> extends LabelOptions<D>, Omit<RenderOpt
   onError?: (error: unknown) => void;
 }
 
+const OPTIONS: Kinds<MapLibreLabelOptions<unknown>> = {
+  ...SHARED,
+  ...LOOK,
+  ...MAP,
+  lngLat: ["function"],
+  avoidLayers: ["array"],
+  lineWidth: ["number"],
+  pointRadius: ["number"],
+};
+
 export interface MapLabels<D> {
   setData(data: readonly D[]): void;
   update(): void;
@@ -129,6 +140,7 @@ export interface MapLabels<D> {
 }
 
 export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options: MapLibreLabelOptions<D>): MapLabels<D> {
+  checkHelper("labelMapLibre", options, OPTIONS);
   const source: MapRows<D, LngLatLike> = {
     rows: data,
     options,
@@ -161,9 +173,9 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
   };
   const overlay = new Overlay<D>({
     container: map.getCanvasContainer(),
-    options: { ...options, avoid: avoidByClass(options.avoid, classes) },
+    options: { ...pick(options, SHARED), avoid: avoidByClass(options.avoid, classes) },
     font,
-    render: mapLook(options),
+    render: pick(mapLook(options), LOOK),
     size,
     overscan,
     // (a map without a zoom to ask is never known to have only panned)

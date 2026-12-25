@@ -20,10 +20,11 @@
  * ```
  */
 import type { LabelProblem, LabelResult } from "@label-anything/core";
+import type { Kinds } from "./check.js";
 import { andThen, resolveEngine, type AnyEngine, type AsyncEngine, type Engine } from "./engine.js";
 import { measureIn, numericWeight, type CssFont } from "./measure.js";
-import { buildProblem, idOf, itemExtras, labelOf, lineAnchor, placeOptionsOf, resolveFont, usableLine, type FontOptions, type Label, type LabelOptions } from "./options.js";
-import { renderLabels, type RenderOptions } from "./render.js";
+import { buildProblem, checkHelper, idOf, itemExtras, labelOf, lineAnchor, placeOptionsOf, resolveFont, SHARED, usableLine, type FontOptions, type Label, type LabelOptions } from "./options.js";
+import { LOOK, renderLabels, type RenderOptions } from "./render.js";
 import { inverseTransform, markBoxes, markLine, snapshotSvg, SVG_NS, transformFrom, viewBoxMatrix } from "./svg.js";
 
 /**
@@ -72,6 +73,17 @@ export interface LabelSelectionOptions<D> extends LabelOptions<D>, Omit<RenderOp
   inlineStyles?: boolean;
 }
 
+const OPTIONS: Kinds<LabelSelectionOptions<unknown>> = {
+  ...SHARED,
+  ...LOOK,
+  background: ["boolean"],
+  along: ["boolean", "function"],
+  container: ["object"],
+  key: ["string"],
+  draw: ["boolean"],
+  inlineStyles: ["boolean"],
+};
+
 /** The last call for each container: with an async engine, the result of an earlier one is not drawn. */
 const latest = new WeakMap<Element, object>();
 
@@ -95,6 +107,7 @@ export function labelSelection<D>(
   text: LabelOptions<D>["text"],
   options: LabelSelectionOptions<D> = {},
 ): LabelResult | Promise<LabelResult> {
+  checkHelper("labelSelection", options, OPTIONS);
   const opts: LabelSelectionOptions<D> = { ...options, text: text ?? options.text };
   const nodes = Array.from(selection.nodes()) as (Element | null)[];
   const data = selection.data();

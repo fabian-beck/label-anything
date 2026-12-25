@@ -1,6 +1,7 @@
 /** Options shared by all helpers and the problem they turn into. */
 import type { LabelProblem, PlaceOptions, Polyline } from "@label-anything/core";
 import type { AnyEngine } from "./engine.js";
+import { checkOptions, type Kinds, type KindsOf } from "./check.js";
 import type { RenderOptions } from "./render.js";
 import { measureIn, numericWeight, type CssFont, type MeasureFn } from "./measure.js";
 
@@ -80,17 +81,17 @@ export interface FontOptions {
 export interface LabelOptions<D = unknown> {
   /** Solver: `@label-anything/core` (default), `@label-anything/wasm` or a worker engine. */
   engine?: AnyEngine;
-  /** Label text, or a full label object (`{type: "text", ...}`, icons, composites). */
+  /** Label text, or a full label object (`{type: "text", ...}`, icons, composites); a string names the field that holds it. */
   text?: ((d: D, i: number) => string | Label | null | undefined) | string;
-  /** Stable item ids (needed for warm starts across updates). Default: the index. */
-  id?: (d: D, i: number) => string | number;
+  /** Stable item ids (needed for warm starts across updates), or the field that holds them. Default: the index. */
+  id?: ((d: D, i: number) => string | number) | string;
   /**
    * Item priority: a number per datum (higher = more important, kept when space runs out; a
-   * number in a string, as in the rows of a CSV file, will do), or the problem's `priority`
-   * section (terms, omission, budget, ...). Labels may then cover the marks of less important
-   * items, unless `avoid.label.lower_items` is `"hard"`.
+   * number in a string, as in the rows of a CSV file, will do) or the field that holds it, or
+   * the problem's `priority` section (terms, omission, budget, ...). Labels may then cover the
+   * marks of less important items, unless `avoid.label.lower_items` is `"hard"`.
    */
-  priority?: ((d: D, i: number) => number | string | null | undefined) | LabelProblem["priority"];
+  priority?: ((d: D, i: number) => number | string | null | undefined) | string | LabelProblem["priority"];
   /** Free data per item for priority terms and expressions (`item.attrs`). */
   attrs?: (d: D, i: number) => Record<string, unknown> | undefined;
   /** Preset: auto (default), scatter, map, graph, illustration, none. */
@@ -120,6 +121,31 @@ export interface LabelOptions<D = unknown> {
   measure?: MeasureFn | false;
   /** Further solve options (progress, signal, cost, ...). */
   placeOptions?: Omit<PlaceOptions, "measure">;
+}
+
+export const SHARED: Kinds<LabelOptions> = {
+  engine: ["object"],
+  text: ["function", "string"],
+  id: ["function", "string"],
+  priority: ["function", "string", "object"],
+  attrs: ["function"],
+  preset: ["string"],
+  font: ["object"],
+  avoid: ["object"],
+  leaders: ["string", "object", false],
+  placement: ["object"],
+  solver: ["object"],
+  padding: ["number"],
+  problem: ["object"],
+  measure: ["function", false],
+  placeOptions: ["object"],
+};
+const FONT: Kinds<FontOptions> = { family: ["string"], size: ["number"], weight: ["number", "string"], style: ["string"] };
+
+/** Checks the options of a helper, and in them its `font`. */
+export function checkHelper(helper: string, options: object & { font?: FontOptions }, kinds: KindsOf): void {
+  checkOptions(helper, options, kinds);
+  if (options.font) checkOptions(`${helper}: font`, options.font, FONT);
 }
 
 export function resolveFont(font: FontOptions | undefined, fallback: Partial<CssFont> = {}): CssFont {
@@ -174,11 +200,15 @@ export function marksMargin(overscan: number | null): number | null {
   return overscan === null ? null : 3 * overscan;
 }
 
+/** What an accessor gives for a datum: the value of a function, or that of the field it names. */
+function valueOf<D>(accessor: ((d: D, i: number) => unknown) | string, d: D, i: number): unknown {
+  return typeof accessor === "string" ? (d as Record<string, unknown> | null)?.[accessor] : accessor(d, i);
+}
+
 /** The label of a datum (`null` when it has no text). `fallback`: its text in a helper that needs no `text`. */
 export function labelOf<D>(options: LabelOptions<D>, d: D, i: number, fallback?: (d: D) => unknown): Label | null {
   let t: unknown;
-  if (typeof options.text === "function") t = options.text(d, i);
-  else if (typeof options.text === "string") t = (d as Record<string, unknown> | null)?.[options.text];
+  if (options.text) t = valueOf(options.text, d, i);
   else if (fallback) t = fallback(d);
   else throw new Error("no text for the labels: set `text`");
   if (t === null || t === undefined || t === "") return null;
@@ -187,7 +217,7 @@ export function labelOf<D>(options: LabelOptions<D>, d: D, i: number, fallback?:
 }
 
 export function idOf<D>(options: LabelOptions<D>, d: D, i: number): string {
-  return String(options.id ? options.id(d, i) : i);
+  return String(options.id ? valueOf(options.id, d, i) : i);
 }
 
 /** A priority as the number the engine takes; `null`, `undefined` and `""` are no priority. */
@@ -201,8 +231,8 @@ export function priorityOf(value: unknown, item: string): number | undefined {
 /** Per-item fields from the accessors: priority and attrs of the item `id`. */
 export function itemExtras<D>(options: LabelOptions<D>, d: D, i: number, id: string): Partial<Item> {
   const out: Partial<Item> = {};
-  if (typeof options.priority === "function") {
-    const p = priorityOf(options.priority(d, i), `item "${id}"`);
+  if (typeof options.priority === "function" || typeof options.priority === "string") {
+    const p = priorityOf(valueOf(options.priority, d, i), `item "${id}"`);
     if (p !== undefined) out.priority = p;
   }
   if (options.attrs) {

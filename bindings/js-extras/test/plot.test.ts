@@ -105,7 +105,7 @@ describe("labelAnything (Observable Plot mark)", () => {
     expect(font("font: italic 700 16px Georgia", {})).toEqual({ family: "Georgia", size: 16, weight: 700, style: "italic" });
     expect(font("font: 1.5em Georgia", { fontSize: "12px", monospace: true })).toEqual({ family: "ui-monospace, monospace", size: 12, weight: 400, style: "normal" });
     // @ts-expect-error the engine places the texts
-    labelAnything(cars, { rotate: 45 });
+    expect(() => labelAnything(cars, { rotate: 45 })).toThrow('the option "rotate" of Plot.text has no effect');
   });
 
   it("labels each facet in its own part of the plot, around everything drawn there", () => {

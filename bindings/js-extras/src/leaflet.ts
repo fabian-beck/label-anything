@@ -27,10 +27,11 @@
  * ```
  */
 import type { LabelProblem, LabelResult } from "@label-anything/core";
+import { pick, type Kinds } from "./check.js";
 import type { LabelOptions, Mark, Overscan } from "./options.js";
-import { mapLook, marksMargin, resolveFont, resolveOverscan } from "./options.js";
-import { mapItems, mapPositions, Overlay, setRows, type MapRows } from "./overlay.js";
-import type { RenderOptions } from "./render.js";
+import { checkHelper, mapLook, marksMargin, resolveFont, resolveOverscan, SHARED } from "./options.js";
+import { MAP, mapItems, mapPositions, Overlay, setRows, type MapRows } from "./overlay.js";
+import { LOOK, type RenderOptions } from "./render.js";
 
 type LatLngLike = readonly [number, number, number?] | { lat: number; lng: number };
 type PointLike = { x: number; y: number };
@@ -100,6 +101,14 @@ export interface LeafletLabelOptions<D> extends LabelOptions<D>, Omit<RenderOpti
   onError?: (error: unknown) => void;
 }
 
+const OPTIONS: Kinds<LeafletLabelOptions<unknown>> = {
+  ...SHARED,
+  ...LOOK,
+  ...MAP,
+  latLng: ["function"],
+  pane: ["string"],
+};
+
 /** A Leaflet layer with Label Anything labels. */
 export interface LabelLayer<D> {
   addTo(map: unknown): this;
@@ -123,6 +132,7 @@ export function labelLayer<D, T extends LeafletLike = LeafletLike>(L: T, data: r
   // taken relative to this corner, so that labels drawn meanwhile (a transition, the
   // result of a worker) stay on their anchors instead of being shifted a second time.
   let origin: PointLike = { x: 0, y: 0 };
+  checkHelper("labelLayer", options, OPTIONS);
   const font = resolveFont(options.font, { size: 12, family: "sans-serif" });
   const overscan = resolveOverscan(options.overscan, font);
   const paneName = options.pane ?? "labelAnything";
@@ -162,9 +172,9 @@ export function labelLayer<D, T extends LeafletLike = LeafletLike>(L: T, data: r
       };
       overlay = new Overlay<D>({
         container: pane,
-        options,
+        options: pick(options, SHARED),
         font,
-        render: mapLook(options),
+        render: pick(mapLook(options), LOOK),
         size,
         overscan,
         viewKey: () => m.getZoom?.(),

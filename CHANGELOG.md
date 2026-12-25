@@ -334,6 +334,9 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   Labels are measured anew as soon as a web font has loaded. The page search finds wrapped
   labels, and they are copied with their spaces. A label with an italic font of its own is
   drawn italic.
+- An option of `place` or of a helper that there is not, or of the wrong kind, is an error that
+  names the likely one: `{ fontSize: 20 }` had no effect, and nothing said so. `priority` and
+  `id` take the name of a field, as `text` does, also in Cytoscape.
 - The `cost` callback returns 0 or more, in Rust's `Env::extra_cost` too. A lower cost is an
   error: the engine had passed over some of the places that it favoured.
 - A `priority` may be a number in a string, as `d3.csv` reads it, in all helpers; one that is no

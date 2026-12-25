@@ -5,10 +5,12 @@
  * when updates come faster than solves (`LatestRunner`).
  */
 import type { LabelProblem, LabelResult } from "@label-anything/core";
+import { checkOptions, type Kinds, type KindsOf } from "./check.js";
 import { errorHandler, LatestRunner, resolveEngine, type Solve } from "./engine.js";
 import { measureIn, type CssFont } from "./measure.js";
 import {
   buildProblem,
+  checkHelper,
   idOf,
   inView,
   itemExtras,
@@ -17,6 +19,7 @@ import {
   lineInView,
   lineMiddle,
   placeOptionsOf,
+  SHARED,
   usableLine,
   type Item,
   type Label,
@@ -24,7 +27,7 @@ import {
   type Mark,
 } from "./options.js";
 import { LabelMotion } from "./motion.js";
-import { firm, renderLabels, type RenderOptions } from "./render.js";
+import { firm, LOOK, renderLabels, type RenderOptions } from "./render.js";
 import { Rest } from "./rest.js";
 import { anchorAt, seatOf, type Seat } from "./seat.js";
 import { LabelMemory, type Anchor, type Anchors } from "./stable.js";
@@ -65,6 +68,19 @@ interface MapItemOptions<D> extends LabelOptions<D> {
   mark?: Mark | ((d: D, i: number) => Mark | undefined);
   strokeWidth?: number | ((d: D, i: number) => number | undefined);
 }
+
+/** The options that both map layers have besides those of all helpers. */
+export const MAP = {
+  line: ["function"],
+  strokeWidth: ["number", "function"],
+  mark: ["object", "function"],
+  overscan: ["number", false],
+  pin: ["boolean"],
+  obstacles: ["function"],
+  transition: ["number"],
+  onResult: ["function"],
+  onError: ["function"],
+} satisfies KindsOf;
 
 /** The data of a map layer: a row is a line where `lineOf` gives one, else the point of `pointOf`. */
 export interface MapRows<D, C> {
@@ -250,6 +266,23 @@ export interface OverlayConfig<D> {
   onError?(error: unknown): void;
 }
 
+const CONFIG: Kinds<OverlayConfig<unknown>> = {
+  container: ["object"],
+  options: ["object"],
+  font: ["object"],
+  render: ["object"],
+  size: ["function"],
+  overscan: ["number"],
+  viewKey: ["function"],
+  pin: ["boolean"],
+  collect: ["function"],
+  positions: ["function"],
+  obstacles: ["function"],
+  transition: ["number"],
+  onResult: ["function"],
+  onError: ["function"],
+};
+
 export class Overlay<D> {
   readonly svg: SVGSVGElement;
   readonly group: SVGGElement;
@@ -267,6 +300,9 @@ export class Overlay<D> {
   #seats: ReadonlyMap<string, Seat> = new Map();
 
   constructor(config: OverlayConfig<D>) {
+    checkOptions("Overlay", config, CONFIG);
+    checkHelper("Overlay: options", config.options, SHARED);
+    checkOptions("Overlay: render", config.render ?? {}, LOOK);
     this.#config = config;
     this.motion = new LabelMotion({ duration: config.transition, fans: "follow" });
     this.runner = new LatestRunner(resolveEngine(config.options.engine));

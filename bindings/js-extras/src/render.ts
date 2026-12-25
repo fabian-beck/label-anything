@@ -1,5 +1,6 @@
 /** Draws a result as SVG: one `<path>` per leader and one `<text>` per label. */
 import type { LabelResult } from "@label-anything/core";
+import type { Kinds } from "./check.js";
 import { cssFamilies, cssFont, namedFamily, type CssFont } from "./measure.js";
 import { moved, type Anchors } from "./stable.js";
 import { SVG_NS } from "./svg.js";
@@ -37,6 +38,20 @@ export interface RenderOptions {
   /** Opacity of the leaders per label id (absent: the label's). */
   leaderOpacity?: ReadonlyMap<string, number>;
 }
+
+/** Of the helpers that draw labels: their options on the look of them. */
+export const LOOK: Kinds<Omit<RenderOptions, "font">> = {
+  className: ["string"],
+  fill: ["string"],
+  halo: ["string", false],
+  haloWidth: ["number"],
+  leaderStroke: ["string"],
+  leaderWidth: ["number"],
+  renderPart: ["function"],
+  decorate: ["function"],
+  opacity: ["object"],
+  leaderOpacity: ["object"],
+};
 
 function el<K extends keyof SVGElementTagNameMap>(doc: Document, tag: K, attrs: Record<string, string | number>): SVGElementTagNameMap[K] {
   const e = doc.createElementNS(SVG_NS, tag) as SVGElementTagNameMap[K];

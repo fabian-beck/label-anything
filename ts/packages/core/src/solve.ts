@@ -264,6 +264,7 @@ const now: () => number =
   typeof performance !== "undefined" && typeof performance.now === "function" ? () => performance.now() : () => Date.now();
 
 const CALLBACKS = ["priority", "cost", "measure", "progress", "readFile"] as const;
+const OPTIONS: readonly string[] = [...CALLBACKS, "signal", "raster"] satisfies (keyof PlaceOptions)[];
 
 /** The bytes of an ArrayBuffer view or an ArrayBuffer, without copying. */
 function byteView(v: unknown): Uint8Array | null {
@@ -274,8 +275,8 @@ function byteView(v: unknown): Uint8Array | null {
 }
 
 /**
- * Checks the options of a solve, with the errors of `@label-anything/wasm`: a wrong type
- * is a `TypeError`, a wrong pixel count a `RangeError`. `null` counts as not set.
+ * Checks the options of a solve, with the errors of `@label-anything/wasm`: a wrong name or
+ * type is a `TypeError`, a wrong pixel count a `RangeError`. `null` counts as not set.
  */
 function checkOptions(options: unknown): PlaceOptions {
   if (options === undefined || options === null) return {};
@@ -283,6 +284,10 @@ function checkOptions(options: unknown): PlaceOptions {
     throw new TypeError("label-anything: the options must be an object (PlaceOptions)");
   }
   const o = options as Record<string, unknown>;
+  const wrong = Object.keys(o).find((key) => !OPTIONS.includes(key) && o[key] !== undefined && o[key] !== null);
+  if (wrong !== undefined) {
+    throw new TypeError(`label-anything: there is no option "${wrong}", only ${OPTIONS.join(", ")}: what concerns the labels is in the problem`);
+  }
   const out: Record<string, unknown> = {};
   for (const key of CALLBACKS) {
     const f = o[key];

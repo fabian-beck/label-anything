@@ -23,6 +23,12 @@ describe("place options", () => {
     expect(bad({ raster: { width: 1, height: 1, data: [0, 0, 0, 0] } })).toThrow("options.raster.data must be a Uint8Array");
   });
 
+  it("rejects options that there are not", () => {
+    const message = 'label-anything: there is no option "preset", only priority, cost, measure, progress, readFile, signal, raster: what concerns the labels is in the problem';
+    expect(bad({ preset: "map" })).toThrow(new TypeError(message));
+    expect(place(problem, { onProgress: undefined } as PlaceOptions).stats.placed).toBe(2);
+  });
+
   it("a raster source is a path unless it starts like an image", () => {
     const asked: string[] = [];
     const readFile = (path: string): never => {

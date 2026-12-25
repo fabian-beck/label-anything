@@ -29,6 +29,7 @@
  * given a factory, and rejects every later solve if it was given a worker.
  */
 import { PlaceError, type Issue, type LabelProblem, type LabelResult, type PlaceOptions } from "@label-anything/core";
+import { checkOptions, type Kinds } from "./check.js";
 import type { AsyncEngine, Engine } from "./engine.js";
 import { canvasMeasure, type MeasureFn } from "./measure.js";
 
@@ -64,6 +65,16 @@ export interface WorkerEngine extends AsyncEngine {
   /** Stops the worker for good: pending and later solves reject. */
   terminate(): void;
 }
+
+const OPTIONS: Kinds<PlaceOptions> = {
+  priority: ["function"],
+  cost: ["function"],
+  measure: ["function"],
+  progress: ["function"],
+  signal: ["object"],
+  raster: ["object"],
+  readFile: ["function"],
+};
 
 interface Pending {
   request: Request;
@@ -143,6 +154,11 @@ export function createWorkerEngine(worker: WorkerLike | (() => WorkerLike)): Wor
 
   return {
     place(problem, options = {}) {
+      try {
+        checkOptions("place", options, OPTIONS);
+      } catch (error) {
+        return Promise.reject(error);
+      }
       if (options.priority || options.cost) {
         return Promise.reject(new TypeError("createWorkerEngine: priority and cost callbacks cannot be sent to a worker"));
       }

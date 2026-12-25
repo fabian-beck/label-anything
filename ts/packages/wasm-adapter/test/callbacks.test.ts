@@ -1,6 +1,6 @@
 // The non-schema options: priority, cost, measure, progress, readFile, signal.
 import { beforeAll, describe, expect, it } from "vitest";
-import type { CandidateInfo, FontSpec, LabelResult, PlaceOptions } from "@label-anything/core";
+import { place as corePlace, type CandidateInfo, type FontSpec, type LabelResult, type PlaceOptions } from "@label-anything/core";
 import { built, readProblem, scatter, untimed, type AnyProblem } from "./helpers.js";
 
 type Wasm = typeof import("../src/node.js");
@@ -244,6 +244,9 @@ describe.skipIf(!built)("callbacks", () => {
     expect(() => la.place(p, 42 as unknown as PlaceOptions)).toThrow(/options must be an object/);
     expect(() => la.place(p, { cost: 5 } as unknown as PlaceOptions)).toThrow(/options.cost must be a function/);
     expect(() => la.place(p, { signal: true } as unknown as PlaceOptions)).toThrow(/options.signal/);
+    const unknown = (f: Wasm["place"]) => String(thrown(() => f(p, { onProgress: () => {} } as PlaceOptions)));
+    expect(unknown(la.place)).toMatch(/^TypeError: label-anything: there is no option "onProgress", only priority, /);
+    expect(unknown(la.place)).toBe(unknown(corePlace));
     expect(la.place(p, {}).stats.placed).toBe(2);
     expect(la.place(p, null as unknown as PlaceOptions).stats.placed).toBe(2);
   });

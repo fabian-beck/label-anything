@@ -22,22 +22,25 @@
  * (`edgeLabels: false` leaves edge labels to Cytoscape).
  */
 import type { LabelProblem, LabelResult, VectorLayer } from "@label-anything/core";
+import type { Kinds } from "./check.js";
 import { errorHandler, LatestRunner, resolveEngine, type Solve } from "./engine.js";
 import { numericWeight } from "./measure.js";
 import {
   buildProblem,
+  checkHelper,
   itemExtras,
   keepHostText,
   labelOf,
   lineAnchor,
   placeOptionsOf,
   resolveFont,
+  SHARED,
   usableLine,
   type Label,
   type LabelOptions,
   type Mark,
 } from "./options.js";
-import { followAnchors, renderLabels, type RenderOptions } from "./render.js";
+import { followAnchors, LOOK, renderLabels, type RenderOptions } from "./render.js";
 import { LabelMemory } from "./stable.js";
 import { SVG_NS } from "./svg.js";
 
@@ -91,7 +94,10 @@ export interface CytoscapeLike {
 }
 
 export interface CytoscapeLabelOptions extends Omit<LabelOptions<CyNode>, "id">, Omit<RenderOptions, "font"> {
-  /** Label text (default: the node's `label` style, which Cytoscape draws); without one, the label is hidden. */
+  /**
+   * Label text (default: the node's `label` style, which Cytoscape draws); without one, the
+   * label is hidden. A string, here and for `priority`, names a field of the node's data.
+   */
   text?: LabelOptions<CyNode>["text"];
   /** Edges as obstacles (default `true`). */
   avoidEdges?: boolean;
@@ -107,6 +113,18 @@ export interface CytoscapeLabelOptions extends Omit<LabelOptions<CyNode>, "id">,
   onResult?: (result: LabelResult) => void;
   onError?: (error: unknown) => void;
 }
+
+const { id: _, ...NODE } = SHARED;
+const OPTIONS: Kinds<CytoscapeLabelOptions> = {
+  ...NODE,
+  ...LOOK,
+  avoidEdges: ["boolean"],
+  edgeLabels: ["boolean"],
+  edgeText: ["function"],
+  debounce: ["number"],
+  onResult: ["function"],
+  onError: ["function"],
+};
 
 export interface GraphLabels {
   /** Solves again, after a change that Cytoscape has no event for: other styles or classes, moved nodes. */
@@ -194,6 +212,9 @@ const ownStyles = (e: CyElement): Record<string, string> => {
 const helpers = new WeakMap<CytoscapeLike, GraphLabels>();
 
 export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions = {}): GraphLabels {
+  checkHelper("labelCytoscape", options, OPTIONS);
+  const dataOf = <A>(accessor: A | string) => (typeof accessor === "string" ? (n: CyNode) => n.data(accessor) : accessor);
+  options = { ...options, text: dataOf(options.text), priority: dataOf(options.priority) };
   helpers.get(cy)?.remove();
   const runner = new LatestRunner(resolveEngine(options.engine));
   let gone = false;

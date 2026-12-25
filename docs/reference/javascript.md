@@ -37,7 +37,8 @@ The second argument of `place` takes functions and data that JSON cannot hold:
 | `raster` | background pixels ([below](#raster-pixels-and-files)) |
 | `readFile(path)` | the engine's only file access ([below](#raster-pixels-and-files)) |
 
-An exception in a callback stops the solve and is rethrown from `place`.
+An exception in a callback stops the solve and is rethrown from `place`. Any other option is a
+`TypeError`.
 
 ## Raster pixels and files
 
@@ -142,6 +143,10 @@ projections, layouts) into a problem, solve it, and draw or apply the result. Th
 with `@label-anything/core`, or with the `engine` you pass: the WebAssembly module, a
 [worker](#web-workers). None of the libraries is a dependency.
 
+The options `text`, `id` and `priority` take a function of the datum or the name of a field.
+What the helpers have no option for goes into `problem`: `problem: { degrade: ["omit"] }`. An
+option that there is not, or of the wrong kind, is an error that names the likely one.
+
 With a `priority`, an important label may
 [cover the marks](../tutorials/priority.md#important-labels-over-minor-marks) of less
 important items, which then have no label. `avoid: { label: { lower_items: "hard" } }` keeps
@@ -216,6 +221,8 @@ After a transform such as `Plot.groupX`, `priority` and `attrs` get the rows of 
 alternative to Vega's `label` transform. Avoided marks become obstacle classes named after the
 marks. Labels never touch what is drawn of them, unless `options`, further fields of the problem
 as JSON text, gives them a cost: `"options": "{\"avoid\": {\"label\": {\"trend\": 0.5}}}"`.
+Of the parameters of `label`, `anchor`, `offset`, `lineAnchor`, `markIndex` and `method` have no
+effect, and Vega does not say so.
 
 ```js
 --8<-- "examples/tutorials/js/browser/vega.mjs:register"

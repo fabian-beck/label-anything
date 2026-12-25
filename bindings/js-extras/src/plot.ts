@@ -19,17 +19,18 @@
  */
 import { initializer, text as plotText, type RenderableMark, type TextOptions } from "@observablehq/plot";
 import type { LabelProblem, LabelResult } from "@label-anything/core";
+import { nearest, type KindsOf } from "./check.js";
 import { andThen, resolveEngine } from "./engine.js";
 import { measureIn, numericWeight, type CssFont } from "./measure.js";
-import { buildProblem, itemExtras, placeOptionsOf, type LabelOptions } from "./options.js";
+import { buildProblem, checkHelper, itemExtras, placeOptionsOf, SHARED, type LabelOptions } from "./options.js";
 import { renderLabels, type Placement } from "./render.js";
 import { snapshotSvg, SVG_NS } from "./svg.js";
 
 /** Options of `Plot.text` for what the engine decides, or does not measure. */
-type Excluded = "clip" | "render" | "dx" | "dy" | "rotate" | "textAnchor" | "lineAnchor" | "lineHeight" | "fontVariant";
+const EXCLUDED = ["clip", "render", "dx", "dy", "rotate", "textAnchor", "lineAnchor", "lineHeight", "fontVariant"] as const;
 
 export interface LabelMarkOptions<D>
-  extends Omit<TextOptions, Excluded | "fontWeight" | "fontStyle">,
+  extends Omit<TextOptions, (typeof EXCLUDED)[number] | "fontWeight" | "fontStyle">,
     Omit<LabelOptions<D>, "text" | "id" | "font"> {
   /** Radius of the labeled marks (px), e.g. the `r` of a `Plot.dot` (default 3). */
   r?: number;
@@ -42,6 +43,10 @@ export interface LabelMarkOptions<D>
   onResult?: (result: LabelResult) => void;
   render?: never;
 }
+
+const { text: _, id: __, font: ___, ...OWN } = SHARED;
+/** The options that `Plot.text` does not have. */
+const OPTIONS = { ...OWN, r: ["number"], background: ["boolean"], onResult: ["function"] } satisfies KindsOf;
 
 /** Plot's text mark: those of its options that are constants. */
 type TextMark = { frameAnchor?: string; fill?: string; fontFamily?: string; fontSize?: number | string; fontWeight?: string; fontStyle?: string };
@@ -138,6 +143,14 @@ export function labelAnything<D>(data: Iterable<D> | ArrayLike<D>, options: Labe
     ...textOptions
   } = options;
   const helper: LabelOptions<D> = { engine, priority, attrs, preset, avoid, leaders, placement, solver, padding, problem, measure, placeOptions };
+  checkHelper("labelAnything", { ...helper, ...{ r, background, onResult } }, OPTIONS);
+  // (Plot leaves it at that when it does not know an option)
+  for (const [name, value] of Object.entries(textOptions)) {
+    if (value === undefined || value === null) continue;
+    if (EXCLUDED.some((n) => n === name)) throw new TypeError(`labelAnything: the option "${name}" of Plot.text has no effect: the engine places, turns and wraps the texts`);
+    const near = nearest(name, Object.keys(OPTIONS));
+    if (near) throw new TypeError(`labelAnything: there is no option "${name}" (did you mean "${near}"?)`);
+  }
   /** What the labels stand for: the rows of `data`, or what a transform makes of them, such as groups. */
   let rows: D[] = [];
 

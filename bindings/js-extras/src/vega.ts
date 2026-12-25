@@ -23,7 +23,8 @@
  */
 import type { FontSpec, LabelProblem, LabelResult } from "@label-anything/core";
 import { isPromiseLike, resolveEngine, type AnyEngine, type Engine } from "./engine.js";
-import { avoidByClass, buildProblem, classesOf, keepHostText, placeOptionsOf, priorityOf, resolveFont, type LabelOptions, type PointAnchor } from "./options.js";
+import { checkOptions } from "./check.js";
+import { avoidByClass, buildProblem, checkHelper, classesOf, keepHostText, placeOptionsOf, priorityOf, resolveFont, SHARED, type LabelOptions, type PointAnchor } from "./options.js";
 import { leaderPath, leadersOf, lineStart } from "./render.js";
 
 /** The parts of the `vega` module used here. */
@@ -67,6 +68,8 @@ const OUTPUT = ["x", "y", "opacity", "align", "baseline"];
 
 /** Registers the `labelAnything` transform in `vega` (call once). */
 export function registerVegaTransform(vega: VegaLike, defaults: VegaTransformDefaults = {}): void {
+  checkOptions("registerVegaTransform", defaults, { engine: ["object"], options: ["object"] });
+  checkHelper("registerVegaTransform: options", defaults.options ?? {}, SHARED);
   function LabelAnything(this: unknown, params: unknown) {
     vega.Transform.call(this, null, params);
   }

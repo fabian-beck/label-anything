@@ -23,12 +23,14 @@
  * sigma's edge label renderer; their ids in the result are `edge:<key>`.
  */
 import type { LabelProblem, LabelResult } from "@label-anything/core";
+import type { Kinds } from "./check.js";
 import { errorHandler, LatestRunner, resolveEngine, type Solve } from "./engine.js";
 import { cssFont, numericWeight, type CssFont } from "./measure.js";
 import { LabelMotion } from "./motion.js";
 import { Rest } from "./rest.js";
 import {
   buildProblem,
+  checkHelper,
   inView,
   itemExtras,
   labelOf,
@@ -39,6 +41,7 @@ import {
   placeOptionsOf,
   resolveFont,
   resolveOverscan,
+  SHARED,
   usableLine,
   type LabelOptions,
   type Overscan,
@@ -133,6 +136,23 @@ export interface SigmaLabelOptions extends Omit<LabelOptions<SigmaNode>, "id" | 
   onError?: (error: unknown) => void;
 }
 
+const { id: _, attrs: __, ...NODE } = SHARED;
+const OPTIONS: Kinds<SigmaLabelOptions> = {
+  ...NODE,
+  text: ["function"],
+  priority: ["function", "object"],
+  fill: ["string"],
+  overscan: ["number", false],
+  pin: ["boolean"],
+  avoidEdges: ["boolean"],
+  edgeLabels: ["boolean"],
+  edgeText: ["function"],
+  debounce: ["number"],
+  transition: ["number"],
+  onResult: ["function"],
+  onError: ["function"],
+};
+
 export interface SigmaLabels {
   /** Solves again, after a change that sigma has no event for: other settings, other priorities. */
   update(): void;
@@ -164,6 +184,7 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
   if (!v3 && renderer.getSetting("labelRenderer") === undefined) {
     throw new Error("labelSigma: needs sigma.js 2 or 3 (npm install sigma@3); this renderer is of sigma.js 4 or later, which draws its labels in WebGL");
   }
+  checkHelper("labelSigma", options, OPTIONS);
   helpers.get(renderer)?.remove();
   const runner = new LatestRunner(resolveEngine(options.engine));
   const memory = new LabelMemory();
