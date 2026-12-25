@@ -33,7 +33,24 @@ export interface Prio {
 export interface Priorities {
   prio: Prio[];
   order: number[];
+  /**
+   * The items by key, then in total order: a set or a group can have a higher key than the
+   * ranks of its items.
+   */
+  byKey: number[];
   nKeys: number;
+  /** The `keep_with` sets, each in total order, and the set of each item (-1: none). */
+  sets: number[][];
+  setOf: number[];
+}
+
+/**
+ * The items that get their labels together or not at all with item `i`: its `keep_with`
+ * set, or `i` alone.
+ */
+export function unit(pri: Priorities, i: number): readonly number[] {
+  const si = pri.setOf[i]!;
+  return si < 0 ? [i] : pri.sets[si]!;
 }
 
 function exprCtxValue(item: Item): Value {
@@ -432,20 +449,26 @@ export function compute(model: Model, variants: readonly Variant[][], env: Env):
     prio[i]!.key = level;
     prio[i]!.gain = Math.LN2 / ln(r + 2);
   });
-  // keep_with sets carry the best key of their members
-  for (const set of keepWithSets(model)) {
-    let best = Infinity;
-    for (const i of set) best = Math.min(best, prio[i]!.key);
-    if (best === Infinity) best = 0;
-    for (const i of set) prio[i]!.key = best;
-  }
   // a group label carries the best key of its members
   for (const [rep, members] of model.groups) {
     let best = Infinity;
     for (const i of members) best = Math.min(best, prio[i]!.key);
     prio[rep]!.key = best === Infinity ? prio[rep]!.key : best;
   }
-  return { prio, order, nKeys: level + 1 };
+  // keep_with sets carry the best key of their members
+  const sets = keepWithSets(model);
+  const setOf = new Array<number>(n).fill(-1);
+  sets.forEach((set, si) => {
+    let best = Infinity;
+    for (const i of set) best = Math.min(best, prio[i]!.key);
+    for (const i of set) {
+      prio[i]!.key = best;
+      setOf[i] = si;
+    }
+    set.sort((a, b) => prio[a]!.rank - prio[b]!.rank);
+  });
+  const byKey = order.slice().sort((a, b) => prio[a]!.key - prio[b]!.key);
+  return { prio, order, byKey, nKeys: level + 1, sets, setOf };
 }
 
 /**
@@ -479,7 +502,7 @@ export function fontClasses(model: Model, pri: Priorities): (number | null)[] {
 }
 
 /** All-or-none sets (each with ≥ 2 members), members in input order. */
-export function keepWithSets(model: Model): number[][] {
+function keepWithSets(model: Model): number[][] {
   const n = model.items.length;
   const parent: number[] = [];
   for (let i = 0; i < n; i++) parent.push(i);

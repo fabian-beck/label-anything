@@ -30,7 +30,24 @@ pub struct Prio {
 pub struct Priorities {
     pub prio: Vec<Prio>,
     pub order: Vec<usize>,
+    /// The items by key, then in total order: a set or a group can have a higher key than
+    /// the ranks of its items.
+    pub by_key: Vec<usize>,
     pub n_keys: usize,
+    /// The `keep_with` sets, each in total order, and the set of each item.
+    pub sets: Vec<Vec<usize>>,
+    pub set_of: Vec<Option<usize>>,
+}
+
+impl Priorities {
+    /// The items that get their labels together or not at all with item `i`: its
+    /// `keep_with` set, or `i` alone.
+    pub fn unit(&self, i: usize) -> &[usize] {
+        match self.set_of[i] {
+            Some(si) => &self.sets[si],
+            None => std::slice::from_ref(&self.order[self.prio[i].rank]),
+        }
+    }
 }
 
 fn expr_ctx_value(item: &Item) -> la_expr::Value {
@@ -513,14 +530,6 @@ pub fn compute(model: &Model, variants: &[Vec<Variant>], env: &dyn Env) -> Prior
         prio[i].key = level;
         prio[i].gain = std::f64::consts::LN_2 / crate::math::ln(r as f64 + 2.0);
     }
-    // keep_with sets carry the best key of their members
-    let sets = keep_with_sets(model);
-    for set in &sets {
-        let best = set.iter().map(|&i| prio[i].key).min().unwrap_or(0);
-        for &i in set {
-            prio[i].key = best;
-        }
-    }
     // a group label carries the best key of its members
     for (rep, members) in &model.groups {
         let best = members
@@ -530,10 +539,26 @@ pub fn compute(model: &Model, variants: &[Vec<Variant>], env: &dyn Env) -> Prior
             .unwrap_or(prio[*rep].key);
         prio[*rep].key = best;
     }
+    // keep_with sets carry the best key of their members
+    let mut sets = keep_with_sets(model);
+    let mut set_of = vec![None; n];
+    for (si, set) in sets.iter_mut().enumerate() {
+        let best = set.iter().map(|&i| prio[i].key).min().unwrap_or(0);
+        for &i in set.iter() {
+            prio[i].key = best;
+            set_of[i] = Some(si);
+        }
+        crate::sort::sort_by_key(set, |&i| prio[i].rank);
+    }
+    let mut by_key = order.clone();
+    crate::sort::sort_by_key(&mut by_key, |&i| prio[i].key);
     Priorities {
         prio,
         order,
+        by_key,
         n_keys: level + 1,
+        sets,
+        set_of,
     }
 }
 
@@ -568,7 +593,7 @@ pub fn font_classes(model: &Model, pri: &Priorities) -> Vec<Option<usize>> {
 }
 
 /// All-or-none sets (each with ≥ 2 members), members in input order.
-pub fn keep_with_sets(model: &Model) -> Vec<Vec<usize>> {
+fn keep_with_sets(model: &Model) -> Vec<Vec<usize>> {
     use crate::model::KeepWith;
     let n = model.items.len();
     let mut parent: Vec<usize> = (0..n).collect();

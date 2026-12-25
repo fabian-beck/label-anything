@@ -17,7 +17,7 @@ import { cosDeg } from "../detmath.js";
 import { minf } from "../math.js";
 import { type Item, type Model, Models, Omission, labelGap } from "../model/index.js";
 import type { Obstacles } from "../obstacles.js";
-import type { Priorities } from "../priority.js";
+import { type Priorities, unit } from "../priority.js";
 import { StaticIndex } from "../spatial.js";
 import { newWindow } from "../grid/occupancy.js";
 import { LowerMarks, State } from "./state.js";
@@ -134,6 +134,8 @@ export class Solve {
    * dropped (see {@link feasibleUnfiltered}); explanations only.
    */
   blockedFeasible: Cand[][];
+  /** A search for the places of a `keep_with` set stopped at its limit (spec §10.3). */
+  gaveUp = false;
   iterations = 0;
   timeGuardHit = false;
   /** The host cancelled the solve (sticky once seen; see {@link pollCancel}). */
@@ -607,7 +609,7 @@ export class Solve {
    */
   budgetHolders(): readonly number[] {
     if (this.model.maxLabels === null) return NO_ITEMS;
-    return this.pri.order.filter((j) => this.state.placed[j]! >= 0).reverse();
+    return this.pri.byKey.filter((j) => this.state.placed[j]! >= 0).reverse();
   }
 
   /**
@@ -619,6 +621,24 @@ export class Solve {
     let k = 0;
     while (k < holders.length && prio[holders[k]!]!.key > prio[h]!.key) k += 1;
     return holders.slice(0, k);
+  }
+
+  /**
+   * Whether the label of item `j` may leave for a more important one (spec §10.3): no
+   * member of its unit is required or pinned.
+   */
+  mayLeave(j: number): boolean {
+    return !unit(this.pri, j).some((m) => this.model.items[m]!.required || this.holds(m));
+  }
+
+  /**
+   * Add the placed partners of the labels `out` that leave: a `keep_with` set leaves as a
+   * whole.
+   */
+  addPartners(out: number[]): void {
+    for (let k = 0, n = out.length; k < n; k++) {
+      for (const m of unit(this.pri, out[k]!)) if (this.state.placed[m]! >= 0 && !out.includes(m)) out.push(m);
+    }
   }
 
   /** Lower bound of the static cost of any leadered candidate of item `i`. */

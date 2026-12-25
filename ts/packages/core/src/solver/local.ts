@@ -16,9 +16,8 @@ import { EPS, Rect } from "../geom/index.js";
 import { cmpF64 } from "../math.js";
 import { Omission } from "../model/index.js";
 import { AvoidKind, AvoidW, type Dynamic } from "../obstacles.js";
-import { keepWithSets } from "../priority.js";
-import { pairConflict } from "./greedy.js";
 import { Reason, type Solve } from "./index.js";
+import { pairConflict } from "./state.js";
 
 /**
  * Steps (places looked at) per millisecond of `time_budget_ms` in TypeScript. Rust uses
@@ -92,8 +91,6 @@ interface Item {
   stepsLeft: number;
   /** Its label stays: that of a fan, which one move would break up. */
   fixed: boolean;
-  /** In a `keep_with` set, which is placed or omitted as a whole. */
-  kept: boolean;
 }
 
 export class Search {
@@ -142,9 +139,7 @@ export class Search {
       triedDepth: 0,
       stepsLeft: ITEM_STEPS,
       fixed: c >= 0 && s.cands[c]!.kind === Kind.Fan,
-      kept: false,
     }));
-    for (const set of keepWithSets(s.model)) for (const i of set) this.items[i]!.kept = true;
     this.reach = s.state.leaderReach(rules) + s.state.marginMax() + 2 * EPS;
   }
 
@@ -170,7 +165,7 @@ export class Search {
         const r = s.reasons[i]!;
         const open = placed
           ? !it.fixed
-          : !it.kept && (r === null || r === Reason.OmittedByPriority || r === Reason.NoFeasibleCandidate);
+          : s.pri.setOf[i]! < 0 && (r === null || r === Reason.OmittedByPriority || r === Reason.NoFeasibleCandidate);
         if (open && !this.settled(it, depth)) {
           if (deadlineMs > 0 && envNow(s.env) > deadlineMs) {
             s.timeGuardHit = true;
@@ -250,11 +245,11 @@ export class Search {
    */
   private lastLabel(s: Solve, i: number): number {
     if (s.model.maxLabels === null) return -1;
-    for (let k = s.pri.order.length - 1; k >= 0; k--) {
-      const b = s.pri.order[k]!;
+    for (let k = s.pri.byKey.length - 1; k >= 0; k--) {
+      const b = s.pri.byKey[k]!;
       if (s.pri.prio[b]!.key <= s.pri.prio[i]!.key) break;
-      const it = this.items[b]!;
-      if (s.state.placed[b]! >= 0 && !it.fixed && !it.kept && !s.model.items[b]!.required) return b;
+      const free = !this.items[b]!.fixed && s.pri.setOf[b]! < 0 && !s.model.items[b]!.required;
+      if (s.state.placed[b]! >= 0 && free) return b;
     }
     return -1;
   }
@@ -369,7 +364,7 @@ export class Search {
         this.chain.some((c) => c[1] === REMOVED) ||
         p[b]!.key <= p[this.root]!.key ||
         s.model.items[b]!.required ||
-        this.items[b]!.kept ||
+        s.pri.setOf[b]! >= 0 ||
         sum >= limit
       ) {
         return null;

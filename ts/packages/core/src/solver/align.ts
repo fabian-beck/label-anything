@@ -79,7 +79,7 @@ export function alignPass(s: Solve): void {
   const items = model.items;
   const rays = items.map((it, i): Ray | null => {
     const id = s.state.placed[i]!;
-    if (id < 0 || it.keepWith !== null || it.extended()) return null;
+    if (id < 0 || s.pri.setOf[i]! >= 0 || it.extended()) return null;
     const c = s.cands[id]!;
     return c.kind === Kind.Distant && c.leaders.length === 1 && c.turn === null ? rayOf(c.leaders[0]!, c.rect) : null;
   });
