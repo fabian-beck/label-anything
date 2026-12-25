@@ -8,6 +8,7 @@
   title, summary and sections, a citation anywhere in the repository that names no record,
   and an index that is not current are warnings, which fail ``mkdocs build --strict``.
 * "spec §4.4" in a page's text links to that section of the specification on GitHub.
+* Long names in tables, such as ``canvas.allow_outside``, may break after ".", "_" and ",".
 * Links written as ``gh:path/in/the/repo`` point to that file on GitHub, at the tag being
   built (``LA_DOCS_TAG``, set by the Pages workflow, or ``GITHUB_REF_NAME`` on a ``v*``
   tag) or at ``main``.
@@ -270,8 +271,12 @@ SPEC_SECTION = re.compile(r"\bspec §(\d+(?:\.\d+[a-z]?)?)")
 SPEC_HEADING = re.compile(r"^##+ ((\d+(?:\.\d+[a-z]?)?)\.? .+)$", re.M)
 
 
+CELL_CODE = re.compile(r"(?<=<code>)[^<]+(?=</code>)")
+NAME_BREAK = re.compile(r'(\.(?=[a-z])|_(?=\w)|,(?=[\w"]))')
+
+
 def on_page_content(html: str, page, config, files) -> str:
-    """Link the sections of the specification, in included files too."""
+    """Link the sections of the specification, in included files too, and let the names in tables break."""
     headings = {num: head for head, num in SPEC_HEADING.findall((ROOT / SPEC).read_text(encoding="utf-8"))}
 
     def link(m: re.Match) -> str:
@@ -282,7 +287,8 @@ def on_page_content(html: str, page, config, files) -> str:
         anchor = re.sub(r"[^\w -]", "", head.lower()).replace(" ", "-")  # as GitHub writes it
         return f'<a href="{_gh_url(SPEC, _ref())}#{anchor}">{m.group(0)}</a>'
 
-    return _link_text(html, SPEC_SECTION, link)
+    html = _link_text(html, SPEC_SECTION, link)
+    return re.sub(r"<td.*?</td>", lambda cell: CELL_CODE.sub(lambda m: NAME_BREAK.sub(r"\1<wbr>", m.group(0)), cell.group(0)), html, flags=re.S)
 
 
 TAG = re.compile(r"(<[^>]*>)")

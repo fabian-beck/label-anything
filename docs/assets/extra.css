@@ -6,6 +6,13 @@
   height: auto;
 }
 
+/* names in tables break only where the hook lets them (docs/_hooks/la_docs.py), but on a phone */
+@media (min-width: 60em) {
+  .md-typeset td code {
+    word-break: normal;
+  }
+}
+
 /* side-by-side figures */
 .la-figures {
   display: grid;
