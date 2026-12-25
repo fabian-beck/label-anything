@@ -30,7 +30,7 @@ import { asArray, asBool, asF64, asI64, asStr, asU64, at, errorMessage, get, isO
 import { clampf, len2d, maxf, minf, sinCosDeg } from "../math.js";
 import { Opts, lookup, sourceOpt } from "../options.js";
 import { Length } from "../units.js";
-import { Issue } from "../validate.js";
+import { Issue, sourceClasses, unknownClass } from "../validate.js";
 import {
   Attach,
   DegradeOpts,
@@ -1387,6 +1387,16 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   }
   // the marks of the items without a label (spec §5.1)
   for (const it of unlabeled) if (!it.extended()) vector.push({ kind: "shape", cls: "points", shape: it.shape });
+  // `points`, `ink` and `text`: not every background has them (an image has no points)
+  const given = isObject(problem) ? sourceClasses(problem) : new Set<string>();
+  const background = rasters.length > 0 || svgs.length > 0;
+  for (const section of ["label", "leader"]) {
+    for (const cls of ["points", "ink", "text"]) {
+      if (!background || given.has(cls) || (cls === "points" && unlabeled.length > 0)) continue;
+      const value = lookup(problem, `avoid.${section}.${cls}`);
+      if (value !== undefined && value !== "ignore") warnings.push(unknownClass(section, cls, given));
+    }
+  }
   for (const [doc, src, ptr] of svgs) {
     const classes = asArray(get(src, "classes"));
     let rules: [string, string][];

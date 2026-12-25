@@ -19,7 +19,7 @@ errors at once:
     { "pointer": "/items/0/anchor/y", "code": "required", "message": "missing required property 'y'" }
   ],
   "warnings": [
-    { "pointer": "/avoid/label/lnies", "code": "unknown_class", "message": "class 'lnies' is not produced by any obstacle source" }
+    { "pointer": "/avoid/label/lnies", "code": "unknown_class", "message": "class 'lnies' is not produced by any obstacle source (did you mean 'lines'?)" }
   ]
 }
 ```

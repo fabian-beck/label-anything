@@ -1120,7 +1120,7 @@ fn semantic(p: &Value, errors: &mut Issues, warnings: &mut Issues) {
         }
     }
     // unknown classes in avoid → warnings
-    let known = known_classes(root);
+    let given = source_classes(root);
     if let Some(av) = root.get("avoid").and_then(|a| a.as_object()) {
         for section in ["label", "leader"] {
             if let Some(Value::Object(m)) = av.get(section) {
@@ -1128,15 +1128,12 @@ fn semantic(p: &Value, errors: &mut Issues, warnings: &mut Issues) {
                     if k == "*"
                         || (section == "label" && k == "own_mark")
                         || k == "lower_items"
-                        || known.contains(k.as_str())
+                        || RESERVED_CLASSES.contains(&k.as_str())
+                        || given.contains(k.as_str())
                     {
                         continue;
                     }
-                    warnings.push(Issue::new(
-                        format!("/avoid/{section}/{}", ptr_token(k)),
-                        "unknown_class",
-                        format!("class '{k}' is not produced by any obstacle source"),
-                    ));
+                    warnings.push(unknown_class(section, k, &given));
                 }
             }
         }
@@ -1182,35 +1179,43 @@ fn semantic(p: &Value, errors: &mut Issues, warnings: &mut Issues) {
             )
         };
     }
-    // priority terms on attributes that no item has → warnings (a term on it is 0 everywhere)
-    if let Some(Value::Array(terms)) = p.pointer("/priority/terms") {
-        let attrs: BTreeSet<&str> = items
-            .into_iter()
-            .flatten()
-            .filter_map(|it| it.get("attrs")?.as_object())
-            .flat_map(|attrs| attrs.keys().map(String::as_str))
-            .collect();
-        let has = |name: &str| attrs.contains(name);
-        for (i, t) in terms.iter().enumerate() {
-            if let Some(name) = t.get("attr").and_then(|a| a.as_str()) {
-                if !has(name) {
-                    warnings.push(Issue::new(
-                        format!("/priority/terms/{i}/attr"),
-                        "unknown_attr",
-                        format!("no item has the attribute '{name}' (in attrs): the term is 0 for every item"),
-                    ));
-                }
-            }
-            let expr = t.get("expr").and_then(|e| e.as_str());
-            if let Some(e) = expr.and_then(|e| la_expr::parse(e).ok()) {
-                for name in e.attr_names().into_iter().filter(|name| !has(name)) {
-                    warnings.push(Issue::new(
-                        format!("/priority/terms/{i}/expr"),
-                        "unknown_attr",
-                        format!("no item has the attribute '{name}' (in attrs): it is null for every item"),
-                    ));
-                }
-            }
+    // attributes that no item has → warnings (a term on one is 0 everywhere)
+    let Some(items) = items.filter(|items| !items.is_empty()) else {
+        return;
+    };
+    let attrs: BTreeSet<&str> = items
+        .iter()
+        .filter_map(|it| it.get("attrs")?.as_object())
+        .flat_map(|attrs| attrs.keys().map(String::as_str))
+        .collect();
+    let mut check = |pointer: String, name: &str, effect: &str| {
+        if attrs.contains(name) {
+            return;
+        }
+        let near = suggest(name, attrs.iter().copied());
+        let hint = near.map_or_else(String::new, |s| format!(" (did you mean '{s}'?)"));
+        let message = format!("no item has '{name}' in its attrs{hint}: {effect} for every item");
+        warnings.push(Issue::new(pointer, "unknown_attr", message));
+    };
+    let list = |key| p.pointer(key).and_then(|v| v.as_array());
+    let mut exprs = Vec::new();
+    for (i, t) in list("/priority/terms").into_iter().flatten().enumerate() {
+        if let Some(name) = t.get("attr").and_then(|a| a.as_str()) {
+            check(format!("/priority/terms/{i}/attr"), name, "the term is 0");
+        }
+        exprs.push((format!("/priority/terms/{i}/expr"), t.get("expr")));
+    }
+    for (i, t) in list("/priority/tiers").into_iter().flatten().enumerate() {
+        exprs.push((format!("/priority/tiers/{i}/where"), t.get("where")));
+    }
+    let by = "/priority/coverage/by";
+    exprs.push((by.into(), p.pointer(by)));
+    for (pointer, expr) in exprs {
+        let Some(Ok(e)) = expr.and_then(|e| e.as_str()).map(la_expr::parse) else {
+            continue;
+        };
+        for name in e.attr_names() {
+            check(pointer.clone(), name, "it is null");
         }
     }
 }
@@ -1293,9 +1298,29 @@ fn ignored_in_parts(items: &[Value], warnings: &mut Issues) {
     }
 }
 
-/// Classes produced by the problem's obstacle sources, plus reserved classes.
-fn known_classes(root: &Map<String, Value>) -> BTreeSet<String> {
-    let mut k: BTreeSet<String> = RESERVED_CLASSES.iter().map(|s| s.to_string()).collect();
+/// The warning for `k` in a map of `avoid`, a class that is none of the sources' (`given`).
+pub(crate) fn unknown_class(section: &str, k: &str, given: &BTreeSet<String>) -> Issue {
+    let given = given.iter().map(|c| &**c);
+    let known = RESERVED_CLASSES.into_iter().chain(given.clone());
+    let hint = match suggest(k, known.filter(|&c| c != k)) {
+        Some(s) => format!(" (did you mean '{s}'?)"),
+        None if given.len() == 0 => String::new(),
+        None => {
+            let more = if given.len() > 10 { ", …" } else { "" };
+            let names: Vec<&str> = given.take(10).collect();
+            format!(" (there are: {}{more})", names.join(", "))
+        }
+    };
+    Issue::new(
+        format!("/avoid/{section}/{}", ptr_token(k)),
+        "unknown_class",
+        format!("class '{k}' is not produced by any obstacle source{hint}"),
+    )
+}
+
+/// The classes that the problem's obstacle sources can produce.
+pub(crate) fn source_classes(root: &Map<String, Value>) -> BTreeSet<String> {
+    let mut k: BTreeSet<String> = BTreeSet::new();
     let preset = root
         .get("preset")
         .and_then(|p| p.as_str())
@@ -1314,6 +1339,7 @@ fn known_classes(root: &Map<String, Value>) -> BTreeSet<String> {
             _ => vec![],
         };
         for s in svgs {
+            k.insert("ink".into()); // (what no rule matches)
             match s.get("classes") {
                 Some(Value::Array(rules)) => {
                     for r in rules {
@@ -1343,13 +1369,17 @@ fn known_classes(root: &Map<String, Value>) -> BTreeSet<String> {
             _ => vec![],
         };
         for r in rasters {
-            if let Some(c) = r.get("class").and_then(|c| c.as_str()) {
-                k.insert(c.to_string());
+            let text = |key: &str| r.get(key).and_then(|v| v.as_str());
+            if text("mode") != Some("classmap") {
+                k.insert(text("class").unwrap_or("ink").to_string());
+                continue;
             }
-            if let Some(Value::Object(cm)) = r.get("classmap") {
-                for c in cm.values().filter_map(|c| c.as_str()) {
-                    k.insert(c.to_string());
-                }
+            if text("unmatched") != Some("ignore") {
+                k.insert("ink".into());
+            }
+            let map = r.get("classmap").and_then(|m| m.as_object());
+            for c in map.into_iter().flat_map(|m| m.values()) {
+                k.extend(c.as_str().map(str::to_string));
             }
         }
     }

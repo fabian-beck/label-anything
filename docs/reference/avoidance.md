@@ -34,7 +34,8 @@ leader."
 | any other name | your own classes, from vector layers, SVG class rules, raster sources and class maps |
 
 A class in `avoid` that no source produces is probably a typo, and gets the warning
-`unknown_class`.
+`unknown_class`. So does `points` or `text` over an image alone: whatever an image shows is
+`ink`.
 
 ## How much covering costs
 

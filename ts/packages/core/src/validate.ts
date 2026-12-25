@@ -24,7 +24,7 @@ import { compareCodePoints } from "./expr/index.js";
 import { attrNamesOf, checkExpr } from "./expr-check.js";
 import { PRESETS, PROBLEM_SCHEMA } from "./generated/spec-data.js";
 import { type JsonObject, asU64, errorMessage, fmtF64, get, isObject } from "./json.js";
-import { maxf, minf } from "./math.js";
+import { cmpStr, maxf, minf } from "./math.js";
 
 /** One validation error or warning. */
 export class Issue {
@@ -1044,7 +1044,7 @@ function semantic(p: unknown, errors: Issues, warnings: Issues): void {
     }
   }
   // unknown classes in avoid → warnings
-  const known = knownClasses(root);
+  const given = sourceClasses(root);
   const av = get(root, "avoid");
   if (isObject(av)) {
     for (const section of ["label", "leader"]) {
@@ -1052,10 +1052,8 @@ function semantic(p: unknown, errors: Issues, warnings: Issues): void {
       if (!isObject(m)) continue;
       for (const k of Object.keys(m)) {
         if (m[k] === undefined) continue;
-        if (k === "*" || (section === "label" && k === "own_mark") || k === "lower_items" || known.has(k)) continue;
-        warnings.push(
-          new Issue(`/avoid/${section}/${ptrToken(k)}`, "unknown_class", `class '${k}' is not produced by any obstacle source`),
-        );
+        if (k === "*" || (section === "label" && k === "own_mark") || k === "lower_items" || RESERVED_CLASSES.includes(k) || given.has(k)) continue;
+        warnings.push(unknownClass(section, k, given));
       }
     }
   }
@@ -1077,30 +1075,33 @@ function semantic(p: unknown, errors: Issues, warnings: Issues): void {
       e.message = `unknown step ${short(step)}${hint}: the steps are ${steps.join(", ")}, shrink:f with 0 < f ≤ 1 and distant:f with f > 1`;
     }
   }
-  // priority terms on attributes that no item has → warnings (a term on it is 0 everywhere)
-  const terms = get(get(root, "priority"), "terms");
-  if (Array.isArray(terms)) {
-    const attrs = new Set<string>();
-    for (const it of items ?? []) {
-      const own = get(it, "attrs");
-      if (isObject(own)) for (const name of Object.keys(own)) if (own[name] !== undefined) attrs.add(name);
-    }
-    const has = (name: string): boolean => attrs.has(name);
-    for (let i = 0; i < terms.length; i++) {
-      const name = get(terms[i], "attr");
-      if (typeof name === "string" && !has(name)) {
-        warnings.push(
-          new Issue(`/priority/terms/${i}/attr`, "unknown_attr", `no item has the attribute '${name}' (in attrs): the term is 0 for every item`),
-        );
-      }
-      const expr = get(terms[i], "expr");
-      for (const a of typeof expr === "string" ? attrNamesOf(expr) : []) {
-        if (has(a)) continue;
-        warnings.push(
-          new Issue(`/priority/terms/${i}/expr`, "unknown_attr", `no item has the attribute '${a}' (in attrs): it is null for every item`),
-        );
-      }
-    }
+  // attributes that no item has → warnings (a term on one is 0 everywhere)
+  if (items === null || items.length === 0) return;
+  const attrs = new Set<string>();
+  for (const it of items) {
+    const own = get(it, "attrs");
+    if (isObject(own)) for (const name of Object.keys(own)) if (own[name] !== undefined) attrs.add(name);
+  }
+  const check = (pointer: string, name: string, effect: string): void => {
+    if (attrs.has(name)) return;
+    const near = suggest(name, Array.from(attrs));
+    const hint = near !== null ? ` (did you mean '${near}'?)` : "";
+    warnings.push(new Issue(pointer, "unknown_attr", `no item has '${name}' in its attrs${hint}: ${effect} for every item`));
+  };
+  const list = (key: string): unknown[] => {
+    const v = getPath(p, "priority", key);
+    return Array.isArray(v) ? v : [];
+  };
+  const exprs: [string, unknown][] = [];
+  list("terms").forEach((t, i) => {
+    const name = get(t, "attr");
+    if (typeof name === "string") check(`/priority/terms/${i}/attr`, name, "the term is 0");
+    exprs.push([`/priority/terms/${i}/expr`, get(t, "expr")]);
+  });
+  list("tiers").forEach((t, i) => exprs.push([`/priority/tiers/${i}/where`, get(t, "where")]));
+  exprs.push(["/priority/coverage/by", get(getPath(p, "priority", "coverage"), "by")]);
+  for (const [pointer, expr] of exprs) {
+    for (const name of typeof expr === "string" ? attrNamesOf(expr) : []) check(pointer, name, "it is null");
   }
 }
 
@@ -1177,9 +1178,19 @@ function oneOrMany(v: unknown): unknown[] {
   return Array.isArray(v) ? v : isObject(v) ? [v] : [];
 }
 
-/** Classes produced by the problem's obstacle sources, plus reserved classes. */
-function knownClasses(root: JsonObject): Set<string> {
-  const k = new Set<string>(RESERVED_CLASSES);
+/** The warning for `k` in a map of `avoid`, a class that is none of the sources' (`given`). */
+export function unknownClass(section: string, k: string, given: ReadonlySet<string>): Issue {
+  const names = Array.from(given).sort(cmpStr);
+  const near = suggest(k, [...RESERVED_CLASSES, ...names].filter((c) => c !== k));
+  let hint = "";
+  if (near !== null) hint = ` (did you mean '${near}'?)`;
+  else if (names.length > 0) hint = ` (there are: ${names.slice(0, 10).join(", ")}${names.length > 10 ? ", …" : ""})`;
+  return new Issue(`/avoid/${section}/${ptrToken(k)}`, "unknown_class", `class '${k}' is not produced by any obstacle source${hint}`);
+}
+
+/** The classes that the problem's obstacle sources can produce. */
+export function sourceClasses(root: object): Set<string> {
+  const k = new Set<string>();
   const pv = get(root, "preset");
   const preset = typeof pv === "string" ? pv : "auto";
   const obs = get(root, "obstacles");
@@ -1192,6 +1203,7 @@ function knownClasses(root: JsonObject): Set<string> {
       }
     }
     for (const s of oneOrMany(get(obs, "svg"))) {
+      k.add("ink"); // (what no rule matches)
       const rules = get(s, "classes");
       if (Array.isArray(rules)) {
         for (const r of rules) {
@@ -1206,8 +1218,12 @@ function knownClasses(root: JsonObject): Set<string> {
       }
     }
     for (const r of oneOrMany(get(obs, "raster"))) {
-      const c = get(r, "class");
-      if (typeof c === "string") k.add(c);
+      if (get(r, "mode") !== "classmap") {
+        const c = get(r, "class");
+        k.add(typeof c === "string" ? c : "ink");
+        continue;
+      }
+      if (get(r, "unmatched") !== "ignore") k.add("ink");
       const cm = get(r, "classmap");
       if (isObject(cm)) {
         for (const key of Object.keys(cm)) {

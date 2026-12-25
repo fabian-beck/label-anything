@@ -222,7 +222,7 @@ describe("validate (TypeScript specifics)", () => {
     const r = validate({
       items: [],
       preset: "map",
-      obstacles: { vector: [{ class: "roads" }], svg: [{ source: "<svg/>" }], raster: { source: "x.png", classmap: { "#fff": "water" } } },
+      obstacles: { vector: [{ class: "roads" }], svg: [{ source: "<svg/>" }], raster: { source: "x.png", mode: "classmap", classmap: { "#fff": "water" } } },
       avoid: { label: { roads: 1, water: 1, areas: 1, own_mark: "hard", "*": 1, ink: 1, foo: 1 }, leader: { ignore: 1, lines: 1 } },
     });
     expect(r.valid).toBe(true);
@@ -230,6 +230,12 @@ describe("validate (TypeScript specifics)", () => {
       ["/avoid/label/foo", "unknown_class"],
       ["/avoid/leader/ignore", "unknown_class"],
     ]);
+    const message = (cls: string, obstacles: object) => validate({ items: [], obstacles, avoid: { label: { [cls]: 1 } } }).warnings[0]?.message;
+    const layers = Array.from({ length: 11 }, (_, i) => ({ class: `c${i}`, points: [[1, 1]] }));
+    expect(message("lables", {})).toBe("class 'lables' is not produced by any obstacle source (did you mean 'labels'?)");
+    expect(message("rivers", { vector: layers })).toBe("class 'rivers' is not produced by any obstacle source (there are: c0, c1, c10, c2, c3, c4, c5, c6, c7, c8, …)");
+    // a classmap counts in its mode only
+    expect(message("water", { raster: { source: "x.png", classmap: { "#fff": "water" } } })).toBe("class 'water' is not produced by any obstacle source (there are: ink)");
   });
 
   it("treats undefined properties as absent and never reads the prototype chain", () => {

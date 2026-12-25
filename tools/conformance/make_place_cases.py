@@ -2089,6 +2089,14 @@ CASES["hard-class-raster-and-vector"] = case(
     "The wall above the canvas is a vector, where the grid with the raster's share of the class ends. "
     "The one label would stand on it, the other's leader would cross it.")
 
+CASES["classes-of-an-image"] = case(
+    "an image has no points and no texts, only ink",
+    {"canvas": {"width": 300, "height": 120}, "obstacles": {"raster": BLACK_STRIP},
+     "avoid": {"label": {"points": "hard", "ink": "hard", "text": "ignore"}, "leader": {"text": 3}},
+     "items": [pt("a", 200, 60, "Alpha")]},
+    {"placed": 1, "warnings": [{"pointer": "/avoid/label/points", "code": "unknown_class"},
+                               {"pointer": "/avoid/leader/text", "code": "unknown_class"}]})
+
 CASES["grid-many-classes"] = case(
     "the grids of many classes have fewer cells each",
     {"canvas": {"width": 4000, "height": 3000}, "avoid": {"label": {"c0": "hard"}},

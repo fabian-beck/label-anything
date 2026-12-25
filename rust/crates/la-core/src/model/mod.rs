@@ -13,7 +13,7 @@ use crate::geom::{polygon, Affine, Rect, P};
 use crate::grid::regions::RegionFill;
 use crate::options::{lookup, source_opt, Opts};
 use crate::units::{int, uint, Length};
-use crate::validate::Issue;
+use crate::validate::{source_classes, unknown_class, Issue};
 use opts::*;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashSet};
@@ -1673,6 +1673,22 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
     // the marks of the items without a label (spec §5.1)
     for it in unlabeled.iter().filter(|it| !it.extended()) {
         vector.push((intern("points"), Prim::Shape(it.shape.clone())));
+    }
+    // `points`, `ink` and `text`: not every background has them (an image has no points)
+    let root = problem.as_object();
+    let given = root.map(source_classes).unwrap_or_default();
+    let background = !rasters.is_empty() || !svgs.is_empty();
+    for section in ["label", "leader"] {
+        for class in ["points", "ink", "text"] {
+            let blank = class == "points" && !unlabeled.is_empty();
+            if !background || given.contains(class) || blank {
+                continue;
+            }
+            let value = problem.pointer(&format!("/avoid/{section}/{class}"));
+            if value.is_some_and(|v| v != "ignore") {
+                warnings.push(unknown_class(section, class, &given));
+            }
+        }
     }
     for (doc, src, ptr) in &svgs {
         let rules: Vec<(String, String)> = match src.get("classes").and_then(|v| v.as_array()) {

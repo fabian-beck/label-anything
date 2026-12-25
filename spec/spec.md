@@ -243,7 +243,10 @@ are tested on their grid: a rectangle "touches" a raster class iff its covered a
 
 `avoid.label[k]`, `avoid.leader[k]` give `"hard"`, `"ignore"` or a weight `w ≥ 0`; the
 key `"*"` is the default for classes not listed. Unknown classes in `avoid` (not present
-in any source and not reserved) produce a validation **warning** `unknown_class`.
+in any source and not reserved) produce a validation **warning** `unknown_class`. So do
+`points`, `ink` and `text` in a solve with an SVG or raster background, unless a source can
+have the class (`ink`: every SVG, and a raster by its options) or, for `points`, an item has
+a blank label; with the value `"ignore"` they do not.
 
 **Marks of less important items** (`lower_items`, ADR priority/lower-items). The key `lower_items` of
 `avoid.label` and `avoid.leader` (not a class; `"*"` does not set it) is the policy for
@@ -1633,7 +1636,8 @@ lower index first; `id`: code-point order; `anchor_x`: smaller x first, then ind
   scaled to [0,1]; 1 = largest), `minmax` ((v − min)/(max − min), 0 when max = min), `none`. Missing values → 0 after
   normalization (and are excluded from min/max/rank). An `attr` term whose attribute no
   item has in its `attrs` produces a validation **warning** `unknown_attr`, as does every
-  such attribute that an `expr` term reads by name (`attrs.pop`, `attrs["pop"]`).
+  such attribute that an `expr` term, the `where` of a tier or the `by` of the coverage reads
+  by name (`attrs.pop`, `attrs["pop"]`); there is none for a problem without items.
 * Coverage: with `priority.coverage = {by, min_per_group: n}`, the top-n items (in total
   order) of every group get `reserved = true`.
 * Groups and sets change this order. The label of a group (`item.group`) goes to the place

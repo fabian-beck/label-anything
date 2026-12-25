@@ -296,13 +296,7 @@
           "message": "unknown identifier 'nope' (at 0)"
         }
       ],
-      "warnings": [
-        {
-          "pointer": "/priority/terms/1/attr",
-          "code": "unknown_attr",
-          "message": "no item has the attribute 'x' (in attrs): the term is 0 for every item"
-        }
-      ]
+      "warnings": []
     },
     "validate/fallback-enum.json": {
       "valid": false,
@@ -678,9 +672,19 @@
       "errors": [],
       "warnings": [
         {
+          "pointer": "/priority/coverage/by",
+          "code": "unknown_attr",
+          "message": "no item has 'region' in its attrs: it is null for every item"
+        },
+        {
           "pointer": "/priority/terms/1/expr",
           "code": "unknown_attr",
-          "message": "no item has the attribute 'pip' (in attrs): it is null for every item"
+          "message": "no item has 'pip' in its attrs (did you mean 'pop'?): it is null for every item"
+        },
+        {
+          "pointer": "/priority/tiers/0/where",
+          "code": "unknown_attr",
+          "message": "no item has 'popp' in its attrs (did you mean 'pop'?): it is null for every item"
         }
       ]
     },
@@ -691,7 +695,7 @@
         {
           "pointer": "/priority/terms/1/attr",
           "code": "unknown_attr",
-          "message": "no item has the attribute 'poop' (in attrs): the term is 0 for every item"
+          "message": "no item has 'poop' in its attrs (did you mean 'pop'?): the term is 0 for every item"
         }
       ]
     },
