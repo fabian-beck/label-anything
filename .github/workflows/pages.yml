@@ -15,8 +15,9 @@ name: Pages
 #   problem, tool or protocol changed.
 # * on demand with `report_run_id`: the site of the dispatched ref with the run of that CI run.
 #
-# The playground (ts/packages/playground) is published at <site>/playground/: the build its
-# CI run made and tested (artifact `playground` of the `wasm` job), else the latest one.
+# The playground (ts/packages/playground) is published at <site>/playground/: the build that the
+# CI run of the published commit made and tested (artifact `playground` of the `wasm` job, kept
+# for 90 days). Never another one: CI builds the playground of every pull request, too.
 #
 # One-time setup: repository Settings → Pages → Build and deployment → Source:
 # "GitHub Actions".
@@ -55,6 +56,7 @@ jobs:
     outputs:
       sha: ${{ steps.which.outputs.sha }}
       run_id: ${{ steps.which.outputs.run_id }}
+      ci_run_id: ${{ steps.which.outputs.ci_run_id }}
     steps:
       - name: Which commit and which run
         id: which
@@ -65,19 +67,22 @@ jobs:
           RUN_ID: >-
             ${{ github.event.workflow_run.event == 'push' && github.event.workflow_run.id ||
                 inputs.report_run_id }}
+          # the CI run that built the playground
+          CI_RUN_ID: ${{ github.event.workflow_run.id || inputs.report_run_id }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ -z "$RUN_ID" ]; then
+          if [ -z "$CI_RUN_ID" ]; then
             # only a commit whose CI passed is published
-            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&status=success&per_page=1" \
-              --jq '.total_count')
-            if [ "${n:-0}" -eq 0 ]; then
+            CI_RUN_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&status=success" \
+              --jq '[.workflow_runs[] | select(.event != "pull_request")][0].id // empty')
+            if [ -z "$CI_RUN_ID" ]; then
               echo "::error::no successful CI run of $SHA (yet): publish it when its CI has passed"
               exit 1
             fi
           fi
-          echo "commit $SHA, run: ${RUN_ID:-made here}"
+          echo "commit $SHA, run: ${RUN_ID:-made here}, playground of CI run $CI_RUN_ID"
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "ci_run_id=$CI_RUN_ID" >> "$GITHUB_OUTPUT"
 
   run:
     name: Site run
@@ -125,31 +130,12 @@ jobs:
         env:
           LA_BENCH_REPORT: ${{ github.workspace }}/bench-report
           LA_DOCS_TAG: ${{ github.event.workflow_run.head_branch || github.ref_name }}
-      - name: Which playground build
-        id: playground
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.event.workflow_run.id || inputs.report_run_id }}
-        run: |
-          # the playground of the CI run that triggered this one or the one given, else the latest
-          ID=""
-          if [ -n "$RUN_ID" ]; then
-            ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?name=playground" \
-              --jq '[.artifacts[] | select(.expired | not)][0].workflow_run.id // empty')
-          fi
-          if [ -z "$ID" ]; then
-            ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=playground&per_page=30" \
-              --jq '[.artifacts[] | select(.expired | not)][0].workflow_run.id // empty')
-          fi
-          echo "playground of CI run: ${ID:-none}"
-          echo "run_id=$ID" >> "$GITHUB_OUTPUT"
-      - name: The playground of that CI run
-        if: steps.playground.outputs.run_id != ''
+      - name: The playground of the commit's CI run
         uses: actions/download-artifact@v4
         with:
           name: playground
           path: site/playground
-          run-id: ${{ steps.playground.outputs.run_id }}
+          run-id: ${{ needs.which.outputs.ci_run_id }}
           github-token: ${{ github.token }}
       - uses: actions/upload-pages-artifact@v3
         with:
