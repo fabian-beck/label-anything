@@ -74,6 +74,9 @@ describe("Cytoscape labels", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(engine.calls.length).toBe(2);
     expect(engine.last.problem.items.map((i) => i.id)).toContain("d");
+    cy.getElementById("d").move({ parent: "hub" });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(engine.calls.length).toBe(3);
   });
 
   it("starts from its last result, so that a name keeps its place beside its node", () => {

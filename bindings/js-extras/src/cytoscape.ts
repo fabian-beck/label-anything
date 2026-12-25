@@ -386,7 +386,7 @@ export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions
     clearTimeout(timer);
     timer = setTimeout(solve, options.debounce ?? 30);
   };
-  const events = "layoutstop add remove data dragfree";
+  const events = "layoutstop add remove move data dragfree";
   /** Ends whatever could still run: with the helper, or with the graph. */
   const stop = () => {
     gone = true;
