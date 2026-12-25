@@ -107,6 +107,7 @@ The `reason` of an omitted item:
 | `keep_with` | another member of its all-or-none set could not be placed |
 | `grouped` | it shares a group label with other items (`item.group`) |
 | `outside` | in a window (`canvas.overscan`), the point lies beyond the overscan: its mark counts, but it gets no label ([pan and zoom maps](../tutorials/interactive-maps.md#the-view-is-a-window)) |
+| `no_label` | its text is blank: it is an unlabeled point, and the statistics leave it out ([text](problem.md#text)) |
 
 ### Text
 
@@ -150,7 +151,7 @@ text usually looks better.
 
 | Field | |
 |---|---|
-| `placed`, `total` | labels placed; items |
+| `placed`, `total` | labels placed; items with a label |
 | `placed_weighted` | the placed fraction weighted by rank: 1 is everything, and the top of the order counts more |
 | `required_placed` | whether every `required` item is placed |
 | `hard_violations`, `leader_crossings` | counted by an independent check. Both are 0; leaders cross only if you make crossings soft. |

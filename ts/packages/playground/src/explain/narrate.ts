@@ -430,7 +430,9 @@ function narratePass(ex: Explained, e: Extract<TraceEvent, { type: "pass" }>): N
           : `<p>A column for ${names(ex, e.items)} was tried and undone: it would let a less important label keep a more important one out.</p>`,
       };
     case "boundary":
-      return { title: "Column restacked", html: `<p>The margin column of ${names(ex, e.items)} is stacked again jointly, at a lower cost.</p>` };
+      return { title: "Column restacked", html: `<p>The labels of ${names(ex, e.items)} are laid out together as one margin column.</p>` };
+    case "straighten":
+      return { title: "Column straightened", html: `<p>The margin column cannot be laid out as a whole: ${names(ex, e.items)} move onto its line one by one.</p>` };
     case "fill":
       return { title: "Column filled", html: `<p>An item without a label joins the margin column: ${names(ex, e.items)}.</p>` };
     case "repair":

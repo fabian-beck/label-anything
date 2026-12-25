@@ -190,7 +190,7 @@ pub fn place_validated(
     let steps = (m.solver.time_budget_ms * solver::local::STEPS_PER_MS) as u64;
     let search = !pinned && m.solver.effort != Effort::Low && m.items.len() > 1 && steps > 0;
     let deadline = if t0 > 0.0 || env.now_ms() > 0.0 {
-        env.now_ms() + 3.0 * m.solver.guard_ms()
+        env.now_ms() + 10.0 * m.solver.guard_ms()
     } else {
         0.0
     };

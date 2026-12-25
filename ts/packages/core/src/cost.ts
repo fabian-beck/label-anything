@@ -292,7 +292,7 @@ export class Evaluator {
           !nearRule ||
           obs.lowerRule[i] !== true ||
           !model.isLower(i, j) ||
-          (r.containsRect(sj.bbox()) && c.labelOverlapsShape(sj))
+          (v.hides(r, sj.bbox()) && c.labelOverlapsShape(sj))
         ) {
           continue;
         }
@@ -319,7 +319,7 @@ export class Evaluator {
     // or only nearer to its own mark (spec §4.4)
     const pointsRule = obs.pointsRule[i] ?? PointsRule.Off;
     if (nearRule && acc.feasible && pointsRule !== PointsRule.Off) {
-      const pc = obs.pointNearer(item, r, dOwn, pointsRule === PointsRule.Clear ? clear : 0);
+      const pc = obs.pointNearer(item, v, r, dOwn, pointsRule === PointsRule.Clear ? clear : 0);
       if (pc !== null) {
         acc.violate(pc);
         if (acc.unusable(quick)) return finish(c, acc);

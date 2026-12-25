@@ -68,7 +68,8 @@ export interface Placement {
     | "budget_exhausted"
     | "keep_with"
     | "grouped"
-    | "outside";
+    | "outside"
+    | "no_label";
   /**
    * Hard classes that rejected candidates, most frequent first.
    */
@@ -175,6 +176,9 @@ export interface PriorityInfo {
 }
 export interface Stats {
   placed: number;
+  /**
+   * Items with a label: all but those with the reason no_label.
+   */
   total: number;
   placed_weighted?: number;
   required_placed?: boolean;

@@ -92,7 +92,7 @@ export interface LabelOptions<D = unknown> {
   attrs?: (d: D, i: number) => Record<string, unknown> | undefined;
   /** Preset: auto (default), scatter, map, graph, illustration, none. */
   preset?: LabelProblem["preset"];
-  /** Label font; the helper renders labels with exactly this font. */
+  /** Label font: the labels are measured and drawn in it, whatever the page's style sheets say. */
   font?: FontOptions;
   /** Avoidance policy (`{label: {points: 0.3, ...}, leader: {...}}`). */
   avoid?: LabelProblem["avoid"];

@@ -277,6 +277,33 @@ fn font_errors_point_at_the_font_file() {
     );
 }
 
+/// Upload stores and temporary files have names without an extension, all of characters
+/// that base64 has too.
+#[test]
+fn a_background_without_an_extension_is_a_file() {
+    let d = dir("no-extension");
+    let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+    let name = "078b8427-7930-4a4e-b6a5-1f0c";
+    let p = |source: &str| {
+        json!({
+            "canvas": {"width": 40, "height": 40},
+            "obstacles": {"raster": {"source": source}},
+            "items": [point("a", 20.0, 20.0, "A")]
+        })
+        .to_string()
+    };
+    assert_eq!(run(&d, &["place", "-"], &p(png)).0, 0);
+    let (code, _, err) = run(&d, &["place", "-"], &p(name));
+    assert_eq!(code, 2, "{err}");
+    assert!(err.contains("cannot read"), "{err}");
+    let image = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../conformance/raster/images/g1.png"
+    );
+    std::fs::copy(image, d.join(name)).unwrap();
+    assert_eq!(run(&d, &["place", "-"], &p(name)).0, 0);
+}
+
 #[test]
 fn render_draws_the_labels_in_their_font() {
     if !cfg!(feature = "png") {

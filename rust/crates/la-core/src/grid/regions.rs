@@ -2,7 +2,7 @@
 //! between regions, and what a label box or a leader has of them.
 
 use super::{GridSpec, Sat};
-use crate::geom::{Rect, P};
+use crate::geom::{sample_range_in_rect, Rect, P};
 use crate::math::{ceil_fast, floor_fast, maxf, minf};
 
 /// A fill of the region map: `region` 0 is open space, `k` the `k`-th region.
@@ -190,18 +190,35 @@ impl RegionMap {
         let Some(&first) = pts.first() else {
             return 0;
         };
+        let g = &self.grid;
+        let map = Rect::new(
+            g.ox,
+            g.oy,
+            g.ox + g.cols as f64 * g.cell,
+            g.oy + g.rows as f64 * g.cell,
+        );
         let mut prev = self.at(first);
         let mut n = 0;
+        let mut enter = |r: u32| {
+            if r != prev {
+                n += 1;
+                prev = r;
+            }
+        };
         for w in pts.windows(2) {
             let (a, b) = (w[0], w[1]);
-            let steps = maxf(ceil_fast(a.dist(b) / self.grid.cell), 1.0);
+            let steps = maxf(ceil_fast(a.dist(b) / g.cell), 1.0);
             let k_max = if steps.is_finite() { steps as u32 } else { 1 };
-            for k in 1..=k_max {
-                let r = self.at(a.lerp(b, f64::from(k) / f64::from(k_max)));
-                if r != prev {
-                    n += 1;
-                    prev = r;
-                }
+            // beyond the map all is open space: a long leader is only walked on the map
+            let (k0, k1) = sample_range_in_rect(a, b, k_max as usize, &map);
+            if k0 > 1 {
+                enter(0);
+            }
+            for k in k0.max(1)..=k1 {
+                enter(self.at(a.lerp(b, k as f64 / f64::from(k_max))));
+            }
+            if k1 < k_max as usize {
+                enter(0);
             }
         }
         n
@@ -398,6 +415,11 @@ mod tests {
         assert_eq!(m.crossings(&[P::new(0.5, 0.5), P::new(9.5, 0.5)]), 4);
         assert_eq!(m.crossings(&[P::new(0.5, 3.5), P::new(1.5, 3.5)]), 0);
         assert_eq!(m.crossings(&[P::new(0.5, 3.5)]), 0);
+        // the same from and to far beyond the map: open → 1 → 3 → 1 → 2 → open, and back
+        let (west, east) = (P::new(-1e9, 0.5), P::new(1e9, 0.5));
+        assert_eq!(m.crossings(&[west, east]), 5);
+        assert_eq!(m.crossings(&[west, east, west]), 10);
+        assert_eq!(m.crossings(&[west, P::new(-1e9, 1e9)]), 0);
     }
 
     #[test]

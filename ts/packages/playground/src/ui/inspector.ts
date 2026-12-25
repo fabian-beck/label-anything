@@ -17,6 +17,7 @@ const REASONS: Record<string, string> = {
   keep_with: "a member of its keep_with set has no label",
   outside: "it lies beyond the part of the map that is labeled (the view and its overscan): its mark counts, it gets no label",
   grouped: "the label of its group covers it",
+  no_label: "its text is blank: it is a point other labels avoid",
 };
 
 const PHASE_COLORS: Record<string, string> = {

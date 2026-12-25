@@ -340,6 +340,10 @@ describe("geometry oracle (bit parity with rust/crates/la-core)", () => {
     };
   });
 
+  runSection("stroke", (i) => ({
+    stroke_rings: polygon.strokeRings(pts(i.line), f(i.r), i.closed as boolean).map(digest),
+  }));
+
   runSection("shape", (i) => {
     const s = buildShape(i.shape);
     const dirs = pts(i.dirs);

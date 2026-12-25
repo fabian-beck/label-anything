@@ -8,9 +8,10 @@
  * @module
  */
 
-import { EPS, Rect } from "../geom/index.js";
-import type { Shape } from "../geom/shape.js";
-import { clampf, maxf, toIndex } from "../math.js";
+import { EPS, Rect, distPointSegXY } from "../geom/index.js";
+import * as polygon from "../geom/polygon.js";
+import type { PolyShape, Shape } from "../geom/shape.js";
+import { clampf, maxf, minf, toIndex } from "../math.js";
 
 /**
  * Margin of the quick rejection test (2 × `EPS`, so that a hit implies an overlap in the
@@ -297,19 +298,70 @@ export class Occupancy {
     this.span(this.oy, this.rows, bb.y0, bb.y1);
     const r0 = SPAN[0]!;
     const r1 = SPAN[1]!;
+    if (s.kind === "polygon") {
+      this.markPolygon(s.poly, c0, c1, r0, r1);
+      return;
+    }
     const cell = this.cell;
     for (let row = r0; row < r1; row++) {
       const y = this.oy + (row + 0.5) * cell;
       for (let c = c0; c < c1; c++) {
         const x = this.ox + (c + 0.5) * cell;
-        if (s.signedDistanceXY(x, y) < -OCC_MARGIN) {
-          const k = row * this.cols + c;
-          const v = this.count[k]!;
-          this.count[k] = v < 65535 ? v + 1 : v;
-          this.bits[row * this.words + (c >>> 5)] |= 1 << (c & 31);
+        if (s.signedDistanceXY(x, y) < -OCC_MARGIN) this.markCell(c, row);
+      }
+    }
+  }
+
+  /**
+   * {@link markShape} of a polygon with the cells `c0..c1` × `r0..r1` in its bounding box,
+   * edge by edge: the winding number of a cell center is the sum of the crossings left of it
+   * in its row.
+   */
+  private markPolygon(p: PolyShape, c0: number, c1: number, r0: number, r1: number): void {
+    const { ox, oy, cell } = this;
+    const cols = c1 - c0;
+    const turns = new Int32Array(cols * (r1 - r0));
+    // the centers on the outline, or closer to it than the margin
+    const edge = new Uint8Array(turns.length);
+    for (const ring of p.rings) {
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i]!;
+        const b = ring[(i + 1) % ring.length]!;
+        const near = 3 * OCC_MARGIN;
+        this.span(ox, this.cols, minf(a.x, b.x) - near, maxf(a.x, b.x) + near);
+        const k0 = Math.max(SPAN[0]!, c0);
+        const k1 = Math.min(SPAN[1]!, c1);
+        this.span(oy, this.rows, minf(a.y, b.y) - near, maxf(a.y, b.y) + near);
+        const end = Math.min(SPAN[1]!, r1);
+        for (let row = Math.max(SPAN[0]!, r0); row < end; row++) {
+          const start = (row - r0) * cols;
+          const y = oy + (row + 0.5) * cell;
+          for (let c = k0; c < k1; c++) {
+            if (distPointSegXY(ox + (c + 0.5) * cell, y, a.x, a.y, b.x, b.y) <= OCC_MARGIN) edge[start + c - c0] = 1;
+          }
+          if (a.y > y !== b.y > y) {
+            this.span(ox, this.cols, a.x + ((y - a.y) / (b.y - a.y)) * (b.x - a.x), Infinity);
+            const c = Math.max(SPAN[0]!, c0);
+            if (c < Math.min(SPAN[1]!, c1)) turns[start + c - c0]! += b.y > a.y ? 1 : -1;
+          }
         }
       }
     }
+    for (let row = r0; row < r1; row++) {
+      let sum = 0;
+      for (let c = c0; c < c1; c++) {
+        const k = (row - r0) * cols + c - c0;
+        sum += turns[k]!;
+        if (edge[k] === 0 && polygon.fills(sum, p.evenOdd)) this.markCell(c, row);
+      }
+    }
+  }
+
+  private markCell(c: number, row: number): void {
+    const k = row * this.cols + c;
+    const v = this.count[k]!;
+    this.count[k] = v < 65535 ? v + 1 : v;
+    this.bits[row * this.words + (c >>> 5)] |= 1 << (c & 31);
   }
 
   /** Whether nothing is marked. */

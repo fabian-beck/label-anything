@@ -44,8 +44,9 @@ impl ImageFormat {
 /// Conversions (identical to the TypeScript PNG decoder): grey and palette images are
 /// expanded (low bit depths scaled by `255 / (2^bits − 1)`), `tRNS` becomes alpha, and
 /// 16-bit samples become `(v + 128) div 257`. Gamma, colour profiles and other colour
-/// metadata are ignored; for animated images the default image is decoded. Decoded
-/// samples are limited to 512 MiB (`limit_exceeded`).
+/// metadata are ignored; for animated images the default image is decoded. A JPEG is turned
+/// upright by its EXIF orientation. Decoded samples are limited to 512 MiB
+/// (`limit_exceeded`).
 ///
 /// Requires the `decode` cargo feature (default); without it every recognized image is
 /// an `unsupported` error. Unknown signatures are `unsupported_format`, broken files
@@ -76,7 +77,16 @@ fn decode_format(bytes: &[u8], format: ImageFormat) -> Result<Rgba, RasterError>
         ImageFormat::Jpeg => image::ImageFormat::Jpeg,
         ImageFormat::WebP => image::ImageFormat::WebP,
     };
-    let img = image::load_from_memory_with_format(bytes, image_format).map_err(map_image_error)?;
+    let mut img =
+        image::load_from_memory_with_format(bytes, image_format).map_err(map_image_error)?;
+    if format == ImageFormat::Jpeg {
+        use image::ImageDecoder;
+        let reader = image::ImageReader::with_format(std::io::Cursor::new(bytes), image_format);
+        // (broken metadata turns nothing, as in browsers)
+        if let Ok(o) = reader.into_decoder().and_then(|mut d| d.orientation()) {
+            img.apply_orientation(o);
+        }
+    }
     let rgba = img.into_rgba8();
     let (width, height) = rgba.dimensions();
     Rgba::new(width, height, rgba.into_raw())

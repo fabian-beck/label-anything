@@ -212,7 +212,7 @@ export const PRESETS: Readonly<Record<string, PresetData>> = {
     },
     "svg_classes": [
       {
-        "selector": ":background",
+        "selector": ":background:filled",
         "class": "ignore"
       },
       {
@@ -287,7 +287,7 @@ export const PRESETS: Readonly<Record<string, PresetData>> = {
     },
     "svg_classes": [
       {
-        "selector": ":background",
+        "selector": ":background:filled",
         "class": "ignore"
       },
       {
@@ -342,7 +342,7 @@ export const PRESETS: Readonly<Record<string, PresetData>> = {
     },
     "svg_classes": [
       {
-        "selector": ":background",
+        "selector": ":background:filled",
         "class": "ignore"
       },
       {
@@ -385,7 +385,7 @@ export const PRESETS: Readonly<Record<string, PresetData>> = {
     },
     "svg_classes": [
       {
-        "selector": ":background",
+        "selector": ":background:filled",
         "class": "ignore"
       },
       {
@@ -454,7 +454,7 @@ export const PRESETS: Readonly<Record<string, PresetData>> = {
     },
     "svg_classes": [
       {
-        "selector": ":background",
+        "selector": ":background:filled",
         "class": "ignore"
       },
       {

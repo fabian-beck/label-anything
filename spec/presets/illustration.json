@@ -10,7 +10,7 @@
     "leaders": { "style": "elbow", "port": "side-center", "angles": [45, 135, 225, 315] }
   },
   "svg_classes": [
-    { "selector": ":background", "class": "ignore" },
+    { "selector": ":background:filled", "class": "ignore" },
     { "selector": "text", "class": "text" },
     { "selector": "*", "class": "ink" }
   ]

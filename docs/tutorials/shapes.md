@@ -26,6 +26,9 @@ it, other labels keep a margin from it, and a mark large enough holds its label 
 
 Sizes and offsets are in pixels; `transform` never changes them.
 
+An anchor may lie outside its polygon, such as the middle of a ring. A leader then starts
+where it crosses the outline for the last time.
+
 ## Internal labels
 
 `placement.internal` decides whether labels may go inside their mark:

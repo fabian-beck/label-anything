@@ -543,7 +543,8 @@ fn best_level0(s: &mut Solve, g: &mut Greedy, i: usize) -> Option<u32> {
     crate::sort::sort_by(&mut scored, |a, b| {
         crate::math::cmp_f64(a.0, b.0).then(a.1.cmp(&b.1))
     });
-    let mut best = (f64::INFINITY, u32::MAX);
+    // (when coordinates are so large that every cost overflows: the first)
+    let mut best = (f64::INFINITY, scored[0].1);
     for &(base, c) in scored.iter().take(LOOKAHEAD_TOP) {
         // the lookahead is never negative: a candidate (and every later one) whose cost
         // alone exceeds the best total cannot win

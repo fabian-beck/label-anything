@@ -943,7 +943,13 @@ impl AreaFrame<'_> {
         // an area far larger than any picture is sampled more coarsely, at about
         // `AREA_SAMPLES` places; in a window the grid keeps to the view instead
         let step = match &self.near {
-            None => maxf(maxf(2.0 * hh, 4.0), (bb.w() * bb.h() / AREA_SAMPLES).sqrt()),
+            None => maxf(
+                maxf(2.0 * hh, 4.0),
+                maxf(
+                    (bb.w() * bb.h() / AREA_SAMPLES).sqrt(),
+                    maxf(bb.w(), bb.h()) / AREA_SAMPLES,
+                ),
+            ),
             Some(_) => maxf(2.0 * hh, 4.0),
         };
         let first = pts.len();
