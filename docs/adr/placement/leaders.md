@@ -23,8 +23,8 @@ Hard rules (spec §7):
   at least 10°.
 - **Position order**: an item that lists fewer than the 8 positions keeps its leaders near
   the listed directions.
-- **One bend**: orthogonal leaders to boundary and fan labels are `po`, as
-  [Barth et al. (2019)](https://doi.org/10.1177/1473871618799500) recommend, never `opo`.
+- **One bend**: orthogonal leaders to boundary and fan labels run along the side and then
+  straight into the label (`po`). A second bend (`opo`) would make them harder to follow.
 
 ## Consequences
 On the benchmark, near crossings fell from 1,424 to 1 and leaders touching other marks

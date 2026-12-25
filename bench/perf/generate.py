@@ -34,7 +34,7 @@ MASK64 = (1 << 64) - 1
 
 
 class SplitMix64:
-    """SplitMix64 (Steele, Lea & Flood 2014); ``uniform()`` gives 53-bit doubles in [0, 1)."""
+    """SplitMix64; ``uniform()`` gives 53-bit doubles in [0, 1)."""
 
     def __init__(self, seed: int):
         self.state = seed & MASK64

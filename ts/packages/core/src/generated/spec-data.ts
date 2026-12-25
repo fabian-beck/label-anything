@@ -357,7 +357,7 @@ export const PRESETS: Readonly<Record<string, PresetData>> = {
     ]
   },
   "map": {
-    "description": "Maps: labels next to their marks, top right first (Yoeli 1972); roads and ink cost a little, text on the map is hard, and an important label covers the dots of less important places where it finds no other place.",
+    "description": "Maps: labels next to their marks, top right first; roads and ink cost a little, text on the map is hard, and an important label covers the dots of less important places where it finds no other place.",
     "options": {
       "placement": {
         "models": [

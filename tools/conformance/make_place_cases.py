@@ -838,8 +838,7 @@ CASES["orthogonal-boundary-one-bend"] = case(
      "has_leader": {f"o{k}": True for k in range(6)}, "max_bends": 1, "inside_canvas": True},
     "Six anchors 6 px apart: their labels stack in the margins away from the anchors' heights, so "
     "the leaders bend. An orthogonal leader to a boundary label runs parallel to the side to the "
-    "label's height, then straight into the label (po, spec §7) — the one-bend shape that "
-    "Barth et al. (2019) found the best compromise between reading performance and preference.")
+    "label's height, then straight into the label (po, spec §7).")
 
 CASES["area-internal"] = case(
     "an area anchor gets its label inside the polygon",

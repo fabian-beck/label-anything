@@ -922,7 +922,7 @@ REGION_EM = 8.0
 def _region_coverage(prob: Problem, placed_ids: set[str], em: float) -> dict:
     """Of the populated regions (cells of ``REGION_EM`` em of the default font holding an item's reference
     point), the share with at least one label: whether the labels spread over the data or crowd where it is
-    sparse (even distribution, Imhof 1975)."""
+    sparse."""
     cell = REGION_EM * em
     populated: dict[tuple[int, int], bool] = {}
     for it in prob.items:

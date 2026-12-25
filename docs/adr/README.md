@@ -21,7 +21,7 @@ documentation build fails while it is out of date.
 
 ## Obstacles
 
-* [Coverage grids](obstacles/coverage-grids.md) — Soft costs read obstacle coverage from one grid per class with a summed-area table ([Crow 1984](https://doi.org/10.1145/800031.808600)): constant time per rectangle, exact for the rasterized coverage, and continuous as a label moves.
+* [Coverage grids](obstacles/coverage-grids.md) — Soft costs read obstacle coverage from one grid per class with a summed-area table: constant time per rectangle, exact for the rasterized coverage, and continuous as a label moves.
 * [Hard constraints](obstacles/hard-constraints.md) — Hard constraints are tested on exact geometry, never on a grid alone, and a final pass verifies the whole placement.
 * [Regions](obstacles/regions.md) — A problem may name the regions of its picture — the countries of a map, the bars of a chart — and each label then keeps to its item's region or to open space: three cost terms and one hard rule.
 * [SVG backgrounds](obstacles/svg.md) — SVG backgrounds are read by the project's own parser, mirrored line by line in Rust and TypeScript, rather than by usvg or roxmltree.

@@ -29,10 +29,9 @@ places, only farther apart.
 
 `placement.position_order` ranks the 8 positions; a later one costs more:
 
-* `perceptual` (default): top, right, bottom, left, then the corners, after
-  [Bobák et al. (2026)](https://arxiv.org/abs/2407.11996);
-* `cartographic` (preset `map`): top right first, after
-  [Yoeli (1972)](https://doi.org/10.1179/caj.1972.9.2.99);
+* `perceptual` (default): top, right, bottom, left, then the corners;
+* `cartographic` (preset `map`): top right, top left, bottom right, bottom left, then the
+  sides;
 * a list allows only its positions, also for labels on leaders. `["right"]` suits the end
   labels of a line chart, together with `"fan": "always"` where many lines end close
   together ([fan labels](#fan-labels)).
