@@ -86,9 +86,10 @@ export interface LeafletLabelOptions<D> extends LabelOptions<D>, Omit<RenderOpti
   /** Obstacles in container px, e.g. from other layers. */
   obstacles?: (map: LeafletMapLike) => NonNullable<LabelProblem["obstacles"]> | undefined;
   /**
-   * Transition time in ms (default 300): labels glide into new places and fade in and out; 0:
-   * none. After a move of the map they do so all at once, after `setData` and `update` once the
-   * change has held (points that keep moving stay calm).
+   * Transition time in ms (default 300, or 0 for a user who prefers reduced motion): labels
+   * glide into new places and fade in and out; 0: none. After a move of the map they do so all
+   * at once, after `setData` and `update` once the change has held (points that keep moving
+   * stay calm).
    */
   transition?: number;
   onResult?: (result: LabelResult) => void;

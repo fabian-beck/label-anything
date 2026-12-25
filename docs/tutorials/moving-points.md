@@ -49,7 +49,7 @@ option of `LabelMotion`.
 The Leaflet, MapLibre and sigma.js helpers do this themselves: after a move of the map or
 the camera, all labels change in one transition, and after `setData`, for points that keep
 moving, with the delays. Their option `transition` is the duration in ms; 0 draws each result
-unchanged.
+unchanged. For a user who prefers reduced motion, 0 is the default, as it is in `LabelMotion`.
 
 Solve about ten times per second, not on every frame, and let `LabelMotion` draw the
 frames in between ([keeping it fast](interactive-maps.md#keeping-it-fast)).

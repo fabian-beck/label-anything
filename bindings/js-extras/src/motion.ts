@@ -52,8 +52,9 @@ const ORIGIN: Anchor = [0, 0];
 
 export interface MotionOptions {
   /**
-   * Transition time in ms (default 300): moves settle and fades complete within it. 0 draws
-   * every result as it is (no delays, no collision fading either).
+   * Transition time in ms (default 300, or 0 for a user who prefers reduced motion): moves
+   * settle and fades complete within it. 0 draws every result as it is (no delays, no
+   * collision fading either).
    */
   duration?: number;
   /** Fade in the labels of the first result too (default `false`: they appear at once). */
@@ -340,7 +341,7 @@ export class LabelMotion {
   #heldSince = Infinity;
 
   constructor(options: MotionOptions = {}) {
-    this.#duration = Math.max(0, options.duration ?? 300);
+    this.#duration = Math.max(0, options.duration ?? (globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : 300));
     // a critically damped spring is within 2 % of its target after ω·t = 6: (1 + 6)·e⁻⁶
     this.#omega = this.#duration > 0 ? 6 / this.#duration : 0;
     this.#fadeInFirst = options.fadeInFirst ?? false;

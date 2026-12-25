@@ -587,6 +587,19 @@ describe("MapLibre labels", () => {
     labels.remove();
   });
 
+  it("changes the labels at once for a user who prefers reduced motion, unless the app asks for a transition", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(prefers-reduced-motion: reduce)" }));
+    for (const [transition, left] of [[undefined, 2], [300, 3]] as const) {
+      const map = fakeMap();
+      const labels = labelMapLibre(map, towns, { engine: fakeEngine(), lngLat: (d) => [d.lng, d.lat], text: "name", id: (d) => d.id, measure: false, transition });
+      labels.setData(towns.slice(0, 2));
+      // (a label that has left the data fades out with a transition)
+      expect(map.getCanvasContainer().querySelectorAll("text").length).toBe(left);
+      labels.remove();
+    }
+    vi.unstubAllGlobals();
+  });
+
   it("follows anchors while moving and re-solves on moveend", () => {
     const map = fakeMap();
     const engine = fakeEngine();

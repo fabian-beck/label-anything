@@ -211,8 +211,8 @@ export interface OverlayConfig<D> {
   /** Obstacles of the current view (overlay px). */
   obstacles?(): LabelProblem["obstacles"] | undefined;
   /**
-   * Transition time in ms (default 300): labels glide into the places of a new solve and
-   * fade in and out; 0 draws each solve as it is.
+   * Transition time in ms (default 300, or 0 for a user who prefers reduced motion): labels
+   * glide into the places of a new solve and fade in and out; 0 draws each solve as it is.
    */
   transition?: number;
   onResult?(result: LabelResult): void;
@@ -237,7 +237,7 @@ export class Overlay<D> {
 
   constructor(config: OverlayConfig<D>) {
     this.#config = config;
-    this.motion = new LabelMotion({ duration: config.transition ?? 300 });
+    this.motion = new LabelMotion({ duration: config.transition });
     this.runner = new LatestRunner(resolveEngine(config.options.engine));
     this.#rest = new Rest(this.motion, this.runner, () => this.#redraw());
     const doc = config.container.ownerDocument;
