@@ -139,4 +139,15 @@ class RasterPixelsIT {
     assertEquals(LabelAnythingException.ERROR, e.code());
     assertEquals("limit", e.issues().get(0).code(), e.getMessage());
   }
+
+  /** The overlay shows no raster, but without a canvas it has the raster's size. */
+  @Test
+  void theOverlayNeedsNoPixels() {
+    Function<Raster, LabelProblem> onRaster = raster -> LabelProblem.builder()
+        .item("p", 60, 40, Label.text("Label")).background(raster.scale(0.5)).build();
+    LabelProblem p = onRaster.apply(Raster.pixels(W, H, RGBA));
+    LabelResult r = LabelAnything.place(p);
+    LabelProblem gone = onRaster.apply(new Raster(Map.of(), new Pixels(W, H, null, null, 0)));
+    assertEquals(LabelAnything.renderSvg(p.toPortableJson(), r.json()), LabelAnything.renderSvg(gone, r));
+  }
 }
