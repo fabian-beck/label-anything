@@ -67,16 +67,7 @@ export function userFonts(model: Model, env: Env, backends: Backends): FontBook 
   let book: FontBook | null = null;
   const loaded: [file: string, family: string][] = [];
   for (const item of model.items) {
-    // [composite part index, font]
-    const fonts: [part: number | null, font: FontSel][] = [[null, item.font]];
-    const label = item.label;
-    if (label.kind === "text") fonts.push([null, label.spec.font]);
-    else if (label.kind === "composite") {
-      label.parts.forEach((p, k) => {
-        if (p.kind === "text") fonts.push([k, p.spec.font]);
-      });
-    }
-    for (const [part, f] of fonts) {
+    for (const f of [item.font, ...texts(item.label).map((t) => t.font)]) {
       const file = f.file;
       if (file === null) continue;
       const known = loaded.find(([fl]) => fl === file);
@@ -84,7 +75,7 @@ export function userFonts(model: Model, env: Env, backends: Backends): FontBook 
         f.family = known[1];
         continue;
       }
-      const ptr = fontFilePtr(item.raw, item.input, part, file);
+      const ptr = fontPtr(item.raw, item.input, "file", file);
       let bytes: Uint8Array;
       if (file.startsWith("data:")) {
         const b = dataUrlBytes(file);
@@ -112,20 +103,18 @@ export function userFonts(model: Model, env: Env, backends: Backends): FontBook 
 }
 
 /**
- * Where the font file of item `i` (of its composite part `part`) is set: the part's or the
- * label's `font.file` when it names `file`, else `defaults.font.file`.
+ * Where item `i` gets a font from whose field `key` is `value`: the `font` of its label or
+ * of a composite part, else `defaults.font`.
  */
-function fontFilePtr(raw: unknown, i: number, part: number | null, file: string): string {
+function fontPtr(raw: unknown, i: number, key: string, value: string): string {
   const field = (v: unknown, k: string): unknown =>
     typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>)[k] : undefined;
-  const names = (v: unknown): boolean => field(field(v, "font"), "file") === file;
+  const names = (v: unknown): boolean => field(field(v, "font"), key) === value;
   const label = field(raw, "label");
-  if (part !== null) {
-    const parts = field(label, "parts");
-    if (Array.isArray(parts) && names(parts[part])) return `/items/${i}/label/parts/${part}/font/file`;
-  }
-  if (names(label)) return `/items/${i}/label/font/file`;
-  return "/defaults/font/file";
+  if (names(label)) return `/items/${i}/label/font/${key}`;
+  const parts = field(label, "parts");
+  const part = Array.isArray(parts) ? parts.findIndex(names) : -1;
+  return part >= 0 ? `/items/${i}/label/parts/${part}/font/${key}` : `/defaults/font/${key}`;
 }
 
 function asciiEqIgnoreCase(a: string, b: string): boolean {
@@ -859,6 +848,34 @@ function missingFrom(font: Font, text: string): number[] {
     if (!font.hasGlyph(cp) && !isInvisible(cp)) absent.push(cp);
   }
   return absent;
+}
+
+/**
+ * The warnings for font families the engine does not have, one for each, where the first
+ * label in it gets it from (spec §5.2): the texts are measured with the bundled font, while
+ * whatever draws them may have the family. None for texts whose size the host gives, nor
+ * for a family when the host measures the first text in it.
+ */
+export function unknownFonts(m: Measurer, items: readonly Item[]): Issue[] {
+  if (m.fonts.isEmpty()) return []; // the lean entry: the host measures every text
+  const seen = new Set<string>();
+  const out: Issue[] = [];
+  for (const item of items) {
+    for (const t of texts(item.label)) {
+      const family = t.font.family;
+      if (t.explicit !== null || m.fonts.has(family) || seen.has(family)) continue;
+      seen.add(family);
+      if ((m.env.measure?.(t.text, t.font.spec(1)) ?? null) !== null) continue;
+      out.push(
+        new Issue(
+          fontPtr(item.raw, item.input, "family", family),
+          "unknown_font",
+          `the engine has no font '${family}': its texts are measured with the bundled Noto Sans, and the label boxes may be too narrow or too wide; set font.file, pass a measure callback, or give the texts a width and height`,
+        ),
+      );
+    }
+  }
+  return out;
 }
 
 /** Most characters the message of `missing_glyphs` lists. */

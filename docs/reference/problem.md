@@ -225,6 +225,14 @@ can draw the icon and the text.
 The values are in the [defaults](defaults.md). The
 [aggressiveness](placement.md#aggressiveness) changes the margin.
 
+The engine does not look for installed fonts. For a family such as `"Segoe UI"`, give its
+`font.file`, a `measure` callback ([JavaScript](javascript.md#options),
+[Python](python.md#callbacks)), or the measured `width` and `height` of each [text](#text).
+Without one of them, the texts are measured with the bundled font, and the result
+[warns](errors.md#warning-codes) (`unknown_font`). Of a list such as `Inter, sans-serif` the
+first family the engine has is used; `sans-serif` accepts the bundled font without a
+warning.
+
 ## Obstacles
 
 Everything to avoid besides the items is in `obstacles`. It is sorted into **classes**,

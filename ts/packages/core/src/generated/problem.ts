@@ -503,7 +503,7 @@ export interface ItemDefaults {
 }
 export interface Font {
   /**
-   * "default" selects the bundled Noto Sans.
+   * "default" selects the bundled Noto Sans. Another family needs its `file`, a `measure` callback or measured text sizes; else the bundled font measures it, with a warning. Of a list (`Inter, sans-serif`) the first family the engine has is used.
    */
   family?: string;
   /**

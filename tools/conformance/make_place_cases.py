@@ -407,6 +407,20 @@ CASES["wrap-extra-lines"] = case(
     {"placed": 1, "text_lines": {"a": ["Central", "African", "Republic"]}},
     "The width needs two lines, which are too wide for the canvas.")
 
+CASES["unknown-font"] = case(
+    "a family the engine does not have gives one warning, where the first label takes it from",
+    {"canvas": {"width": 400, "height": 200}, "defaults": {"font": {"family": "Segoe UI"}},
+     "items": [pt("bundled", 60, 60, "x", label={"type": "text", "text": "Paris", "font": {"family": "NOTO SANS"}}),
+               pt("list", 160, 60, "x", label={"type": "text", "text": "Rome", "font": {"family": "'Inter', sans-serif"}}),
+               pt("sized", 260, 60, "x", label={"type": "text", "text": "Oslo", "font": {"family": "Lato"},
+                                                "width": 24, "height": 14}),
+               pt("a", 60, 140, "Bern"), pt("b", 160, 140, "Riga"),
+               pt("part", 260, 140, "x", label={"type": "composite", "parts": [
+                   {"type": "text", "text": "Baku"},
+                   {"type": "text", "text": "2.3M", "font": {"family": "Georgia, serif"}}]})]},
+    {"placed": 6, "warnings": [{"pointer": "/defaults/font/family", "code": "unknown_font"},
+                               {"pointer": "/items/5/label/parts/1/font/family", "code": "unknown_font"}]})
+
 CASES["missing-glyphs"] = case(
     "characters the font lacks give one warning, unless the host gives the text's size",
     {"canvas": {"width": 400, "height": 200},

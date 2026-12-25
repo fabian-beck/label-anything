@@ -1,0 +1,129 @@
+{
+  "kind": "place",
+  "name": "a family the engine does not have gives one warning, where the first label takes it from",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 200
+    },
+    "defaults": {
+      "font": {
+        "family": "Segoe UI"
+      }
+    },
+    "items": [
+      {
+        "id": "bundled",
+        "anchor": {
+          "type": "point",
+          "x": 60,
+          "y": 60
+        },
+        "label": {
+          "type": "text",
+          "text": "Paris",
+          "font": {
+            "family": "NOTO SANS"
+          }
+        }
+      },
+      {
+        "id": "list",
+        "anchor": {
+          "type": "point",
+          "x": 160,
+          "y": 60
+        },
+        "label": {
+          "type": "text",
+          "text": "Rome",
+          "font": {
+            "family": "'Inter', sans-serif"
+          }
+        }
+      },
+      {
+        "id": "sized",
+        "anchor": {
+          "type": "point",
+          "x": 260,
+          "y": 60
+        },
+        "label": {
+          "type": "text",
+          "text": "Oslo",
+          "font": {
+            "family": "Lato"
+          },
+          "width": 24,
+          "height": 14
+        }
+      },
+      {
+        "id": "a",
+        "anchor": {
+          "type": "point",
+          "x": 60,
+          "y": 140
+        },
+        "label": {
+          "type": "text",
+          "text": "Bern"
+        }
+      },
+      {
+        "id": "b",
+        "anchor": {
+          "type": "point",
+          "x": 160,
+          "y": 140
+        },
+        "label": {
+          "type": "text",
+          "text": "Riga"
+        }
+      },
+      {
+        "id": "part",
+        "anchor": {
+          "type": "point",
+          "x": 260,
+          "y": 140
+        },
+        "label": {
+          "type": "composite",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Baku"
+            },
+            {
+              "type": "text",
+              "text": "2.3M",
+              "font": {
+                "family": "Georgia, serif"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 6,
+    "warnings": [
+      {
+        "pointer": "/defaults/font/family",
+        "code": "unknown_font"
+      },
+      {
+        "pointer": "/items/5/label/parts/1/font/family",
+        "code": "unknown_font"
+      }
+    ]
+  }
+}

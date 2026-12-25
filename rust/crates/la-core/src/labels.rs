@@ -30,26 +30,25 @@ pub fn user_fonts(
             raw,
             ..
         } = item;
-        // (composite part index, font)
-        let mut fonts: Vec<(Option<usize>, &mut FontSel)> = vec![(None, font)];
+        let mut fonts: Vec<&mut FontSel> = vec![font];
         match label {
-            LabelSpec::Text(t) => fonts.push((None, &mut t.font)),
+            LabelSpec::Text(t) => fonts.push(&mut t.font),
             LabelSpec::Composite { parts, .. } => {
-                for (k, p) in parts.iter_mut().enumerate() {
+                for p in parts.iter_mut() {
                     if let PartSpec::Text(t) = p {
-                        fonts.push((Some(k), &mut t.font));
+                        fonts.push(&mut t.font);
                     }
                 }
             }
             _ => {}
         }
-        for (part, f) in fonts {
+        for f in fonts {
             let Some(file) = f.file.clone() else { continue };
             if let Some((_, fam)) = loaded.iter().find(|(fl, _)| *fl == file) {
                 f.family = fam.clone();
                 continue;
             }
-            let ptr = font_file_ptr(raw, *i, part, &file);
+            let ptr = font_ptr(raw, *i, "file", &file);
             let bytes = font_bytes(&file, env).map_err(|e| (ptr.clone(), e))?;
             let family = if f.family.eq_ignore_ascii_case("default") {
                 format!("user-font-{}", loaded.len())
@@ -75,20 +74,19 @@ pub fn font_bytes(file: &str, env: &dyn Env) -> Result<Vec<u8>, String> {
     }
 }
 
-/// Where the font file of item `i` (of its composite part `part`) is set: the part's or
-/// the label's `font.file` when it names `file`, else `defaults.font.file`.
-fn font_file_ptr(raw: &serde_json::Value, i: usize, part: Option<usize>, file: &str) -> String {
-    let names =
-        |v: &serde_json::Value| v.pointer("/font/file").and_then(|f| f.as_str()) == Some(file);
-    if let Some(k) = part {
-        if raw.pointer(&format!("/label/parts/{k}")).is_some_and(names) {
-            return format!("/items/{i}/label/parts/{k}/font/file");
-        }
-    }
+/// Where item `i` gets a font from whose field `key` is `value`: the `font` of its label or
+/// of a composite part, else `defaults.font`.
+fn font_ptr(raw: &serde_json::Value, i: usize, key: &str, value: &str) -> String {
+    let field = format!("/font/{key}");
+    let names = |v: &serde_json::Value| v.pointer(&field).and_then(|f| f.as_str()) == Some(value);
     if raw.get("label").is_some_and(names) {
-        return format!("/items/{i}/label/font/file");
+        return format!("/items/{i}/label{field}");
     }
-    "/defaults/font/file".to_string()
+    let parts = raw.pointer("/label/parts").and_then(|p| p.as_array());
+    match parts.and_then(|p| p.iter().position(names)) {
+        Some(k) => format!("/items/{i}/label/parts/{k}{field}"),
+        None => format!("/defaults{field}"),
+    }
 }
 
 /// Text measurement with the host callback first, then the font book.
@@ -958,6 +956,33 @@ fn smallest_font(label: &LabelSpec) -> Option<f64> {
     texts(label).iter().map(|t| t.font.size).reduce(f64::min)
 }
 
+/// The warnings for font families the engine does not have, one for each, where the first
+/// label in it gets it from (spec §5.2): the texts are measured with the bundled font, while
+/// whatever draws them may have the family. None for texts whose size the host gives, nor
+/// for a family when the host measures the first text in it.
+pub fn unknown_fonts(m: &Measurer, items: &[Item]) -> Vec<Issue> {
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for item in items {
+        for t in texts(&item.label) {
+            let family = t.font.family.as_str();
+            if t.explicit.is_some()
+                || m.fonts.has(family)
+                || !seen.insert(family)
+                || m.env.measure(&t.text, &t.font.spec(1.0)).is_some()
+            {
+                continue;
+            }
+            out.push(Issue::new(
+                font_ptr(&item.raw, item.input, "family", family),
+                "unknown_font",
+                format!("the engine has no font '{family}': its texts are measured with the bundled Noto Sans, and the label boxes may be too narrow or too wide; set font.file, pass a measure callback, or give the texts a width and height"),
+            ));
+        }
+    }
+    out
+}
+
 /// Most characters the message of `missing_glyphs` lists.
 const MAX_LISTED_CHARS: usize = 12;
 
@@ -1068,7 +1093,7 @@ pub fn label_size_em2(item: &Item, variants: &[Variant]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::env::{BasicEnv, Env};
+    use crate::env::{BasicEnv, Env, TextMetrics};
     use serde_json::{json, Value};
 
     /// An environment that declares a host measurement callback.
@@ -1154,6 +1179,59 @@ mod tests {
         };
         assert_eq!(font(0), json!(["default", 400, 10.0]));
         assert_eq!(font(2), json!(["Noto Sans", 700, 14.0]));
+    }
+
+    #[test]
+    fn a_font_the_engine_does_not_have_warns_once() {
+        /// A host that measures what is written in Inter.
+        struct Inter;
+        impl Env for Inter {
+            fn measure(&self, text: &str, font: &FontSpec) -> Option<TextMetrics> {
+                (font.family == "Inter").then_some(TextMetrics {
+                    width: text.len() as f64,
+                    ascent: 8.0,
+                    descent: 2.0,
+                })
+            }
+        }
+        let warnings = |defaults: &str, labels: Value, env: &dyn Env| -> Vec<String> {
+            let items: Vec<Value> = (labels.as_array().unwrap().iter().enumerate())
+                .map(|(i, l)| json!({"anchor": {"type": "point", "x": 40 + 60 * i, "y": 50}, "label": l}))
+                .collect();
+            let problem = json!({
+                "canvas": {"width": 400, "height": 100},
+                "defaults": {"font": {"family": defaults}},
+                "items": items
+            });
+            let result = crate::place(&problem, env).unwrap();
+            let warnings = result.get("warnings").and_then(|w| w.as_array());
+            (warnings.into_iter().flatten())
+                .map(|w| {
+                    assert_eq!(w["code"], "unknown_font");
+                    w["pointer"].as_str().unwrap().to_owned()
+                })
+                .collect()
+        };
+        let text = |family: &str| json!({"type": "text", "text": "Ab", "font": {"family": family}});
+        let plain = json!({"type": "text", "text": "Ab"});
+        // the bundled font by its names, and lists that accept it
+        for family in ["default", "noto sans", "sans-serif", "Inter, sans-serif"] {
+            assert_eq!(warnings(family, json!([plain]), &BasicEnv), [""; 0]);
+        }
+        let labels = json!([
+            plain,
+            text("Arial"),
+            plain,
+            {"type": "composite", "parts": [{"type": "icon", "width": 9, "height": 9}, text("Georgia, serif")]},
+            {"type": "text", "text": "Ab", "width": 20, "height": 10, "font": {"family": "Lato"}}
+        ]);
+        let others = [
+            "/items/1/label/font/family",
+            "/items/3/label/parts/1/font/family",
+        ];
+        let all = [&["/defaults/font/family"][..], &others].concat();
+        assert_eq!(warnings("Inter", labels.clone(), &BasicEnv), all);
+        assert_eq!(warnings("Inter", labels, &Inter), others);
     }
 
     #[test]

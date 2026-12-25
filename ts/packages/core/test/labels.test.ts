@@ -4,7 +4,7 @@ import { BasicEnv, type Env } from "../src/env.js";
 import { bundledFontBook } from "@label-anything/text";
 import { Measurer } from "../src/labels.js";
 import { FontSel } from "../src/model/index.js";
-import { type CompositeLabel, type LabelProblem, type Placement, place } from "../src/index.js";
+import { type Label, type LabelItem, type LabelPlacement, type LabelProblem, type PlaceOptions, place } from "../src/index.js";
 import { OptionsEnv } from "../src/place.js";
 
 /** An environment that declares a host measurement callback (the default). */
@@ -30,7 +30,7 @@ describe("labels", () => {
   });
 
   /** The placement of a composite label with these parts, in a font of 10 px. */
-  const composite = (parts: CompositeLabel["parts"]): Placement => {
+  const composite = (parts: Extract<Label, { type: "composite" }>["parts"]): LabelPlacement => {
     const problem: LabelProblem = {
       canvas: { width: 400, height: 200 },
       defaults: { font: { size: 10 }, padding: 2 },
@@ -68,6 +68,33 @@ describe("labels", () => {
     };
     expect(font(0)).toEqual(["default", 400, 10]);
     expect(font(2)).toEqual(["Noto Sans", 700, 14]);
+  });
+
+  it("a_font_the_engine_does_not_have_warns_once", () => {
+    /** A host that measures what is written in Inter. */
+    const inter: PlaceOptions = { measure: (text, font) => (font.family === "Inter" ? { width: text.length, ascent: 8, descent: 2 } : null) };
+    const warnings = (family: string, labels: Label[], options?: PlaceOptions): unknown[] => {
+      const items = labels.map((label, i): LabelItem => ({ anchor: { type: "point", x: 40 + 60 * i, y: 50 }, label }));
+      const result = place({ canvas: { width: 400, height: 100 }, defaults: { font: { family } }, items }, options);
+      return (result.warnings ?? []).map((w) => {
+        expect(w.code).toBe("unknown_font");
+        return w.pointer;
+      });
+    };
+    const text = (family: string) => ({ type: "text" as const, text: "Ab", font: { family } });
+    const plain: Label = { type: "text", text: "Ab" };
+    // the bundled font by its names, and lists that accept it
+    for (const family of ["default", "noto sans", "sans-serif", "Inter, sans-serif"]) expect(warnings(family, [plain])).toEqual([]);
+    const labels: Label[] = [
+      plain,
+      text("Arial"),
+      plain,
+      { type: "composite", parts: [{ type: "icon", width: 9, height: 9 }, text("Georgia, serif")] },
+      { type: "text", text: "Ab", width: 20, height: 10, font: { family: "Lato" } },
+    ];
+    const others = ["/items/1/label/font/family", "/items/3/label/parts/1/font/family"];
+    expect(warnings("Inter", labels)).toEqual(["/defaults/font/family", ...others]);
+    expect(warnings("Inter", labels, inter)).toEqual(others);
   });
 
   it("a_line_feed_breaks_the_line_of_a_part", () => {
