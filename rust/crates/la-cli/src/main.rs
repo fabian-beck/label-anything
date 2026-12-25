@@ -146,8 +146,9 @@ struct PlaceArgs {
     #[arg(long, value_parser = ["strict", "prefix"], help_heading = "Problem options")]
     omission: Option<String>,
 
-    /// CSV file with anchors, or `-` for stdin: one item per row, with x, y and label
-    /// columns; the other columns become attrs (numbers where they parse as numbers).
+    /// CSV file with anchors (UTF-8; commas, semicolons or tabs), or `-` for stdin: one item
+    /// per row, with x, y and label columns; the other columns become attrs (numbers where
+    /// they parse as numbers).
     #[arg(long, help_heading = "CSV input")]
     anchors: Option<String>,
     /// Column of the x coordinates.

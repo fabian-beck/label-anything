@@ -60,14 +60,18 @@ exit code 1
 `place --anchors file.csv` builds the problem from a CSV file with `x`, `y` and label
 columns; `-` reads stdin.
 
+* The file is UTF-8 text with a header line. Commas separate the fields, or semicolons or
+  tabs if the header line has no comma. A field that contains the separator needs double
+  quotes.
 * `--x-col`, `--y-col`, `--labels-col`, `--id-col` and `--priority-col` name the columns.
 * Other columns become `attrs`, as numbers where they parse as numbers.
 * Rows with an empty label become obstacles of class `points`.
-* Coordinates and priorities must be finite numbers. An empty priority cell leaves the
-  item without one.
+* Coordinates and priorities must be finite numbers, with a decimal point. An empty
+  priority cell leaves the item without one.
 * `--background` adds an SVG or raster file.
 
-Errors name the row and column.
+A row with more or fewer fields than the header, a quote that is not closed, and an id that
+is empty or given twice are errors. Errors name the row and column.
 
 ```sh
 --8<-- "examples/tutorials/cli/basics.sh:csv"

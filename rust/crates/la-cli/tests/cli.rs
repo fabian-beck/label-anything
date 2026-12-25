@@ -257,6 +257,10 @@ fn csv_from_stdin_with_byte_order_mark() {
             "row 2, column 'pop': 'big' is not a finite number",
         ),
         (
+            "x,y,label,pop\n1,2,\"A,1\n3,4,B,1\n",
+            "row 2: a quoted field is not closed, or text follows the closing quote",
+        ),
+        (
             "name,x,y,pop\n",
             "no column 'label' (columns: name, x, y, pop); choose one with --labels-col",
         ),

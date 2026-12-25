@@ -1,6 +1,7 @@
-//! Minimal CSV reader for `place --anchors` (RFC 4180 quoting, comma separator).
+//! Minimal CSV reader for `place --anchors` (RFC 4180 quoting).
 
 use serde_json::{json, Value};
+use std::collections::HashMap;
 
 pub struct CsvOpts {
     pub x_col: String,
@@ -11,39 +12,56 @@ pub struct CsvOpts {
 }
 
 /// Parse CSV text into rows of fields, each with the line number it starts on (1-based).
-/// A leading UTF-8 byte order mark is skipped; blank lines are not rows.
-pub fn parse(text: &str) -> Vec<(usize, Vec<String>)> {
+/// The separator is a comma, or the semicolon or tab of a header line without one. A leading
+/// UTF-8 byte order mark is skipped; blank lines are not rows.
+///
+/// A quoted field that is not closed is an error: it would take rows with it, up to the next
+/// quote in the file.
+fn parse(text: &str) -> Result<Vec<(usize, Vec<String>)>, String> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let header = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
+    let separator = [',', ';', '\t'].into_iter().find(|&c| header.contains(c));
     let mut rows = Vec::new();
     let mut row = Vec::new();
     let mut field = String::new();
-    let mut quoted = false;
+    // the line where the open quoted field starts
+    let mut quoted = None;
     let (mut line, mut start) = (1, 1);
     let mut chars = text.chars().peekable();
+    let unclosed = |line| {
+        format!("row {line}: a quoted field is not closed, or text follows the closing quote")
+    };
     while let Some(c) = chars.next() {
         if c == '\n' {
             line += 1;
         }
-        if quoted {
-            if c == '"' {
-                if chars.peek() == Some(&'"') {
+        if let Some(opened) = quoted {
+            if c != '"' {
+                field.push(c);
+                continue;
+            }
+            match chars.peek() {
+                Some('"') => {
                     field.push('"');
                     chars.next();
-                } else {
-                    quoted = false;
                 }
-            } else {
-                field.push(c);
+                Some(&n) if !n.is_whitespace() && Some(n) != separator => {
+                    return Err(unclosed(opened));
+                }
+                _ => quoted = None,
             }
             continue;
         }
         match c {
-            '"' if field.is_empty() => quoted = true,
-            ',' => row.push(std::mem::take(&mut field)),
+            '"' if field.trim().is_empty() => {
+                field.clear();
+                quoted = Some(line);
+            }
+            c if Some(c) == separator => row.push(std::mem::take(&mut field)),
             '\r' => {}
             '\n' => {
                 row.push(std::mem::take(&mut field));
-                if !(row.len() == 1 && row[0].is_empty()) {
+                if !(row.len() == 1 && row[0].trim().is_empty()) {
                     rows.push((start, std::mem::take(&mut row)));
                 } else {
                     row.clear();
@@ -53,22 +71,33 @@ pub fn parse(text: &str) -> Vec<(usize, Vec<String>)> {
             c => field.push(c),
         }
     }
-    if !field.is_empty() || !row.is_empty() {
+    if let Some(opened) = quoted {
+        return Err(unclosed(opened));
+    }
+    if !field.trim().is_empty() || !row.is_empty() {
         row.push(field);
         rows.push((start, row));
     }
-    rows
+    Ok(rows)
 }
 
 /// Build a problem from the text of a CSV of anchors (`name` names it in messages). Other
 /// columns become `attrs` (numbers where they parse as finite numbers, else strings). Rows
 /// with an empty label are not labeled: their points become the obstacle class `points`.
 /// Errors name the CSV row and column.
+///
+/// Rows have as many fields as the header, but for empty ones at the end: a separator in a
+/// label without quotes would otherwise cut the label and move what follows by a column.
 pub fn problem_from_csv(text: &str, name: &str, o: &CsvOpts) -> Result<Value, String> {
-    let rows = parse(text);
+    let rows = parse(text).map_err(|e| format!("{name}: {e}"))?;
     let Some(((_, header), data)) = rows.split_first() else {
         return Err(format!("{name}: empty CSV"));
     };
+    let used = |row: &[String]| {
+        let last = row.iter().rposition(|f| !f.trim().is_empty());
+        last.map_or(0, |i| i + 1)
+    };
+    let columns = used(header);
     let col = |c: &str, flag: &str| {
         header.iter().position(|h| h.trim() == c).ok_or_else(|| {
             let names: Vec<&str> = header.iter().map(|h| h.trim()).collect();
@@ -94,16 +123,25 @@ pub fn problem_from_csv(text: &str, name: &str, o: &CsvOpts) -> Result<Value, St
     let finite = |s: &str| s.parse::<f64>().ok().filter(|v| v.is_finite());
     let mut items = Vec::new();
     let mut unlabeled = Vec::new();
+    let mut ids: HashMap<&str, usize> = HashMap::new();
     for (r, (line, row)) in data.iter().enumerate() {
+        let fields = used(row).max(row.len().min(columns));
+        if fields != columns {
+            return Err(format!(
+                "{name}: row {line}: {fields} instead of {columns} fields{}",
+                if fields > columns {
+                    " (a field that contains the separator needs quotes)"
+                } else {
+                    ""
+                }
+            ));
+        }
         let get = |i: usize| row.get(i).map(|s| s.trim()).unwrap_or("");
+        let bad = |i: usize, what: String| {
+            format!("{name}: row {line}, column '{}': {what}", header[i].trim())
+        };
         let number = |i: usize| {
-            finite(get(i)).ok_or_else(|| {
-                format!(
-                    "{name}: row {line}, column '{}': '{}' is not a finite number",
-                    header[i].trim(),
-                    get(i)
-                )
-            })
+            finite(get(i)).ok_or_else(|| bad(i, format!("'{}' is not a finite number", get(i))))
         };
         let (x, y) = (number(xi)?, number(yi)?);
         if get(li).is_empty() {
@@ -122,8 +160,21 @@ pub fn problem_from_csv(text: &str, name: &str, o: &CsvOpts) -> Result<Value, St
                 attrs.insert(h.trim().to_string(), json!(v));
             }
         }
+        let id = match idi {
+            None => r.to_string(),
+            Some(i) => {
+                let id = get(i);
+                if id.is_empty() {
+                    return Err(bad(i, "a row with a label needs an id".into()));
+                }
+                if let Some(first) = ids.insert(id, *line) {
+                    return Err(bad(i, format!("'{id}' is the id of row {first}, too")));
+                }
+                id.to_string()
+            }
+        };
         let mut item = json!({
-            "id": idi.map(|i| get(i).to_string()).unwrap_or_else(|| r.to_string()),
+            "id": id,
             "anchor": {"type": "point", "x": x, "y": y},
             "label": {"type": "text", "text": get(li)},
             "attrs": attrs,
@@ -157,21 +208,25 @@ mod tests {
 
     #[test]
     fn quoting() {
-        let r = parse("a,b,c\n1,\"x, \"\"y\"\"\",3\n");
-        assert_eq!(
-            r,
-            vec![
-                (1, vec!["a".into(), "b".into(), "c".into()]),
-                (2, vec!["1".into(), "x, \"y\"".into(), "3".into()])
-            ]
-        );
+        let r = parse("a,b,c\n1,\"x, \"\"y\"\"\",3\n4, \"5\" ,6\" pipe\n").unwrap();
+        assert_eq!(r[0], (1, vec!["a".into(), "b".into(), "c".into()]));
+        assert_eq!(r[1], (2, vec!["1".into(), "x, \"y\"".into(), "3".into()]));
+        assert_eq!(r[2], (3, vec!["4".into(), "5 ".into(), "6\" pipe".into()]));
     }
 
     #[test]
     fn byte_order_mark_and_line_numbers() {
-        let r = parse("\u{feff}x,y\n\n1,\"a\nb\"\n3,4");
+        let r = parse("\u{feff}x,y\n  \n1,\"a\nb\"\n3,4").unwrap();
         assert_eq!(r[0].1, vec!["x", "y"]);
         assert_eq!((r[1].0, r[2].0), (3, 5));
+    }
+
+    #[test]
+    fn semicolons_and_tabs() {
+        for csv in ["x;y;label\n1;2;A, B\n", "x\ty\tlabel\n1\t2\tA, B\n"] {
+            assert_eq!(parse(csv).unwrap()[1].1, vec!["1", "2", "A, B"]);
+        }
+        assert_eq!(parse("x,y;z\n").unwrap()[0].1, vec!["x", "y;z"]);
     }
 
     #[test]
@@ -193,6 +248,41 @@ mod tests {
             bad("name,x,y,pop\n"),
             "t.csv: no column 'label' (columns: name, x, y, pop); choose one with --labels-col"
         );
+    }
+
+    #[test]
+    fn damaged_rows_are_errors() {
+        let mut o = opts();
+        o.priority_col = None;
+        o.id_col = Some("id".into());
+        let header = "id,x,y,label,\n";
+        let build = |rows: &str| problem_from_csv(&format!("{header}{rows}"), "t.csv", &o);
+        // empty fields at the end are fine
+        assert!(build("a,1,2,A\nb,1,2,B,\nc,1,2,C,,\n").is_ok());
+        let open = "a quoted field is not closed, or text follows the closing quote";
+        for (rows, error) in [
+            ("a,1,2,\"A\nb,1,2,B\n", format!("row 2: {open}")),
+            (
+                "a,1,2,A\nb,1,2,\"B\nc,1,2,\"C\"\n",
+                format!("row 3: {open}"),
+            ),
+            (
+                "a,1,2,Washington, D.C.\n",
+                "row 2: 5 instead of 4 fields (a field that contains the separator needs quotes)"
+                    .into(),
+            ),
+            ("a,1,2\n", "row 2: 3 instead of 4 fields".into()),
+            (
+                "a,1,2,A\n\na,3,4,B\n",
+                "row 4, column 'id': 'a' is the id of row 2, too".into(),
+            ),
+            (
+                "a,1,2,A\n ,3,4,B\n",
+                "row 3, column 'id': a row with a label needs an id".into(),
+            ),
+        ] {
+            assert_eq!(build(rows).unwrap_err(), format!("t.csv: {error}"));
+        }
     }
 
     #[test]
