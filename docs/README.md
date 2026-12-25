@@ -62,6 +62,9 @@ python3 examples/showcase/make_showcase.py --cli rust/target/release/label-anyth
 * Code on a page runs as pasted: the first block has the imports and reads the data, and a
   later one continues it. Where that is not so, the page says what is missing and links the
   complete program.
+* The figure scripts need the packages of `bench/requirements.txt`. The two figures of the
+  matplotlib helper are made only with `--python`, a Python that has `label_anything` and
+  `label_anything_extras` with matplotlib.
 * `examples/tutorials/data/make_data.py` writes the tutorial data; CI checks that the
   committed files are current (`--check`).
 * The defaults, presets, expression grammar and API definitions are included from their
