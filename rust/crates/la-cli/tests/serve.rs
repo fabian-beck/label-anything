@@ -303,6 +303,7 @@ fn problems_read_files_only_where_allowed() {
 mod busy {
     use super::*;
     use std::fs::{File, OpenOptions};
+    use std::net::Shutdown;
     use std::path::PathBuf;
 
     struct Pipe(PathBuf);
@@ -355,7 +356,8 @@ mod busy {
         let mut gone = server.connect();
         gone.send(&second.request());
         assert_eq!(server.ask(HEALTH).status, 200);
-        drop(gone);
+        gone.0.get_ref().shutdown(Shutdown::Write).unwrap();
+        assert!(gone.is_closed());
         let mut waiting = server.connect();
         waiting.send(&post("/place", &problem().to_string()));
         assert_eq!(server.ask(HEALTH).status, 200);
