@@ -137,7 +137,11 @@ function inlineStyle(
   const given = (p: string) => !["", "none"].includes(cs.getPropertyValue(p));
   if (["translate", "rotate", "scale"].some(given) || (given("transform") && !a.hasAttribute("transform"))) {
     const t = transformFrom(a.parentElement, a);
-    if (t) b.setAttribute("transform", t);
+    if (t) {
+      b.setAttribute("transform", t);
+      // (what the element's own style says of it is in the matrix)
+      for (const p of ["transform", "transform-origin", "transform-box", "translate", "rotate", "scale"]) (b as SVGElement).style.removeProperty(p);
+    }
   }
   return mine;
 }

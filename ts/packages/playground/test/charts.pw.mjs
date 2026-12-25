@@ -9,9 +9,9 @@ const PAGE = `
   import { create, select } from "d3-selection";
   import { labelSelection } from "@label-anything/extras/d3";
   /** A scatterplot of the names, labeled: the <svg> and the result. */
-  const scatterplot = (names, options) => {
+  const scatterplot = (names, { style, ...options } = {}) => {
     const svg = select(document.body).append("svg").attr("class", "chart").attr("width", 500).attr("height", 300);
-    const dots = svg.selectAll("circle").data(names).join("circle").attr("cx", (_, i) => 60 + 130 * (i % 4)).attr("cy", (_, i) => 40 + 60 * Math.floor(i / 4)).attr("r", 4);
+    const dots = svg.selectAll("circle").data(names).join("circle").attr("cx", (_, i) => 60 + 130 * (i % 4)).attr("cy", (_, i) => 40 + 60 * Math.floor(i / 4)).attr("r", 4).attr("style", style);
     return { svg: svg.node(), result: labelSelection(dots, (d) => d, { font: { family: "Arial", size: 12 }, ...options }) };
   };
   /** The labels of which a line leaves the box it was given. */
@@ -84,6 +84,17 @@ test("labels are beside dots that the page's CSS moves or sizes", async ({ page 
     circle:nth-of-type(4) { r: 20px }`);
   const gaps = await page.evaluate(() => globalThis.t.gaps(globalThis.t.scatterplot(["Rome", "Oslo", "Bern", "Lima"]).svg));
   expect(gaps).toHaveLength(4);
+  expect(Math.min(...gaps)).toBeGreaterThan(0);
+  expect(Math.max(...gaps)).toBeLessThan(6);
+});
+
+test("labels are beside dots that move by a style of their own", async ({ page }) => {
+  await open(page);
+  const gaps = await page.evaluate(() => {
+    const style = "transform-box: fill-box; transform-origin: center; transform: scale(2)";
+    return globalThis.t.gaps(globalThis.t.scatterplot(["Rome", "Oslo", "Bern"], { style }).svg);
+  });
+  expect(gaps).toHaveLength(3);
   expect(Math.min(...gaps)).toBeGreaterThan(0);
   expect(Math.max(...gaps)).toBeLessThan(6);
 });
