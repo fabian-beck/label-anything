@@ -300,14 +300,21 @@ export class Occupancy {
     const cell = this.cell;
     for (let row = r0; row < r1; row++) {
       const y = this.oy + (row + 0.5) * cell;
-      for (let c = c0; c < c1; c++) {
+      let c = c0;
+      while (c < c1) {
         const x = this.ox + (c + 0.5) * cell;
-        if (s.signedDistanceXY(x, y) < -OCC_MARGIN) {
-          const k = row * this.cols + c;
-          const v = this.count[k]!;
-          this.count[k] = v < 65535 ? v + 1 : v;
-          this.bits[row * this.words + (c >>> 5)] |= 1 << (c & 31);
+        // the next centers up to the shape's boundary are like this one
+        const clear = s.clearToXY(x, y, bb.x1, 2 * OCC_MARGIN) - x;
+        const end = Math.min(c1, c + 1 + Math.floor(clear * this.invCell));
+        if (s.containsByXY(x, y, OCC_MARGIN)) {
+          for (; c < end; c++) {
+            const k = row * this.cols + c;
+            const v = this.count[k]!;
+            this.count[k] = v < 65535 ? v + 1 : v;
+            this.bits[row * this.words + (c >>> 5)] |= 1 << (c & 31);
+          }
         }
+        c = end;
       }
     }
   }

@@ -40,9 +40,9 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   it can; clusters with room between them, as in a map of films, keep the rule.
 - Priority and omission: explicit priorities, attribute expressions, outlierness, tiers
   and per-category coverage decide which labels are left out; the result gives the reason
-  for every omitted label, and the classes that blocked it (`blocking` was often empty for a
-  label with no feasible place, such as that of a point outside the canvas). Font classes
-  set important labels larger or bold.
+  for every omitted label and, with `"include": ["explanations"]` in `output`, the classes
+  and the labels in its way (`blocking`, `blocked_by`). Font classes set important labels
+  larger or bold.
 - Labels of areas go where they have room inside the polygon, at places spread over the
   part they fit in, and are turned along a slanted area where an upright label has less
   room (`placement.rotation`, 45° at most by default; the placement then has a
@@ -180,7 +180,7 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   GeoJSON. The matplotlib helper returns the artists of each item (`by_id`), and with
   `background="svg"` it tells the dots of a bubble chart from other ink.
 - JavaScript and TypeScript: `@label-anything/core` (pure TypeScript, the same placements
-  as the Rust engine; `/lean` without the bundled fonts, SVG and rasters is half the size),
+  as the Rust engine; `/lean` without the bundled fonts, SVG and rasters is 40 % smaller),
   `@label-anything/wasm` (the Rust engine as WebAssembly, without dependencies: it installs
   without the TypeScript engine), `@label-anything/cli`, and `@label-anything/extras` for d3, Observable Plot, Vega,
   Leaflet, MapLibre, Cytoscape, sigma and Web Workers. The Leaflet, MapLibre and sigma

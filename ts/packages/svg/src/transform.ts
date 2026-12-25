@@ -1,7 +1,7 @@
 // `transform` lists, `viewBox` and `preserveAspectRatio`. Mirrors transform.rs.
 
 import { type Affine, IDENTITY, affine, mul, rotate, scale, skewX, skewY, translate } from "./geom.js";
-import { scanNumber, skipCommaWsp, skipWsp } from "./num.js";
+import { SCAN, scanNumber, skipCommaWsp, skipWsp } from "./num.js";
 
 function isAlpha(b: number): boolean {
   return (b >= 0x41 && b <= 0x5a) || (b >= 0x61 && b <= 0x7a);
@@ -20,11 +20,10 @@ export function parseTransform(s: string): Affine | null {
     i = skipWsp(s, i + 1);
     const args: number[] = [];
     while (i < s.length && s.charCodeAt(i) !== 0x29) {
-      const r = scanNumber(s, i);
-      if (r === null) return null;
-      if (args.length === 6) return null;
-      args.push(r[0]);
-      i = skipCommaWsp(s, r[1]);
+      const v = scanNumber(s, i);
+      if (Number.isNaN(v) || args.length === 6) return null;
+      args.push(v);
+      i = skipCommaWsp(s, SCAN.end);
     }
     if (i >= s.length) return null;
     i++;
@@ -53,10 +52,10 @@ export function parseViewBox(s: string): [number, number, number, number] | null
   const v = [0, 0, 0, 0] as [number, number, number, number];
   let i = skipWsp(s, 0);
   for (let k = 0; k < 4; k++) {
-    const r = scanNumber(s, i);
-    if (r === null) return null;
-    v[k] = r[0];
-    i = k < 3 ? skipCommaWsp(s, r[1]) : skipWsp(s, r[1]);
+    const x = scanNumber(s, i);
+    if (Number.isNaN(x)) return null;
+    v[k] = x;
+    i = k < 3 ? skipCommaWsp(s, SCAN.end) : skipWsp(s, SCAN.end);
   }
   if (i !== s.length || v[2] <= 0 || v[3] <= 0) return null;
   return v;

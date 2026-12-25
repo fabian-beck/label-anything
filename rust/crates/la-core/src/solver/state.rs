@@ -35,6 +35,27 @@ impl LowerMarks {
     }
 }
 
+/// Exact hard conflict between two candidates of different items; `sp`: the spacing
+/// rules between their leaders.
+pub fn pair_conflict(a: &Cand, b: &Cand, dy: &Dynamic, sp: Spacing) -> bool {
+    if dy.label_labels.is_hard() && a.label_overlaps_gap(b, sp.gap) {
+        return true;
+    }
+    if dy.leader_labels.is_hard() {
+        for l in &a.leaders {
+            if b.leader_hits(l, sp.gap) {
+                return true;
+            }
+        }
+        for l in &b.leaders {
+            if a.leader_hits(l, sp.gap) {
+                return true;
+            }
+        }
+    }
+    dy.leader_leaders.is_hard() && cand_leaders_conflict(a, b, sp)
+}
+
 /// No pending placement (`State::pend_at`).
 const NONE: u32 = u32::MAX;
 
@@ -466,6 +487,27 @@ impl State {
             && cand_leaders_conflict(c, p, self.spacing(c.item as usize, j))
     }
 
+    /// Whether an upright label of item `i` with the box `r` comes too close to a placed one:
+    /// then no candidate has to be built to find that it is not free ([`State::is_free`]).
+    /// (Labels that keep no gap may overlap with their boxes, so that this tells nothing
+    /// about them.)
+    pub fn box_taken(&mut self, i: usize, r: &Rect, cands: &[Cand], dy: &Dynamic) -> bool {
+        if !dy.label_labels.is_hard() {
+            return false;
+        }
+        self.label_ix
+            .query(&r.inflate(self.margin_max), &mut self.buf);
+        self.buf.iter().any(|&j| {
+            let j = j as usize;
+            let Some(pid) = self.placed[j].filter(|_| j != i) else {
+                return false;
+            };
+            let p = &cands[pid as usize];
+            let gap = maxf(self.margin[i], self.margin[j]);
+            p.turn.is_none() && gap > EPS && r.dist_rect(&p.rect) < gap - EPS
+        })
+    }
+
     /// Whether candidate `c` conflicts with nothing placed (except `skip`); stops at the
     /// first conflict.
     pub fn is_free(&mut self, c: &Cand, cands: &[Cand], obs: &Obstacles, skip: usize) -> bool {
@@ -529,6 +571,25 @@ impl State {
             return hit.first().map(|&j| j as usize);
         }
         None
+    }
+
+    /// Whether a rectangular label of item `i` in the box `r` conflicts with a placed one of
+    /// key ≤ `key`, when labels may not overlap: a quick part of [`State::first_conflict`]
+    /// for a box without a candidate yet.
+    pub fn label_in_way(&self, r: &Rect, i: usize, key: usize, cands: &[Cand]) -> bool {
+        self.label_ix.any(&r.inflate(self.margin_max), |j, b| {
+            let j = j as usize;
+            let Some(pid) = self.placed[j].filter(|_| self.keys[j] <= key && j != i) else {
+                return false;
+            };
+            let gap = maxf(self.margin[i], self.margin[j]);
+            cands[pid as usize].lshape.is_none()
+                && if gap > EPS {
+                    r.dist_rect(b) < gap - EPS
+                } else {
+                    r.overlaps(b)
+                }
+        })
     }
 
     /// Soft costs of `c` against placed labels and leaders: where `labels` is soft for

@@ -5,7 +5,7 @@ import { parseColorAlpha, parsePaint } from "../src/color.js";
 import { parseDeclarations, parseStylesheet } from "../src/css.js";
 import { Flattener, arcSegments, MAX_CURVE_SEGMENTS } from "../src/flatten.js";
 import { type Affine, IDENTITY, affine, apply } from "../src/geom.js";
-import { parseFirstLength, parseLength, parseNumberList, resolveLength, scanNumber } from "../src/num.js";
+import { SCAN, parseFirstLength, parseLength, parseNumberList, resolveLength, scanNumber } from "../src/num.js";
 import { parsePath } from "../src/path.js";
 import { parseSelectorList } from "../src/selector.js";
 import { type Computed, type Specified, applyDecl, compute, firstFamily, initialStyle } from "../src/style.js";
@@ -14,18 +14,37 @@ import type { Point } from "../src/types.js";
 
 describe("numbers and lengths", () => {
   it("scans SVG numbers", () => {
-    expect(scanNumber("1.5.5", 0)).toEqual([1.5, 3]);
-    expect(scanNumber("1.5.5", 3)).toEqual([0.5, 5]);
-    expect(scanNumber("-1-2", 0)).toEqual([-1, 2]);
-    expect(scanNumber("1e5x", 0)).toEqual([1e5, 3]);
-    expect(scanNumber("1e", 0)).toEqual([1, 1]);
-    expect(scanNumber("1em", 0)).toEqual([1, 1]);
-    expect(scanNumber("+.5", 0)).toEqual([0.5, 3]);
-    expect(scanNumber("1.", 0)).toEqual([1, 2]);
-    expect(scanNumber("2E-1", 0)).toEqual([0.2, 4]);
-    for (const bad of [".", "-", "e5", "", "+e", "1e400"]) expect(scanNumber(bad, 0)).toBeNull();
+    const scan = (text: string, i: number): [number, number] | null => {
+      const v = scanNumber(text, i);
+      return Number.isNaN(v) ? null : [v, SCAN.end];
+    };
+    expect(scan("1.5.5", 0)).toEqual([1.5, 3]);
+    expect(scan("1.5.5", 3)).toEqual([0.5, 5]);
+    expect(scan("-1-2", 0)).toEqual([-1, 2]);
+    expect(scan("1e5x", 0)).toEqual([1e5, 3]);
+    expect(scan("1e", 0)).toEqual([1, 1]);
+    expect(scan("1em", 0)).toEqual([1, 1]);
+    expect(scan("+.5", 0)).toEqual([0.5, 3]);
+    expect(scan("1.", 0)).toEqual([1, 2]);
+    expect(scan("2E-1", 0)).toEqual([0.2, 4]);
+    for (const bad of [".", "-", "e5", "", "+e", "1e400"]) expect(scan(bad, 0)).toBeNull();
     expect(parseNumberList("1,2 3 , 4")).toEqual([1, 2, 3, 4]);
     expect(parseNumberList("1 2 x 3")).toEqual([1, 2]);
+  });
+
+  it("reads decimals as the nearest doubles", () => {
+    let x = 7;
+    const rnd = (): number => (x = (x * 48271) % 2147483647);
+    const texts = ["0", "-0", "+0.0", "9007199254740991", "9007199254740993", "0.000000000000000000000001", "1.7976931348623157e308"];
+    for (let k = 0; k < 20000; k++) {
+      let t = rnd() % 3 === 0 ? "-" : "";
+      for (let d = rnd() % 20; d > 0; d--) t += rnd() % 10;
+      if (rnd() % 4 > 0) t += ".";
+      for (let d = 1 + (rnd() % 25); d > 0; d--) t += rnd() % 10;
+      if (rnd() % 8 === 0) t += `e${(rnd() % 60) - 30}`;
+      texts.push(t);
+    }
+    for (const t of texts) if (!Object.is(scanNumber(t, 0), Number(t))) expect.fail(`${t}: ${scanNumber(t, 0)}`);
   });
 
   it("parses and resolves lengths", () => {

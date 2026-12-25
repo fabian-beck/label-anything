@@ -38,7 +38,8 @@ becomes a `FontMeasure` (`{ font, size }`) or a plain function.
   tests run with the same step budgets.
 * **Backends.** The bundled fonts, the SVG backend and the raster code reach the solve as
   arguments (`backends.ts`), so that the entry `@label-anything/core/lean` can leave them
-  out of a page; Rust has Cargo features for that.
+  out of a page; Rust has Cargo features for that. The bundled fonts have only the tables
+  that simple shaping reads (`tools/codegen.mjs`).
 * **`wrapMeasure`.** Rust picks the font measure when the host cannot measure text
   (`hasMeasureCallback()` is `false`) and shaping is `simple`, or `auto` for a text
   without complex scripts. TypeScript has no full shaping, so the first condition alone
@@ -46,9 +47,11 @@ becomes a `FontMeasure` (`{ font, size }`) or a plain function.
 * **Candidate filter before construction.** The port calls the same `keep` on the same
   boxes in the same order as Rust, but before it builds the candidate (`KeepFn`, box in
   `KEEP_BOX`), not after.
-* **Lazy obstacle structures.** The exact primitive list and index and the item-mark
-  coverages (`itemsSat`, per-item `own`) are built on first use, from the same inputs in
-  the same order.
+* **Lazy obstacle structures.** An exact primitive carries its class (`Prim.cls`), so there
+  is no list of pairs. Their boxes are one flat array, built with the index on first use
+  from the same inputs in the same order (Rust does so with the primitive index and the
+  item-mark coverages, `items_sat` and per-item `own`). The index of the unlabeled points
+  is the same one when every primitive is such a point.
 * **Early-exit scans.** `State.firstConflict` walks `DynIndex.scanStart/scanNext`, which
   yield the ids of `query` in the same order, and stops at the first conflict.
   `Evaluator` walks the marks near a label the same way (`StaticIndex.scanStart/scanNext`
@@ -60,7 +63,14 @@ becomes a `FontMeasure` (`{ font, size }`) or a plain function.
   their bitset for small windows.
 * **Tables of sample masks.** Rust's generic `Sat::of_cells` is `Sat.fromCoverage` and
   `Sat.fromSamples`. `MaskRaster.span` sets its samples cell by cell: the same bits.
-* `Cand.bbox()` is cached; the measurer caches fonts; `FontBook.resolve` is memoized.
+* **Reused objects.** `State.spacing` fills one object, valid until its next call. The
+  local search lists the labels in the way of a place in one array (`Search.way`), marks
+  items by their number modulo 32, not 64, and keeps the areas of the changes as plain
+  numbers.
+* `Cand.bbox()` and `Leader.bbox()` are cached; the measurer caches fonts;
+  `FontBook.resolve` is memoized.
+* The validator finds the keywords of a schema (`Kw`) by the schema object
+  (`Interp.read`); Rust's `Schema` holds them.
 * **Solve traces** (`trace.ts`, [ADR project/solve-traces](../../../docs/adr/project/solve-traces.md))
   exist only here. The calls to the `Tracer` (in `solver/`, `solve.ts`) are guarded by a
   null check and only read the state; a port of a solver change keeps them at the

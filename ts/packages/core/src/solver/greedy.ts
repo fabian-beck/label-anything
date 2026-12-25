@@ -5,29 +5,12 @@
  * @module
  */
 
-import type { Cand } from "../candidates.js";
 import { envProgress } from "../env.js";
-import { type Spacing, candLeadersConflict } from "../leaders.js";
 import { cmpF64, minf } from "../math.js";
 import { Omission, stepName } from "../model/index.js";
-import { AvoidKind, type Dynamic } from "../obstacles.js";
-import { keepWithSets } from "../priority.js";
 import { IdList } from "../spatial.js";
-import { EXPLAIN_CANDIDATES, Reason, type Solve } from "./index.js";
-import { leadersHitLabel } from "./state.js";
-
-/**
- * Exact hard conflict between two candidates of different items; `sp`: the spacing rules
- * between their leaders.
- */
-export function pairConflict(a: Cand, b: Cand, dy: Dynamic, sp: Spacing): boolean {
-  if (dy.labelLabels.kind === AvoidKind.Hard && a.labelOverlapsGap(b, sp.gap)) return true;
-  if (dy.leaderLabels.kind === AvoidKind.Hard) {
-    if (leadersHitLabel(a, b, sp.gap)) return true;
-    if (leadersHitLabel(b, a, sp.gap)) return true;
-  }
-  return dy.leaderLeaders.kind === AvoidKind.Hard && candLeadersConflict(a, b, sp);
-}
+import { Reason, type Solve } from "./index.js";
+import { pairConflict } from "./state.js";
 
 /** Number of lookahead-evaluated cheapest candidates. */
 const LOOKAHEAD_TOP = 8;
@@ -127,9 +110,6 @@ class Greedy {
   /** Scratch of {@link lookahead}: the candidates each item would lose, and those items. */
   killed: Uint32Array;
   touched: number[] = [];
-  /** The `keep_with` set of each item, and the members of each set in total order. */
-  sets: Int32Array;
-  setMembers: number[][] = [];
   /** A label did not fit the label budget: with `prefix` omission no later one is placed. */
   capReached = false;
   /** Scratch of candidate index queries. */
@@ -142,7 +122,6 @@ class Greedy {
     this.live = new Int32Array(n);
     this.done = new Uint8Array(n);
     this.killed = new Uint32Array(n);
-    this.sets = new Int32Array(n).fill(-1);
   }
 }
 
@@ -157,14 +136,10 @@ export function run(s: Solve): void {
       s.reasons[i] = Reason.Grouped;
     }
   }
-  keepWithSets(s.model).forEach((set, si) => {
-    for (const i of set) g.sets[i] = si;
-    g.setMembers.push(set.slice().sort((a, b) => s.pri.prio[a]!.rank - s.pri.prio[b]!.rank));
-  });
   // in a window, the points beyond the working extent are marks only (spec §2.3; a member
   // of a `keep_with` set fails with its set)
   for (let i = 0; i < n; i++) {
-    if (s.model.isBeyond(i) && !g.done[i] && g.sets[i]! < 0) {
+    if (s.model.isBeyond(i) && !g.done[i] && s.pri.setOf[i]! < 0) {
       g.done[i] = 1;
       s.reasons[i] = Reason.Outside;
     }
@@ -215,9 +190,7 @@ export function run(s: Solve): void {
       // its mark (spec §9.2) — every member's, for a `keep_with` set
       if (s.trace !== null) s.trace.pick(i, g.live[i]!, "ordered");
       if (!processUnit(s, g, i, true)) {
-        const si = g.sets[i]!;
-        const unit = si >= 0 ? g.setMembers[si]! : [i];
-        if (!unit.every((m) => s.inPrefix(m))) cut = true;
+        if (!s.pri.unit(i).every((m) => s.inPrefix(m))) cut = true;
       }
     }
     return;
@@ -291,7 +264,7 @@ export function run(s: Solve): void {
 function keepWarm(s: Solve, g: Greedy, band: readonly number[]): void {
   for (const nudge of [false, true]) {
     for (const i of band) {
-      if (g.done[i] || g.sets[i]! >= 0 || s.model.frees(i)) continue;
+      if (g.done[i] || s.pri.setOf[i]! >= 0 || s.model.frees(i)) continue;
       let c: number | null;
       if (nudge) c = bestNudge(s, i);
       else {
@@ -326,7 +299,7 @@ function bandOrder(s: Solve): [number[], number] {
  */
 function pin(s: Solve, g: Greedy, items: readonly number[]): void {
   for (const i of items) {
-    if (g.done[i] || g.sets[i]! >= 0 || !s.model.pins(i)) continue;
+    if (g.done[i] || s.pri.setOf[i]! >= 0 || !s.model.pins(i)) continue;
     let c: number | null;
     const w = s.warmCand[i];
     if (w !== null && w !== undefined) {
@@ -367,7 +340,7 @@ function finishLevel0(s: Solve, g: Greedy, guard: number): void {
  * undecided.
  */
 function placeLevel0(s: Solve, g: Greedy, i: number): boolean {
-  if (g.sets[i]! >= 0) return false;
+  if (s.pri.setOf[i]! >= 0) return false;
   const c = bestLevel0(s, g, i);
   return c !== null && commitWithinBudget(s, g, i, c);
 }
@@ -413,9 +386,8 @@ function capMayHit(s: Solve, band: readonly number[]): boolean {
  * `ladder` an item that has no free level-0 candidate stays undecided.
  */
 function processUnit(s: Solve, g: Greedy, i: number, ladder: boolean): boolean {
-  const si = g.sets[i]!;
-  if (si < 0) return placeItem(s, g, i, ladder);
-  const members = g.setMembers[si]!;
+  if (s.pri.setOf[i]! < 0) return placeItem(s, g, i, ladder);
+  const members = s.pri.unit(i);
   const alive = g.alive.slice();
   const live = g.live.slice();
   for (let k = 0; k < members.length; k++) {
@@ -459,7 +431,7 @@ function placeItem(s: Solve, g: Greedy, i: number, ladder: boolean): boolean {
     if (choice !== null) return commitWithinBudget(s, g, i, choice);
   }
   g.done[i] = 1;
-  s.reasons[i] = explain(s, i);
+  s.reasons[i] = Reason.NoFeasibleCandidate;
   if (s.trace !== null) s.trace.omitted(i);
   return false;
 }
@@ -637,23 +609,3 @@ function bestFree(s: Solve, ids: readonly number[]): number | null {
   }
   return bestC < 0 ? null : bestC;
 }
-
-/**
- * Why item `i` could not be placed. Without a statically feasible candidate among its
- * kept ones, the candidates that the placed labels blocked while they were generated
- * decide (they were dropped then, spec §6.7): `omitted_by_priority` when one of them is
- * statically feasible (kept in `s.blockedFeasible[i]` for `blocked_by`).
- */
-export function explain(s: Solve, i: number): Reason {
-  // ladder candidates are evaluated lazily: one never evaluated is not known to be feasible
-  const anyStatic = s.byItem[i]!.some((c) => {
-    s.ensureEval(c);
-    const cd = s.cands[c]!;
-    return cd.feasible;
-  });
-  if (anyStatic) return Reason.OmittedByPriority;
-  const found = s.feasibleUnfiltered(i, EXPLAIN_CANDIDATES);
-  s.blockedFeasible[i] = found;
-  return found.length > 0 ? Reason.OmittedByPriority : Reason.NoFeasibleCandidate;
-}
-

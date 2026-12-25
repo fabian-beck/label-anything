@@ -8,6 +8,7 @@ Dates and times (``datetime``, ``date``, ``time``, pandas ``Timestamp``, NumPy
 
 from __future__ import annotations
 
+import copy
 import datetime as _dt
 import json
 import math
@@ -78,6 +79,20 @@ def plain(o: Any) -> Any:
     if isinstance(o, (list, tuple)):
         return [plain(v) for v in o]
     return plain(_default(o))
+
+
+_SCALARS = frozenset((str, float, int, bool, type(None)))
+
+
+def copied(o: Any) -> Any:
+    """A deep copy, several times faster than ``copy.deepcopy`` for the dicts, lists and
+    plain values that problems consist of."""
+    kind = type(o)
+    if kind is dict:
+        return {k: v if type(v) in _SCALARS else copied(v) for k, v in o.items()}
+    if kind is list:
+        return [v if type(v) in _SCALARS else copied(v) for v in o]
+    return o if kind in _SCALARS else copy.deepcopy(o)
 
 
 def pointer_token(k: Any) -> str:

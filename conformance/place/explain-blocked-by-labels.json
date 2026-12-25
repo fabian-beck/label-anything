@@ -6,6 +6,11 @@
       "width": 396,
       "height": 296
     },
+    "output": {
+      "include": [
+        "explanations"
+      ]
+    },
     "items": [
       {
         "id": "high",

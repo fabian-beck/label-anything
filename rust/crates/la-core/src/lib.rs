@@ -104,7 +104,7 @@ pub fn place_validated(
         errors: vec![Issue::new(e.pointer, &e.code, e.message)],
     })?;
     m.warnings.extend(warnings);
-    let owned_fonts = labels::user_fonts(&mut m, env).map_err(|(p, msg)| PlaceError {
+    let owned_fonts = labels::user_fonts(&mut m, problem, env).map_err(|(p, msg)| PlaceError {
         errors: vec![Issue::new(p, "invalid_value", msg)],
     })?;
     let fonts: &la_text::FontBook = match &owned_fonts {
@@ -122,7 +122,7 @@ pub fn place_validated(
         .iter()
         .map(|it| labels::base_variants(&measurer, it))
         .collect();
-    let pri = priority::compute(&m, &variants, env);
+    let pri = priority::compute(&m, problem, &variants, env);
     // font classes (spec §9.4): the priorities stay those of the nominal sizes
     m.font_class = priority::font_classes(&m, &pri);
     m.warnings.extend(missing);
@@ -223,6 +223,10 @@ pub fn place_validated(
     s.iterations = local.steps;
     if search {
         solver::align::align_pass(&mut s);
+        if !pri.sets.is_empty() {
+            // (the moves can leave a `keep_with` set without labels places that it did not have)
+            solver::repair::priority_repair(&mut s);
+        }
     }
     let strategy = if search { "local" } else { "greedy" };
     let t4 = env.now_ms();

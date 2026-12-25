@@ -7,7 +7,7 @@ use crate::labels::Variant;
 use crate::math::{clampf, maxf, minf};
 use crate::model::opts::RegionMode;
 use crate::model::{Item, Model};
-use crate::obstacles::{AvoidW, Obstacles, OwnMark, PointsRule};
+use crate::obstacles::{may_meet, AvoidW, Obstacles, OwnMark, PointsRule};
 
 /// The stroke width of leaders in the tests against obstacles (spec §7), px.
 pub const STROKE: f64 = 1.0;
@@ -33,7 +33,6 @@ pub struct Evaluator<'a> {
     pub obs: &'a Obstacles,
     pub env: &'a dyn Env,
     buf: Vec<u32>,
-    buf2: Vec<u32>,
     /// Per-region areas of a label box.
     split: Vec<(u32, f64)>,
     /// While [`Evaluator::eval_usable`] runs.
@@ -165,7 +164,6 @@ impl<'a> Evaluator<'a> {
             obs,
             env,
             buf: Vec::new(),
-            buf2: Vec::new(),
             split: Vec::new(),
             quick: false,
             lower: Vec::new(),
@@ -269,7 +267,7 @@ impl<'a> Evaluator<'a> {
                 if quick {
                     self.lower.push(j as u32);
                 } else {
-                    lower_cov += obs.own_covered(j, &r);
+                    lower_cov += obs.own_covered(&model.items, j, &r);
                 }
             }
             if !acc.feasible {
@@ -293,8 +291,8 @@ impl<'a> Evaluator<'a> {
                     }
                     OwnMark::Partial(f) => {
                         if c.label_overlaps_shape(sj) {
-                            let (g, s) = &obs.own[i];
-                            let frac = s.covered_area(g, &r) / maxf(sj.area(), 1e-9);
+                            let own = obs.own_covered(&model.items, i, &r);
+                            let frac = own / maxf(sj.area(), 1e-9);
                             if frac > f {
                                 acc.violate(Block::Items);
                             }
@@ -378,7 +376,7 @@ impl<'a> Evaluator<'a> {
             } else {
                 0.0
             };
-            if let Some(pc) = obs.point_nearer(item, &r, d_own, clear) {
+            if let Some(pc) = obs.point_nearer(model, item, &r, d_own, clear) {
                 acc.violate(Block::Class(pc as u16));
                 if acc.unusable(quick) {
                     return finish(c, acc);
@@ -387,10 +385,10 @@ impl<'a> Evaluator<'a> {
         }
         // (in the order of the query, as above)
         for &j in &self.lower {
-            lower_cov += obs.own_covered(j as usize, &r);
+            lower_cov += obs.own_covered(&model.items, j as usize, &r);
         }
         if let AvoidW::Soft(wt) = dy.label_items {
-            let cov = covered(c, |b| obs.other_items_covered(i, b));
+            let cov = covered(c, |b| obs.other_items_covered(&model.items, i, b));
             let cov = if lower_rule {
                 maxf(cov - lower_cov, 0.0)
             } else {
@@ -472,7 +470,6 @@ impl<'a> Evaluator<'a> {
             }
             _ => None,
         };
-        let mut hard_prims_checked = false;
         for (ci, cl) in obs.classes.iter().enumerate() {
             let Some(sat) = &cl.sat else { continue };
             match cl.label {
@@ -480,16 +477,12 @@ impl<'a> Evaluator<'a> {
                     let mut hit = false;
                     if cl.has_raster {
                         hit = c.boxes().iter().any(|b| sat.any(&obs.grid, b));
-                    } else if cl.has_prims {
-                        if !hard_prims_checked {
-                            self.buf2.clear();
-                            obs.prim_index.query(&r, &mut self.buf2);
-                            hard_prims_checked = true;
-                        }
-                        hit = self.buf2.iter().any(|&p| {
-                            let (pc, prim) = &obs.prims[p as usize];
-                            *pc == ci && c.boxes().iter().any(|b| prim.overlaps_rect(b))
-                        });
+                    } else if cl.has_prims && may_meet(&obs.grid, sat, &r) {
+                        let hits = |p: u32| {
+                            let (pc, prim) = obs.prim(model, p);
+                            pc == ci && c.boxes().iter().any(|b| prim.overlaps_rect(b))
+                        };
+                        hit = obs.prim_index(model).find(&r, hits).is_some();
                     }
                     if hit {
                         acc.violate(Block::Class(ci as u16));
@@ -710,13 +703,12 @@ impl<'a> Evaluator<'a> {
                 }
             }
         }
-        let segs: Vec<(P, P)> = l.segments().collect();
         let n_main = l.pts.len().saturating_sub(1);
         // a leader from the tip of an icon or from inside the mark leaves it on its first
         // segment
         let leaves =
             item.tip || (model.starts_inside(item) && l.member.unwrap_or(i as u32) == i as u32);
-        for (k, &(a, b)) in segs.iter().enumerate() {
+        for (k, (a, b)) in l.segments().enumerate() {
             // not through the own shape (skip a tiny start piece for tips/boundary starts)
             let a2 = if k == 0 {
                 a.lerp(b, minf(0.5 / maxf(a.dist(b), 1e-9), 0.5))
@@ -762,7 +754,7 @@ impl<'a> Evaluator<'a> {
                 continue;
             }
             let mut dmin = f64::INFINITY;
-            for &(a, b) in &segs {
+            for (a, b) in l.segments() {
                 dmin = minf(dmin, sj.dist_segment(a, b));
             }
             let pol = if dy.leader_lower != dy.leader_items && model.is_lower(i, j) {
@@ -800,28 +792,22 @@ impl<'a> Evaluator<'a> {
             }
         }
         // static classes
-        let mut prim_ids_loaded = false;
+        let near = l.bbox().inflate(hw + 1.0);
         for (ci, cl) in obs.classes.iter().enumerate() {
             let Some(sat) = &cl.sat else { continue };
             match cl.leader {
                 AvoidW::Hard => {
                     let mut hit = false;
                     if cl.has_raster {
-                        hit = segs.iter().any(|&(a, b)| obs.covered_len(sat, a, b) > 0.0);
-                    } else if cl.has_prims {
-                        if !prim_ids_loaded {
-                            self.buf2.clear();
-                            obs.prim_index
-                                .query(&l.bbox().inflate(hw + 1.0), &mut self.buf2);
-                            prim_ids_loaded = true;
-                        }
-                        hit = self.buf2.iter().any(|&p| {
-                            let (pc, prim) = &obs.prims[p as usize];
-                            *pc == ci
-                                && segs
-                                    .iter()
-                                    .any(|&(a, b)| prim.dist_segment(a, b) < hw - EPS)
-                        });
+                        hit = l.segments().any(|(a, b)| obs.covered_len(sat, a, b) > 0.0);
+                    } else if cl.has_prims && may_meet(&obs.grid, sat, &near) {
+                        let hits = |p: u32| {
+                            let (pc, prim) = obs.prim(model, p);
+                            pc == ci
+                                && l.segments()
+                                    .any(|(a, b)| prim.dist_segment(a, b) < hw - EPS)
+                        };
+                        hit = obs.prim_index(model).find(&near, hits).is_some();
                     }
                     if hit {
                         acc.violate(Block::Class(ci as u16));
@@ -831,7 +817,7 @@ impl<'a> Evaluator<'a> {
                     }
                 }
                 AvoidW::Soft(wt) => {
-                    let cov: f64 = segs.iter().map(|&(a, b)| obs.covered_len(sat, a, b)).sum();
+                    let cov: f64 = l.segments().map(|(a, b)| obs.covered_len(sat, a, b)).sum();
                     acc.add_named("leader:", &cl.name, wt * cov / em);
                 }
                 AvoidW::Ignore => {}

@@ -6,7 +6,7 @@
  * @module
  */
 
-import { EPS, P, Rect, bboxOf, distSegRect, segOverlapsConvex, segOverlapsRect } from "./geom/index.js";
+import { EPS, P, Rect, bboxOf, distSegRect, segOverlapsConvexXY, segOverlapsRect } from "./geom/index.js";
 import { RoundRectShape, Shape, shapesOverlap } from "./geom/shape.js";
 import type { Variant } from "./labels.js";
 import { ceilFast, clampf, minf } from "./math.js";
@@ -103,9 +103,16 @@ export class Leader {
     return out;
   }
 
+  /** Cache of {@link bbox} (computed on first use, once the underline is set). */
+  private bb: Rect | null = null;
+
   bbox(): Rect {
-    let r = bboxOf(this.pts);
-    if (this.underline !== null) r = r.addPoint(this.underline[0]).addPoint(this.underline[1]);
+    let r = this.bb;
+    if (r === null) {
+      r = bboxOf(this.pts);
+      if (this.underline !== null) r = r.addPoint(this.underline[0]).addPoint(this.underline[1]);
+      this.bb = r;
+    }
     return r;
   }
 }
@@ -237,6 +244,21 @@ export class Cand {
   /** Cache of {@link bbox} (computed on first use, once the leaders are complete). */
   private bb: Rect | null = null;
 
+  /** Whether two candidates of an item are the same place for the same label. */
+  samePlace(o: Cand): boolean {
+    if (this.variant !== o.variant || !this.rect.eq(o.rect) || this.kind !== o.kind || this.side !== o.side || this.rank !== o.rank) return false;
+    const [t, u] = [this.turn, o.turn];
+    if (t !== u && (t === null || u === null || t.angle !== u.angle || !t.upright.eq(u.upright))) return false;
+    if (this.leaders.length !== o.leaders.length) return false;
+    for (let k = 0; k < this.leaders.length; k++) {
+      const a = this.leaders[k]!;
+      const b = o.leaders[k]!;
+      if (a.member !== b.member || a.stub !== b.stub || a.pts.length !== b.pts.length) return false;
+      for (let i = 0; i < a.pts.length; i++) if (!a.pts[i]!.eq(b.pts[i]!)) return false;
+    }
+    return true;
+  }
+
   /** The label has a stub (spec §6.9). */
   hasStub(): boolean {
     return this.leaders.length > 0 && this.leaders[0]!.stub;
@@ -320,11 +342,11 @@ export class Cand {
     if (this.turn === null) {
       const ink = this.ink;
       if (ink !== null && !(l.stub && gap > EPS)) {
-        const o = new P(this.rect.x0, this.rect.y0);
+        const r = this.rect;
         for (let k = 0; k < l.segCount(); k++) {
           const a = l.segA(k);
           const b = l.segB(k);
-          if (segOverlapsRect(a, b, this.rect) && segOverlapsConvex(a.sub(o), b.sub(o), ink)) return true;
+          if (segOverlapsRect(a, b, r) && segOverlapsConvexXY(a.x - r.x0, a.y - r.y0, b.x - r.x0, b.y - r.y0, ink)) return true;
         }
         return false;
       }

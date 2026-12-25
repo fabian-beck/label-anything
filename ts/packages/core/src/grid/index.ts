@@ -59,14 +59,18 @@ export class GridSpec {
     return new P(this.ox + (col + 0.5) * this.cell, this.oy + (row + 0.5) * this.cell);
   }
 
+  /** Cache of {@link extent}. */
+  private ext: Rect | null = null;
+
   /** The extent covered by the grid. */
   extent(): Rect {
-    return new Rect(this.ox, this.oy, this.ox + this.cols * this.cell, this.oy + this.rows * this.cell);
+    this.ext ??= new Rect(this.ox, this.oy, this.ox + this.cols * this.cell, this.oy + this.rows * this.cell);
+    return this.ext;
   }
 
   /** Integer cell range `[c0, c1) × [r0, r1)` of cells touched by `r`, clamped. */
   cellRange(r: Rect): [number, number, number, number] {
-    cellRangeInto(this, r);
+    cellRangeInto(this, r.x0, r.y0, r.x1, r.y1);
     return [RANGE[0]!, RANGE[1]!, RANGE[2]!, RANGE[3]!];
   }
 }
@@ -74,12 +78,12 @@ export class GridSpec {
 /** Output of {@link cellRangeInto}: `[c0, c1, r0, r1]`. */
 const RANGE = new Float64Array(4);
 
-/** `g.cellRange(r)` into {@link RANGE} without allocating. */
-function cellRangeInto(g: GridSpec, r: Rect): void {
-  const u0 = (r.x0 - g.ox) / g.cell;
-  const v0 = (r.y0 - g.oy) / g.cell;
-  const u1 = (r.x1 - g.ox) / g.cell;
-  const v1 = (r.y1 - g.oy) / g.cell;
+/** `g.cellRange` of the box with the given sides into {@link RANGE} without allocating. */
+function cellRangeInto(g: GridSpec, x0: number, y0: number, x1: number, y1: number): void {
+  const u0 = (x0 - g.ox) / g.cell;
+  const v0 = (y0 - g.oy) / g.cell;
+  const u1 = (x1 - g.ox) / g.cell;
+  const v1 = (y1 - g.oy) / g.cell;
   const c0 = clampFloor(u0, g.cols);
   const r0 = clampFloor(v0, g.rows);
   const c1 = clampCeil(u1, g.cols);
@@ -136,16 +140,14 @@ export class Sat {
       const src = r * cols;
       const prev = r * w;
       const cur = (r + 1) * w;
-      // an empty row repeats the sums of the row above
+      // the empty start of a row repeats the sums of the row above
       let c = 0;
       while (c < cols && cov[src + c] === 0) c++;
-      if (c === cols) {
-        data.copyWithin(cur + 1, prev + 1, prev + w);
-        continue;
-      }
+      if (nonempty) data.copyWithin(cur + 1, prev + 1, prev + c + 1);
+      if (c === cols) continue;
       nonempty = true;
       let rowSum = 0;
-      for (c = 0; c < cols; c++) {
+      for (; c < cols; c++) {
         rowSum = (rowSum + cov[src + c]!) >>> 0;
         data[cur + c + 1] = (data[prev + c + 1]! + rowSum) >>> 0;
       }
@@ -167,16 +169,14 @@ export class Sat {
       const src = r * cols;
       const prev = r * w;
       const cur = (r + 1) * w;
-      // an empty row repeats the sums of the row above
+      // the empty start of a row repeats the sums of the row above
       let c = 0;
       while (c < cols && mask[src + c] === 0) c++;
-      if (c === cols) {
-        data.copyWithin(cur + 1, prev + 1, prev + w);
-        continue;
-      }
+      if (nonempty) data.copyWithin(cur + 1, prev + 1, prev + c + 1);
+      if (c === cols) continue;
       nonempty = true;
       let rowSum = 0;
-      for (c = 0; c < cols; c++) {
+      for (; c < cols; c++) {
         const m = mask[src + c]!;
         if (m !== 0) {
           // popcount of the 16 sample bits
@@ -245,8 +245,13 @@ export class Sat {
 
   /** Whether `rect` overlaps any non-zero cell (with positive overlap area). */
   any(g: GridSpec, rect: Rect): boolean {
+    return this.anyXY(g, rect.x0, rect.y0, rect.x1, rect.y1);
+  }
+
+  /** {@link any} on the sides of the box. */
+  anyXY(g: GridSpec, x0: number, y0: number, x1: number, y1: number): boolean {
     if (!this.nonempty) return false;
-    cellRangeInto(g, rect);
+    cellRangeInto(g, x0, y0, x1, y1);
     const c0 = RANGE[0]!;
     const c1 = RANGE[1]!;
     const r0 = RANGE[2]!;

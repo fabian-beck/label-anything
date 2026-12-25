@@ -25,6 +25,9 @@ Spec §10.1:
 - **`pin: false`** on a label, as one on a leader after a zoom: it takes its cheapest place,
   its old one among them, instead of its old one first. A pinned solve has no local search
   that would find it a better place later.
+- **No other candidates for a label sure to be pinned**, one whose box no other pinned label
+  can be in the way of. With `pin: true` nothing would use them, and most labels of a panned
+  map are sure: half the time of such a solve went into their candidates.
 - **The map helpers** pin after a pan and yield after a zoom by default.
 - **The playground's maps have zoom levels**, a factor √2 apart. While a map is zoomed it is
   solved at these scales only: zooming in at each of them in turn with `pin: true` from the

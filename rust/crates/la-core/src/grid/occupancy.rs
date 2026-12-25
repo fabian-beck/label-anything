@@ -1,7 +1,7 @@
 //! Occupancy grids for quick, exact rejection of label boxes (placed labels, item marks).
 
 use crate::geom::shape::Shape;
-use crate::geom::{Rect, EPS};
+use crate::geom::{Rect, EPS, P};
 use crate::math::maxf;
 
 /// Margin of the quick rejection test (2 × `EPS`, so that a hit implies an overlap in
@@ -222,13 +222,20 @@ impl Occupancy {
         let cell = self.cell;
         for row in r0..r1 {
             let y = self.oy + (row as f64 + 0.5) * cell;
-            for c in c0..c1 {
-                let x = self.ox + (c as f64 + 0.5) * cell;
-                if s.signed_distance(crate::geom::P::new(x, y)) < -OCC_MARGIN {
-                    let v = &mut self.count[row * self.cols + c];
-                    *v = v.saturating_add(1);
-                    self.bits[row * self.words + c / 64] |= 1u64 << (c % 64);
+            let mut c = c0;
+            while c < c1 {
+                let p = P::new(self.ox + (c as f64 + 0.5) * cell, y);
+                // the next centers up to the shape's boundary are like this one
+                let clear = s.clear_to(p, bb.x1, 2.0 * OCC_MARGIN) - p.x;
+                let end = c1.min(c + 1 + (clear * self.inv_cell) as usize);
+                if s.contains_by(p, OCC_MARGIN) {
+                    for c in c..end {
+                        let v = &mut self.count[row * self.cols + c];
+                        *v = v.saturating_add(1);
+                        self.bits[row * self.words + c / 64] |= 1u64 << (c % 64);
+                    }
                 }
+                c = end;
             }
         }
     }
@@ -273,6 +280,45 @@ mod tests {
             occ.mark(&r, false);
         }
         assert!(occ.is_empty() && occ.count.iter().all(|&v| v == 0));
+    }
+
+    /// A shape marks the cells whose centers lie in it, also where its edges run through
+    /// centers or along them.
+    #[test]
+    fn a_shape_marks_the_centers_inside() {
+        let mut rng = Pcg32::new(5);
+        let mut marked = 0;
+        for t in 0..200 {
+            let mut at = |size: f64| {
+                let v = rng.next_f64() * size;
+                if t % 2 == 0 {
+                    v
+                } else {
+                    v.floor()
+                }
+            };
+            let c = P::new(at(120.0), at(90.0));
+            let shape = if t % 3 == 0 {
+                Shape::ellipse(c, 1.0 + at(40.0), 1.0 + at(20.0), at(180.0))
+            } else {
+                let mut ring = |_| -> Vec<P> {
+                    let mut v = |_| P::new(at(130.0) - 5.0, at(100.0) - 5.0);
+                    (0..3 + t % 11).map(&mut v).collect()
+                };
+                let rings: Vec<_> = (0..1 + t % 2).map(&mut ring).collect();
+                Shape::polygon(rings, t % 4 == 1, c)
+            };
+            let mut occ = Occupancy::new(&Rect::new(0.0, 0.0, 120.0, 90.0));
+            occ.mark_shape(&shape);
+            for k in 0..occ.rows * occ.cols {
+                let center = |k: usize| (k as f64 + 0.5) * occ.cell;
+                let p = P::new(center(k % occ.cols), center(k / occ.cols));
+                let inside = shape.signed_distance(p) < -OCC_MARGIN;
+                assert_eq!(occ.count[k], u16::from(inside), "{t}: {p:?}");
+                marked += usize::from(inside);
+            }
+        }
+        assert!(marked > 40_000, "{marked}");
     }
 
     /// A frozen grid answers as the bitset does: with marks all over it, and with a few

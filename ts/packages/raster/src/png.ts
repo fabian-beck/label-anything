@@ -119,13 +119,14 @@ function outputBytesPerPixel(h: Header, hasTrns: boolean): number {
   }
 }
 
+/** The predictor of filter 4, without branches: hardly any would be predictable. */
 function paeth(a: number, b: number, c: number): number {
-  const p = a + b - c;
-  const pa = p > a ? p - a : a - p;
-  const pb = p > b ? p - b : b - p;
-  const pc = p > c ? p - c : c - p;
-  if (pa <= pb && pa <= pc) return a;
-  return pb <= pc ? b : c;
+  const pa = Math.abs(b - c);
+  const pb = Math.abs(a - c);
+  const pc = Math.abs(a + b - 2 * c);
+  // (the sign bit of a difference as a mask: b or c, and that or a)
+  const bc = b ^ ((b ^ c) & ((pc - pb) >> 31));
+  return a ^ ((a ^ bc) & (((pb - pa) | (pc - pa)) >> 31));
 }
 
 /** Reverses the filter of the row at `raw[start..start+n]` in place (`prior < 0`: none). */
@@ -142,19 +143,19 @@ function unfilter(raw: Uint8Array, ftype: number, start: number, n: number, prio
       return;
     case 3:
       if (prior >= 0) {
-        for (let i = start, j = prior; i < end; i++, j++) {
-          const left = i - start >= bpp ? raw[i - bpp]! : 0;
-          raw[i] = raw[i]! + ((left + raw[j]!) >> 1);
-        }
+        const first = Math.min(start + bpp, end);
+        for (let i = start, j = prior; i < first; i++, j++) raw[i] = raw[i]! + (raw[j]! >> 1);
+        for (let i = first, j = prior + bpp; i < end; i++, j++) raw[i] = raw[i]! + ((raw[i - bpp]! + raw[j]!) >> 1);
       } else {
         for (let i = start + bpp; i < end; i++) raw[i] = raw[i]! + (raw[i - bpp]! >> 1);
       }
       return;
     case 4:
       if (prior >= 0) {
-        for (let i = start, j = prior; i < end; i++, j++) {
-          const k = i - start >= bpp;
-          raw[i] = raw[i]! + paeth(k ? raw[i - bpp]! : 0, raw[j]!, k ? raw[j - bpp]! : 0);
+        const first = Math.min(start + bpp, end);
+        for (let i = start, j = prior; i < first; i++, j++) raw[i] = raw[i]! + raw[j]!;
+        for (let i = first, j = prior; i < end; i++, j++) {
+          raw[i] = raw[i]! + paeth(raw[i - bpp]!, raw[j + bpp]!, raw[j]!);
         }
       } else {
         for (let i = start + bpp; i < end; i++) raw[i] = raw[i]! + raw[i - bpp]!;
@@ -168,8 +169,8 @@ function unfilter(raw: Uint8Array, ftype: number, start: number, n: number, prio
 /** Per-image conversion state from unfiltered rows to RGBA8. */
 interface Converter {
   header: Header;
-  /** 256 × RGBA for palette images. */
-  palette: Uint8Array | null;
+  /** The 256 RGBA pixels of a palette image. */
+  palette: Uint32Array | null;
   /** Transparent grey sample (native depth, low byte below 16 bit), or −1. */
   trnsGray: number;
   /** Transparent RGB key, or null. */
@@ -177,20 +178,17 @@ interface Converter {
 }
 
 function makeConverter(h: Header, plte: Uint8Array | null, trns: Uint8Array | null): Converter {
-  let palette: Uint8Array | null = null;
+  let palette: Uint32Array | null = null;
   let trnsGray = -1;
   let trnsRgb: [number, number, number] | null = null;
   if (h.colorType === 3) {
     if (plte === null) corrupt("missing palette of an indexed image");
     const n = Math.floor(plte.length / 3);
-    palette = new Uint8Array(256 * 4);
-    for (let i = 0; i < 256; i++) palette[i * 4 + 3] = 255;
-    for (let i = 0; i < n; i++) {
-      palette[i * 4] = plte[i * 3]!;
-      palette[i * 4 + 1] = plte[i * 3 + 1]!;
-      palette[i * 4 + 2] = plte[i * 3 + 2]!;
-    }
-    if (trns !== null && trns.length <= n) for (let i = 0; i < trns.length; i++) palette[i * 4 + 3] = trns[i]!;
+    palette = new Uint32Array(256);
+    const rgba = new Uint8Array(palette.buffer);
+    for (let i = 0; i < 256; i++) rgba[i * 4 + 3] = 255;
+    for (let i = 0; i < n; i++) rgba.set(plte.subarray(i * 3, i * 3 + 3), i * 4);
+    if (trns !== null && trns.length <= n) for (let i = 0; i < trns.length; i++) rgba[i * 4 + 3] = trns[i]!;
   } else if (h.colorType === 0 && trns !== null) {
     if (h.bitDepth < 16) trnsGray = trns[1]!;
     else if (trns.length === 2) trnsGray = (trns[0]! << 8) | trns[1]!;
@@ -222,28 +220,31 @@ function to8(v: number): number {
 function convertRow(cv: Converter, raw: Uint8Array, p: number, count: number, out: Uint8Array, base: number, step: number): void {
   const { bitDepth: bd, colorType: ct } = cv.header;
   let o = base;
-  if (bd < 8) {
-    const mask = (1 << bd) - 1;
-    const ppb = 8 / bd;
-    if (ct === 3) {
-      const pal = cv.palette!;
-      for (let i = 0; i < count; i++, o += step) {
-        const v = (raw[p + ((i / ppb) | 0)]! >> (8 - bd - (i % ppb) * bd)) & mask;
-        out[o] = pal[v * 4]!;
-        out[o + 1] = pal[v * 4 + 1]!;
-        out[o + 2] = pal[v * 4 + 2]!;
-        out[o + 3] = pal[v * 4 + 3]!;
-      }
+  const mask = (1 << bd) - 1;
+  const ppb = 8 / bd;
+  if (ct === 3) {
+    const pal = cv.palette!;
+    const pixels = new Uint32Array(out.buffer);
+    o >>= 2;
+    step >>= 2;
+    if (bd === 8) {
+      for (let i = 0; i < count; i++, o += step) pixels[o] = pal[raw[p + i]!]!;
     } else {
-      const scale = (255 / mask) | 0;
       for (let i = 0; i < count; i++, o += step) {
-        const v = (raw[p + ((i / ppb) | 0)]! >> (8 - bd - (i % ppb) * bd)) & mask;
-        const g = v * scale;
-        out[o] = g;
-        out[o + 1] = g;
-        out[o + 2] = g;
-        out[o + 3] = v === cv.trnsGray ? 0 : 255;
+        pixels[o] = pal[(raw[p + ((i / ppb) | 0)]! >> (8 - bd - (i % ppb) * bd)) & mask]!;
       }
+    }
+    return;
+  }
+  if (bd < 8) {
+    const scale = (255 / mask) | 0;
+    for (let i = 0; i < count; i++, o += step) {
+      const v = (raw[p + ((i / ppb) | 0)]! >> (8 - bd - (i % ppb) * bd)) & mask;
+      const g = v * scale;
+      out[o] = g;
+      out[o + 1] = g;
+      out[o + 2] = g;
+      out[o + 3] = v === cv.trnsGray ? 0 : 255;
     }
     return;
   }
@@ -268,17 +269,6 @@ function convertRow(cv: Converter, raw: Uint8Array, p: number, count: number, ou
           out[o + 1] = g;
           out[o + 2] = b;
           out[o + 3] = key !== null && r === key[0] && g === key[1] && b === key[2] ? 0 : 255;
-        }
-        return;
-      }
-      case 3: {
-        const pal = cv.palette!;
-        for (let i = 0; i < count; i++, o += step) {
-          const v = raw[p + i]! * 4;
-          out[o] = pal[v]!;
-          out[o + 1] = pal[v + 1]!;
-          out[o + 2] = pal[v + 2]!;
-          out[o + 3] = pal[v + 3]!;
         }
         return;
       }

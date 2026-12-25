@@ -7,7 +7,7 @@ import json
 import os
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
-from typing import Any, Optional, Union
+from typing import Any, Optional, Tuple, Union
 
 from . import _native
 from ._background import RawRaster, raw_raster
@@ -57,11 +57,12 @@ def solve(
     cost: Optional[CostFn] = None,
     progress: Optional[ProgressFn] = None,
     cancelled: Any = None,
+    text: Optional[str] = None,
 ) -> Result:
-    """Run the engine on a problem dict (and optional raw raster pixels)."""
-    text = dumps(problem)
+    """Run the engine on a problem dict (and optional raw raster pixels). ``text``: the
+    problem as JSON text, when it was encoded already."""
     out = _native.place_json(
-        text,
+        dumps(problem) if text is None else text,
         rgba=None if raster is None else raster.data,
         width=0 if raster is None else raster.width,
         height=0 if raster is None else raster.height,
@@ -87,12 +88,17 @@ def _path_text(text: str) -> Optional[Path]:
     return path
 
 
+def _plain(problem: Mapping[str, Any]) -> Tuple[JSONDict, str]:
+    """A problem in plain JSON values (a copy), and its JSON text."""
+    text = dumps(problem)
+    return json.loads(text), text
+
+
 def _load(problem: ProblemLike) -> JSONDict:
     if isinstance(problem, Problem):
         return problem.build()
     if isinstance(problem, Mapping):
-        loaded: JSONDict = json.loads(dumps(problem))
-        return loaded
+        return _plain(problem)[0]
     if isinstance(problem, os.PathLike):
         with open(problem, encoding="utf-8") as f:
             from_file: JSONDict = json.load(f)
@@ -133,11 +139,15 @@ def place_problem(
     its values are written into the problem as explicit ``priority`` / ``tier``.
     """
     raw: Optional[RawRaster] = None
+    text: Optional[str] = None
     if isinstance(problem, Problem):
         doc, raw = problem._compile()
+    elif isinstance(problem, Mapping):
+        doc, text = _plain(problem)
     else:
         doc = _load(problem)
     if priority is not None:
+        text = None  # (the priorities go into the problem)
         items = doc.get("items")
         if isinstance(items, list):
             apply_priority_fn(items, priority)
@@ -146,7 +156,7 @@ def place_problem(
                 pr.pop("terms", None)
     if raster is not None:
         raw = raw_raster(raster)
-    return solve(doc, raw, measure=measure, cost=cost, progress=progress, cancelled=cancelled)
+    return solve(doc, raw, measure=measure, cost=cost, progress=progress, cancelled=cancelled, text=text)
 
 
 def validate(problem: ProblemLike) -> Report:
@@ -155,7 +165,7 @@ def validate(problem: ProblemLike) -> Report:
         text = problem
     else:
         try:
-            text = dumps(_load(problem))
+            text = dumps(problem if isinstance(problem, Mapping) else _load(problem))
         except Exception as e:  # e.g. NaN in a dict
             errors = getattr(e, "errors", None)
             if errors is None:

@@ -16,6 +16,11 @@
         "lower_items": 10
       }
     },
+    "output": {
+      "include": [
+        "explanations"
+      ]
+    },
     "items": [
       {
         "id": "m0",

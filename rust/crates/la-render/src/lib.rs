@@ -155,10 +155,7 @@ pub fn debug_svg(model: Option<&Model>, result: &Value, debug: Option<&DebugData
             if cov.iter().all(|&c| c == 0) {
                 continue;
             }
-            let (r, g, b) = PALETTE[k % PALETTE.len()];
-            let png = png_rgba(d.grid.cols as u32, d.grid.rows as u32, |i| {
-                [r, g, b, cov[i]]
-            });
+            let png = png_tint(d.grid.cols, d.grid.rows, PALETTE[k % PALETTE.len()], cov);
             let _ = write!(
                 s,
                 r#"<g id="heatmap-{}" opacity="0.45"><title>cost grid: {}</title><image x="{}" y="{}" width="{}" height="{}" preserveAspectRatio="none" style="image-rendering:pixelated" href="data:image/png;base64,{}"/></g>"#,
@@ -422,27 +419,21 @@ pub fn debug_svg(model: Option<&Model>, result: &Value, debug: Option<&DebugData
         } else if let Some(m) = model {
             if let Some(it) = m.items.get(k) {
                 let c = it.anchor;
-                let title = format!(
-                    "{} unplaced: {} (blocking: {}; blocked by: {})",
-                    id,
-                    p["reason"].as_str().unwrap_or(""),
-                    p["blocking"]
-                        .as_array()
-                        .map(|a| a
-                            .iter()
-                            .filter_map(|x| x.as_str())
-                            .collect::<Vec<_>>()
-                            .join(", "))
-                        .unwrap_or_default(),
-                    p["blocked_by"]
-                        .as_array()
-                        .map(|a| a
-                            .iter()
-                            .filter_map(|x| x.as_str())
-                            .collect::<Vec<_>>()
-                            .join(", "))
-                        .unwrap_or_default()
-                );
+                let mut title = format!("{id} unplaced: {}", p["reason"].as_str().unwrap_or(""));
+                // (with the explanations of `output.include`)
+                if p.get("blocking").is_some() {
+                    let join = |v: &Value| {
+                        let words = v.as_array().map_or(&[][..], |a| a);
+                        let words: Vec<&str> = words.iter().filter_map(|x| x.as_str()).collect();
+                        words.join(", ")
+                    };
+                    let _ = write!(
+                        title,
+                        " (blocking: {}; blocked by: {})",
+                        join(&p["blocking"]),
+                        join(&p["blocked_by"])
+                    );
+                }
                 let _ = write!(
                     unplaced,
                     r##"<g class="unplaced" data-id="{}"><title>{}</title><path d="M{} {}L{} {}M{} {}L{} {}" stroke="#d32f2f" stroke-width="1.5"/></g>"##,
@@ -514,14 +505,13 @@ fn adler32(data: &[u8]) -> u32 {
     (b << 16) | a
 }
 
-/// Encode an RGBA image (uncompressed deflate; small debug images only).
-pub fn png_rgba(w: u32, h: u32, px: impl Fn(usize) -> [u8; 4]) -> Vec<u8> {
-    let mut raw = Vec::with_capacity((w as usize * 4 + 1) * h as usize);
-    for y in 0..h as usize {
+/// Encode an image of one color, given the opacity of each pixel: these are indices into a
+/// palette of the color at every opacity (uncompressed deflate; small debug images only).
+pub fn png_tint(w: usize, h: usize, (r, g, b): (u8, u8, u8), alpha: &[u8]) -> Vec<u8> {
+    let mut raw = Vec::with_capacity((w + 1) * h);
+    for y in 0..h {
         raw.push(0);
-        for x in 0..w as usize {
-            raw.extend_from_slice(&px(y * w as usize + x));
-        }
+        raw.extend_from_slice(&alpha[y * w..(y + 1) * w]);
     }
     let mut z = vec![0x78, 0x01];
     let mut chunks = raw.chunks(65535).peekable();
@@ -546,10 +536,12 @@ pub fn png_rgba(w: u32, h: u32, px: impl Fn(usize) -> [u8; 4]) -> Vec<u8> {
         out.extend_from_slice(&crc32(&c).to_be_bytes());
     };
     let mut ihdr = Vec::new();
-    ihdr.extend_from_slice(&w.to_be_bytes());
-    ihdr.extend_from_slice(&h.to_be_bytes());
-    ihdr.extend_from_slice(&[8, 6, 0, 0, 0]);
+    ihdr.extend_from_slice(&(w as u32).to_be_bytes());
+    ihdr.extend_from_slice(&(h as u32).to_be_bytes());
+    ihdr.extend_from_slice(&[8, 3, 0, 0, 0]);
     chunk(b"IHDR", &ihdr);
+    chunk(b"PLTE", &[r, g, b].repeat(256));
+    chunk(b"tRNS", &Vec::from_iter(0..=255));
     chunk(b"IDAT", &z);
     chunk(b"IEND", &[]);
     out
@@ -584,10 +576,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn png_has_signature_and_iend() {
-        let p = png_rgba(3, 2, |i| [i as u8, 0, 0, 255]);
-        assert_eq!(&p[..8], &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]);
-        assert_eq!(&p[p.len() - 8..p.len() - 4], b"IEND");
+    fn png_tint_has_one_color_at_every_opacity() {
+        let png = png_tint(3, 2, (9, 8, 7), &[0, 1, 2, 253, 254, 255]);
+        let img = la_raster::decode(&png).unwrap();
+        assert_eq!((img.width, img.height), (3, 2));
+        let px: Vec<_> = img.data.chunks(4).collect();
+        assert_eq!(px[1], [9, 8, 7, 1]);
+        assert_eq!(px[3], [9, 8, 7, 253]);
+        let alpha: Vec<u8> = px.iter().map(|p| p[3]).collect();
+        assert_eq!(alpha, [0, 1, 2, 253, 254, 255]);
     }
 
     #[test]

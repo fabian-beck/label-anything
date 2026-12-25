@@ -1,33 +1,10 @@
 //! Greedy placement with the degradation ladder (spec §10.1, ADR priority/key).
 
-use super::{Reason, Solve, EXPLAIN_CANDIDATES};
-use crate::candidates::Cand;
-use crate::leaders::{cand_leaders_conflict, Spacing};
+use super::state::pair_conflict;
+use super::{Reason, Solve};
 use crate::model::opts::{Omission, Step};
-use crate::obstacles::Dynamic;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
-
-/// Exact hard conflict between two candidates of different items; `sp`: the spacing
-/// rules between their leaders.
-pub fn pair_conflict(a: &Cand, b: &Cand, dy: &Dynamic, sp: Spacing) -> bool {
-    if dy.label_labels.is_hard() && a.label_overlaps_gap(b, sp.gap) {
-        return true;
-    }
-    if dy.leader_labels.is_hard() {
-        for l in &a.leaders {
-            if b.leader_hits(l, sp.gap) {
-                return true;
-            }
-        }
-        for l in &b.leaders {
-            if a.leader_hits(l, sp.gap) {
-                return true;
-            }
-        }
-    }
-    dy.leader_leaders.is_hard() && cand_leaders_conflict(a, b, sp)
-}
 
 /// Number of lookahead-evaluated cheapest candidates.
 const LOOKAHEAD_TOP: usize = 8;
@@ -46,9 +23,8 @@ struct Greedy {
     /// Scratch of [`lookahead`]: the candidates each item would lose, and those items.
     killed: Vec<u32>,
     touched: Vec<usize>,
-    /// The `keep_with` set of each item, and the members of each set in total order.
-    sets: Vec<Option<usize>>,
-    set_members: Vec<Vec<usize>>,
+    /// Scratch of [`lookahead`] and [`commit`]: the candidates near a label.
+    ids: Vec<u32>,
     /// A label did not fit the label budget: with `prefix` omission no later one is placed.
     cap_reached: bool,
 }
@@ -63,8 +39,7 @@ pub fn run(s: &mut Solve) {
         band_key: None,
         killed: vec![0; n],
         touched: Vec::new(),
-        sets: vec![None; n],
-        set_members: Vec::new(),
+        ids: Vec::new(),
         cap_reached: false,
     };
     for k in 0..s.n_level0 {
@@ -79,20 +54,10 @@ pub fn run(s: &mut Solve) {
             s.reasons[i] = Some(Reason::Grouped);
         }
     }
-    for (si, mut set) in crate::priority::keep_with_sets(s.model)
-        .into_iter()
-        .enumerate()
-    {
-        for &i in &set {
-            g.sets[i] = Some(si);
-        }
-        crate::sort::sort_by_key(&mut set, |&m| s.pri.prio[m].rank);
-        g.set_members.push(set);
-    }
     // in a window, the points beyond the working extent are marks only (spec §2.3; a
     // member of a `keep_with` set fails with its set)
     for i in 0..n {
-        if s.model.is_beyond(i) && !g.done[i] && g.sets[i].is_none() {
+        if s.model.is_beyond(i) && !g.done[i] && s.pri.set_of[i].is_none() {
             g.done[i] = true;
             s.reasons[i] = Some(Reason::Outside);
         }
@@ -149,14 +114,9 @@ pub fn run(s: &mut Solve) {
             // level 0 and then the ladder (spec §10.1), in total order; the first item
             // that fails every step cuts the prefix, unless the label of a more important
             // item covers its mark (spec §9.2) — every member's, for a `keep_with` set
-            if !process_unit(s, &mut g, i, true) {
-                let unit = match g.sets[i] {
-                    Some(si) => g.set_members[si].clone(),
-                    None => vec![i],
-                };
-                if !unit.iter().all(|&m| s.in_prefix(m)) {
-                    cut = true;
-                }
+            if !process_unit(s, &mut g, i, true) && !s.pri.unit(&i).iter().all(|&m| s.in_prefix(m))
+            {
+                cut = true;
             }
         }
         return;
@@ -247,7 +207,7 @@ pub fn run(s: &mut Solve) {
 fn keep_warm(s: &mut Solve, g: &mut Greedy, band: &[usize]) {
     for nudge in [false, true] {
         for &i in band {
-            if g.done[i] || g.sets[i].is_some() || s.model.frees(i) {
+            if g.done[i] || s.pri.set_of[i].is_some() || s.model.frees(i) {
                 continue;
             }
             let c = if nudge {
@@ -288,7 +248,7 @@ fn band_order(s: &Solve) -> (Vec<usize>, usize) {
 /// solve degraded). Not for the members of `keep_with` sets.
 fn pin(s: &mut Solve, g: &mut Greedy, items: &[usize]) {
     for &i in items {
-        if g.done[i] || g.sets[i].is_some() || !s.model.pins(i) {
+        if g.done[i] || s.pri.set_of[i].is_some() || !s.model.pins(i) {
             continue;
         }
         let c = match s.warm_cand[i] {
@@ -331,7 +291,7 @@ fn finish_level0(s: &mut Solve, g: &mut Greedy, guard: f64) {
 /// all). A cap that the candidate would exceed omits the item; any other failure leaves it
 /// undecided.
 fn place_level0(s: &mut Solve, g: &mut Greedy, i: usize) -> bool {
-    if g.sets[i].is_some() {
+    if s.pri.set_of[i].is_some() {
         return false;
     }
     best_level0(s, g, i).is_some_and(|c| commit_within_budget(s, g, i, c))
@@ -373,10 +333,10 @@ fn cap_may_hit(s: &Solve, band: &[usize]) -> bool {
 /// Place an item, or its whole `keep_with` set or none of it; whether it was placed. Without
 /// `ladder` an item that has no free level-0 candidate stays undecided.
 fn process_unit(s: &mut Solve, g: &mut Greedy, i: usize, ladder: bool) -> bool {
-    let Some(si) = g.sets[i] else {
+    if s.pri.set_of[i].is_none() {
         return place_item(s, g, i, ladder);
-    };
-    let members = g.set_members[si].clone();
+    }
+    let members = s.pri.unit(&i).to_vec();
     let before = (g.alive.clone(), g.live.clone());
     for (k, &m) in members.iter().enumerate() {
         if place_item(s, g, m, true) {
@@ -429,7 +389,7 @@ fn place_item(s: &mut Solve, g: &mut Greedy, i: usize, ladder: bool) -> bool {
         }
     }
     g.done[i] = true;
-    s.reasons[i] = Some(explain(s, i));
+    s.reasons[i] = Some(Reason::NoFeasibleCandidate);
     false
 }
 
@@ -451,14 +411,14 @@ fn commit(s: &mut Solve, g: &mut Greedy, i: usize, c: u32) {
     s.reasons[i] = None;
     // kill conflicting level-0 candidates of other undecided items
     let bb = s.cands[c as usize].bbox();
-    let mut ids = Vec::new();
+    let mut ids = std::mem::take(&mut g.ids);
     s.cand_ix.query(
         &bb.inflate(1e-6 + s.state.leader_reach(&s.obs.dynamic) + s.state.margin_max()),
         &mut ids,
     );
     lower_affected(s, i, c, &mut ids);
     let dy = s.obs.dynamic;
-    for k in ids {
+    for &k in &ids {
         let k = k as usize;
         if !g.alive[k] {
             continue;
@@ -479,6 +439,7 @@ fn commit(s: &mut Solve, g: &mut Greedy, i: usize, c: u32) {
             }
         }
     }
+    g.ids = ids;
 }
 
 /// With the `lower_items` rule, the label `c` of item `i` also excludes the labels of the
@@ -505,33 +466,24 @@ fn lower_affected(s: &mut Solve, i: usize, c: u32, ids: &mut Vec<u32>) {
 
 /// Best live level-0 candidate with lookahead.
 fn best_level0(s: &mut Solve, g: &mut Greedy, i: usize) -> Option<u32> {
-    let mut scored: Vec<(f64, u32)> = Vec::new();
-    let ids: Vec<u32> = s.by_item[i]
-        .iter()
-        .copied()
-        .filter(|&c| (c as usize) < s.n_level0 && g.alive[c as usize])
-        .collect();
-    for c in ids {
-        let d = s.dynamic_cost(i, c);
-        scored.push((s.cands[c as usize].cost + d, c));
+    let mut scored: Vec<(f64, u32)> = Vec::with_capacity(s.by_item[i].len());
+    for k in 0..s.by_item[i].len() {
+        let c = s.by_item[i][k];
+        if (c as usize) < s.n_level0 && g.alive[c as usize] {
+            let d = s.dynamic_cost(i, c);
+            scored.push((s.cands[c as usize].cost + d, c));
+        }
     }
     // on-demand distant candidates: only when they could beat the best adjacent one
     let best_adj = scored.iter().map(|x| x.0).fold(f64::INFINITY, f64::min);
     if s.distant_pending[i] && best_adj > s.leader_cost_bound(i) {
         s.ensure_distant(i);
     }
-    let late: Vec<u32> = s.by_item[i]
-        .iter()
-        .copied()
-        .filter(|&c| {
-            (c as usize) >= s.n_level0
-                && s.cands[c as usize].level == 0
-                && s.cands[c as usize].feasible
-        })
-        .collect();
-    for c in late {
+    for k in 0..s.by_item[i].len() {
+        let c = s.by_item[i][k];
         let cand = &s.cands[c as usize];
-        if !s.state.is_free(cand, &s.cands, s.obs, i) {
+        let late = (c as usize) >= s.n_level0 && cand.level == 0 && cand.feasible;
+        if !late || !s.state.is_free(cand, &s.cands, s.obs, i) {
             continue;
         }
         let d = s.dynamic_cost(i, c);
@@ -561,7 +513,7 @@ fn best_level0(s: &mut Solve, g: &mut Greedy, i: usize) -> Option<u32> {
 
 fn lookahead(s: &Solve, g: &mut Greedy, i: usize, c: u32) -> f64 {
     let cand = &s.cands[c as usize];
-    let mut ids = Vec::new();
+    let mut ids = std::mem::take(&mut g.ids);
     s.cand_ix.query(
         &cand
             .bbox()
@@ -569,7 +521,7 @@ fn lookahead(s: &Solve, g: &mut Greedy, i: usize, c: u32) -> f64 {
         &mut ids,
     );
     let dy = s.obs.dynamic;
-    for k in ids {
+    for &k in &ids {
         let k = k as usize;
         if !g.alive[k] {
             continue;
@@ -587,6 +539,7 @@ fn lookahead(s: &Solve, g: &mut Greedy, i: usize, c: u32) -> f64 {
             g.killed[j] += 1;
         }
     }
+    g.ids = ids;
     let w = &s.model.weights;
     let mut la = 0.0;
     let mut starve = 0.0;
@@ -636,33 +589,4 @@ fn best_free(s: &mut Solve, ids: &[u32]) -> Option<u32> {
         }
     }
     best.map(|b| b.1)
-}
-
-/// Why item `i` could not be placed. Without a statically feasible candidate among its
-/// kept ones, the candidates that the placed labels blocked while they were generated
-/// decide (they were dropped then, spec §6.7): `omitted_by_priority` when one of them is
-/// statically feasible (kept in `s.blocked_feasible[i]` for `blocked_by`).
-pub fn explain(s: &mut Solve, i: usize) -> Reason {
-    // ladder candidates are evaluated lazily: one never evaluated is not known to be feasible
-    let mut any_static = false;
-    for k in 0..s.by_item[i].len() {
-        let cid = s.by_item[i][k];
-        s.ensure_eval(cid);
-        let c = &s.cands[cid as usize];
-        if c.feasible {
-            any_static = true;
-            break;
-        }
-    }
-    if any_static {
-        return Reason::OmittedByPriority;
-    }
-    let found = s.feasible_unfiltered(i, EXPLAIN_CANDIDATES);
-    let reason = if found.is_empty() {
-        Reason::NoFeasibleCandidate
-    } else {
-        Reason::OmittedByPriority
-    };
-    s.blocked_feasible[i] = found;
-    reason
 }

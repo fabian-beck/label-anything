@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import cytoscape from "cytoscape";
-import { place as corePlace, type LabelResult } from "@label-anything/core";
+import { place as corePlace, type LabelProblem, type LabelResult } from "@label-anything/core";
 import { describe, expect, it, vi } from "vitest";
 import { labelCytoscape } from "../src/cytoscape.js";
+import type { Engine } from "../src/engine.js";
 import { labelSigma, type SigmaLike } from "../src/sigma.js";
 import { cliEngine, fakeEngine, overlaps } from "./engines.js";
 
@@ -84,8 +85,8 @@ function fakeSigma() {
     removeListener: (e: string) => cam.delete(e),
     getState: () => ({ ratio: camera.ratio, angle: 0 }),
   };
-  let refreshes = 0;
-  const renderer: SigmaLike & { fire(): void; camera: typeof camera; refreshes(): number; settings: typeof settings } = {
+  const refreshed: Parameters<NonNullable<SigmaLike["refresh"]>>[] = [];
+  const renderer: SigmaLike & { fire(): void; camera: typeof camera; refreshes(): number; refreshed: typeof refreshed; settings: typeof settings } = {
     settings,
     camera,
     getGraph: () => ({
@@ -99,14 +100,27 @@ function fakeSigma() {
     setSetting: (k, v) => (settings[k] = v),
     getCamera: () => camera,
     on: () => undefined,
-    refresh: () => void refreshes++,
+    refresh: (...args) => void refreshed.push(args),
     fire: () => cam.get("updated")?.(),
-    refreshes: () => refreshes,
+    refreshes: () => refreshed.length,
+    refreshed,
   };
   return renderer;
 }
 
 describe("sigma labels", () => {
+  it("solves only once sigma 3 has processed the changed settings", () => {
+    const r = fakeSigma();
+    // sigma 3: after a change of a setting, the display data have raw coordinates
+    let processed = true;
+    const { getNodeDisplayData, setSetting } = r;
+    r.setSetting = (k, v) => ((processed = false), setSetting(k, v));
+    r.refresh = () => (processed = true);
+    r.getNodeDisplayData = (k) => ({ ...getNodeDisplayData(k)!, ...(processed ? {} : { x: 1e4, y: 1e4 }) });
+    const labels = labelSigma(r, { engine: fakeEngine(), measure: false });
+    expect(labels.result!.placements.map((p) => p.id)).toEqual(["a", "b", "c"]);
+  });
+
   it("draws placed labels at the solved offset and hides the others", async () => {
     const r = fakeSigma();
     const engine = fakeEngine();
@@ -116,7 +130,7 @@ describe("sigma labels", () => {
     expect(problem.canvas).toEqual({ width: 300, height: 200, overscan: 112 });
     expect(problem.items.map((i) => i.id)).toEqual(["a", "b", "c"]);
     expect(problem.obstacles!.vector![0]).toMatchObject({ class: "edges", polylines: [[[10, 10], [100, 10]]] });
-    expect(r.refreshes()).toBe(1);
+    expect(r.refreshes()).toBe(2); // before the solve and after it
     const reducer = r.settings.nodeReducer as (k: string, d: object) => { forceLabel?: boolean; label?: string | null };
     expect(reducer("a", { label: "Alpha" }).forceLabel).toBe(true);
     // canvas drawing at the placed box, following the node
@@ -181,6 +195,44 @@ describe("sigma labels", () => {
       expect(yAt()).toBeLessThan(y0 + 20);
       vi.advanceTimersByTime(500);
       expect(yAt()).toBeCloseTo(y0 + 20, 6);
+      labels.remove();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("has sigma process only the nodes and edges again whose labels come and go", () => {
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance", "setTimeout", "clearTimeout"] });
+    try {
+      const r = fakeSigma();
+      let omitted: string[] = [];
+      const engine: Engine = {
+        place(problem, options) {
+          const res = corePlace(problem as LabelProblem, options);
+          return { ...res, placements: res.placements.map((p) => (omitted.includes(p.id) ? { ...p, placed: false } : p)) };
+        },
+      };
+      const partial = (nodes: string[], edges: string[]) => [{ partialGraph: { nodes, edges }, skipIndexation: true }];
+      const labels = labelSigma(r, { engine, debounce: 1, measure: false, edgeLabels: true, edgeText: () => "links" });
+      expect(r.refreshed).toEqual([[], partial(["a", "b", "c"], ["ab"])]);
+      omitted = ["b", "edge:ab"];
+      r.fire();
+      vi.advanceTimersByTime(2000);
+      expect(r.refreshes()).toBeGreaterThan(5);
+      // both labels fade out before they go; until then sigma only draws anew
+      const changes = r.refreshed.slice(2).filter(([o]) => o!.partialGraph!.nodes!.length || o!.partialGraph!.edges!.length);
+      expect(changes).toEqual([partial(["b"], ["ab"])]);
+      // a node that left the graph: sigma refuses, and processes the whole graph
+      const refresh = r.refresh!;
+      r.refresh = (o) => {
+        refresh(o);
+        if (o?.partialGraph?.nodes?.length) throw new Error("not in the graph");
+      };
+      omitted = [];
+      r.fire();
+      vi.advanceTimersByTime(2000);
+      const back = r.refreshed.map(([o]) => o).lastIndexOf(undefined);
+      expect(r.refreshed[back - 1]).toEqual(partial(["b"], ["ab"]));
       labels.remove();
     } finally {
       vi.useRealTimers();

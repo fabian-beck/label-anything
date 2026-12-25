@@ -6,7 +6,10 @@
 import type { LabelProblem, LabelResult } from "@label-anything/core";
 
 type WarmStart = NonNullable<LabelProblem["warm_start"]>;
-export type Anchors = ReadonlyMap<string, readonly [number, number]>;
+/** Positions by id: a `Map`, or what gives them when it is asked. */
+export interface Anchors extends Iterable<readonly [string, readonly [number, number]]> {
+  get(id: string): readonly [number, number] | undefined;
+}
 
 /**
  * How a warm start pins the labels (`warm_start.pin`), so that they keep their places and
@@ -23,13 +26,13 @@ export type Pin = boolean | "yield";
 
 export class LabelMemory {
   #result: LabelResult | undefined;
-  #anchors: Anchors = new Map();
+  #anchors: ReadonlyMap<string, readonly [number, number]> = new Map();
 
   /** The last result and the anchor positions it was computed for. */
   get result(): LabelResult | undefined {
     return this.#result;
   }
-  get anchors(): Anchors {
+  get anchors(): ReadonlyMap<string, readonly [number, number]> {
     return this.#anchors;
   }
 

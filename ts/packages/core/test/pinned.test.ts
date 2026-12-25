@@ -8,7 +8,7 @@ import { solveWith } from "../src/place.js";
 /** No clock: the solve is deterministic. */
 const NO_CLOCK: Env = {};
 
-type Placement = { id: string; placed: boolean; box?: { x: number; y: number }; anchor?: [number, number]; reason?: string };
+type Placement = { id: string; placed: boolean; box?: { x: number; y: number }; anchor?: [number, number]; reason?: string; blocked_by?: string[] };
 type Res = { stats: Record<string, unknown>; placements: Placement[] };
 type Obj = Record<string, unknown>;
 type Place = [id: string, x: number, y: number, pop: number];
@@ -100,6 +100,45 @@ describe("pinned labels (warm_start.pin)", () => {
     // the same pan with warm starts alone: labels move, and some lose their place
     const warm = pan(all, false);
     expect(warm.moved + warm.lost).toBeGreaterThan(40);
+  });
+
+  // a label budget may take a label its box, so with one all candidates are there
+  it("a label sure to be pinned needs no other candidates", () => {
+    const all = places(1400);
+    let prev = solve(view(all, 700, 500));
+    for (let step = 1; step <= 5; step++) {
+      const p = view(all, 700 + 30 * step, 500 - 20 * step, { pin: true, placements: prev.placements });
+      const r = solve(p);
+      // (more than there are labels: it takes none of them away)
+      const every = solve({ ...p, priority: { budget: { max_labels: 10000 } } });
+      expect(r.placements).toEqual(every.placements);
+      expect(2 * (r.stats.candidates as number)).toBeLessThan(every.stats.candidates as number);
+      prev = r;
+    }
+  });
+
+  // and it has no free place: solved again with all labels pinned, the view gets no further one
+  it("an omitted label names the labels in its way", () => {
+    const all = places(4000);
+    let prev = solve(view(all, 700, 500));
+    let omitted = 0;
+    for (let step = 1; step <= 5; step++) {
+      const again = (of: Res): Res => {
+        const p = view(all, 700 + 30 * step, 500 - 20 * step, { pin: true, placements: of.placements });
+        return solve({ ...p, output: { include: ["explanations"] } });
+      };
+      const r = again(prev);
+      const placed = new Set(r.placements.filter((p) => p.placed).map((p) => p.id));
+      for (const p of r.placements) {
+        if (p.reason !== "omitted_by_priority") continue;
+        expect(p.blocked_by!.length, p.id).toBeGreaterThan(0);
+        expect(p.blocked_by!.every((id) => placed.has(id)), p.id).toBe(true);
+        omitted++;
+      }
+      expect(again(r).stats.placed).toBe(r.stats.placed);
+      prev = r;
+    }
+    expect(omitted).toBeGreaterThan(300);
   });
 
   it("the points beyond the overscan are marks only", () => {

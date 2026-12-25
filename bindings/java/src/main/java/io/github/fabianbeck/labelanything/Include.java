@@ -7,5 +7,7 @@ public enum Include implements JsonName {
   /** Every generated candidate (large). */
   CANDIDATES,
   /** The resolved geometry of every item in canvas px. */
-  ITEM_SHAPE
+  ITEM_SHAPE,
+  /** What is in the way of omitted labels: {@link LabelPlacement#blocking()}, {@link LabelPlacement#blockedBy()}. */
+  EXPLANATIONS
 }

@@ -131,6 +131,66 @@ fn a_pan_moves_no_label_and_loses_none() {
     );
 }
 
+/// A label sure to be pinned gets no other candidates, and all labels are the same as with
+/// them: a label budget may take a label its box, so with one they are all there.
+#[test]
+fn a_label_sure_to_be_pinned_needs_no_other_candidates() {
+    let all = places(1400);
+    let mut prev = place(&view(&all, 700.0, 500.0, None), &BasicEnv).unwrap();
+    for step in 1..=5 {
+        let (cx, cy) = (
+            700.0 + 30.0 * f64::from(step),
+            500.0 - 20.0 * f64::from(step),
+        );
+        let warm = json!({"pin": true, "placements": prev["placements"]});
+        let mut p = view(&all, cx, cy, Some(warm));
+        let r = place(&p, &BasicEnv).unwrap();
+        // (more than there are labels: it takes none of them away)
+        p["priority"] = json!({"budget": {"max_labels": 10000}});
+        let every = place(&p, &BasicEnv).unwrap();
+        assert_eq!(r["placements"], every["placements"]);
+        let count = |r: &Value| r["stats"]["candidates"].as_u64().unwrap();
+        let (few, many) = (count(&r), count(&every));
+        assert!(2 * few < many, "{few} candidates of {many}");
+        prev = r;
+    }
+}
+
+/// An item without a label names placed labels in its way, and has no free place: solved
+/// again with all labels pinned, the view gets no further one.
+#[test]
+fn an_omitted_label_names_the_labels_in_its_way() {
+    let all = places(4000);
+    let mut prev = place(&view(&all, 700.0, 500.0, None), &BasicEnv).unwrap();
+    let mut omitted = 0;
+    for step in 1..=5 {
+        let (cx, cy) = (
+            700.0 + 30.0 * f64::from(step),
+            500.0 - 20.0 * f64::from(step),
+        );
+        let solve = |of: &Value| {
+            let warm = json!({"pin": true, "placements": of["placements"]});
+            let mut p = view(&all, cx, cy, Some(warm));
+            p["output"] = json!({"include": ["explanations"]});
+            place(&p, &BasicEnv).unwrap()
+        };
+        let r = solve(&prev);
+        let labels = r["placements"].as_array().unwrap();
+        let placed = |id: &Value| labels.iter().any(|p| p["id"] == *id && p["placed"] == true);
+        for p in labels {
+            if p["reason"] == "omitted_by_priority" {
+                let by = p["blocked_by"].as_array().unwrap();
+                assert!(!by.is_empty() && by.iter().all(placed), "{p}");
+                omitted += 1;
+            }
+        }
+        let again = solve(&r);
+        assert_eq!(again["stats"]["placed"], r["stats"]["placed"]);
+        prev = r;
+    }
+    assert!(omitted > 300, "{omitted}");
+}
+
 /// A point beyond the working extent has no label; one in the overscan has.
 #[test]
 fn the_points_beyond_the_overscan_are_marks_only() {

@@ -32,12 +32,6 @@ export interface RenderOptions {
   leaderOpacity?: ReadonlyMap<string, number>;
 }
 
-function el<K extends keyof SVGElementTagNameMap>(doc: Document, tag: K, attrs: Record<string, string | number>): SVGElementTagNameMap[K] {
-  const e = doc.createElementNS(SVG_NS, tag) as SVGElementTagNameMap[K];
-  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
-  return e;
-}
-
 /** The leaders of a placement: `leaders` (a label with several), else its one `leader`, else none. */
 export const leadersOf = (p: Placement): Leader[] => p.leaders ?? (p.leader ? [p.leader] : []);
 
@@ -64,22 +58,74 @@ export function lineStart(t: TextInfo, i: number): number {
   return t.x_offsets?.[i] ?? t.x_offset ?? 0;
 }
 
-function textElement(doc: Document, box: Box, t: TextInfo, o: RenderOptions, cls: string): SVGTextElement {
-  const x = box.x + lineStart(t, 0);
-  const attrs: Record<string, string | number> = { class: `${cls}-label`, x: r2(x), y: r2(box.y + (t.baseline_offsets[0] ?? 0)) };
-  if (t.font_size !== o.font.size) attrs["font-size"] = r2(t.font_size);
-  if (t.font_weight !== undefined && t.font_weight !== o.font.weight) attrs["font-weight"] = t.font_weight;
-  const text = el(doc, "text", attrs);
-  if (t.lines.length === 1) {
-    text.textContent = t.lines[0] ?? "";
-  } else {
-    t.lines.forEach((line, i) => {
-      const span = el(doc, "tspan", { x: r2(box.x + lineStart(t, i)), y: r2(box.y + (t.baseline_offsets[i] ?? 0)) });
-      span.textContent = line;
-      text.appendChild(span);
-    });
+/** An element to draw. */
+interface Shape {
+  tag: "g" | "path" | "text" | "tspan";
+  /** The same names for every element of a kind; `undefined`: without the attribute. */
+  attrs: Record<string, string | number | undefined>;
+  text?: string;
+  /** Its children; a function draws one into the element itself (`renderPart`). */
+  kids?: (Shape | ((parent: SVGGElement) => void))[];
+  /** The element it was drawn as. */
+  e?: SVGElement;
+}
+
+/** Draws `s`: as the element of `last`, changed where the two differ, unless it has other children. */
+function draw(doc: Document, s: Shape, last?: Shape): SVGElement {
+  const old = last?.kids?.length === s.kids?.length ? last : undefined;
+  const e = old?.e ?? (doc.createElementNS(SVG_NS, s.tag) as SVGElement);
+  for (const k in s.attrs) {
+    const v = s.attrs[k];
+    if (v === old?.attrs[k]) continue;
+    if (v === undefined) e.removeAttribute(k);
+    else e.setAttribute(k, String(v));
   }
-  return text;
+  if (s.text !== old?.text) e.textContent = s.text ?? "";
+  s.kids?.forEach((kid, i) => {
+    if (typeof kid === "function") return kid(e as SVGGElement);
+    const was = old?.kids?.[i] as Shape | undefined;
+    const c = draw(doc, kid, was);
+    if (!was) e.appendChild(c);
+    else if (c !== was.e) was.e!.replaceWith(c);
+  });
+  return (s.e = e);
+}
+
+/** Makes `es` the children of `parent`, and moves none that is where it belongs. */
+function fill(parent: Element, es: readonly Element[]): void {
+  let kept: Set<Node> | undefined;
+  let at = parent.firstChild;
+  const drop = () => {
+    const next = at!.nextSibling;
+    at!.remove();
+    at = next;
+  };
+  for (const e of es) {
+    while (at && at !== e && !(kept ??= new Set(es)).has(at)) drop();
+    if (at === e) at = at.nextSibling;
+    else parent.insertBefore(e, at);
+  }
+  while (at) drop();
+}
+
+function textShape(id: string, box: Box, t: TextInfo, o: RenderOptions, cls: string): Shape {
+  const at = (i: number) => ({ x: r2(box.x + lineStart(t, i)), y: r2(box.y + (t.baseline_offsets[i] ?? 0)) });
+  const attrs = {
+    class: `${cls}-label`,
+    ...at(0),
+    "font-size": t.font_size !== o.font.size ? r2(t.font_size) : undefined,
+    "font-weight": t.font_weight !== o.font.weight ? t.font_weight : undefined,
+    "data-id": id,
+  };
+  if (t.lines.length === 1) return { tag: "text", attrs, text: t.lines[0]! };
+  return { tag: "text", attrs, kids: t.lines.map((line, i) => ({ tag: "tspan", attrs: at(i), text: line })) };
+}
+
+/** What `drawLabels` left in a group. */
+export interface Drawing {
+  leaders: SVGElement;
+  texts: SVGElement;
+  labels: Map<string, { leaders: Shape[]; item: Shape }>;
 }
 
 /**
@@ -87,73 +133,107 @@ function textElement(doc: Document, box: Box, t: TextInfo, o: RenderOptions, cls
  * px). Labels get `data-id` attributes; leaders are drawn below the texts.
  */
 export function renderLabels(group: SVGGElement | Element, result: LabelResult, options: RenderOptions): void {
+  drawLabels(group, result, options);
+}
+
+/**
+ * `renderLabels`, for the frames of a view that moves: with the drawing before it (`last`,
+ * with the same options but the opacities) it changes the elements that are there where
+ * they differ, which takes the browser a fraction of the time of new ones. The result is
+ * the same. With `renderPart` or `decorate`, or when the group holds something else, all
+ * elements are new.
+ */
+export function drawLabels(group: SVGGElement | Element, result: LabelResult, options: RenderOptions, last?: Drawing): Drawing {
   const doc = group.ownerDocument;
   const cls = options.className ?? "la";
-  const leaders = el(doc, "g", {
-    class: `${cls}-leaders`,
-    fill: "none",
-    stroke: options.leaderStroke ?? "currentColor",
-    "stroke-width": options.leaderWidth ?? 1,
-  });
-  const f = options.font;
-  // Boxes are laid out from the text's start and alphabetic baseline: pin both, since
-  // hosts set them on ancestors (Observable Plot's <svg> has text-anchor="middle").
-  const textAttrs: Record<string, string | number> = {
-    class: `${cls}-texts`,
-    "font-family": f.family,
-    "font-size": f.size,
-    "font-weight": f.weight,
-    "font-style": f.italic ? "italic" : "normal",
-    "text-anchor": "start",
-    "dominant-baseline": "alphabetic",
-    fill: options.fill ?? "currentColor",
-  };
-  if (options.halo) {
-    Object.assign(textAttrs, {
-      stroke: options.halo,
-      "stroke-width": options.haloWidth ?? 3,
-      "stroke-linejoin": "round",
-      "paint-order": "stroke",
-    });
-  }
-  const texts = el(doc, "g", textAttrs);
+  const { renderPart, decorate } = options;
+  const own = last && group.childNodes.length === 2 && group.firstChild === last.leaders && group.lastChild === last.texts;
+  const old = own && !renderPart && !decorate ? last : undefined;
+  const labels: Drawing["labels"] = new Map();
+  const leaders: SVGElement[] = [];
+  const items: SVGElement[] = [];
   for (const p of result.placements) {
     if (!p.placed || !p.box) continue;
+    const { box } = p;
+    const was = old?.labels.get(p.id);
     const op = options.opacity?.get(p.id);
     const lop = options.leaderOpacity?.get(p.id) ?? op;
-    for (const leader of leadersOf(p)) {
-      // a stub (placement.stubs) also gets the class `la-stub`, to be drawn more lightly
-      const kind = leader.stub ? `${cls}-leader ${cls}-stub` : `${cls}-leader`;
-      const path = el(doc, "path", { class: kind, d: leaderPath(leader), "data-id": leader.member ?? p.id });
-      if (lop !== undefined && lop < 1) path.setAttribute("opacity", String(r3(lop)));
-      leaders.appendChild(path);
-    }
-    const g = el(doc, "g", { class: `${cls}-item`, "data-id": p.id });
-    if (op !== undefined && op < 1) g.setAttribute("opacity", String(r3(op)));
-    // a turned label (the label of an area along it): drawn upright in its box, then turned
-    // about the box's center
-    if (p.rotation) {
-      g.setAttribute("transform", `rotate(${r3(p.rotation)} ${r2(p.box.x + p.box.w / 2)} ${r2(p.box.y + p.box.h / 2)})`);
-    }
-    if (p.parts && p.parts.length) {
-      for (const part of p.parts) {
-        if (part.type === "text" && part.text) g.appendChild(textElement(doc, part.box, part.text, options, cls));
-        else options.renderPart?.(part, p, g);
-      }
-    } else if (p.text) {
-      g.appendChild(textElement(doc, p.box, p.text, options, cls));
-    } else {
-      options.renderPart?.({ type: "box", box: p.box }, p, g);
-    }
-    for (const t of Array.from(g.children)) {
-      if (t.tagName.toLowerCase() === "text") {
+    const lines = leadersOf(p).map((leader, i) => {
+      const line: Shape = {
+        tag: "path",
+        attrs: {
+          // a stub (placement.stubs) also gets the class `la-stub`, to be drawn more lightly
+          class: leader.stub ? `${cls}-leader ${cls}-stub` : `${cls}-leader`,
+          d: leaderPath(leader),
+          "data-id": leader.member ?? p.id,
+          opacity: lop !== undefined && lop < 1 ? r3(lop) : undefined,
+        },
+      };
+      leaders.push(draw(doc, line, was?.leaders[i]));
+      return line;
+    });
+    const kids: NonNullable<Shape["kids"]> = [];
+    const part = (q: NonNullable<Placement["parts"]>[number]) => {
+      if (q.type === "text" && q.text) kids.push(textShape(p.id, q.box, q.text, options, cls));
+      else if (renderPart) kids.push((g) => renderPart(q, p, g));
+    };
+    if (p.parts?.length) p.parts.forEach(part);
+    else part(p.text ? { type: "text", box, text: p.text } : { type: "box", box });
+    const item: Shape = {
+      tag: "g",
+      attrs: {
+        class: `${cls}-item`,
+        "data-id": p.id,
+        opacity: op !== undefined && op < 1 ? r3(op) : undefined,
+        // a turned label (the label of an area along it): drawn upright in its box, then
+        // turned about the box's center
+        transform: p.rotation ? `rotate(${r3(p.rotation)} ${r2(box.x + box.w / 2)} ${r2(box.y + box.h / 2)})` : undefined,
+      },
+      kids,
+    };
+    const g = draw(doc, item, was?.item);
+    if (renderPart || decorate) {
+      for (const t of Array.from(g.children)) {
+        if (t.tagName.toLowerCase() !== "text") continue;
         t.setAttribute("data-id", p.id);
-        options.decorate?.(t as SVGTextElement, p);
+        decorate?.(t as SVGTextElement, p);
       }
     }
-    if (g.childNodes.length) texts.appendChild(g);
+    if (g.hasChildNodes()) items.push(g);
+    labels.set(p.id, { leaders: lines, item });
   }
-  group.replaceChildren(leaders, texts);
+  const f = options.font;
+  const now: Drawing = {
+    leaders:
+      old?.leaders ??
+      draw(doc, {
+        tag: "g",
+        attrs: { class: `${cls}-leaders`, fill: "none", stroke: options.leaderStroke ?? "currentColor", "stroke-width": options.leaderWidth ?? 1 },
+      }),
+    texts:
+      old?.texts ??
+      draw(doc, {
+        tag: "g",
+        attrs: {
+          class: `${cls}-texts`,
+          "font-family": f.family,
+          "font-size": f.size,
+          "font-weight": f.weight,
+          "font-style": f.italic ? "italic" : "normal",
+          // Boxes are laid out from the text's start and alphabetic baseline: pin both, since
+          // hosts set them on ancestors (Observable Plot's <svg> has text-anchor="middle").
+          "text-anchor": "start",
+          "dominant-baseline": "alphabetic",
+          fill: options.fill ?? "currentColor",
+          ...(options.halo ? { stroke: options.halo, "stroke-width": options.haloWidth ?? 3, "stroke-linejoin": "round", "paint-order": "stroke" } : {}),
+        },
+      }),
+    labels,
+  };
+  fill(now.leaders, leaders);
+  fill(now.texts, items);
+  if (!old) group.replaceChildren(now.leaders, now.texts);
+  return now;
 }
 
 /**

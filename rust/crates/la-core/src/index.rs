@@ -323,6 +323,17 @@ impl DynIndex {
         self.boxes.get(id as usize).and_then(|b| b.as_ref())
     }
 
+    /// Whether `f` holds for the id and the box of some entry whose box touches `r` (`f` may
+    /// see an entry more than once).
+    pub fn any(&self, r: &Rect, mut f: impl FnMut(u32, &Rect) -> bool) -> bool {
+        let (c0, c1, r0, r1) = self.b.range(r);
+        (r0..=r1).any(|row| {
+            let k = row * self.b.cols;
+            (self.buckets[k + c0..=k + c1].iter().flatten())
+                .any(|&id| matches!(&self.boxes[id as usize], Some(b) if b.touches(r) && f(id, b)))
+        })
+    }
+
     /// Ids whose boxes touch `r`, deduplicated, in bucket scan order (deterministic for a
     /// given history of inserts and removals; removal swaps the last bucket entry in).
     pub fn query(&mut self, r: &Rect, out: &mut Vec<u32>) {

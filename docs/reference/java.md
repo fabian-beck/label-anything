@@ -71,9 +71,9 @@ input order, `omissionOrder()` and `stats()`. The
 
 A `LabelPlacement` has these fields of the [result format](result.md): `id`, `placed`,
 `box`, `anchor`, `anchorSide`, `model`, `leader` (with its polyline `points()`), `lines`,
-`priority`, `degradeSteps`; for omitted items `reason`, `blocking`, `blockedBy`; for group
-labels `members` and `fanLeaders`. `rotation()` gives the turn of a label along an area or
-a line, and `raw()` the whole JSON object.
+`priority`, `degradeSteps`; for omitted items `reason` and, with `include(Include.EXPLANATIONS)`,
+`blocking` and `blockedBy`; for group labels `members` and `fanLeaders`. `rotation()` gives
+the turn of a label along an area or a line, and `raw()` the whole JSON object.
 
 `LabelResult` also has `warnings()`, `debugSvg()` and `json()`, the result text.
 `LabelResult.parse(json)` reads a result written elsewhere, e.g. by the CLI.

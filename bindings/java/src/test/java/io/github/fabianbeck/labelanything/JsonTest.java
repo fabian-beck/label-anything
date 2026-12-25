@@ -48,6 +48,7 @@ class JsonTest {
     String json = Json.write(s);
     assertTrue(json.contains("\\u0001"));
     assertEquals(s, Json.parse(json));
+    assertEquals("[\"\",\"\\\"\\n\\nab\\\\\"]", Json.write(List.of("", "\"\n\nab\\")), "at both ends");
     assertEquals("\u00e9\ud83d\ude00/", Json.parse("\"\\u00e9\\ud83d\\ude00\\/\""));
   }
 

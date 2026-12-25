@@ -94,7 +94,7 @@ export class Axis {
 }
 
 /** `floor(cov·255 + 1/2)` clamped to 255; a positive coverage never quantizes to 0. */
-function quantize(cov: number): number {
+export function quantize(cov: number): number {
   const t = cov * 255 + 0.5;
   return t >= 255 ? 255 : t >= 1 ? t | 0 : cov > 0 ? 1 : 0;
 }
@@ -102,14 +102,15 @@ function quantize(cov: number): number {
 /**
  * Streams raster rows (ascending) into `k` coverage grids with the summation order
  * above, keeping only the grid rows touched by the current raster row as accumulators.
+ * The grids hold the quantized coverages, or, as `Float64Array`, the coverages themselves.
  */
-export class Resampler {
+export class Resampler<Grid extends Uint8Array | Float64Array = Uint8Array> {
   private readonly cap: number;
   /** `cap × k × gcols` accumulators; slot `gy % cap` holds grid row `gy`. */
   private readonly acc: Float64Array;
   /** `k × gcols` horizontal sums of the current raster row. */
   private readonly h: Float64Array;
-  readonly out: Uint8Array[];
+  readonly out: Grid[];
   private nextFinal = 0;
 
   constructor(
@@ -118,12 +119,13 @@ export class Resampler {
     private readonly gcols: number,
     private readonly grows: number,
     private readonly k: number,
+    grid: new (cells: number) => Grid,
   ) {
     this.cap = Math.max(rows.span, 1);
     this.acc = new Float64Array(this.cap * k * gcols);
     this.h = new Float64Array(k * gcols);
     this.out = [];
-    for (let c = 0; c < k; c++) this.out.push(new Uint8Array(gcols * grows));
+    for (let c = 0; c < k; c++) this.out.push(new grid(gcols * grows));
   }
 
   /** Starts raster row `py`; returns `false` (skip the row) if it touches no grid row. */
@@ -143,6 +145,17 @@ export class Resampler {
     for (let t = offs[px]!; t < b; t++) this.h[base + cells[t]!] += v * weights[t]!;
   }
 
+  /** Adds the `values` of the pixels of a row, all of its columns, to class `cls`. */
+  addRow(cls: number, values: Float64Array): void {
+    const { lo, hi, offs, cells, weights } = this.cols;
+    const { h } = this;
+    const base = cls * this.gcols;
+    for (let px = lo, t = offs[lo]!; px < hi; px++) {
+      const v = values[px]!;
+      for (const b = offs[px + 1]!; t < b; t++) h[base + cells[t]!] += v * weights[t]!;
+    }
+  }
+
   /** Ends raster row `py`: `cov[gy][gx] += wy · h[gx]` for its grid rows, then clears `h`. */
   endRow(py: number): void {
     const { offs, cells, weights } = this.rows;
@@ -156,7 +169,7 @@ export class Resampler {
     h.fill(0);
   }
 
-  /** Quantizes grid row `gy` and frees its slot. */
+  /** Fills in grid row `gy` and frees its slot. */
   private finalize(gy: number): void {
     const slot = gy % this.cap;
     const { gcols, k, acc } = this;
@@ -164,13 +177,14 @@ export class Resampler {
       const base = (slot * k + cls) * gcols;
       const out = this.out[cls]!;
       const o = gy * gcols;
-      for (let gx = 0; gx < gcols; gx++) out[o + gx] = quantize(acc[base + gx]!);
+      if (out instanceof Float64Array) out.set(acc.subarray(base, base + gcols), o);
+      else for (let gx = 0; gx < gcols; gx++) out[o + gx] = quantize(acc[base + gx]!);
       acc.fill(0, base, base + gcols);
     }
   }
 
-  /** Finalizes all remaining rows and returns the `k` quantized grids. */
-  finish(): Uint8Array[] {
+  /** Finalizes all remaining rows and returns the `k` grids. */
+  finish(): Grid[] {
     while (this.nextFinal < this.grows) this.finalize(this.nextFinal++);
     return this.out;
   }

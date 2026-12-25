@@ -495,8 +495,9 @@ Newton steps `y = y − ((y·y)·y − u) / ((3·y)·y)` and return `y·2^(−k)
   followed by `ink` for unmatched pixels if `ink` is not a palette class.
 * `saliency`, on the integers `n` of `cost`: Sobel `gx`, `gy` with replicate-clamped
   neighbours (exact), `G = sqrt(gx·gx + gy·gy)`; the 5×5 window clipped to the image has
-  `k` pixels with sum `S`, `C = |k·n − S| / k`; `v = (G / max G + C / max C) / 2` with the
-  maxima over the whole image (a term is 0 when its maximum is 0).
+  `k` pixels with sum `S`, `C = |k·n − S| / k`. Both are averaged on their own (below), into
+  `covG` and `covC`, and `cov = (covG / max G + covC / max C) / 2` with the maxima over the
+  whole image (a term is 0 when its maximum is 0).
 
 **Area averaging and quantization.** Per axis, a pixel interval `[p0, p1)` and a cell
 interval `[g0, g1)` (computed as in *Placement*) have the weight
@@ -1156,7 +1157,8 @@ Filtering while generating (ADR placement/ladder), always exact:
   blocks them under a hard policy. The local search, which may move that label, generates
   them again (§10.2). With hard label–label overlaps and every placed
   label of key ≤ the item's, rectangular candidates are first tested against the same
-  kind of occupancy grid of placed rectangular labels.
+  kind of occupancy grid of placed rectangular labels, else their boxes against those labels
+  of key ≤ the item's. An item whose mark a label of higher key covers (§4.4) gets none.
 * The warm-start box of an item is an extra level-0 candidate of the level-0 variant of
   its size (width and height within 0.5 px; ADR motion/warm-starts): slider-kind on the allowed
   position its center points to when it is at most `offset + 1` px from the mark, else a
@@ -1245,7 +1247,8 @@ font size.
 * **Priority.** A column is not applied when it would make an omitted item placeable once
   labels of strictly lower key were removed (the removal test of §9.2) where it was not
   before: the items checked are those with a candidate meeting (within the leader spacing
-  reach) a label the column places or lifts.
+  reach) a label the column places or lifts, but no `keep_with` members: the repair (§10.3)
+  sees to the sets.
 * **Work.** At most `max(20000, 20 × n_items)` label evaluations in all (one per label
   of each laid-out column).
 
@@ -1479,7 +1482,13 @@ lower index first; `id`: code-point order; `anchor_x`: smaller x first, then ind
   such attribute that an `expr` term reads by name (`attrs.pop`, `attrs["pop"]`).
 * Coverage: with `priority.coverage = {by, min_per_group: n}`, the top-n items (in total
   order) of every group get `reserved = true`.
-* `keep_with` sets are handled as one unit with the maximum key of their members.
+* A group label (`item.group`) has the maximum key of its members; the total order stays.
+* Items joined by `keep_with` (by a name or by ids, also through other items) form a set, in
+  which a grouped item stands for its group's label. A set is one unit: either all members
+  have a label or none has. They all have the maximum key among them; the total order stays.
+  When the first of them has its turn, they take their places one after the other, in total
+  order (in the greedy pass each over the whole ladder); when one finds none, the others give
+  theirs back (reason `keep_with`).
 
 ### 9.2 Omission modes
 
@@ -1489,12 +1498,14 @@ lower index first; `id`: code-point order; `anchor_x`: smaller x first, then ind
   leaves `h` no candidate, §4.4). `stats.priority_inversions`
   counts violations of this (verified after solving by the same removal test) and MUST
   be 0. The label budget (`max_labels`) counts: `h` has no feasible candidate
-  either where those placed items use it up.
-* `prefix`: the placed set is a prefix of the total order, apart from items unlabeled
-  for a reason of their own, which do not end it: members of a group label (`item.group`, reason
-  `grouped`) and, with a soft or ignored `avoid.label.lower_items`, items whose mark a
-  placed label of higher key covers (§4.4: no candidate is left them). Items after the
-  first other omitted item are omitted with reason `omitted_by_priority`.
+  either where those placed items use it up. An omitted `keep_with` set is tested as a whole:
+  whether its members would find places, one after the other, as in the repair (§10.3).
+* `prefix`: the placed set is a prefix of the total order (a `keep_with` set stands in it
+  where its first member does), apart from items unlabeled for a reason of their own, which
+  do not end it: members of a group label (`item.group`, reason `grouped`) and, with a soft
+  or ignored `avoid.label.lower_items`, items whose mark a placed label of higher key covers
+  (§4.4: no candidate is left them). Items after the first other omitted item are omitted
+  with reason `omitted_by_priority`.
   `stats.priority_inversions` counts the placed items after it.
 
 `max_labels` caps the placed set by total order.
@@ -1502,22 +1513,26 @@ lower index first; `id`: code-point order; `anchor_x`: smaller x first, then ind
 ### 9.3 Explanations
 
 Unplaced items report `reason`: `no_feasible_candidate` (every candidate violates a
-static hard constraint), `omitted_by_priority` (blocked only by placed labels/leaders of
-higher or equal key, or cut by `prefix`/`max_labels`), `budget_exhausted` (not reached
+static hard constraint), `omitted_by_priority` (placed labels/leaders of higher or equal
+key block candidates, or `prefix`/`max_labels` cut it), `budget_exhausted` (not reached
 before a cancellation, or past the time guard without a free level-0 candidate: its ladder
 did not run, §10.1), `keep_with` (a member of its set failed), `grouped` (merged into a
-group label), `outside` (a point beyond the working extent of a window, §2.3). `blocking` lists the hard classes that rejected candidates (most frequent
-first); `blocked_by` lists the placed items whose label or leader conflicts with the
-item's best feasible candidates (the 5 cheapest statically feasible ones). Candidates
-dropped while they were generated because placed labels blocked them (§6.7) count: when
-no kept candidate of an omitted item is statically feasible, its dropped candidates are
-generated again without the placed labels — the distant candidates and the models added
-by ladder steps of its level-0 variants, then all candidates of its ladder variants, in
-generation order, then those of the fallback search that ran for it (§6.4): the passes of
-the refined search, pass by pass, then the `distant:f` steps — and evaluated until 5 statically feasible ones are found; with one,
-the reason is `omitted_by_priority` and those candidates stand for the best feasible
-ones. `stats.omission_order` lists omitted ids from the lowest
-total-order position upward.
+group label), `outside` (a point beyond the working extent of a window, §2.3). A candidate
+that placed labels blocked before it was evaluated, or dropped while it was generated
+(§6.7), counts as blocked by them alone. `stats.omission_order` lists omitted ids from the
+lowest total-order position upward.
+
+With `explanations` in `output.include` (`output.debug_svg` implies it) they also report what
+is in the way: `blocking` lists the hard classes that rejected candidates (most frequent first),
+`blocked_by` the placed items whose label or leader conflicts with the item's best feasible
+candidates (the 5 cheapest statically feasible ones). The candidates never evaluated are
+evaluated for it. When no kept candidate of an omitted item is statically feasible, those
+dropped because of placed labels are generated again without them — the distant candidates
+and the models added by ladder steps of its level-0 variants, then all candidates of its
+ladder variants, in generation order, then those of the fallback search that ran for it
+(§6.4): the refined directions, then the `distant:f` steps — until 5 statically
+feasible ones are found, which stand for the best feasible ones. Without any, the reason is
+`no_feasible_candidate`.
 
 ### 9.4 Font classes
 
@@ -1600,6 +1615,12 @@ Pinned labels (`warm_start.pin`, whatever `weights.stability`; ADR motion/pinned
   take its warm-start candidate or a nudge of it before its band's level-0 pass (above)
   either: that pass gives it the cheapest of its candidates, the warm-start one among them,
   which alone costs no stability.
+* With `pin: true` and no label budget, an item is sure to be pinned when its level-0
+  warm-start candidate conflicts with that of no other item that may be pinned, and lies
+  apart from the warm-start boxes of ladder variants among them (the square that holds
+  such a box however it is turned, with its leader and mark). It gets no other candidates:
+  nothing would use them, and `stats.candidates` does not count them. Not `keep_with`
+  members, nor, with the `auto` preset, an item whose candidate has a leader.
 * With `pin: "yield"` the labels give way to more important ones among them. The bands run
   in two rounds: first those of the items the warm start has a label for, then those of
   the other items; a band is the items of one key in a round. The items of a band take
@@ -1616,10 +1637,14 @@ Pinned labels (`warm_start.pin`, whatever `weights.stability`; ADR motion/pinned
 * When a label is pinned, the solve ends after the greedy pass with the priority repair
   (§10.3) alone, where no pinned label counts as removable (with `pin: true`): an item
   left without a label takes a place that is free or that only unpinned labels of lower
-  priority hold. When it has none, it first gets every feasible candidate, as in the local
-  search (§10.2). No local search, no fans, no boundary columns, no align pass; the verification
-  still runs. `stats.strategy_used` is
-  `greedy`, `stats.pinned` the number of pinned labels.
+  priority hold. When it has none, and no label of higher key covers its mark (§4.4), it
+  first gets more of the feasible candidates it can have, as in the local search (§10.2):
+  those that no placed label or leader of higher or equal priority blocks (with the
+  explanations of §9.3 also the first five in generation order, which explain its
+  omission); in a problem with group labels all of them, as a group label can outrank
+  labels that are visited before it. No local search, no fans, no boundary columns, no
+  align pass; the verification still runs. `stats.strategy_used` is `greedy`,
+  `stats.pinned` the number of pinned labels.
 
 `stats.priority_inversions` counts the items more important than a pinned label in their
 way, and their reason is `omitted_by_priority`. Nothing is pinned without a warm-start box
@@ -1696,17 +1721,23 @@ Then the **priority repair**. When the columns or the repair changed a label, wh
 the search new openings, search, columns and repair run once more; the second search goes on
 with the first one's budget and settled items.
 
-With `strict` omission the repair (ADR priority/repair) visits the omitted
-items in total order (except `keep_with` members and items cut by the time guard): an item
-with a usable candidate (statically feasible) that conflicts with no placed label, or only
-with labels of strictly lower key (not required), takes the candidate with the fewest such
-labels (then the smallest sum of their gains, then the lowest cost, then the lowest
-candidate id) within the label budget, and those labels are removed and visited in their
-turn. Where a budget has no room for the candidate, the labels of strictly lower key (not
-required) give theirs, the least important first, and count among those removed. After the repair the removal test of §9.2 finds no inversion. Then the align pass
-(§6.10) brings neighbouring leaders in line, and all hard constraints are re-verified
-exactly. A violation found here is a bug; the offending lower-key label is removed and the
-item reported as omitted.
+With `strict` omission the repair (ADR priority/repair) visits the omitted items in total
+order (except those cut by the time guard): an item with a usable candidate (statically
+feasible) that conflicts with no placed label, or only with labels of strictly lower key,
+takes the candidate with the fewest such labels (then the smallest sum of their gains, then
+the lowest cost, then the lowest candidate id) within the label budget, and those labels are
+removed and visited in their turn. Where a budget has no room for the candidate, the labels
+of strictly lower key give theirs, the least important first (lowest key, then last in the
+total order), and count among those removed. With a label goes its whole `keep_with` set,
+which counts as well. An omitted set is visited as a whole (§9.1); when one of its members
+finds no candidate, the labels removed for the others come back, too, and when a later visit
+places a label, all items are visited once more. After the repair the removal test of §9.2
+finds no inversion.
+
+Then the align pass (§6.10) brings neighbouring leaders in line; in a problem with
+`keep_with` sets the repair follows once more, as the pass may leave an omitted set places
+that it did not have. Last, all hard constraints are re-verified exactly. A violation found
+here is a bug; the offending lower-key label is removed and the item reported as omitted.
 
 ### 10.3a Cancellation and progress
 

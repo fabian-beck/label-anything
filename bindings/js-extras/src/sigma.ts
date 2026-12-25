@@ -77,7 +77,7 @@ export interface SigmaLike {
   on(e: string, f: () => void): unknown;
   removeListener?(e: string, f: () => void): unknown;
   off?(e: string, f: () => void): unknown;
-  refresh?(): unknown;
+  refresh?(options?: { partialGraph?: { nodes?: string[]; edges?: string[] }; skipIndexation?: boolean }): unknown;
 }
 
 export interface SigmaNode {
@@ -157,7 +157,10 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
   const motion = new LabelMotion({ duration: options.transition ?? 300 });
   // the labels as drawn now (moving or fading), at the positions of their last solve
   let shown = new Map<string, { p: Placement; opacity: number; leaderOpacity: number }>();
-  const snapshot = () => {
+  // Draws them. Only the nodes and edges that gained or lost their label have to go through
+  // the reducers again (sigma 2 knows no such options and processes its whole graph).
+  const show = () => {
+    const before = shown;
     const f = motion.frame();
     shown = new Map(
       f.result.placements.map((p) => {
@@ -165,6 +168,19 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
         return [p.id, { p, opacity, leaderOpacity: f.leaderOpacity.get(p.id) ?? opacity }];
       }),
     );
+    const nodes: string[] = [];
+    const edges: string[] = [];
+    for (const id of new Set([...before.keys(), ...shown.keys()])) {
+      if (before.has(id) && shown.has(id)) continue;
+      if (edgeLabels && id.startsWith(edgeId(""))) edges.push(id.slice(edgeId("").length));
+      else nodes.push(id);
+    }
+    try {
+      renderer.refresh?.({ partialGraph: { nodes, edges }, skipIndexation: true });
+    } catch {
+      // one of them left the graph, or sigma has yet to process it
+      renderer.refresh?.();
+    }
   };
   let frame: number | undefined;
   const animate = () => {
@@ -172,21 +188,18 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
     const raf = globalThis.requestAnimationFrame;
     if (typeof raf !== "function") {
       motion.finish();
-      snapshot();
-      renderer.refresh?.();
+      show();
       return;
     }
     const step = () => {
       frame = undefined;
-      snapshot();
-      renderer.refresh?.();
+      show();
       if (motion.moving) frame = raf(step);
     };
     frame = raf(step);
   };
   const redraw = () => {
-    snapshot();
-    renderer.refresh?.();
+    show();
     animate();
   };
   const rest = new Rest(motion, runner, redraw);
@@ -383,6 +396,9 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
     schedule();
   };
   for (const e of graphEvents) graph.on?.(e, changed);
+  // With the settings changed, sigma 3 has no more than the raw coordinates of its nodes
+  // until it processes them: in the next frame, or now.
+  renderer.refresh?.();
   solve();
 
   const off = (target: { removeListener?(e: string, f: () => void): unknown; off?(e: string, f: () => void): unknown }, e: string, f: () => void) =>

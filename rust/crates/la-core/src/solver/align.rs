@@ -41,7 +41,12 @@ struct Ray {
 
 impl Ray {
     fn of(l: &Leader, r: &Rect) -> Ray {
-        let x = l.port.x;
+        Ray::new(l.pts[0], l.port, l.len, r)
+    }
+
+    /// Of a leader of length `len` from `start` to `port` at the label `r`.
+    fn new(start: P, port: P, len: f64, r: &Rect) -> Ray {
+        let x = port.x;
         let edge = if (x - r.x0).abs() <= EPS {
             Some((true, r.x0))
         } else if (x - r.x1).abs() <= EPS {
@@ -50,8 +55,8 @@ impl Ray {
             None
         };
         Ray {
-            dir: (l.port - l.pts[0]).norm(),
-            len: l.len,
+            dir: (port - start).norm(),
+            len,
             edge,
         }
     }
@@ -93,7 +98,7 @@ pub fn align_pass(s: &mut Solve) {
         .map(|i| {
             let c = &s.cands[s.state.placed[i]? as usize];
             let plain = c.kind == Kind::Distant && c.leaders.len() == 1 && c.turn.is_none();
-            (plain && items[i].keep_with.is_none() && !items[i].extended())
+            (plain && s.pri.set_of[i].is_none() && !items[i].extended())
                 .then(|| Ray::of(&c.leaders[0], &c.rect))
         })
         .collect();
@@ -206,12 +211,17 @@ fn better_place<'a>(
                 continue;
             }
             let (rect, port) = attach_label(from + u * run, u, hw, hh, model.leaders.port);
-            let l = Leader::new(vec![start, port], model.leaders.style);
-            let extra = disorder(&Ray::of(&l, &rect));
-            // (the least the leader costs, whatever is around)
-            if w.leader + w.leader_length * l.len / em + extra >= limit
-                || !area.contains_rect(&rect)
-            {
+            // the least the leader costs, whatever is around, without the disorder and with it
+            let length = start.dist(port);
+            let lead = w.leader + w.leader_length * length / em;
+            if lead >= limit || !area.contains_rect(&rect) {
+                continue;
+            }
+            let extra = disorder(&Ray::new(start, port, length, &rect));
+            if lead + extra >= limit {
+                continue;
+            }
+            if s.state.box_taken(i, &rect, &s.cands, &s.obs.dynamic) {
                 continue;
             }
             let mut c = Cand::new(
@@ -223,7 +233,7 @@ fn better_place<'a>(
                 8.0,
                 rect,
             );
-            c.leaders.push(l);
+            c.leaders = vec![Leader::new(vec![start, port], model.leaders.style)];
             c.set_variant_shape(v);
             if !s.state.is_free(&c, &s.cands, s.obs, i) {
                 continue;

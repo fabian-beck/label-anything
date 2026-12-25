@@ -12,8 +12,8 @@ level. The core had several such cycles.
 - **Order**, bottom up: `math`, `geom`, `grid` and the other helpers · `fonts` · `model` ·
   `labels` · `candidates`, `obstacles`, `priority` · `cost` · `leaders` · `generate` and
   `boundary` · `solver` · `result`.
-- **In the solver**: `state` and `column` are at the bottom; `fan` uses
-  `verify`, `local` uses `greedy`, and `repair` uses `fan` and `greedy`.
+- **In the solver**: `state`, `column` and `unit` are at the bottom; `verify` uses `unit`,
+  `fan` uses `verify`, and `repair` and `align` use `fan`.
 - **What two layers share** lives in the lowest module it fits; a cache of the solve is
   kept by the solve, not by the model.
 - **One exception**, in TypeScript types only: the solve holds the tracer that reads it

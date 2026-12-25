@@ -316,4 +316,4 @@ Later sources lie on top of earlier ones: SVG sources first, then vector layers,
 | Key | Adds to the result |
 |---|---|
 | `debug_svg` | the [debug overlay](../tutorials/debugging.md#the-debug-overlay), with cost heatmaps, in `result.debug_svg` |
-| `include` | a list of extras: `cost_breakdown`, each placed label's cost per term (`cost_breakdown`); `candidates`, every generated candidate (box, model, cost, feasibility) in `result.candidates`, which is large; `item_shape`, each item's resolved geometry in canvas pixels (`item_shape`) |
+| `include` | a list of extras: `explanations`, what is in the way of each omitted label ([`blocking`, `blocked_by`](result.md#placements); `debug_svg` implies it); `cost_breakdown`, each placed label's cost per term (`cost_breakdown`); `candidates`, every generated candidate (box, model, cost, feasibility) in `result.candidates`, which is large; `item_shape`, each item's resolved geometry in canvas pixels (`item_shape`) |

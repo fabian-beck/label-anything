@@ -306,8 +306,9 @@ describe("geometry oracle (bit parity with rust/crates/la-core)", () => {
 
   runSection("polygon", (i) => {
     if (i.hull_of !== undefined) return { convex_hull: ptsJ(polygon.convexHull(pts(i.hull_of))) };
-    const rs = rings(i.rings);
-    const all = rs.flat();
+    const list = rings(i.rings);
+    const rs = new polygon.Rings(list);
+    const all = list.flat();
     const bbox = bboxOf(all);
     const points = pts(i.points);
     const rects = (i.rects as Json[]).map(rect);
@@ -324,12 +325,12 @@ describe("geometry oracle (bit parity with rust/crates/la-core)", () => {
       return [ptJ(p), num(d)];
     };
     return {
-      signed_area: numsJ(rs.map((r) => polygon.signedArea(r))),
-      area_even_odd: num(polygon.area(rs, true)),
-      area_nonzero: num(polygon.area(rs, false)),
-      ring_centroid: ptJ(polygon.ringCentroid(rs[0]!)),
+      signed_area: numsJ(list.map((r) => polygon.signedArea(r))),
+      area_even_odd: num(polygon.area(list, true)),
+      area_nonzero: num(polygon.area(list, false)),
+      ring_centroid: ptJ(polygon.ringCentroid(list[0]!)),
       convex_hull: ptsJ(polygon.convexHull(all)),
-      winding: points.map((p) => polygon.winding(rs[0]!, p)),
+      winding: points.map((p) => polygon.winding(list[0]!, p)),
       contains_even_odd: points.map((p) => polygon.contains(rs, true, p)),
       contains_nonzero: points.map((p) => polygon.contains(rs, false, p)),
       dist_boundary: numsJ(points.map((p) => polygon.distBoundary(rs, p))),

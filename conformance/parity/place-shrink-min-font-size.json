@@ -136,10 +136,6 @@
         "id": "small",
         "placed": false,
         "reason": "no_feasible_candidate",
-        "blocking": [
-          "canvas_edge"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 0.0,
@@ -154,10 +150,6 @@
         "id": "mixed",
         "placed": false,
         "reason": "no_feasible_candidate",
-        "blocking": [
-          "canvas_edge"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 0.0,

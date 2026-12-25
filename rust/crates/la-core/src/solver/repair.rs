@@ -1,7 +1,7 @@
 //! Joint boundary slot assignment (spec §6.6) and the priority repair (spec §10.3).
 
-use super::column::{fit, hungarian, sized, stack, WORK_MIN, WORK_PER_ITEM};
-use super::greedy::explain;
+use super::column::{fit, hungarian, sized, stack, Misfit, WORK_MIN, WORK_PER_ITEM};
+use super::unit::{lacks_place, place_unit, restore};
 use super::{Reason, Solve};
 use crate::boundary::{column_candidate, column_port, slot_area};
 use crate::candidates::{Cand, Kind};
@@ -25,8 +25,8 @@ fn total_cost(s: &mut Solve, items: &[usize]) -> f64 {
 /// anchors along the side, stacked (`stack`, or evenly spread), matched to the slots by
 /// total leader length (straight and `angles` leaders; else in order) and aligned on the
 /// column's line facing the picture; each keeps its placed variant (with `full` at full
-/// size when the ladder shrank it; else its first), its rank and its level, and is
-/// evaluated. In the members' order along the side.
+/// size when the ladder shrank it; else its first), its rank and its level. In the members'
+/// order along the side, not evaluated yet.
 fn column_cands(
     s: &Solve,
     area: &Rect,
@@ -122,7 +122,6 @@ fn column_cands(
     } else {
         (0..order.len()).collect()
     };
-    let mut ev = Evaluator::new(model, s.obs, s.env);
     let mut fresh: Vec<(usize, Cand)> = Vec::with_capacity(order.len());
     for (k, &j) in order.iter().enumerate() {
         let v = &s.variants[j][vis[k]];
@@ -145,8 +144,6 @@ fn column_cands(
             None => step_level,
         };
         c.set_variant_shape(v);
-        // (the callers drop a column with an infeasible label)
-        ev.eval_usable(&mut c, v);
         fresh.push((j, c));
     }
     fresh
@@ -192,9 +189,13 @@ fn restack(
     full: bool,
     guard: Option<usize>,
 ) -> bool {
-    let fresh = column_cands(s, area, side, members, full);
-    if fresh.iter().any(|(_, c)| !c.feasible) {
-        return false;
+    let mut fresh = column_cands(s, area, side, members, full);
+    let mut ev = Evaluator::new(s.model, s.obs, s.env);
+    for (i, c) in &mut fresh {
+        ev.eval_usable(c, &s.variants[*i][c.variant as usize]);
+        if !c.feasible {
+            return false;
+        }
     }
     let order: Vec<usize> = fresh.iter().map(|&(i, _)| i).collect();
     let old: Vec<(usize, u32)> = order
@@ -256,10 +257,9 @@ pub fn boundary_fill(s: &mut Solve) {
     // items that may take a boundary label: the boundary model or the ladder's step
     let capable: Vec<bool> = (0..n)
         .map(|i| {
-            let it = &model.items[i];
             s.models[i].has(Models::BOUNDARY)
                 && !s.variants[i].is_empty()
-                && it.keep_with.is_none()
+                && s.pri.set_of[i].is_none()
                 && model.group_rep(i).is_none()
         })
         .collect();
@@ -290,13 +290,7 @@ pub fn boundary_fill(s: &mut Solve) {
             })
             .collect();
         for u in s.pri.order.clone() {
-            if s.state.placed[u].is_some()
-                || !capable[u]
-                || !matches!(
-                    s.reasons[u],
-                    None | Some(Reason::OmittedByPriority) | Some(Reason::NoFeasibleCandidate)
-                )
-            {
+            if !capable[u] || !lacks_place(s, u) {
                 continue;
             }
             if s.label_cap_reached() {
@@ -310,7 +304,9 @@ pub fn boundary_fill(s: &mut Solve) {
                 }
                 let laid = sized(s, &mut work, &trial, |s, full| {
                     let cands = column_cands(s, &area, side, &trial, full);
-                    fit(s, cands)
+                    fit(s, cands, |s, k| {
+                        capable[k] && !trial.contains(&k) && movable(s, k)
+                    })
                 });
                 match laid {
                     Ok(cands) => {
@@ -322,17 +318,9 @@ pub fn boundary_fill(s: &mut Solve) {
                         }
                         break;
                     }
-                    Err(fails) => {
-                        // a placed label in the way joins the column
-                        let joins = fails
-                            .iter()
-                            .filter_map(|&(_, b)| b)
-                            .find(|&k| capable[k] && !trial.contains(&k) && movable(s, k));
-                        match joins {
-                            Some(k) => trial.push(k),
-                            None => break,
-                        }
-                    }
+                    // a placed label in the way joins the column
+                    Err(Misfit::Joins(k)) => trial.push(k),
+                    Err(Misfit::Fails(_)) => break,
                 }
             }
         }
@@ -344,111 +332,40 @@ pub fn boundary_fill(s: &mut Solve) {
 /// priority takes it, in priority order, and those labels are tried again in their turn.
 /// The search keeps the priority objective, but a move can free a position that a lower
 /// label then takes; after this pass the removal test of the verification finds no
-/// inversion.
+/// inversion. A `keep_with` set gets or loses its labels as a whole, in the turn of its
+/// first member. Unlike a single item, it may find places once less important labels have
+/// changed: when some do after its turn, all are visited again.
 pub fn priority_repair(s: &mut Solve) {
     if s.model.omission == Omission::Prefix || s.cancelled {
         return;
     }
+    let pri = s.pri;
     let pinned = s.pinned.iter().any(|&p| p);
-    let order = s.pri.order.clone();
     let mut holders = s.budget_holders();
-    for h in order {
-        if s.state.placed[h].is_some() || s.model.items[h].keep_with.is_some() {
-            continue;
-        }
-        // `None`: removed by this pass
-        if !matches!(
-            s.reasons[h],
-            None | Some(Reason::OmittedByPriority) | Some(Reason::NoFeasibleCandidate)
-        ) {
-            continue;
-        }
-        let mut best = repair_choice(s, h, &holders);
-        if best.is_none() && pinned {
-            // (no local search gave the item all its places)
-            s.complete(h);
-            best = repair_choice(s, h, &holders);
-        }
-        match best {
-            Some((c, removed)) => {
-                for j in removed {
-                    s.pinned[j as usize] = false;
-                    s.state.unplace(j as usize, &s.cands);
-                    s.reasons[j as usize] = None;
-                }
-                s.state.place(h, c, &s.cands);
-                s.reasons[h] = None;
+    let mut again = true;
+    while again {
+        again = false;
+        let mut set_failed = false;
+        for h in &pri.order {
+            let unit = pri.unit(h);
+            if unit[0] != *h || !unit.iter().all(|&i| lacks_place(s, i)) {
+                continue;
+            }
+            let (before, failed) = place_unit(s, unit, &holders, pinned);
+            let Some(failed) = failed else {
                 holders = s.budget_holders();
+                again |= set_failed;
+                continue;
+            };
+            restore(s, before);
+            set_failed |= unit.len() > 1;
+            for &i in unit {
+                s.reasons[i].get_or_insert(if i == failed {
+                    Reason::NoFeasibleCandidate
+                } else {
+                    Reason::KeepWith
+                });
             }
-            None if s.reasons[h].is_none() => s.reasons[h] = Some(explain(s, h)),
-            None => {}
         }
     }
-}
-
-/// The candidate that omitted item `h` takes in the priority repair and the labels it
-/// removes: those of lower priority, not required, not pinned; the fewest, then the
-/// smallest sum of their gains, then the lowest cost. Where the budget is used up, the least
-/// important labels give their share to it (`holders`: [`Solve::budget_holders`]).
-fn repair_choice(s: &mut Solve, h: usize, holders: &[u32]) -> Option<(u32, Vec<u32>)> {
-    let key_h = s.pri.prio[h].key;
-    // ((removed labels, their gain, cost), candidate, removed)
-    type Choice = ((usize, f64, f64), u32, Vec<u32>);
-    let mut best: Option<Choice> = None;
-    let mut confl = Vec::new();
-    let mut below = s.budget_below(h, holders).to_vec();
-    below.retain(|&j| !s.model.items[j as usize].required && !s.holds(j as usize));
-    for c in s.by_item[h].clone() {
-        let cand = &s.cands[c as usize];
-        if cand.evaluated && !cand.feasible {
-            continue;
-        }
-        let prio = &s.pri.prio;
-        if s.state
-            .first_conflict(cand, &s.cands, s.obs, h, |j| prio[j].key <= key_h)
-            .is_some()
-        {
-            continue;
-        }
-        s.ensure_eval(c);
-        let cand = &s.cands[c as usize];
-        if !cand.feasible {
-            continue;
-        }
-        s.state
-            .conflicts(cand, &s.cands, &s.obs.dynamic, h, &mut confl);
-        if !confl.iter().all(|&j| {
-            s.pri.prio[j as usize].key > key_h
-                && !s.model.items[j as usize].required
-                && !s.holds(j as usize)
-        }) {
-            continue;
-        }
-        for &j in &below {
-            if s.budget_allows(confl.len()) {
-                break;
-            }
-            if !confl.contains(&j) {
-                confl.push(j);
-            }
-        }
-        if !s.budget_allows(confl.len()) {
-            continue;
-        }
-        let gain: f64 = confl.iter().map(|&j| s.pri.prio[j as usize].gain).sum();
-        let score = (confl.len(), gain, cand.cost);
-        let better = match &best {
-            None => true,
-            Some((b, bc, _)) => {
-                score.0 < b.0
-                    || (score.0 == b.0
-                        && (score.1 < b.1
-                            || (score.1 == b.1 && (score.2 < b.2 || (score.2 == b.2 && c < *bc)))))
-            }
-        };
-        if better {
-            best = Some((score, c, confl.clone()));
-        }
-    }
-    best.map(|(_, c, removed)| (c, removed))
 }

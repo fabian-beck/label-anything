@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import copy
 import json
 import math
 import os
@@ -12,7 +11,7 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union
 
 from . import _native
 from ._errors import ValidationError, _issue
-from ._json import dumps
+from ._json import copied, dumps
 from ._types import BBox, Issue, JSONDict, Point
 
 if TYPE_CHECKING:
@@ -100,9 +99,9 @@ class Placement:
     members: Tuple[str, ...] = ()
     #: Degradation steps used (``wrap``, ``shrink:0.85``, ...).
     degrade_steps: Tuple[str, ...] = ()
-    #: Hard classes that rejected candidates (unplaced items).
+    #: Hard classes that rejected candidates (unplaced items, with ``include="explanations"``).
     blocking: Tuple[str, ...] = ()
-    #: Placed items of higher or equal priority in the way (unplaced items).
+    #: Placed items of higher or equal priority in the way (as ``blocking``).
     blocked_by: Tuple[str, ...] = ()
     #: Text layout: ``baseline_offsets``, ``x_offsets`` (each line's start, aligned per
     #: ``align``), ``font_size``, ``line_widths``, ...
@@ -242,7 +241,8 @@ class Result:
     # --- export -------------------------------------------------------------------
     def to_dict(self) -> JSONDict:
         """A deep copy of the result JSON."""
-        return copy.deepcopy(self.raw)
+        copy: JSONDict = copied(self.raw)
+        return copy
 
     def to_json(self, indent: Optional[int] = None) -> str:
         return json.dumps(self.raw, indent=indent, ensure_ascii=False)

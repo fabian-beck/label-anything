@@ -25,7 +25,7 @@ import { blockName, leaderJson, shapeJson, textJson } from "./result.js";
 import { type Solve, reasonName } from "./solver/index.js";
 import type { Verification } from "./solver/verify.js";
 
-/** The phases of a solve, in order; `fan` to `repair` can come again. */
+/** The phases of a solve, in order; `fan` to `repair` can come again, `repair` also after `align`. */
 export type TracePhase = "prepare" | "candidates" | "greedy" | "fan" | "local" | "boundary" | "repair" | "align" | "verify";
 
 /** A change of the placement: the item and the trace candidate it has now (-1: no label). */
@@ -307,8 +307,7 @@ export class Tracer {
   }
 
   omitted(i: number): void {
-    const r = this.s!.reasons[i];
-    this.emit({ type: "omit", item: i, reason: r === null || r === undefined ? "" : reasonName(r) });
+    this.emit({ type: "omit", item: i, reason: reasonName(this.s!.omission(i)[0]) });
   }
 
   /** The local search starts a round. */

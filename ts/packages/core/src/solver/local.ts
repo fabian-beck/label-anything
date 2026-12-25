@@ -16,9 +16,8 @@ import { EPS, Rect } from "../geom/index.js";
 import { cmpF64 } from "../math.js";
 import { Omission } from "../model/index.js";
 import { AvoidKind, AvoidW, type Dynamic } from "../obstacles.js";
-import { keepWithSets } from "../priority.js";
-import { pairConflict } from "./greedy.js";
 import { Reason, type Solve } from "./index.js";
+import { pairConflict } from "./state.js";
 
 /**
  * Steps (places looked at) per millisecond of `time_budget_ms` in TypeScript. Rust uses
@@ -53,6 +52,9 @@ const ROUNDS = 20;
 /** The cost of removing a label, before its gain: above that of any move. */
 const REMOVAL = 1e6;
 
+/** Pairs of places whose conflict the search remembers: 2 to the power of this. */
+const PAIR_BITS = 12;
+
 /** What becomes of a label in an attempt, but for the candidate it takes (≥ 0). */
 const UNDECIDED = -1;
 const REMOVED = -2;
@@ -63,11 +65,12 @@ function itemCost(s: Solve, i: number, c: number): number {
   return s.cands[c]!.cost + d;
 }
 
-/** A place an item may take. */
+/** A place an item may take, with what rejects it: most places looked at never load their candidate. */
 interface Place {
   /** Its static cost. */
   cost: number;
   cand: number;
+  leader: boolean;
   /** Where a change of the placement can change the labels in its way. */
   area: Rect;
   /** The labels in its way, as of a number of `changes` (-1: not known yet). */
@@ -75,13 +78,32 @@ interface Place {
   way: number[];
 }
 
-/** The labels an attempt moves, the item visited first: the item and what becomes of it. */
-type Chain = [number, number][];
+/**
+ * A label an attempt moves: the item, and what becomes of it (the candidate it takes, or
+ * {@link UNDECIDED}, {@link REMOVED}).
+ */
+interface Move {
+  item: number;
+  to: number;
+}
+
+const move = (item: number, to: number): Move => ({ item, to });
+
+/** The labels an attempt moves, the item visited first. */
+type Chain = Move[];
 
 interface Item {
   /** Its usable places, cheapest first (ties by candidate id), as of `listed` candidates. */
   places: Place[];
   listed: number;
+  /**
+   * The costs of the places, and the items whose labels are in the way of each, by their
+   * number modulo 32, as of `seen` changes (0: none, or not known): most places looked at
+   * need no more.
+   */
+  costs: number[];
+  ways: number[];
+  seen: number;
   /** It has all its candidates ({@link Solve.complete}). */
   complete: boolean;
   /** The area of all its places. */
@@ -98,8 +120,14 @@ interface Item {
 
 export class Search {
   private readonly items: Item[];
-  /** Where the placement changed, in order. */
-  private readonly changes: Rect[] = [];
+  /** Where the placement changed, in order: the item whose label did, and the area of it (four numbers). */
+  private readonly changes: number[] = [];
+  private readonly changeAreas: number[] = [];
+  /**
+   * Whether two places conflict (most pairs come together in many chains), at a hash of
+   * their candidates: the one, and twice the other plus the answer.
+   */
+  private readonly pairs = new Int32Array(2 << PAIR_BITS).fill(-1);
   private readonly reach: number;
   /**
    * The rules between labels, with a soft one taken as hard: labels move aside for either.
@@ -117,6 +145,8 @@ export class Search {
   private remove = false;
   private all = false;
   private chain: Chain = [];
+  /** The labels {@link inTheWay} found. */
+  private readonly way = new Int32Array(BLOCKERS);
 
   /** A search with at most `stepsLeft` steps in all its runs. */
   constructor(
@@ -136,6 +166,9 @@ export class Search {
     this.items = Array.from(s.state.placed, (c) => ({
       places: [],
       listed: -1,
+      costs: [],
+      ways: [],
+      seen: -1,
       complete: false,
       area: Rect.EMPTY,
       tried: -1,
@@ -144,7 +177,7 @@ export class Search {
       fixed: c >= 0 && s.cands[c]!.kind === Kind.Fan,
       kept: false,
     }));
-    for (const set of keepWithSets(s.model)) for (const i of set) this.items[i]!.kept = true;
+    for (const set of s.pri.sets) for (const i of set) this.items[i]!.kept = true;
     this.reach = s.state.leaderReach(rules) + s.state.marginMax() + 2 * EPS;
   }
 
@@ -203,9 +236,12 @@ export class Search {
 
   /** Record where the label of item `i` changed, from `from`: later visits look there again. */
   private note(s: Solve, i: number, from: number): void {
-    for (const c of [from, s.state.placed[i]!]) if (c >= 0) this.changes.push(s.cands[c]!.bbox());
-    const mark = s.state.markBBox(i);
-    if (mark !== null) this.changes.push(mark);
+    const bbox = (c: number): Rect | null => (c >= 0 ? s.cands[c]!.bbox() : null);
+    for (const r of [bbox(from), bbox(s.state.placed[i]!), s.state.markBBox(i)]) {
+      if (r === null) continue;
+      this.changes.push(i);
+      this.changeAreas.push(r.x0, r.y0, r.x1, r.y1);
+    }
   }
 
   /**
@@ -215,8 +251,17 @@ export class Search {
   private settled(it: Item, depth: number): boolean {
     if (it.stepsLeft === 0) return true;
     if (it.tried < 0 || it.triedDepth < depth) return false;
-    for (let k = it.tried; k < this.changes.length; k++) if (this.changes[k]!.touches(it.area)) return false;
-    return true;
+    return this.nextChange(it.tried, it.area) === this.changes.length;
+  }
+
+  /** The first change from the `k`-th on that touches `area` (their number: none does). */
+  private nextChange(k: number, area: Rect): number {
+    const { changes, changeAreas: r } = this;
+    const { x0, y0, x1, y1 } = area;
+    for (let b = 4 * k; k < changes.length; k++, b += 4) {
+      if (r[b]! <= x1 && r[b + 2]! >= x0 && r[b + 1]! <= y1 && r[b + 3]! >= y0) break;
+    }
+    return k;
   }
 
   /**
@@ -249,14 +294,11 @@ export class Search {
    * for the more important item `i`, which takes its share of the budget; else -1.
    */
   private lastLabel(s: Solve, i: number): number {
-    if (s.model.maxLabels === null) return -1;
-    for (let k = s.pri.order.length - 1; k >= 0; k--) {
-      const b = s.pri.order[k]!;
-      if (s.pri.prio[b]!.key <= s.pri.prio[i]!.key) break;
+    const free = (b: number): boolean => {
       const it = this.items[b]!;
-      if (s.state.placed[b]! >= 0 && !it.fixed && !it.kept && !s.model.items[b]!.required) return b;
-    }
-    return -1;
+      return !it.fixed && !it.kept && !s.model.items[b]!.required;
+    };
+    return s.budgetBelow(i, s.budgetHolders()).find(free) ?? -1;
   }
 
   /**
@@ -275,14 +317,15 @@ export class Search {
     const most = Math.min(steps, this.stepsLeft, it.stepsLeft);
     this.left = most;
     this.remove = remove;
-    this.chain = [[this.root, UNDECIDED]];
-    if (out >= 0) this.chain.push([out, REMOVED]);
+    this.chain = [move(this.root, UNDECIDED)];
+    if (out >= 0) this.chain.push(move(out, REMOVED));
     const found = this.place(s, 0, limit, depth);
     const used = most - this.left;
     this.spend(used);
     it.stepsLeft -= used;
     if (found === null) return null;
-    return out >= 0 ? [...found[1], [out, REMOVED]] : found[1];
+    if (out >= 0) found[1].push(move(out, REMOVED));
+    return found[1];
   }
 
   private spend(steps: number): void {
@@ -298,7 +341,8 @@ export class Search {
    * `at` on: the item's own place, then the other labels that move.
    */
   private place(s: Solve, at: number, limit: number, depth: number): [number, Chain] | null {
-    const j = this.chain[at]![0];
+    const chain = this.chain;
+    const j = chain[at]!.item;
     const from = s.state.placed[j]!;
     // a label beside its mark takes a leader for no less important item
     const leaders =
@@ -306,43 +350,61 @@ export class Search {
     this.list(s, j, leaders);
     const old = from >= 0 ? itemCost(s, j, from) : 0;
     // (the rest of the chain so far: the label removed for the budget, see `attempt`)
-    const room = from >= 0 || s.budgetAllows(this.chain.length - 1);
+    const room = from >= 0 || s.budgetAllows(chain.length - 1);
+    // the items of the chain, by their number modulo 32
+    let mask = 0;
+    for (let k = 0; k < chain.length; k++) mask |= 1 << (chain[k]!.item & 31);
     let best: [number, Chain] | null = null;
     // (an item is in a chain once: nothing lists its places again meanwhile)
-    for (const p of this.items[j]!.places) {
-      if (p.cost - old >= limit || this.left === 0) break;
+    const it = this.items[j]!;
+    const { places, costs, ways } = it;
+    const now = this.changes.length;
+    if (it.seen !== now) {
+      it.seen = now;
+      ways.fill(0);
+    }
+    // on the last level a label in the way of a place cannot move aside
+    const shut = depth === 0 && !(at === 0 && this.soft) ? ~mask : 0;
+    for (let q = 0; q < places.length; q++) {
+      const cost = costs[q]!;
+      if (cost - old >= limit || this.left === 0) break;
+      if ((ways[q]! & shut) !== 0) {
+        this.left -= 1;
+        continue;
+      }
+      const p = places[q]!;
       if (p.cand === from) continue;
       this.left -= 1;
-      const cand = s.cands[p.cand]!;
-      if (!room || (!leaders && cand.leaders.length > 0)) continue;
+      if (!room || (!leaders && p.leader)) continue;
       // with soft rules also as it is, beside labels it conflicts with at a cost
-      if (at === 0 && this.soft && s.state.isFree(cand, s.cands, s.obs, j)) {
+      if (at === 0 && this.soft && s.state.isFree(s.cands[p.cand]!, s.cands, s.obs, j)) {
         const change = itemCost(s, j, p.cand) - old;
         if (change < limit) {
           limit = change;
-          best = [change, [[j, p.cand]]];
+          best = [change, [move(j, p.cand)]];
         }
       }
-      const way = this.inTheWay(s, j, p, depth);
-      if (way === null || this.meetsChain(s, p)) continue;
-      if (way.length === 0) {
+      if (p.seen !== now) ways[q] = this.look(s, j, p);
+      const count = this.inTheWay(p, depth, mask);
+      if (count < 0 || this.meetsChain(s, p)) continue;
+      if (count === 0) {
         const change = itemCost(s, j, p.cand) - old;
         if (change < limit) {
           limit = change;
-          best = [change, [[j, p.cand]]];
+          best = [change, [move(j, p.cand)]];
         }
         continue;
       }
-      const n = this.chain.length;
-      this.chain[at]![1] = p.cand;
-      for (const b of way) this.chain.push([b, UNDECIDED]);
-      const change = this.clear(s, n, way.length, p.cost - old, limit, depth - 1);
+      const n = chain.length;
+      chain[at] = move(j, p.cand);
+      for (let k = 0; k < count; k++) chain.push(move(this.way[k]!, UNDECIDED));
+      const change = this.clear(s, n, count, cost - old, limit, depth - 1);
       if (change !== null) {
         limit = change;
-        best = [change, [[j, p.cand], ...this.chain.slice(n)]];
+        best = [change, [chain[at]!, ...chain.slice(n)]];
       }
-      this.chain.length = n;
-      this.chain[at]![1] = UNDECIDED;
+      chain.length = n;
+      chain[at] = move(j, UNDECIDED);
     }
     return best;
   }
@@ -361,12 +423,12 @@ export class Search {
         continue;
       }
       // at most one label is removed: that of a less important item
-      const b = this.chain[at]![0];
+      const b = this.chain[at]!.item;
       const p = s.pri.prio;
       sum += REMOVAL + p[b]!.gain;
       if (
         !this.remove ||
-        this.chain.some((c) => c[1] === REMOVED) ||
+        this.chain.some((m) => m.to === REMOVED) ||
         p[b]!.key <= p[this.root]!.key ||
         s.model.items[b]!.required ||
         this.items[b]!.kept ||
@@ -374,7 +436,7 @@ export class Search {
       ) {
         return null;
       }
-      this.chain[at]![1] = REMOVED;
+      this.chain[at]!.to = REMOVED;
     }
     return sum;
   }
@@ -408,47 +470,89 @@ export class Search {
       if (!c.feasible) continue;
       const a = c.bbox().union(mark).inflate(this.reach);
       area = area.union(a);
-      places.push({ cost: c.cost, cand, area: a, seen: -1, way: [] });
+      places.push({ cost: c.cost, cand, leader: c.leaders.length > 0, area: a, seen: -1, way: [] });
     }
     places.sort((a, b) => cmpF64(a.cost, b.cost) || a.cand - b.cand);
     it.places = places;
+    it.costs = places.map((p) => p.cost);
+    it.ways = places.map(() => 0);
     it.area = area;
     it.listed = ids.length;
   }
 
-  /** Whether place `p` conflicts with a place taken in the chain. */
+  /** Whether place `p` conflicts with a place taken in the chain (the last ones are the likeliest). */
   private meetsChain(s: Solve, p: Place): boolean {
-    const cand = s.cands[p.cand]!;
-    for (const [x, c] of this.chain) {
-      if (c < 0) continue;
-      const o = s.cands[c]!;
-      if (
-        (p.area.touches(o.bbox()) && pairConflict(cand, o, this.rules, s.state.spacing(cand.item, x))) ||
-        s.state.pairLower(cand, o)
-      ) {
-        return true;
-      }
+    for (let k = this.chain.length - 1; k >= 0; k--) {
+      const c = this.chain[k]!.to;
+      if (c >= 0 && this.conflict(s, p, c)) return true;
     }
     return false;
   }
 
+  /** Whether place `p` conflicts with candidate `b` of another item. */
+  private conflict(s: Solve, p: Place, b: number): boolean {
+    const a = p.cand;
+    const pairs = this.pairs;
+    const h = 2 * ((Math.imul(a, 0x9e3779b1) + Math.imul(b, 0x85ebca6b)) >>> (32 - PAIR_BITS));
+    if (pairs[h] === a && pairs[h + 1]! >> 1 === b) return (pairs[h + 1]! & 1) === 1;
+    const c = s.cands[a]!;
+    const o = s.cands[b]!;
+    const near = p.area.touches(o.bbox());
+    const met = (near && pairConflict(c, o, this.rules, s.state.spacing(c.item, o.item))) || s.state.pairLower(c, o);
+    pairs[h] = a;
+    pairs[h + 1] = 2 * b + (met ? 1 : 0);
+    return met;
+  }
+
   /**
-   * The labels in the way of place `p` of item `j`, but those of the chain; `null` when they
-   * cannot all move aside.
+   * Bring the labels in the way of place `p` of item `j` up to date; returns their items, by
+   * their number modulo 32.
    */
-  private inTheWay(s: Solve, j: number, p: Place, depth: number): number[] | null {
-    const now = this.changes.length;
-    let stale = p.seen < 0;
-    for (let k = p.seen; k < now && !stale; k++) stale = this.changes[k]!.touches(p.area);
-    if (stale) s.state.conflicts(s.cands[p.cand]!, s.cands, this.rules, j, p.way);
-    p.seen = now;
-    const way: number[] = [];
-    for (const b of p.way) {
-      if (this.chain.some((c) => c[0] === b)) continue;
-      if (depth === 0 || way.length === BLOCKERS || this.items[b]!.fixed) return null;
-      way.push(b);
+  private look(s: Solve, j: number, p: Place): number {
+    const { changes } = this;
+    const { placed } = s.state;
+    const way = p.way;
+    if (p.seen < 0) s.state.conflicts(s.cands[p.cand]!, s.cands, this.rules, j, way);
+    else {
+      // only a label that changed near the place can have come in its way or left it
+      for (let k = this.nextChange(p.seen, p.area); k < changes.length; k = this.nextChange(k + 1, p.area)) {
+        const b = changes[k]!;
+        if (b === j) continue;
+        const met = placed[b]! >= 0 && this.conflict(s, p, placed[b]!);
+        const at = way.indexOf(b);
+        if (at >= 0 && !met) way.splice(at, 1);
+        else if (at < 0 && met) {
+          way.push(b);
+          way.sort((x, y) => x - y);
+        }
+      }
     }
-    return way;
+    p.seen = changes.length;
+    let items = 0;
+    for (let k = 0; k < way.length; k++) items |= 1 << (way[k]! & 31);
+    return items;
+  }
+
+  /**
+   * The number of labels in the way of place `p`, but those of the chain, listed in
+   * {@link way}; -1 when they cannot all move aside. `mask`: the chain's items, by their
+   * number modulo 32.
+   */
+  private inTheWay(p: Place, depth: number, mask: number): number {
+    const way = p.way;
+    let count = 0;
+    for (let k = 0; k < way.length; k++) {
+      const b = way[k]!;
+      if (((mask >>> (b & 31)) & 1) === 1 && this.inChain(b)) continue;
+      if (depth === 0 || count === BLOCKERS || this.items[b]!.fixed) return -1;
+      this.way[count++] = b;
+    }
+    return count;
+  }
+
+  private inChain(item: number): boolean {
+    for (let k = 0; k < this.chain.length; k++) if (this.chain[k]!.item === item) return true;
+    return false;
   }
 
   /**
@@ -458,18 +562,18 @@ export class Search {
    */
   private apply(s: Solve, chain: Chain): boolean {
     const guard = s.prefixGuard();
-    const old = chain.map(([i]) => [i, s.state.placed[i]!, s.reasons[i]!] as const);
+    const old = chain.map(({ item: i }) => [i, s.state.placed[i]!, s.reasons[i]!] as const);
     const cost = (): number => {
       let sum = 0;
-      for (const [i] of chain) {
+      for (const { item: i } of chain) {
         const c = s.state.placed[i]!;
         if (c >= 0) sum += itemCost(s, i, c);
       }
       return sum;
     };
     const before = cost();
-    for (const [i] of chain) s.state.unplace(i, s.cands);
-    for (const [i, c] of chain) {
+    for (const { item: i } of chain) s.state.unplace(i, s.cands);
+    for (const { item: i, to: c } of chain) {
       s.reasons[i] = Reason.OmittedByPriority;
       if (c >= 0) {
         s.state.place(i, c, s.cands);
@@ -480,7 +584,7 @@ export class Search {
     const undo =
       (guard !== null && s.uncovers(left, guard, [])) || (old[0]![1] >= 0 && cost() >= before - 1e-9);
     if (undo) {
-      for (const [i] of chain) s.state.unplace(i, s.cands);
+      for (const { item: i } of chain) s.state.unplace(i, s.cands);
       for (const [i, c, reason] of old) {
         if (c >= 0) s.state.place(i, c, s.cands);
         s.reasons[i] = reason;

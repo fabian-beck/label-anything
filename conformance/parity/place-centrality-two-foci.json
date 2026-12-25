@@ -198,10 +198,6 @@
         "id": "sw",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 0.552786404500042,
@@ -215,10 +211,6 @@
         "id": "se",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 0.4975077640500378,
@@ -232,10 +224,6 @@
         "id": "mid",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 0.9452386369597799,

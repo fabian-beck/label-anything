@@ -85,10 +85,6 @@
         "id": "i0",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 0.0,
@@ -99,10 +95,6 @@
         "id": "i1",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 1.0,
@@ -113,10 +105,6 @@
         "id": "i2",
         "placed": false,
         "reason": "omitted_by_priority",
-        "blocking": [
-          "items"
-        ],
-        "blocked_by": [],
         "priority": {
           "tier": 0,
           "score": 2.0,

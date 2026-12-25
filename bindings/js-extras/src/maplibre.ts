@@ -28,7 +28,7 @@
 import type { LabelProblem, LabelResult, VectorLayer } from "@label-anything/core";
 import type { LabelOptions, Mark, Overscan } from "./options.js";
 import { marksMargin, obstacleClass, resolveFont, resolveOverscan } from "./options.js";
-import { mapItems, Overlay, type OverlayItem } from "./overlay.js";
+import { mapRows, Overlay } from "./overlay.js";
 import type { RenderOptions } from "./render.js";
 
 type LngLatLike = readonly [number, number] | { lng: number; lat: number };
@@ -115,13 +115,9 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
     const c = map.getCanvas();
     return [c.clientWidth, c.clientHeight] as const;
   };
-  /** The labeled rows at their projected positions: those near the view (the engine labels those in its overscan), or all of them. */
-  const collect = (all = false): OverlayItem[] => {
-    const project = (c: LngLatLike | Position): [number, number] => {
-      const p = map.project(c as LngLatLike);
-      return [p.x, p.y];
-    };
-    return mapItems(rows, options, options.lngLat, options.line, project, all ? null : size(), marksMargin(overscan));
+  const project = (c: LngLatLike | Position): [number, number] => {
+    const p = map.project(c as LngLatLike);
+    return [p.x, p.y];
   };
   const obstacles = (): LabelProblem["obstacles"] | undefined => {
     const vector = options.avoidLayers?.length ? featureObstacles(map, options.avoidLayers, options.lineWidth ?? 2, options.pointRadius ?? 3) : [];
@@ -139,9 +135,7 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
     // (a map without a zoom to ask is never known to have only panned)
     viewKey: () => (map.getZoom ? `${map.getZoom()}/${map.getBearing?.() ?? 0}/${map.getPitch?.() ?? 0}` : undefined),
     pin: options.pin,
-    collect: () => collect(),
-    // while the map moves, a label follows its anchor out of the view
-    positions: () => new Map(collect(true).map((it) => [it.id, [it.x, it.y] as const])),
+    ...mapRows(() => rows, options, options.lngLat, options.line, project, size, marksMargin(overscan)),
     obstacles,
     transition: options.transition,
     onResult: options.onResult,

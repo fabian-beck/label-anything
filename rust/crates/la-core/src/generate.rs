@@ -3,6 +3,7 @@
 //! `leaders.rs` / `boundary.rs`).
 
 use crate::candidates::{is_rect_shape, Cand, Kind, Leader, Side, Turn};
+use crate::geom::polygon::{self, Rings};
 use crate::geom::shape::{sign_dir, touch_center, Shape};
 use crate::geom::{dir_of, dist_point_seg, Rect, P};
 use crate::labels::Variant;
@@ -177,7 +178,7 @@ pub fn warm(
         8.0,
         rect,
     );
-    c.leaders.push(l);
+    c.leaders = vec![l];
     Some(c)
 }
 
@@ -247,7 +248,7 @@ fn warm_leader(
         8.0,
         rect,
     );
-    c.leaders.push(l);
+    c.leaders = vec![l];
     Some(c)
 }
 
@@ -782,7 +783,7 @@ struct AreaFrame<'a> {
     shape: &'a Shape,
     /// In a window (spec §6.5): the view, which the label box of a grid sample touches, and
     /// the polygon cut to the view's surroundings, for the tests of boxes that touch it.
-    near: Option<(Rect, Vec<Vec<P>>)>,
+    near: Option<(Rect, Rings)>,
     pole: P,
     radius: f64,
     em: f64,
@@ -796,23 +797,19 @@ impl AreaFrame<'_> {
     /// to the view grown by the label's size twice, 1 em, the inner padding and 1 px. A
     /// box that touches the view is as much inside the cut polygon as inside the whole
     /// one, and has the same room up to 1 em (spec §6.5).
-    fn near(shape: &Shape, view: Rect, hw: f64, hh: f64, em: f64, pad: f64) -> (Rect, Vec<Vec<P>>) {
+    fn near(shape: &Shape, view: Rect, hw: f64, hh: f64, em: f64, pad: f64) -> (Rect, Rings) {
         let Shape::Polygon(p) = shape else {
-            return (view, Vec::new());
+            return (view, Vec::new().into());
         };
         let (gx, gy) = (2.0 * hw + em + pad + 1.0, 2.0 * hh + em + pad + 1.0);
         let cut = Rect::new(view.x0 - gx, view.y0 - gy, view.x1 + gx, view.y1 + gy);
-        let rings = p
-            .rings
-            .iter()
-            .map(|r| crate::geom::polygon::clip_ring(r, &cut))
-            .filter(|r| r.len() >= 3)
-            .collect();
-        (view, rings)
+        let cut = p.rings.iter().map(|r| polygon::clip_ring(r, &cut));
+        let rings: Vec<_> = cut.filter(|r| r.len() >= 3).collect();
+        (view, rings.into())
     }
     /// The rings to test the box `r` against: the polygon cut to the view's surroundings
     /// for a box that touches the view, else the whole polygon.
-    fn rings(&self, r: &Rect) -> Option<&[Vec<P>]> {
+    fn rings(&self, r: &Rect) -> Option<&Rings> {
         match (&self.near, self.shape) {
             (Some((view, cut)), _) if view.touches(r) => Some(cut),
             (_, Shape::Polygon(p)) => Some(&p.rings),
@@ -827,7 +824,7 @@ impl AreaFrame<'_> {
         }
         match (self.rings(&r), self.shape) {
             (Some(rings), Shape::Polygon(p)) => {
-                crate::geom::polygon::contains_rect(rings, p.even_odd, &r, self.pad)
+                polygon::contains_rect(rings, p.even_odd, &r, self.pad)
             }
             _ => self.shape.contains_rect(&r, self.pad),
         }
@@ -845,7 +842,7 @@ impl AreaFrame<'_> {
             return 0.0;
         };
         // (room beyond 1 em lacks nothing: no need to measure it)
-        let room = crate::geom::polygon::room_rect_within(rings, &r, self.em);
+        let room = polygon::room_rect_within(rings, &r, self.em);
         maxf(0.0, 1.0 - room / self.em)
     }
     /// The distance of `c` from `from` relative to the polygon's size.
@@ -1175,7 +1172,7 @@ fn area_warm(
         p.rings
             .iter()
             .map(|r| r.iter().map(|&q| back(q)).collect())
-            .collect(),
+            .collect::<Vec<_>>(),
         false,
         back(area.pole),
     );
@@ -1665,7 +1662,7 @@ mod tests {
             );
             let lake = coast(250.0, 180.0, 40.0, 25.0, 24);
             let mut rings = vec![outer, lake];
-            crate::geom::polygon::orient_holes(&mut rings);
+            polygon::orient_holes(&mut rings);
             let pole = P::new(300.0, 200.0);
             let shape = Shape::polygon(rings, false, pole);
             let view = Rect::new(-48.0, -48.0, 448.0, 348.0);

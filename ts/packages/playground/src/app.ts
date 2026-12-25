@@ -161,16 +161,21 @@ export class App {
 
   // --- start ----------------------------------------------------------------------
 
-  async start(): Promise<void> {
+  /** Loads the engines and the first scene, and draws when the label `font` is there too. */
+  async start(font: Promise<unknown>): Promise<void> {
     this.#bindChrome();
     this.#bindPointer();
     new ResizeObserver(() => this.#resize()).observe(document.getElementById("stage-wrap")!);
     this.#measure();
     const fromHash = this.#readHash();
-    // load the WebAssembly engine in the background; fall back to TypeScript if it fails
-    this.#engines.warmUp("wasm").catch((e) => this.#wasmUnavailable(e));
-    this.#engines.warmUp("ts").catch(() => undefined);
-    await this.selectScene(fromHash?.scene ?? this.scenes[0]!.id, fromHash ?? undefined);
+    // load the WebAssembly engine in the background, then the TypeScript one: it takes over
+    // if the first fails
+    void this.#engines
+      .warmUp("wasm")
+      .catch((e) => this.#wasmUnavailable(e))
+      .then(() => this.#engines.warmUp("ts"))
+      .catch(() => undefined);
+    await Promise.all([this.selectScene(fromHash?.scene ?? this.scenes[0]!.id, fromHash ?? undefined), font]);
     requestAnimationFrame((t) => this.#loop(t));
   }
 
@@ -370,7 +375,9 @@ export class App {
       const stability = lookup(this.effectiveOptions(), "weights.stability");
       p.weights = { ...(p.weights as Obj | undefined), stability: round2((typeof stability === "number" ? stability : 1) * 0.3) };
     }
-    if (this.view.showCandidates && !moving) p.output = { ...(p.output as Obj | undefined), include: ["candidates"] };
+    // (the inspector says what is in the way of an omitted label)
+    const include = this.view.showCandidates && !moving ? ["explanations", "candidates"] : ["explanations"];
+    p.output = { ...(p.output as Obj | undefined), include };
     const problem = merge(p, json) as unknown as LabelProblem;
     return { problem, raster: s.raster?.() };
   }

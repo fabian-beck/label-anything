@@ -49,8 +49,15 @@ public final class Json {
   /** Append the JSON string literal of {@code s} (with quotes) to {@code sb}. */
   public static void quote(StringBuilder sb, CharSequence s) {
     sb.append('"');
-    for (int i = 0, n = s.length(); i < n; i++) {
+    int n = s.length();
+    int from = 0; // what needs no escape is appended in one go
+    for (int i = 0; i < n; i++) {
       char c = s.charAt(i);
+      if (c >= 0x20 && c != '"' && c != '\\' && c != 0x2028 && c != 0x2029) {
+        continue;
+      }
+      sb.append(s, from, i);
+      from = i + 1;
       switch (c) {
         case '"' -> sb.append("\\\"");
         case '\\' -> sb.append("\\\\");
@@ -59,16 +66,10 @@ public final class Json {
         case '\t' -> sb.append("\\t");
         case '\b' -> sb.append("\\b");
         case '\f' -> sb.append("\\f");
-        default -> {
-          if (c < 0x20 || c == 0x2028 || c == 0x2029) {
-            sb.append(String.format("\\u%04x", (int) c));
-          } else {
-            sb.append(c);
-          }
-        }
+        default -> sb.append(String.format("\\u%04x", (int) c));
       }
     }
-    sb.append('"');
+    sb.append(s, from, n).append('"');
   }
 
   /** The JSON text of a number (integral doubles without fraction). */
@@ -111,9 +112,7 @@ public final class Json {
     } else if (v instanceof Map<?, ?> m) {
       writeMap(sb, m, indent, depth);
     } else if (v instanceof Iterable<?> it) {
-      List<Object> items = new ArrayList<>();
-      it.forEach(items::add);
-      writeList(sb, items, indent, depth);
+      writeList(sb, it, indent, depth);
     } else if (v.getClass().isArray()) {
       int n = Array.getLength(v);
       List<Object> items = new ArrayList<>(n);
@@ -160,18 +159,17 @@ public final class Json {
     sb.append('}');
   }
 
-  private static void writeList(StringBuilder sb, List<Object> items, int indent, int depth) {
-    if (items.isEmpty()) {
+  private static void writeList(StringBuilder sb, Iterable<?> items, int indent, int depth) {
+    boolean empty = true;
+    for (Object item : items) {
+      sb.append(empty ? '[' : ',');
+      empty = false;
+      newline(sb, indent, depth + 1);
+      write(sb, item, indent, depth + 1);
+    }
+    if (empty) {
       sb.append("[]");
       return;
-    }
-    sb.append('[');
-    for (int i = 0; i < items.size(); i++) {
-      if (i > 0) {
-        sb.append(',');
-      }
-      newline(sb, indent, depth + 1);
-      write(sb, items.get(i), indent, depth + 1);
     }
     newline(sb, indent, depth);
     sb.append(']');

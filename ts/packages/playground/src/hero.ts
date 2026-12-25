@@ -28,7 +28,8 @@
  */
 import type { LabelProblem, LabelResult } from "@label-anything/core";
 import { LabelMotion } from "@label-anything/extras";
-import { createWorkerEngine, type WorkerEngine } from "@label-anything/extras/worker";
+import type { WorkerEngine } from "@label-anything/extras/worker";
+import { loadEngine } from "./engines.js";
 import { labelPath } from "./logo.js";
 import { LABEL_FAMILY } from "./render.js";
 import { rng, warmPlacement } from "./util.js";
@@ -628,6 +629,7 @@ export class Hero {
       leaders: { style: "straight", max_length: "8em" },
       degrade: ["alternatives", "wrap", "distant", "omit"],
       solver: { time_budget_ms: rest ? BUDGET_REST : BUDGET_MOVING, grid_cell: 6 },
+      output: { include: ["explanations"] },
       warm_start: { placements },
     } as unknown as LabelProblem;
   }
@@ -1151,11 +1153,11 @@ export class Hero {
   }
 }
 
-/** Starts the live header of the page, if it has one, once the labels' font is loaded. */
+/** Starts the live header of the page, if it has one, once the labels' font is loaded (the engine meanwhile loads too). */
 export async function start(doc: Document = document): Promise<Hero | undefined> {
   const root = doc.querySelector<HTMLElement>("[data-la-hero]");
   if (!root || typeof Worker === "undefined") return undefined;
-  const engine = createWorkerEngine(() => new Worker(new URL("engine-ts.js", import.meta.url), { type: "module", name: "label-anything-hero" }));
+  const engine = loadEngine("label-anything-hero");
   try {
     const font = new FontFace("LA Noto Sans", `url(${new URL("fonts/NotoSans-Regular.ttf", import.meta.url).href})`);
     doc.fonts.add(font);

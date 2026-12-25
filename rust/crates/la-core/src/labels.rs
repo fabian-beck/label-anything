@@ -2,7 +2,7 @@
 
 use crate::env::{Env, FontSpec};
 use crate::geom::{polygon::convex_hull, Rect, P};
-use crate::math::maxf;
+use crate::math::{maxf, minf};
 use crate::model::{
     FixedKind, FontSel, Item, LabelShape, LabelSpec, PartSpec, TextAlign, TextSpec, Truncate,
     WrapSpec,
@@ -15,17 +15,17 @@ use std::sync::Arc;
 /// Load the font files referenced by the items into a font book (bundled fonts first).
 /// Returns `None` when no item references a font file. Font families named `default` that
 /// carry a file are renamed so they never shadow the bundled font for other labels.
+/// `problem`: the problem of the model, for the pointers of errors.
 pub fn user_fonts(
     model: &mut crate::model::Model,
+    problem: &serde_json::Value,
     env: &dyn Env,
 ) -> Result<Option<FontBook>, (String, String)> {
     use crate::model::{LabelSpec, PartSpec};
     let mut book: Option<FontBook> = None;
     let mut loaded: Vec<(String, String)> = Vec::new(); // (file, family)
     for (i, item) in model.items.iter_mut().enumerate() {
-        let crate::model::Item {
-            font, label, raw, ..
-        } = item;
+        let crate::model::Item { font, label, .. } = item;
         // (composite part index, font)
         let mut fonts: Vec<(Option<usize>, &mut FontSel)> = vec![(None, font)];
         match label {
@@ -45,7 +45,7 @@ pub fn user_fonts(
                 f.family = fam.clone();
                 continue;
             }
-            let ptr = font_file_ptr(raw, i, part, &file);
+            let ptr = font_file_ptr(&problem["items"][i], i, part, &file);
             let bytes = font_bytes(&file, env).map_err(|e| (ptr.clone(), e))?;
             let family = if f.family.eq_ignore_ascii_case("default") {
                 format!("user-font-{}", loaded.len())
@@ -71,17 +71,20 @@ pub fn font_bytes(file: &str, env: &dyn Env) -> Result<Vec<u8>, String> {
     }
 }
 
-/// Where the font file of item `i` (of its composite part `part`) is set: the part's or
-/// the label's `font.file` when it names `file`, else `defaults.font.file`.
-fn font_file_ptr(raw: &serde_json::Value, i: usize, part: Option<usize>, file: &str) -> String {
+/// Where the font file of `item`, number `i`, (of its composite part `part`) is set: the
+/// part's or the label's `font.file` when it names `file`, else `defaults.font.file`.
+fn font_file_ptr(item: &serde_json::Value, i: usize, part: Option<usize>, file: &str) -> String {
     let names =
         |v: &serde_json::Value| v.pointer("/font/file").and_then(|f| f.as_str()) == Some(file);
     if let Some(k) = part {
-        if raw.pointer(&format!("/label/parts/{k}")).is_some_and(names) {
+        if item
+            .pointer(&format!("/label/parts/{k}"))
+            .is_some_and(names)
+        {
             return format!("/items/{i}/label/parts/{k}/font/file");
         }
     }
-    if raw.get("label").is_some_and(names) {
+    if item.get("label").is_some_and(names) {
         return format!("/items/{i}/label/font/file");
     }
     "/defaults/font/file".to_string()
@@ -179,16 +182,22 @@ impl<'a> Measurer<'a> {
         let f = self
             .fonts
             .font(self.fonts.resolve(&font.family, font.weight, font.italic));
-        let mut corners = Vec::new();
+        let mut corners: Vec<P> = Vec::new();
         for ((line, &base), &x) in lines.iter().zip(baselines).zip(x_offsets) {
             if self.full_shaping(line) {
                 return None;
             }
             for (x0, x1, up, down) in f.ink_cells(line, size)? {
-                corners.push(P::new(x + x0, base - up));
-                corners.push(P::new(x + x1, base - up));
-                corners.push(P::new(x + x1, base + down));
-                corners.push(P::new(x + x0, base + down));
+                let (top, bottom) = (base - up, base + down);
+                match corners.last_chunk_mut::<2>() {
+                    // where two cells meet, only the outer corners count
+                    Some([a, b]) if a.x == x + x0 => {
+                        a.y = minf(a.y, top);
+                        b.y = maxf(b.y, bottom);
+                    }
+                    _ => corners.extend([P::new(x + x0, top), P::new(x + x0, bottom)]),
+                }
+                corners.extend([P::new(x + x1, top), P::new(x + x1, bottom)]);
             }
         }
         let hull = convex_hull(&corners);

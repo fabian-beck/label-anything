@@ -108,7 +108,9 @@ export class ExplainApp {
   #scene: ExplainScene;
   #base: URL;
   #engine: TracedEngine;
-  #wasm: Engines | null = null;
+  /** The label font: loaded with the engine, and there before the first drawing. */
+  #font: Promise<unknown>;
+  #wasm: Promise<Engines | null> = Promise.resolve(null);
   #algo: Algo = defaultAlgo();
   #ex: Explained | null = null;
   #step = 0;
@@ -134,10 +136,11 @@ export class ExplainApp {
   #canvas!: HTMLCanvasElement;
   #wasmCheck: string = "";
 
-  constructor(scenes: ExplainScene[], base: URL) {
+  constructor(scenes: ExplainScene[], base: URL, font: Promise<unknown>) {
     this.#scenes = scenes;
     this.#scene = scenes[0]!;
     this.#base = base;
+    this.#font = font;
     this.#engine = new TracedEngine(new URL("explain-worker.js", base));
   }
 
@@ -172,12 +175,10 @@ export class ExplainApp {
     this.#bindStage();
     this.#bindKeys();
     new ResizeObserver(() => this.#renderStage()).observe(this.#canvas);
-    try {
-      const b = (await (await fetch(new URL("build.json", this.#base))).json()) as { wasm?: boolean };
-      if (b.wasm) this.#wasm = new Engines(this.#base);
-    } catch {
-      this.#wasm = null;
-    }
+    this.#wasm = fetch(new URL("build.json", this.#base))
+      .then((r) => r.json())
+      .then((b: { wasm?: boolean }) => (b.wasm ? new Engines(this.#base) : null))
+      .catch(() => null);
     window.addEventListener("hashchange", () => void this.#fromHash());
     await this.#fromHash(true);
   }
@@ -253,7 +254,7 @@ export class ExplainApp {
     this.#el.busy.classList.add("on");
     const scene = this.#scene;
     try {
-      const solved = await this.#engine.solve(problem);
+      const [solved] = await Promise.all([this.#engine.solve(problem), this.#font]);
       // a solve of the scene the reader left is not shown
       if (scene !== this.#scene) return;
       this.#banner(null);
@@ -287,12 +288,13 @@ export class ExplainApp {
 
   /** Solve the same problem with the WebAssembly engine (the Rust core) and compare. */
   async #checkWasm(problem: LabelProblem, result: LabelResult): Promise<void> {
-    if (!this.#wasm) {
+    const wasm = await this.#wasm;
+    if (!wasm) {
       this.#wasmCheck = "";
       return;
     }
     try {
-      const { result: r } = await this.#wasm.place("wasm", problem);
+      const { result: r } = await wasm.place("wasm", problem);
       if (problem !== this.#problem) return;
       const cmp = samePlacements(result, r);
       this.#wasmCheck =

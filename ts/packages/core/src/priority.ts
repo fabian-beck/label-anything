@@ -30,10 +30,21 @@ export interface Prio {
 }
 
 /** Priorities of all items, plus the total order (item indices, highest first). */
-export interface Priorities {
-  prio: Prio[];
-  order: number[];
-  nKeys: number;
+export class Priorities {
+  constructor(
+    readonly prio: Prio[],
+    readonly order: number[],
+    readonly nKeys: number,
+    /** The `keep_with` sets, members in total order, and the set of each item (-1: none). */
+    readonly sets: readonly (readonly number[])[],
+    readonly setOf: Int32Array,
+  ) {}
+
+  /** What is placed or omitted as a whole with item `i`: its `keep_with` set, or it alone. */
+  unit(i: number): readonly number[] {
+    const k = this.setOf[i]!;
+    return k < 0 ? [i] : this.sets[k]!;
+  }
 }
 
 function exprCtxValue(item: Item): Value {
@@ -90,7 +101,7 @@ function builtinValues(name: string, term: unknown, model: Model, variants: read
           continue;
         }
         let deg = 0;
-        for (const [, p] of model.vector) {
+        for (const p of model.vector) {
           if (p.kind !== "polyline" || p.points.length === 0) continue;
           for (const e of [p.points[0]!, p.points[p.points.length - 1]!]) {
             if (it.shape.signedDistance(e) <= 0.5) deg += 1;
@@ -121,8 +132,8 @@ function eqRadius(it: Item): number {
  */
 function knnGaps(model: Model, k: number): number[] {
   const pts: Disc[] = model.items.map((it, i) => [it.anchor, eqRadius(it), i]);
-  for (const [c, p] of model.vector) {
-    if (c === "points" && p.kind === "disc") pts.push([p.c, p.r, null]);
+  for (const p of model.vector) {
+    if (p.cls === "points" && p.kind === "disc") pts.push([p.c, p.r, null]);
   }
   const bbox = bboxOf(pts.map((p) => p[0]));
   const tree = new KdTree(pts);
@@ -286,7 +297,8 @@ export function normalize(vals: readonly (number | null)[], how: string): number
 const cmpBool = (a: boolean, b: boolean): number => (a === b ? 0 : a ? 1 : -1);
 const cmpNum = (a: number, b: number): number => (a < b ? -1 : a > b ? 1 : 0);
 
-export function compute(model: Model, variants: readonly Variant[][], env: Env): Priorities {
+/** The priorities of the items of `model`, built from `problem`. */
+export function compute(model: Model, problem: unknown, variants: readonly Variant[][], env: Env): Priorities {
   const n = model.items.length;
   const pv = model.priorityValue;
   const attrs: Value[] = model.items.map(exprCtxValue);
@@ -312,8 +324,9 @@ export function compute(model: Model, variants: readonly Variant[][], env: Env):
   const callback = env.hasPriorityCallback ? env.hasPriorityCallback() : false;
   const terms = asArray(get(pv, "terms"));
   if (callback) {
+    const items = itemsOf(get(problem, "items"));
     model.items.forEach((it, i) => {
-      const r = env.priority ? env.priority(it.raw, i) : null;
+      const r = env.priority ? env.priority(items[i], i) : null;
       if (r !== null && r !== undefined) {
         const [t, s] = r;
         scores[i] = s;
@@ -432,20 +445,25 @@ export function compute(model: Model, variants: readonly Variant[][], env: Env):
     prio[i]!.key = level;
     prio[i]!.gain = Math.LN2 / ln(r + 2);
   });
-  // keep_with sets carry the best key of their members
-  for (const set of keepWithSets(model)) {
-    let best = Infinity;
-    for (const i of set) best = Math.min(best, prio[i]!.key);
-    if (best === Infinity) best = 0;
-    for (const i of set) prio[i]!.key = best;
-  }
   // a group label carries the best key of its members
   for (const [rep, members] of model.groups) {
     let best = Infinity;
     for (const i of members) best = Math.min(best, prio[i]!.key);
     prio[rep]!.key = best === Infinity ? prio[rep]!.key : best;
   }
-  return { prio, order, nKeys: level + 1 };
+  // keep_with sets carry the best key of their members
+  const sets = keepWithSets(model);
+  const setOf = new Int32Array(n).fill(-1);
+  sets.forEach((set, k) => {
+    set.sort((a, b) => prio[a]!.rank - prio[b]!.rank);
+    let best = Infinity;
+    for (const i of set) best = Math.min(best, prio[i]!.key);
+    for (const i of set) {
+      prio[i]!.key = best;
+      setOf[i] = k;
+    }
+  });
+  return new Priorities(prio, order, level + 1, sets, setOf);
 }
 
 /**
@@ -478,8 +496,12 @@ export function fontClasses(model: Model, pri: Priorities): (number | null)[] {
   return out;
 }
 
-/** All-or-none sets (each with ≥ 2 members), members in input order. */
-export function keepWithSets(model: Model): number[][] {
+/**
+ * All-or-none sets (each with ≥ 2 members), members in input order. A grouped item stands
+ * for its group's label.
+ */
+function keepWithSets(model: Model): number[][] {
+  if (model.items.every((it) => it.keepWith === null)) return [];
   const n = model.items.length;
   const parent: number[] = [];
   for (let i = 0; i < n; i++) parent.push(i);
@@ -498,25 +520,28 @@ export function keepWithSets(model: Model): number[][] {
   const ids = new Map<string, number>();
   for (const it of model.items) ids.set(it.id, it.index);
   const involved = new Array<boolean>(n).fill(false);
+  const labelOf = (i: number): number => model.groupRep(i) ?? i;
   for (const it of model.items) {
     const kw = it.keepWith;
     if (kw === null) continue;
+    const i = labelOf(it.index);
     if (kw.kind === "set") {
-      involved[it.index] = true;
+      involved[i] = true;
       const first = byName.get(kw.name);
       if (first !== undefined) {
         const a = find(first);
-        const b = find(it.index);
+        const b = find(i);
         parent[Math.max(a, b)] = Math.min(a, b);
-      } else byName.set(kw.name, it.index);
+      } else byName.set(kw.name, i);
     } else {
       for (const id of kw.ids) {
-        const j = ids.get(id);
-        if (j === undefined) continue;
-        involved[it.index] = true;
+        const named = ids.get(id);
+        if (named === undefined) continue;
+        const j = labelOf(named);
+        involved[i] = true;
         involved[j] = true;
         const a = find(j);
-        const b = find(it.index);
+        const b = find(i);
         parent[Math.max(a, b)] = Math.min(a, b);
       }
     }

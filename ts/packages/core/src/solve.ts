@@ -79,11 +79,11 @@ function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: Budget
     throw e;
   }
   for (const w of warnings) m.warnings.push(w);
-  const fonts = userFonts(m, env, backends) ?? backends.fontBook();
+  const fonts = userFonts(m, problem, env, backends) ?? backends.fontBook();
   const measurer = new Measurer(fonts, env, m.shaping);
   const missing = missingGlyphs(measurer, m.items);
   const variants = m.items.map((it) => baseVariants(measurer, it));
-  const pri = compute(m, variants, env);
+  const pri = compute(m, problem, variants, env);
   // font classes (spec §9.4): the priorities stay those of the nominal sizes
   m.fontClass = fontClasses(m, pri);
   if (missing !== null) m.warnings.push(missing);
@@ -181,6 +181,11 @@ function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: Budget
   if (search) {
     phase("align");
     alignPass(s);
+    if (pri.sets.length > 0) {
+      // (the moves can leave a `keep_with` set without labels places that it did not have)
+      phase("repair");
+      repair.priorityRepair(s);
+    }
   }
   const strategy = search ? "local" : "greedy";
   const t4 = envNow(env);

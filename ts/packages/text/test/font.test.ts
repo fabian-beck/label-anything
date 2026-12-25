@@ -1,7 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { Font, bundledFontBook, FontBook, needsComplexShaping, TextError } from "../src/index.js";
-import { NOTO_SANS_REGULAR_BASE64 } from "../src/generated/fonts.js";
-import { decodeBase64 } from "../src/base64.js";
+import { NOTO_SANS_BOLD_BASE64, NOTO_SANS_REGULAR_BASE64 } from "../src/generated/fonts.js";
+import { decode, decodeBase64 } from "../src/base64.js";
 
 const regular = (): Uint8Array => decodeBase64(NOTO_SANS_REGULAR_BASE64);
 
@@ -17,11 +18,18 @@ function expectError(data: Uint8Array, code: TextError["code"], message: RegExp)
   throw new Error("expected a TextError");
 }
 
+describe("base64", () => {
+  it("is decoded the same without the decoder of the platform", () => {
+    for (const text of ["", "QQ==", "QUI=", "QUJD", "+/+/", NOTO_SANS_REGULAR_BASE64]) {
+      expect(Uint8Array.from(decode(text))).toEqual(Uint8Array.from(decodeBase64(text)));
+    }
+    expect([...decode("+/9BQg==")]).toEqual([251, 255, 65, 66]);
+  });
+});
+
 describe("Font", () => {
   it("decodes the bundled font", () => {
-    const data = regular();
-    expect(data.length).toBe(88552);
-    const font = Font.fromBytes(data);
+    const font = Font.fromBytes(regular());
     expect([font.unitsPerEm, font.ascender, font.descender, font.lineGap]).toEqual([1000, 1069, -293, 0]);
     expect(font.advanceUnits("AV")).toBe(1199);
     // the glyph bounds of the outlines (table LAvb): ink from the lowest to the highest glyph
@@ -32,6 +40,15 @@ describe("Font", () => {
     expect(font.advanceUnits("")).toBe(0);
     // unmapped code points use glyph 0, also outside the BMP
     expect(font.advanceUnits("\u{1F600}")).toBe(font.advanceUnits("￿"));
+  });
+
+  it("bundles all that is read of the metrics fonts", () => {
+    for (const [weight, base64] of [["Regular", NOTO_SANS_REGULAR_BASE64], ["Bold", NOTO_SANS_BOLD_BASE64]] as const) {
+      const file = readFileSync(new URL(`../../../../fonts/NotoSans-${weight}.metrics.ttf`, import.meta.url));
+      const data = decodeBase64(base64);
+      expect(data.length).toBeLessThan(0.7 * file.length);
+      expect(Font.fromBytes(data)).toEqual(Font.fromBytes(file));
+    }
   });
 
   it("gives the cells of the glyphs with outlines", () => {

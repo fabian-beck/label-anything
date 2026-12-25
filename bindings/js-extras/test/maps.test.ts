@@ -198,6 +198,18 @@ describe("Leaflet labelLayer", () => {
     expect(offset()).toBeCloseTo(dragged, 6);
   });
 
+  it("lets a label leave the view with its point", () => {
+    const map = leafletMap();
+    const layer = labelLayer(L, towns, { engine: fakeEngine(), latLng: (d) => [d.lat, d.lng], text: (d) => d.name, id: (d) => d.id, measure: false }).addTo(map);
+    const text = () => map.getPane("labelAnything")!.querySelector('g[data-id="ba"] text')!;
+    const x = Number(text().getAttribute("x"));
+    // far enough that the engine is no longer given the town: its label fades where the town is
+    map.panBy([1000, 0], { animate: false });
+    expect(layer.result!.placements.map((p) => p.id)).not.toContain("ba");
+    expect(Number(text().getAttribute("x"))).toBeCloseTo(x - 1000, 6);
+    layer.remove();
+  });
+
   it.skipIf(!cliEngine)("solves with the Rust engine", () => {
     const map = leafletMap();
     const layer = labelLayer(L, towns, { engine: cliEngine!, latLng: (d) => [d.lat, d.lng], text: (d) => d.name, measure: false }).addTo(map);
@@ -446,11 +458,16 @@ describe("MapLibre labels", () => {
     expect(roads.map((v) => [v.class, v.width])).toEqual([["roads", 2]]);
     expect(roads[0]!.polylines![0]!.flat().map((v) => Math.round(v * 1e6) / 1e6)).toEqual([150, 30, 350, 30]);
     const svg = map.getCanvasContainer().querySelector("svg")!;
-    const x0 = Number(svg.querySelector("text")!.getAttribute("x"));
+    const text = svg.querySelector("text")!;
+    const x0 = Number(text.getAttribute("x"));
+    const project = vi.spyOn(map, "project");
     map.state.dx = 15;
     map.fire("move");
     expect(engine.calls.length).toBe(1); // following does not solve
     expect(Number(svg.querySelector("text")!.getAttribute("x"))).toBeCloseTo(x0 + 15, 6);
+    // it moves the elements that are there, and projects their towns only
+    expect(svg.querySelector("text")).toBe(text);
+    expect(project).toHaveBeenCalledTimes(3);
     // a label follows its anchor out of the view instead of going back to where it was solved
     map.state.dx = -400;
     map.fire("move");
@@ -458,6 +475,7 @@ describe("MapLibre labels", () => {
     map.state.dx = 15;
     map.fire("moveend");
     expect(engine.calls.length).toBe(2);
+    expect(svg.querySelector("text")).not.toBe(text); // a solve draws its own
     expect(engine.last.problem.warm_start?.placements.length).toBe(3);
     // the map only moved: its labels are pinned; after a zoom they give way to more
     // important ones

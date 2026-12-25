@@ -8,12 +8,12 @@
 import { columnCandidate, columnPort, sideCode, slotArea } from "../boundary.js";
 import { type Cand, Kind } from "../candidates.js";
 import type { Rect } from "../geom/index.js";
-import { cmpF64, maxf } from "../math.js";
+import { cmpF64, len2d, maxf } from "../math.js";
 import { LeaderStyle, Models, Omission, labelGap } from "../model/index.js";
-import { WORK_MIN, WORK_PER_ITEM, fit, hungarian, sized, stack } from "./column.js";
+import { WORK_MIN, WORK_PER_ITEM, fit, fits, hungarian, sized, stack } from "./column.js";
 import { applyUnlessInverting, omitted } from "./fan.js";
-import { explain } from "./greedy.js";
 import { Reason, type Solve } from "./index.js";
+import { lacksPlace, placeUnit, restore } from "./unit.js";
 
 function totalCost(s: Solve, items: readonly number[]): number {
   let t = 0;
@@ -32,8 +32,8 @@ function totalCost(s: Solve, items: readonly number[]): number {
  * anchors along the side, stacked (`stack`, or evenly spread), matched to the slots by
  * total leader length (straight and `angles` leaders; else in order) and aligned on the
  * column's line facing the picture; each keeps its placed variant (with `full` at full size
- * when the ladder shrank it; else its first), its rank and its level, and is evaluated. In
- * the members' order along the side.
+ * when the ladder shrank it; else its first), its rank and its level. In the members' order
+ * along the side, not evaluated yet.
  */
 function columnCands(s: Solve, area: Rect, side: number, members: readonly number[], full: boolean): [number, Cand][] {
   const model = s.model;
@@ -82,7 +82,13 @@ function columnCands(s: Solve, area: Rect, side: number, members: readonly numbe
   if (style === LeaderStyle.Straight || style === LeaderStyle.Angles) {
     const cost = order.map((i) => {
       const a = items[i]!.anchor;
-      return positions.map((p) => a.dist(columnPort(area, items[i]!, side, p, depth)));
+      // (along the side the port is at the slot's position)
+      const port = columnPort(area, items[i]!, side, 0, depth);
+      const row = new Float64Array(positions.length);
+      for (let k = 0; k < row.length; k++) {
+        row[k] = horizontalSide ? len2d(a.x - port.x, a.y - positions[k]!) : len2d(a.x - positions[k]!, a.y - port.y);
+      }
+      return row;
     });
     assign = hungarian(cost);
   } else assign = order.map((_, k) => k);
@@ -96,8 +102,6 @@ function columnCands(s: Solve, area: Rect, side: number, members: readonly numbe
     const c = columnCandidate(model, area, item, vis[k]!, v, side, positions[assign[k]!]!, depth, rank);
     c.level = p !== null ? p.level : (item.models & Models.BOUNDARY) !== 0 ? v.level : stepLevel;
     c.setVariantShape(v);
-    // (the callers drop a column with an infeasible label)
-    s.evaluator.evalUsable(c, v);
     fresh.push([j, c]);
   }
   return fresh;
@@ -131,7 +135,10 @@ export function boundaryPass(s: Solve): void {
  */
 function restack(s: Solve, area: Rect, side: number, members: readonly number[], full: boolean, guard: number | null): boolean {
   const fresh = columnCands(s, area, side, members, full);
-  if (fresh.some(([, c]) => !c.feasible)) return false;
+  for (const [i, c] of fresh) {
+    s.evaluator.evalUsable(c, s.variants[i]![c.variant]!);
+    if (!c.feasible) return false;
+  }
   const order = fresh.map(([i]) => i);
   const old: [number, number][] = order.map((i) => [i, s.state.placed[i]!]);
   const before = totalCost(s, order);
@@ -178,11 +185,10 @@ export function boundaryFill(s: Solve): void {
   // items that may take a boundary label: the boundary model or the ladder's step
   const capable: boolean[] = [];
   for (let i = 0; i < n; i++) {
-    const it = model.items[i]!;
     capable.push(
       (s.models[i]! & Models.BOUNDARY) !== 0 &&
         s.variants[i]!.length > 0 &&
-        it.keepWith === null &&
+        s.pri.setOf[i]! < 0 &&
         model.groupRep(i) === null,
     );
   }
@@ -215,21 +221,15 @@ export function boundaryFill(s: Solve): void {
       if (ci >= 0 && s.cands[ci]!.kind === Kind.Boundary && s.cands[ci]!.bside === side) members.push(i);
     }
     for (const u of s.pri.order.slice()) {
-      const r = s.reasons[u]!;
-      if (
-        s.state.placed[u]! >= 0 ||
-        !capable[u]! ||
-        !(r === null || r === Reason.OmittedByPriority || r === Reason.NoFeasibleCandidate)
-      ) {
-        continue;
-      }
+      if (!capable[u]! || !lacksPlace(s, u)) continue;
       if (s.labelCapReached()) return;
       const trial = members.slice();
       trial.push(u);
       for (;;) {
         if (pass.work === 0 || s.pollCancel()) return;
-        const res = sized(s, pass, trial, (full) => fit(s, columnCands(s, area, side, trial, full)));
-        if (res.fails === null) {
+        const joins = (k: number): boolean => capable[k]! && !trial.includes(k) && movable(k);
+        const res = sized(s, pass, trial, (full) => fit(s, columnCands(s, area, side, trial, full), joins));
+        if (fits(res)) {
           let cost = 0;
           for (const [, c] of res.cands) cost += c.cost;
           if (applyUnlessInverting(s, { cands: res.cands, added: [u], cost }, omitted(s))) {
@@ -238,16 +238,9 @@ export function boundaryFill(s: Solve): void {
           }
           break;
         }
+        if (res.joins < 0) break;
         // a placed label in the way joins the column
-        let joins = -1;
-        for (const [, b] of res.fails) {
-          if (b >= 0 && capable[b]! && !trial.includes(b) && movable(b)) {
-            joins = b;
-            break;
-          }
-        }
-        if (joins < 0) break;
-        trial.push(joins);
+        trial.push(res.joins);
       }
     }
   }
@@ -258,85 +251,32 @@ export function boundaryFill(s: Solve): void {
  * candidate in conflict with no placed label or only with labels of strictly lower priority
  * takes it, in priority order, and those labels are tried again in their turn. The search
  * keeps the priority objective, but a move can free a position that a lower label then
- * takes; after this pass the removal test of the verification finds no inversion.
+ * takes; after this pass the removal test of the verification finds no inversion. A
+ * `keep_with` set gets or loses its labels as a whole, in the turn of its first member. Unlike
+ * a single item, it may find places once less important labels have changed: when some do
+ * after its turn, all are visited again.
  */
 export function priorityRepair(s: Solve): void {
   if (s.model.omission === Omission.Prefix || s.cancelled) return;
   const pinned = s.pinned.includes(true);
   let holders = s.budgetHolders();
-  for (const h of s.pri.order) {
-    if (s.state.placed[h]! >= 0 || s.model.items[h]!.keepWith !== null) continue;
-    // null: removed by this pass
-    const rh = s.reasons[h];
-    if (rh !== null && rh !== Reason.OmittedByPriority && rh !== Reason.NoFeasibleCandidate) continue;
-    let best = repairChoice(s, h, holders);
-    if (best === null && pinned) {
-      // (no local search gave the item all its places)
-      s.complete(h);
-      best = repairChoice(s, h, holders);
-    }
-    if (best !== null) {
-      const [c, removed] = best;
-      for (const j of removed) {
-        s.pinned[j] = false;
-        s.state.unplace(j, s.cands);
-        s.reasons[j] = null;
+  let again = true;
+  while (again) {
+    again = false;
+    let setFailed = false;
+    for (const h of s.pri.order) {
+      const unit = s.pri.unit(h);
+      if (unit[0] !== h || !unit.every((i) => lacksPlace(s, i))) continue;
+      const [before, failed] = placeUnit(s, unit, holders, pinned);
+      if (failed < 0) {
+        holders = s.budgetHolders();
+        again ||= setFailed;
+        if (s.trace !== null) s.trace.pass("repair", "repair", [...new Set([...unit, ...before.map((b) => b[0])])]);
+        continue;
       }
-      s.state.place(h, c, s.cands);
-      s.reasons[h] = null;
-      holders = s.budgetHolders();
-      if (s.trace !== null) s.trace.pass("repair", "repair", [h, ...removed]);
-    } else if (s.reasons[h] === null) {
-      s.reasons[h] = explain(s, h);
+      restore(s, before);
+      setFailed ||= unit.length > 1;
+      for (const i of unit) s.reasons[i] ??= i === failed ? Reason.NoFeasibleCandidate : Reason.KeepWith;
     }
   }
-}
-
-/**
- * The candidate that omitted item `h` takes in the priority repair and the labels it
- * removes: those of lower priority, not required, not pinned; the fewest, then the smallest
- * sum of their gains, then the lowest cost. Where the budget is used up, the least important
- * labels give their share to it (`holders`: `Solve.budgetHolders`).
- */
-function repairChoice(s: Solve, h: number, holders: readonly number[]): [number, number[]] | null {
-  const prio = s.pri.prio;
-  const items = s.model.items;
-  const keyH = prio[h]!.key;
-  const confl: number[] = [];
-  const below = s.budgetBelow(h, holders).filter((j) => !items[j]!.required && !s.holds(j));
-  let bestN = 0;
-  let bestGain = 0;
-  let bestCost = 0;
-  let bestC = -1;
-  let bestRemoved: number[] = [];
-  for (const c of s.byItem[h]!) {
-    const cand = s.cands[c]!;
-    if (cand.evaluated && !cand.feasible) continue;
-    if (s.state.firstConflict(cand, s.cands, s.obs, h, keyH) >= 0) continue;
-    s.ensureEval(c);
-    if (!cand.feasible) continue;
-    s.state.conflicts(cand, s.cands, s.obs.dynamic, h, confl);
-    if (!confl.every((j) => prio[j]!.key > keyH && !items[j]!.required && !s.holds(j))) continue;
-    for (const j of below) {
-      if (s.budgetAllows(confl.length)) break;
-      if (!confl.includes(j)) confl.push(j);
-    }
-    if (!s.budgetAllows(confl.length)) continue;
-    const cost = cand.cost;
-    let gain = -0;
-    for (const j of confl) gain += prio[j]!.gain;
-    const n = confl.length;
-    const better =
-      bestC < 0 ||
-      n < bestN ||
-      (n === bestN && (gain < bestGain || (gain === bestGain && (cost < bestCost || (cost === bestCost && c < bestC)))));
-    if (better) {
-      bestN = n;
-      bestGain = gain;
-      bestCost = cost;
-      bestC = c;
-      bestRemoved = confl.slice();
-    }
-  }
-  return bestC < 0 ? null : [bestC, bestRemoved];
 }

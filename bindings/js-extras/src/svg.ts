@@ -8,22 +8,12 @@ import { elementById, elementGeometry, parseSvg, type Scene } from "@label-anyth
 export const SVG_NS = "http://www.w3.org/2000/svg";
 
 /** Inherited properties: inlined only where they differ from the parent's computed value. */
-const INHERITED = [
-  "fill",
-  "fill-opacity",
-  "fill-rule",
-  "stroke",
-  "stroke-width",
-  "stroke-opacity",
-  "visibility",
-  "font-family",
-  "font-size",
-  "font-weight",
-  "text-anchor",
-  "dominant-baseline",
-];
-/** Non-inherited properties: inlined only when not at their initial value. */
-const OWN: Record<string, string> = { display: "inline", opacity: "1", "vector-effect": "none" };
+const PAINT = ["fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-opacity", "visibility"];
+const INHERITED = [...PAINT, "font-family", "font-size", "font-weight", "text-anchor", "dominant-baseline"];
+/** Elements that draw no text and no children (a `<title>`): only their paint shows. */
+const SHAPES = new Set(["circle", "ellipse", "line", "path", "polygon", "polyline", "rect"]);
+/** Non-inherited properties and their initial value: inlined only when not at it. */
+const OWN = [["display", "inline"], ["opacity", "1"], ["vector-effect", "none"]] as const;
 
 export interface SnapshotOptions {
   /** Elements that will be labeled: they get an id (if they have none) for `svg_id`. */
@@ -57,7 +47,7 @@ export function snapshotSvg(root: SVGSVGElement | Element, options: SnapshotOpti
   let next = 0;
   const clone = root.cloneNode(true) as Element;
 
-  const walk = (a: Element, b: Element, parentStyle: Map<string, string> | undefined): void => {
+  const walk = (a: Element, b: Element, parentStyle: readonly string[] | undefined): void => {
     const style = computed ? inlineStyle(a, b, computed(a), parentStyle) : undefined;
     const k = wanted.get(a);
     if (k !== undefined) {
@@ -68,6 +58,7 @@ export function snapshotSvg(root: SVGSVGElement | Element, options: SnapshotOpti
       }
       ids[k] = id;
     }
+    if (SHAPES.has(a.localName)) return;
     let ca = a.firstElementChild;
     let cb = b.firstElementChild;
     while (ca && cb) {
@@ -91,28 +82,22 @@ export function snapshotSvg(root: SVGSVGElement | Element, options: SnapshotOpti
   return { source, ids };
 }
 
-function inlineStyle(
-  a: Element,
-  b: Element,
-  cs: CSSStyleDeclaration,
-  parent: Map<string, string> | undefined,
-): Map<string, string> {
-  const mine = new Map<string, string>();
+/** Inlines the computed styles `cs` of `a` in its copy `b`; gives the inherited ones, in the order of `INHERITED`. */
+function inlineStyle(a: Element, b: Element, cs: CSSStyleDeclaration, parent: readonly string[] | undefined): string[] {
   let css = "";
-  for (const p of INHERITED) {
+  const mine = (SHAPES.has(a.localName) ? PAINT : INHERITED).map((p, i) => {
     const v = cs.getPropertyValue(p);
-    if (!v) continue;
-    mine.set(p, v);
-    if (parent?.get(p) !== v) css += `${p}:${v};`;
-  }
-  for (const [p, initial] of Object.entries(OWN)) {
+    if (v && v !== parent?.[i]) css += `${p}:${v};`;
+    return v;
+  });
+  for (const [p, initial] of OWN) {
     const v = cs.getPropertyValue(p);
     if (v && v !== initial) css += `${p}:${v};`;
   }
   if (css) b.setAttribute("style", css);
   // A CSS transform (stylesheet or style) on an element without a transform attribute.
-  const t = cs.getPropertyValue("transform");
-  if (t && t !== "none" && !a.hasAttribute("transform")) {
+  const t = a.hasAttribute("transform") ? "" : cs.getPropertyValue("transform");
+  if (t && t !== "none") {
     const origin = cs.getPropertyValue("transform-origin").split(/\s+/).map((s) => Number.parseFloat(s));
     const [ox, oy] = [origin[0] || 0, origin[1] || 0];
     b.setAttribute("transform", ox || oy ? `translate(${ox},${oy}) ${t} translate(${-ox},${-oy})` : t);

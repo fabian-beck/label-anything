@@ -187,25 +187,24 @@ pub(crate) fn parse_alpha(s: &str) -> Option<f64> {
 /// The alpha of a CSS colour, `None` if it is not a colour.
 pub(crate) fn parse_color_alpha(s: &str) -> Option<f64> {
     let t = s.trim_matches(|c: char| c.is_ascii_whitespace());
+    if let Some(hex) = t.strip_prefix('#') {
+        let b = hex.as_bytes();
+        if !b.iter().all(u8::is_ascii_hexdigit) {
+            return None;
+        }
+        return match b.len() {
+            3 | 6 => Some(1.0),
+            4 => Some(hex_val(b[3])? as f64 / 15.0),
+            8 => Some((hex_val(b[6])? * 16 + hex_val(b[7])?) as f64 / 255.0),
+            _ => None,
+        };
+    }
     let lower = t.to_ascii_lowercase();
     if lower == "transparent" {
         return Some(0.0);
     }
     if lower == "currentcolor" || lower == "context-fill" || lower == "context-stroke" {
         return Some(1.0);
-    }
-    if let Some(hex) = t.strip_prefix('#') {
-        let b = hex.as_bytes();
-        let mut digits = Vec::with_capacity(8);
-        for &x in b {
-            digits.push(hex_val(x)?);
-        }
-        return match digits.len() {
-            3 | 6 => Some(1.0),
-            4 => Some(digits[3] as f64 / 15.0),
-            8 => Some((digits[6] * 16 + digits[7]) as f64 / 255.0),
-            _ => None,
-        };
     }
     if let Some(open) = lower.find('(') {
         let name = &lower[..open];
