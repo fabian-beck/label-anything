@@ -107,14 +107,17 @@
 <polyline points="80.43,866.94 90.99,855.34"/>
 <polyline points="318.37,472.33 318.37,442.5"/>
 <polyline points="297,514.3 261.32,514.3"/>
+<polyline points="514.64,669.76 508.74,684"/>
+<polyline points="462.62,628.59 450.64,657.53"/>
 <polyline points="596.03,718.61 608.93,749.77"/>
-<polyline points="538.18,699.18 530.96,706.41"/>
+<polyline points="539.31,699.94 533.23,714.62"/>
 <polyline points="320.51,537.74 302.14,493.4"/>
-<polyline points="541,708.6 532.52,717.08"/>
+<polyline points="480.4,635.6 480.4,667.6"/>
+<polyline points="542.33,709.49 535.19,726.73"/>
 </g>
 <g class="labels">
 <g class="country">
-<text x="671.38 682.58 695.74 705.62 715.5 721.6" y="242.08" font-size="18" fill="#6e5f4f">RUSSIA</text>
+<text x="671.38 682.58 695.74 705.62 715.5 721.6" y="243.08" font-size="18" fill="#6e5f4f">RUSSIA</text>
 </g>
 <g class="country">
 <text x="766.73 776.38 789.06 799.86 810.6 820.24" y="737.06" font-size="17.35" fill="#6e5f4f">TURKEY</text>
@@ -139,10 +142,10 @@
 <text x="727.99 740.17 750.48 760.84 771.49 777.13 789.8" y="489.77" font-size="16.66" fill="#6e5f4f">UKRAINE</text>
 </g>
 <g class="country">
-<text x="229.22 240.72 249.79 262.9 272.9 284.1 290.2" y="875.53" font-size="18" fill="#6e5f4f">ALGERIA</text>
+<text x="229.22 240.72 249.79 262.9 272.9 284.1 290.2" y="874.94" font-size="18" fill="#6e5f4f">ALGERIA</text>
 </g>
 <g class="country">
-<text x="473.33 482.39 494.08 501.93 511.49 522.87" y="473.58" font-size="14.97" fill="#6e5f4f">POLAND</text>
+<text x="504.32 513.38 525.07 532.91 542.48 553.86" y="504.57" font-size="14.97" fill="#6e5f4f">POLAND</text>
 </g>
 <g class="country">
 <text x="93.48 108.53 121.48 131.8 144.76 154.91 165.06" y="852.68" font-size="16.59" fill="#6e5f4f">MOROCCO</text>
@@ -163,7 +166,7 @@
 <text x="570.58 579.82 587.71 594.77 601.83 609.85" y="776.99" font-size="12.69" fill="#6e5f4f">GREECE</text>
 </g>
 <g class="country">
-<text x="438.12 445.3 451.81 458.13 465.32 473.74 477.6" y="548.43" font-size="11.37" fill="#6e5f4f">CZECHIA</text>
+<text x="449.88 457.06 463.56 469.89 477.07 485.5 489.35" y="548.43" font-size="11.37" fill="#6e5f4f">CZECHIA</text>
 </g>
 <g class="country" transform="rotate(-45 462.4 163.37)">
 <text x="430 438.72 453.49 462.32 473.91 482.74" y="169.04" font-size="15.88" fill="#6e5f4f">SWEDEN</text>
@@ -178,7 +181,7 @@
 <text x="606.79 615.82 623.54 630.82 639.69 648.33 658.49" y="438.06" font-size="13.89" fill="#6e5f4f">BELARUS</text>
 </g>
 <g class="country">
-<text x="408.6 415.98 424.41 430.75 437.17 444.34 448.26" y="604.06" font-size="11.54" fill="#6e5f4f">AUSTRIA</text>
+<text x="424.35 431.73 440.16 446.5 452.91 460.09 464" y="607.26" font-size="11.54" fill="#6e5f4f">AUSTRIA</text>
 </g>
 <g class="country">
 <text x="317.23 322.54 331.56 334.84 340.23 345.77 351.16 357.19 362.26 368.46 375.82" y="622.15" font-size="9.69" fill="#6e5f4f">SWITZERLAND</text>
@@ -186,8 +189,8 @@
 <g class="country">
 <text x="614.14 622.14 631.14 637.34 646.31 654.17 661.83 666" y="683.68" font-size="12.31" fill="#6e5f4f">BULGARIA</text>
 </g>
-<g class="country" transform="rotate(45 566.22 658.91)">
-<text x="547.2 553.42 559.73 566.78 574.15 578" y="662.96" font-size="11.34" fill="#6e5f4f">SERBIA</text>
+<g class="country">
+<text x="549.82 556.05 562.35 569.4 576.78 580.62" y="666.82" font-size="11.34" fill="#6e5f4f">SERBIA</text>
 </g>
 <g class="country">
 <text x="318.34 325.48 330.91 338.33 347.19 353.44 359.51" y="387.94" font-size="9.77" fill="#6e5f4f">DENMARK</text>
@@ -195,36 +198,39 @@
 <g class="country">
 <text x="524.99 532.83 537.95 549.44 557.36 567.01 578.5" y="223.19" font-size="15.11" fill="#6e5f4f">FINLAND</text>
 </g>
-<g class="country">
-<text x="520.02 525.57 530.66 538.46 544.12 550.58 556.84 560.27" y="553" font-size="10.11" fill="#6e5f4f">SLOVAKIA</text>
+<g class="country" transform="rotate(-19.8 528.42 557.08)">
+<text x="505.07 510.62 515.71 523.51 529.17 535.63 541.89 545.32" y="560.69" font-size="10.11" fill="#6e5f4f">SLOVAKIA</text>
 </g>
-<g class="country">
-<text x="332.65 344.44 356.55 366.2 380 388.99" y="271.13" font-size="15.51" fill="#6e5f4f">NORWAY</text>
+<g class="country" transform="rotate(-45 374.13 284.62)">
+<text x="341.58 353.37 365.48 375.13 388.93 397.91" y="290.16" font-size="15.51" fill="#6e5f4f">NORWAY</text>
 </g>
-<g class="country">
-<text x="99.79 103.53 110.38 116.51 122.28 129.32 137.7" y="445.02" font-size="11.02" fill="#6e5f4f">IRELAND</text>
+<g class="country" transform="rotate(-45 129.73 432.8)">
+<text x="106.75 110.49 117.34 123.47 129.24 136.29 144.66" y="436.75" font-size="11.02" fill="#6e5f4f">IRELAND</text>
 </g>
 <g class="country">
 <text x="487.38 493.96 500.43 508.35 514.28 520.07 523.59" y="643.52" font-size="10.41" fill="#6e5f4f">CROATIA</text>
 </g>
 <g class="country">
-<text x="445.54 452.22 460.25 465.9 473.71 477.19 483.76 486.43 493 500.82" y="677.64" font-size="10.28" fill="#6e5f4f">BOSNIA AND</text>
-<text x="441.55 449.16 454.88 461.27 467.15 472.87 480.35 488.28 494.45 497.93 505.75" y="689.97" font-size="10.28" fill="#6e5f4f">HERZEGOVINA</text>
+<text x="440.42 447.1 455.13 460.78 468.59 472.07 478.64 481.32 487.88 495.7" y="693" font-size="10.28" fill="#6e5f4f">BOSNIA AND</text>
+<text x="436.43 444.05 449.76 456.16 462.04 467.75 475.24 483.16 489.33 492.81 500.63" y="705.33" font-size="10.28" fill="#6e5f4f">HERZEGOVINA</text>
 </g>
 <g class="country">
-<text x="523.39 528.95 533.52 539.18 544.75 551.37 554.32" y="752.18" font-size="8.71" fill="#6e5f4f">ALBANIA</text>
+<text x="523.39 528.95 533.52 539.18 544.75 551.37 554.32" y="749.47" font-size="8.71" fill="#6e5f4f">ALBANIA</text>
 </g>
 <g class="country">
-<text x="532.13 537.82 541.5 547.54 555.58 563.41 570.35 578.61 582.29" y="385.36" font-size="10.86" fill="#6e5f4f">LITHUANIA</text>
+<text x="537.39 543.08 546.77 552.8 560.85 568.68 575.62 583.87 587.56" y="387.75" font-size="10.86" fill="#6e5f4f">LITHUANIA</text>
 </g>
 <g class="country">
 <text x="639.56 647.83 654.96 659.73 666.39 673.42 678.53" y="552.62" font-size="9.12" fill="#6e5f4f">MOLDOVA</text>
 </g>
 <g class="country">
+<text x="412.52 416.82 420.77 426.8 431.5 435.86 441.81 444.46" y="664.38" font-size="7.83" fill="#6e5f4f">SLOVENIA</text>
+</g>
+<g class="country">
 <text x="610.19 616.6 623.19 628.43 633.12 639.36 641.55 649.2 654.42 659.75 664.43 670.59 677.17 683.58 686.44" y="757.14" font-size="8.43" fill="#6e5f4f">NORTH MACEDONIA</text>
 </g>
 <g class="country">
-<text x="569.31 575 581.17 587.2 593.71 597.39" y="345.63" font-size="10.85" fill="#6e5f4f">LATVIA</text>
+<text x="573.32 579.01 585.18 591.22 597.73 601.4" y="357.83" font-size="10.85" fill="#6e5f4f">LATVIA</text>
 </g>
 <g class="country">
 <text x="558.27 562 566.87 570.29 575.09 578.77" y="706.96" font-size="6.23" fill="#6e5f4f">KOSOVO</text>
@@ -236,7 +242,7 @@
 <text x="834.26 838.05 841.44 845.07 848.81 853.19" y="828.97" font-size="6" fill="#6e5f4f">CYPRUS</text>
 </g>
 <g class="country">
-<text x="482.22 488.39 493.71 498.89 502.67 506.46 511.64 515.42 520.38 524.62" y="712.37" font-size="6.81" fill="#6e5f4f">MONTENEGRO</text>
+<text x="484.49 490.67 495.99 501.17 504.95 508.74 513.91 517.7 522.66 526.89" y="720.58" font-size="6.81" fill="#6e5f4f">MONTENEGRO</text>
 </g>
 <g class="country">
 <text x="260.41 263.49 267.88 271.39 274.73 280.17 284.07 288.76 293.14 296.88" y="492.44" font-size="6" fill="#6e5f4f">LUXEMBOURG</text>
@@ -251,7 +257,7 @@
 <text x="23.02 28 32.35 36.43 40.7 42.77 47.25 51.32 53.38" y="118.63" font-size="8" fill="#1f2328">Reykjavík</text>
 </g>
 <g>
-<text x="156.05 161.89 166.83 171.75 173.81 175.88" y="426.37" font-size="8" fill="#1f2328">Dublin</text>
+<text x="156.83 162.67 167.61 172.53 174.6 176.66" y="427.55" font-size="8" fill="#1f2328">Dublin</text>
 </g>
 <g>
 <text x="199.17 203.37 208.21 213.15 218.07 222.91" y="499.23" font-size="8" fill="#1f2328">London</text>
@@ -272,7 +278,7 @@
 <text x="259.5 264.61 272.09 275.92 278.81 283.32 286.47 291.39 295.87" y="472.97" font-size="8" fill="#1f2328">Amsterdam</text>
 </g>
 <g>
-<text x="268.76 272.95 277.89 281.97 286.48 293.96 298.88 303.72 308.66 311.89" y="551.98" font-size="8" fill="#1f2328">Luxembourg</text>
+<text x="274.94 279.13 284.07 288.15 292.66 300.14 305.06 309.9 314.84 318.07" y="554.38" font-size="8" fill="#1f2328">Luxembourg</text>
 </g>
 <g>
 <text x="341.02 346.22 350.74 354.04" y="602.83" font-size="8" fill="#1f2328">Bern</text>
@@ -290,7 +296,7 @@
 <text x="414.01 419.07 423.91 428.83 433.34 438.28 443.23 447.72 452.64 457.15" y="410.88" font-size="8" fill="#1f2328">Copenhagen</text>
 </g>
 <g>
-<text x="369.37 375.62 379.45 381.51" y="296.17" font-size="8" fill="#1f2328">Oslo</text>
+<text x="384.11 390.36 394.19 396.26" y="310.88" font-size="8" fill="#1f2328">Oslo</text>
 </g>
 <g>
 <text x="435.79 440.19 443.07 447.91 451.75 456.03 460.97 465.81 467.87" y="304.37" font-size="8" fill="#1f2328">Stockholm</text>
@@ -308,31 +314,31 @@
 <text x="561.14 565.94 568.01 570.07 575.01 577.08 582.02" y="411.73" font-size="8" fill="#1f2328">Vilnius</text>
 </g>
 <g>
-<text x="545.8 553.08 557.57 560.87 564.7 569.19" y="470.65" font-size="8" fill="#1f2328">Warsaw</text>
+<text x="541.25 548.53 553.02 556.32 560.16 564.64" y="465.72" font-size="8" fill="#1f2328">Warsaw</text>
 </g>
 <g>
 <text x="445.65 450.49 453.63 458.12 463.04 467.98" y="525.08" font-size="8" fill="#1f2328">Prague</text>
 </g>
 <g>
-<text x="451.83 456.63 458.69 463.2 468.15 473.09" y="582.48" font-size="8" fill="#1f2328">Vienna</text>
+<text x="459.08 463.88 465.95 470.46 475.4 480.35" y="569.12" font-size="8" fill="#1f2328">Vienna</text>
 </g>
 <g>
-<text x="493.45 498.65 501.79 506.28 509.17 511.23 515.06 517.13 521.62 525.68" y="569.52" font-size="8" fill="#1f2328">Bratislava</text>
-</g>
-<g>
-<text x="530.79 535.99 540.94 545.86 550.35 555.27 559.78 563.61" y="582.08" font-size="8" fill="#1f2328">Budapest</text>
+<text x="529.95 535.15 540.09 545.01 549.5 554.42 558.93 562.76" y="580.73" font-size="8" fill="#1f2328">Budapest</text>
 </g>
 <g>
 <text x="416.73 420.92 422.99 427.93 432.85 434.92 436.98 441.47 446.41" y="626.17" font-size="8" fill="#1f2328">Ljubljana</text>
 </g>
 <g>
-<text x="453.28 457.85 462.34 467.26 470.4 474.92" y="642.38" font-size="8" fill="#1f2328">Zagreb</text>
+<text x="467.12 471.7 476.18 481.1 484.25 488.76" y="674.88" font-size="8" fill="#1f2328">Zagreb</text>
 </g>
 <g>
-<text x="521.55 525.94 530.43 533.57 538.06 540.12 544.48 548.54" y="684.4" font-size="8" fill="#1f2328">Sarajevo</text>
+<text x="517.56 521.95 526.44 529.58 534.07 536.14 540.49 544.55" y="684.4" font-size="8" fill="#1f2328">Sarajevo</text>
 </g>
 <g>
-<text x="493.26 498.1 502.94 507.86 512.78 517.62 520.92 522.99 526.83" y="724.36" font-size="8" fill="#1f2328">Podgorica</text>
+<text x="540.62 545.82 550.33 552.4 557.32 560.46 564.95 569.87" y="640.58" font-size="8" fill="#1f2328">Belgrade</text>
+</g>
+<g>
+<text x="495.93 500.77 505.61 510.53 515.45 520.29 523.6 525.66 529.5" y="734.01" font-size="8" fill="#1f2328">Podgorica</text>
 </g>
 <g>
 <text x="569.58 574.42 577.73 579.79 583.62 586.51 588.57 593.52" y="690.82" font-size="8" fill="#1f2328">Pristina</text>
@@ -341,7 +347,7 @@
 <text x="560.79 565.18 569.45 574.29 579.21 581.27" y="721.48" font-size="8" fill="#1f2328">Skopje</text>
 </g>
 <g>
-<text x="528.8 533.25 535.31 538.46 542.95 547.89" y="738.88" font-size="8" fill="#1f2328">Tirana</text>
+<text x="561.7 566.15 568.21 571.36 575.84 580.79" y="736.11" font-size="8" fill="#1f2328">Tirana</text>
 </g>
 <g>
 <text x="639.8 644.91 647.8 652.74 657.25 662.2" y="808.68" font-size="8" fill="#1f2328">Athens</text>
@@ -379,53 +385,53 @@
 <g>
 <text x="361.02 365.07 370.01 374.96 377.02" y="858.44" font-size="8" fill="#1f2328">Tunis</text>
 </g>
-<g class="river" transform="rotate(-9.03 466.27 564.92)">
-<text x="452.37 457.85 462.05 466.69 471.32 475.94" y="567.73" font-size="7.5" fill="#3c6c9c">Danube</text>
+<g class="river" transform="rotate(2.92 417.06 553.05)">
+<text x="403.16 408.64 412.85 417.48 422.12 426.73" y="555.86" font-size="7.5" fill="#3c6c9c">Danube</text>
 </g>
-<g class="river" transform="rotate(-80.52 363.35 551.43)">
+<g class="river" transform="rotate(-80.56 363.35 551.43)">
 <text x="353.3 357.97 362.6 364.54 369.17" y="554.24" font-size="7.5" fill="#3c6c9c">Rhine</text>
 </g>
-<g class="river" transform="rotate(43.74 428.64 490.29)">
-<text x="421.17 425.34 427.27 431.89" y="493.11" font-size="7.5" fill="#3c6c9c">Elbe</text>
+<g class="river" transform="rotate(42.99 428.63 490.23)">
+<text x="421.16 425.33 427.26 431.88" y="493.04" font-size="7.5" fill="#3c6c9c">Elbe</text>
 </g>
-<g class="river" transform="rotate(40.19 499.1 504.5)">
-<text x="490.2 496.06 500.67 504.9" y="507.31" font-size="7.5" fill="#3c6c9c">Oder</text>
+<g class="river" transform="rotate(23.49 465.37 479.1)">
+<text x="456.47 462.33 466.94 471.17" y="481.91" font-size="7.5" fill="#3c6c9c">Oder</text>
 </g>
-<g class="river" transform="rotate(-25.99 541.21 526.99)">
-<text x="529.45 533.95 535.89 539.48 542.19 546.82 548.76" y="529.8" font-size="7.5" fill="#3c6c9c">Vistula</text>
+<g class="river" transform="rotate(-25.72 541.18 526.99)">
+<text x="529.43 533.93 535.86 539.45 542.16 546.8 548.73" y="529.8" font-size="7.5" fill="#3c6c9c">Vistula</text>
 </g>
-<g class="river" transform="rotate(49.66 293.42 569.16)">
-<text x="283.84 287.96 292.19 294.12 298.76" y="571.88" font-size="7.5" fill="#3c6c9c">Seine</text>
+<g class="river" transform="rotate(63.96 298.01 577.51)">
+<text x="288.44 292.55 296.78 298.72 303.35" y="580.23" font-size="7.5" fill="#3c6c9c">Seine</text>
 </g>
-<g class="river" transform="rotate(-17.35 237.27 593.81)">
-<text x="228.48 232.41 236.95 238.88 241.83" y="596.54" font-size="7.5" fill="#3c6c9c">Loire</text>
+<g class="river" transform="rotate(-17.61 237.3 593.82)">
+<text x="228.51 232.44 236.98 238.91 241.86" y="596.54" font-size="7.5" fill="#3c6c9c">Loire</text>
 </g>
-<g class="river" transform="rotate(-82.04 300.03 653.98)">
-<text x="288.68 293.34 297.98 302.51 307.15" y="656.82" font-size="7.5" fill="#3c6c9c">Rhône</text>
+<g class="river" transform="rotate(-81.71 300.02 654.04)">
+<text x="288.67 293.34 297.97 302.51 307.15" y="656.87" font-size="7.5" fill="#3c6c9c">Rhône</text>
 </g>
 <g class="river" transform="rotate(47.14 193.82 717.57)">
 <text x="185.69 189.86 194.47 197.42" y="720.38" font-size="7.5" fill="#3c6c9c">Ebro</text>
 </g>
-<g class="river" transform="rotate(2.85 103.8 740.82)">
-<text x="93.49 97.06 101.26 105.88 110.51" y="742.59" font-size="7.5" fill="#3c6c9c">Tagus</text>
+<g class="river" transform="rotate(4.14 103.93 740.63)">
+<text x="93.63 97.2 101.4 106.02 110.65" y="742.4" font-size="7.5" fill="#3c6c9c">Tagus</text>
 </g>
-<g class="river" transform="rotate(22.43 355.95 644.84)">
-<text x="351.41 355.95" y="647.48" font-size="7.5" fill="#3c6c9c">Po</text>
+<g class="river" transform="rotate(21.36 355.82 644.78)">
+<text x="351.28 355.82" y="647.42" font-size="7.5" fill="#3c6c9c">Po</text>
 </g>
-<g class="river" transform="rotate(11.31 748.48 509.36)">
-<text x="734.37 739.84 744.48 746.41 750.64 755.26 759.49" y="511.22" font-size="7.5" fill="#3c6c9c">Dnieper</text>
+<g class="river" transform="rotate(11.3 748.48 509.36)">
+<text x="734.37 739.85 744.48 746.42 750.65 755.26 759.49" y="511.23" font-size="7.5" fill="#3c6c9c">Dnieper</text>
 </g>
-<g class="river" transform="rotate(21.18 609.94 526.66)">
-<text x="594.99 600.47 605.1 607.04 611.27 614.86 617.57 621.8" y="529.39" font-size="7.5" fill="#3c6c9c">Dniester</text>
+<g class="river" transform="rotate(3.47 654.62 531.72)">
+<text x="639.67 645.15 649.78 651.72 655.95 659.54 662.25 666.48" y="534.45" font-size="7.5" fill="#3c6c9c">Dniester</text>
 </g>
-<g class="river" transform="rotate(55.57 795.42 393.17)">
-<text x="788.1 793.57 798.11" y="395.81" font-size="7.5" fill="#3c6c9c">Don</text>
+<g class="river" transform="rotate(4.62 836 431.77)">
+<text x="828.68 834.15 838.69" y="434.41" font-size="7.5" fill="#3c6c9c">Don</text>
 </g>
-<g class="river" transform="rotate(-18.37 774.48 260.2)">
-<text x="764.65 769 773.54 775.48 780.09" y="262.15" font-size="7.5" fill="#3c6c9c">Volga</text>
+<g class="river" transform="rotate(-18.19 774.49 260.19)">
+<text x="764.67 769.02 773.56 775.5 780.11" y="262.14" font-size="7.5" fill="#3c6c9c">Volga</text>
 </g>
-<g class="river" transform="rotate(5.94 618.72 361.44)">
-<text x="603.14 608.61 612.82 617.46 622.07 626.28 630.09" y="363.22" font-size="7.5" fill="#3c6c9c">Daugava</text>
+<g class="river" transform="rotate(10.73 629.6 383.1)">
+<text x="614.02 619.5 623.71 628.34 632.95 637.16 640.97" y="384.88" font-size="7.5" fill="#3c6c9c">Daugava</text>
 </g>
 </g>
 <g class="capitals" fill="#ffffff" stroke="#1f2328" stroke-width="1.2"><circle cx="61.4" cy="124.3" r="2.6"/><circle cx="152.3" cy="430.2" r="2.6"/><circle cx="231.6" cy="489.4" r="2.6"/><circle cx="27.4" cy="758.8" r="2.6"/><circle cx="133.1" cy="740.9" r="2.6"/><circle cx="261.5" cy="556.7" r="2.6"/><circle cx="296.3" cy="512.3" r="2.6"/><circle cx="307.1" cy="476.8" r="2.6"/><circle cx="321.4" cy="543.5" r="2.6"/><circle cx="339.6" cy="607.7" r="2.6"/><circle cx="425.6" cy="727.6" r="2.6"/><circle cx="468.9" cy="867.7" r="2.6"/><circle cx="430.4" cy="474.6" r="2.6"/><circle cx="415.6" cy="400" r="2.6"/><circle cx="390.1" cy="300" r="2.6"/><circle cx="479.1" cy="308.2" r="2.6"/><circle cx="557" cy="275.2" r="2.6"/><circle cx="558.5" cy="292.6" r="2.6"/><circle cx="563.1" cy="352.3" r="2.6"/><circle cx="589.6" cy="401.9" r="2.6"/><circle cx="541" cy="470.6" r="2.6"/><circle cx="448.6" cy="531.8" r="2.6"/><circle cx="482.1" cy="574" r="2.6"/><circle cx="493.9" cy="574.4" r="2.6"/><circle cx="526.2" cy="586.4" r="2.6"/><circle cx="455.7" cy="627.3" r="2.6"/><circle cx="480.4" cy="631.5" r="2.6"/><circle cx="525.5" cy="673.7" r="2.6"/><circle cx="557.5" cy="647.3" r="2.6"/><circle cx="543.9" cy="705.7" r="2.6"/><circle cx="576.5" cy="695.7" r="2.6"/><circle cx="583.2" cy="710.6" r="2.6"/><circle cx="556.9" cy="730.4" r="2.6"/><circle cx="639.2" cy="797.8" r="2.6"/><circle cx="613.6" cy="688.6" r="2.6"/><circle cx="653" cy="638.8" r="2.6"/><circle cx="683.8" cy="568" r="2.6"/><circle cx="687.5" cy="481.6" r="2.6"/><circle cx="624.7" cy="413.1" r="2.6"/><circle cx="740.7" cy="328.1" r="2.6"/><circle cx="793.5" cy="712.1" r="2.6"/><circle cx="833.2" cy="818" r="2.6"/><circle cx="47.6" cy="878" r="2.6"/><circle cx="247.8" cy="844.1" r="2.6"/><circle cx="384.6" cy="848.8" r="2.6"/></g>

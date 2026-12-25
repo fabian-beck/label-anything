@@ -25,30 +25,29 @@
 <circle cx="110.9" cy="462.2" r="2" fill="#7aa6d8" fill-opacity="0.55" stroke="#2c5d8f" stroke-width="0.8"/>
 </g>
 <g class="leaders" fill="none" stroke="#333333" stroke-width="1" stroke-linejoin="round">
-<polyline points="104.34,415.11 120.59,439.43"/>
-<polyline points="116.83,414.88 149.2,421.32"/>
+<polyline points="101.06,408.97 94.17,392.34"/>
 </g>
 <g class="labels">
-<text x="685.58 693.16 700.42 707.84 715.22 722.48 729.9 737.1 740.19 746.72" y="187.07" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">CouponView</text>
-<text x="94.68 101.36 108.77 115.54 126.76 133.53 139.76 146.49 152.25 156.58 163.84 168.8" y="371.12" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">ThemeFactory</text>
-<text x="107.52 116.64 123.9 128.23 135 142.8 150.22 153.31 156.41 163.79 170.56" y="273.56" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">NoteBuilder</text>
+<text x="685.6 693.18 700.44 707.86 715.24 722.5 729.92 737.12 740.21 746.74" y="195.08" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">CouponView</text>
+<text x="103.54 110.21 117.63 124.39 135.61 142.38 148.61 155.34 161.1 165.43 172.69 177.65" y="371.12" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">ThemeFactory</text>
+<text x="77.23 86.35 93.61 97.95 104.71 112.51 119.93 123.03 126.12 133.5 140.27" y="272.68" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">NoteBuilder</text>
 <text x="358.64 362.71 373.93 380.66 388.04 394.81 402.39 405.49 408.58 415.35 422.77" y="174.12" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">ImageClient</text>
-<text x="122.39 128.68 135.41 141.53 148.79 156.21 160.54 168.34 175.76 178.85 181.95 189.33 196.1" y="450.35" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">LayoutBuilder</text>
-<text x="151 157.67 163.77 170.53 177.95 182.28 189.87 192.96 196.06 202.83 210.24" y="432.24" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">EventClient</text>
+<text x="13.71 20 26.73 32.85 40.11 47.53 51.86 59.66 67.08 70.17 73.27 80.65 87.42" y="387.66" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">LayoutBuilder</text>
+<text x="110.37 117.04 123.13 129.9 137.32 141.65 149.23 152.33 155.43 162.19 169.61" y="409.28" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">EventClient</text>
 <text x="123.28 130.86 137.59 142.55 146.88 155.77 162.51 169.92 177.3 180.4 187.17" y="335.88" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">CartHandler</text>
-<text x="158.34 165.01 168.11 173.87 180.28 187.04 191.38 198.96 202.06 205.15 211.92 219.34" y="479.92" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">TicketClient</text>
-<text x="190.34 198.14 204.87 212.25 219.63 226.4 232.99 237.32 244.58 249.3" y="283.32" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">BadgeStore</text>
-<text x="653.72 662.49 669.87 672.97 680.23 686.96 694.34 700.93 705.26 712.52 717.24" y="248.1" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">UploadStore</text>
+<text x="120.94 127.61 130.7 136.46 142.87 149.64 153.97 161.56 164.65 167.75 174.52 181.93" y="482.32" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">TicketClient</text>
+<text x="182.94 190.74 197.47 204.85 212.23 219 225.59 229.92 237.18 241.89" y="283.32" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">BadgeStore</text>
+<text x="654.6 663.37 670.75 673.85 681.11 687.84 695.22 701.81 706.14 713.4 718.12" y="258.02" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">UploadStore</text>
 <text x="586.2 592.03 599.29 605.7 612.47 619.89 627.69 635.1 638.2 641.29 648.67 655.44" y="111.72" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">TokenBuilder</text>
 <text x="678.8 688.17 695.58 702.35 709.77 716.54 727.42 734.15 741.57 748.3 755.68 762.45" y="106.22" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">QueueManager</text>
 <text x="411.62 419.42 426.16 433.54 440.92 447.68 455.27 458.36 461.46 468.23 475.64" y="150.82" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">BadgeClient</text>
 <text x="558.58 567.32 572.28 575.37 582.75 589.34 593.67 600.93 605.65" y="86.28" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">GridStore</text>
-<text x="503.52 510.19 516.29 523.06 530.47 534.81 541.39 545.73 552.99 557.7" y="144.16" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">EventStore</text>
+<text x="504.4 511.07 517.17 523.94 531.35 535.68 542.27 546.6 553.86 558.58" y="147.35" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">EventStore</text>
 <text x="659.35 666.94 673.67 678.62 682.96 690.54 693.64 696.73 703.5 710.92" y="134.48" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">CartClient</text>
-<text x="22.66 26.73 34.15 41.53 48.06 54.4 61.6 64.7 71.23" y="410.98" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">IndexView</text>
+<text x="22.6 26.67 34.09 41.47 48 54.34 61.54 64.64 71.17" y="418" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">IndexView</text>
 <text x="565.26 574.02 578.74 585.47 589.6 593.93 602.82 609.55 616.97 624.35 627.44 634.21" y="252.58" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">DraftHandler</text>
 <text x="159.65 166.32 173.74 180.51 191.73 198.49 205.69 208.79 215.32" y="311.78" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">ThemeView</text>
-<text x="23.02 27.09 34.5 41.88 48.9 55.25 66.13 72.87 80.28 87.01 94.39 101.16" y="473.44" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">InboxManager</text>
+<text x="96.77 100.84 108.26 115.64 122.66 129 139.89 146.62 154.04 160.77 168.15 174.92" y="454.52" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">InboxManager</text>
 </g>
 <g class="unplaced" stroke="#d62728" stroke-width="1.2" stroke-linecap="round">
 </g>
