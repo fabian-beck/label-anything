@@ -1972,6 +1972,32 @@ CASES["pin-yield-set-omitted"] = case(
     {"placed_ids": ["b"], "unplaced_ids": ["a", "c"], "reasons": {"a": "omitted_by_priority", "c": "keep_with"}},
     PIN_ABOUT + PAIR_ABOUT + "a may only stand above its point, so neither gets a label, though c's place is free.")
 
+
+def _box(id_, x, y, width, priority, **extra):
+    """A point with a label of `width` × 14 px."""
+    return {"id": id_, "anchor": {"type": "point", "x": x, "y": y},
+            "label": {"type": "box", "width": width, "height": 14, "padding": 0}, "priority": priority, **extra}
+
+
+CASES["pin-yield-set-again"] = case(
+    "pin yield: a keep_with set without places gets some when a less important label has moved",
+    {"canvas": {"width": 160, "height": 80},
+     "items": [_box("a", 60, 60, 40, 4),
+               _box("b", 50, 14, 15, 3, keep_with="pair"),
+               _box("c", 35, 40, 40, 2, keep_with="pair"),
+               _box("d", 15, 64, 50, 2),
+               _box("e", 50, 10, 40, 1),
+               _box("f", 120, 40, 40, 0)],
+     "warm_start": {"pin": "yield", "placements": [
+         {"id": "a", "placed": True, "box": {"x": 46.5, "y": 45, "w": 40, "h": 14}, "anchor": [64, 62]},
+         {"id": "b", "placed": True, "box": {"x": 17.5, "y": 6, "w": 15, "h": 14}, "anchor": [54, 13]},
+         {"id": "e", "placed": True, "box": {"x": 75.9, "y": 17.2, "w": 40, "h": 14}, "anchor": [56, 9]}]}},
+    {"placed_ids": ["a", "b", "c", "f"], "unplaced_ids": ["d", "e"]},
+    PIN_ABOUT + " b and c are a keep_with set. In the priority repair b takes the place that costs least, "
+    "which leaves none to c: neither gets a label. Then d takes a place for which e's label has to go. "
+    "Visited once more (spec §10.3), b avoids d's label, stands where e's was and leaves a place to c. "
+    "For that d's label goes: the set has the priority of b.")
+
 CASES["pin-yield-line"] = case(
     "pin yield: a line's label that the zoom took off the line stays at its place along it",
     {"canvas": {"width": 400, "height": 300},
