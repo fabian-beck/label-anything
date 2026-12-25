@@ -109,8 +109,6 @@ export class MapScene implements Scene {
   #globe: { sphere: Path2D; graticule: Path2D } | null = null;
   readonly #v = new PanZoom(40, () => this.#host.moved());
   #host!: SceneHost;
-  /** Poles of the area labels of the latest result, in base coordinates. */
-  #poles = new Map<string, P>();
   /** Simplified outlines by country and zoom band. */
   #simple = new Map<string, P[][]>();
   #raw: { countries: (Omit<Country, "shapes" | "main" | "bounds" | "labelXY"> & { parts: P[][][] })[] } | null = null;
@@ -176,7 +174,6 @@ export class MapScene implements Scene {
         labelXY: [lp[0], lp[1]],
       } as Country;
     });
-    this.#poles.clear();
     this.#spots.clear();
     this.#labels.clear();
     this.#simple.clear();
@@ -376,7 +373,7 @@ export class MapScene implements Scene {
     return this.#v.snapshot();
   }
 
-  /** (A name inside its country has its place on the map, a name beside a dot its dot: `anchorOf`.) */
+  /** (A name inside its country has its place on the map, a name beside it goes with its middle: `anchorOf`.) */
   pinSince(at: unknown): Pin | undefined {
     return this.#window ? this.#v.pinSince(at as Snapshot, this.map !== undefined) : undefined;
   }
@@ -384,8 +381,9 @@ export class MapScene implements Scene {
   /**
    * The point of the map a label goes with. A name inside its country has its own middle:
    * it stays at that place of the map when the map is zoomed. Any other label goes with
-   * its item's anchor: a name beside a country's dot or out on a leader with that dot, a
-   * flight's with the flight, wherever that is now.
+   * its item's anchor: a name beside a country's middle or out on a leader with that middle
+   * (no mark is drawn there: the country is the mark), a flight's with the flight, wherever
+   * that is now.
    */
   anchorOf(p: Placement): readonly number[] | undefined {
     if (p.id.startsWith("f")) return undefined;
@@ -406,19 +404,16 @@ export class MapScene implements Scene {
   }
 
   /**
-   * Remember where the engine put each country's anchor (its pole) and where its label
-   * has its own (`anchorOf`), so labels follow that while the map moves.
+   * Remember where each country's label has its own anchor, and where the label is from it
+   * (`anchorOf`), so labels follow that while the map moves.
    */
   onResult(result: LabelResult, at: unknown): void {
     const v = at as Snapshot;
     const onMap = (a: readonly number[]): P => [(a[0]! - v.x) / v.k, (a[1]! - v.y) / v.k];
-    this.#external.clear();
     for (const p of result.placements) {
       if (p.id.startsWith("f")) continue;
-      if (p.anchor) this.#poles.set(p.id, onMap(p.anchor));
       const a = this.anchorOf(p);
       if (a) this.#spots.set(p.id, onMap(a));
-      if (p.placed && p.model !== "internal") this.#external.add(p.id);
       if (p.placed && p.box && a) this.#labels.set(p.id, [p.box.x - a[0]!, p.box.y - a[1]!, p.box.w, p.box.h]);
       else this.#labels.delete(p.id);
     }
@@ -525,23 +520,7 @@ export class MapScene implements Scene {
       ctx.fill();
       ctx.restore();
     }
-    // a dot at the anchor of countries labeled outside their area
-    ctx.save();
-    ctx.fillStyle = "#5d6676";
-    for (const c of this.#countries) {
-      if (!state.placed.has(c.id) || !this.#external.has(c.id) || !this.#v.shows(c.bounds)) continue;
-      const pole = this.#poles.get(c.id);
-      if (!pole) continue;
-      const s = this.#v.toScreen(pole);
-      ctx.beginPath();
-      ctx.arc(s[0], s[1], 2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
   }
-
-  /** Countries labeled outside their area (they get a dot at their anchor). */
-  #external = new Set<string>();
 
   hit(x: number, y: number): string | null {
     for (const f of this.#flights) {

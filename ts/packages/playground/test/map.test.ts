@@ -59,6 +59,19 @@ describe("world map", () => {
     expect(largest).toBeLessThan(0.06 * globe![0]!);
   });
 
+  it("draws no mark for a country named beside it: the country is the mark", async () => {
+    vi.stubGlobal("fetch", async () => new Response(WORLD));
+    const scene = new MapScene();
+    await scene.load({ asset: (p) => p, invalidate: () => undefined, moved: () => undefined, toast: () => undefined });
+    scene.resize(1000, 600);
+    const placements = [{ id: "DEU", placed: true, model: "adjacent", anchor: [500, 200], box: { x: 504, y: 190, w: 50, h: 15 } }];
+    scene.onResult({ placements } as never, scene.snapshot());
+    const drawn: string[] = [];
+    const ctx = new Proxy({}, { get: (_, key) => () => void drawn.push(String(key)), set: () => true });
+    scene.draw(ctx as CanvasRenderingContext2D, "marks", { hover: null, selected: null, placed: new Set(["DEU"]) });
+    expect(drawn.filter((k) => ["arc", "fill", "stroke", "fillRect"].includes(k))).toEqual([]);
+  });
+
   it("names the most important countries and those with room first, the others from a zoom level on", async () => {
     vi.stubGlobal("fetch", async () => new Response(WORLD));
     const scene = new MapScene();
