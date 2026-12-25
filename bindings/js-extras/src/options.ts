@@ -84,11 +84,12 @@ export interface LabelOptions<D = unknown> {
   /** Stable item ids (needed for warm starts across updates). Default: the index. */
   id?: (d: D, i: number) => string | number;
   /**
-   * Item priority: a number per datum (higher = more important, kept when space runs out),
-   * or the problem's `priority` section (terms, omission, budget, ...). Labels may then cover
-   * the marks of less important items, unless `avoid.label.lower_items` is `"hard"`.
+   * Item priority: a number per datum (higher = more important, kept when space runs out; a
+   * number in a string, as in the rows of a CSV file, will do), or the problem's `priority`
+   * section (terms, omission, budget, ...). Labels may then cover the marks of less important
+   * items, unless `avoid.label.lower_items` is `"hard"`.
    */
-  priority?: ((d: D, i: number) => number | null | undefined) | LabelProblem["priority"];
+  priority?: ((d: D, i: number) => number | string | null | undefined) | LabelProblem["priority"];
   /** Free data per item for priority terms and expressions (`item.attrs`). */
   attrs?: (d: D, i: number) => Record<string, unknown> | undefined;
   /** Preset: auto (default), scatter, map, graph, illustration, none. */
@@ -179,12 +180,20 @@ export function idOf<D>(options: LabelOptions<D>, d: D, i: number): string {
   return String(options.id ? options.id(d, i) : i);
 }
 
-/** Per-item fields from the accessors: priority and attrs. */
-export function itemExtras<D>(options: LabelOptions<D>, d: D, i: number): Partial<Item> {
+/** A priority as the number the engine takes; `null`, `undefined` and `""` are no priority. */
+export function priorityOf(value: unknown, item: string): number | undefined {
+  if (value === null || value === undefined || value === "") return undefined;
+  const p = Number(value);
+  if (!Number.isFinite(p)) throw new TypeError(`the priority of ${item} is not a finite number: ${value}`);
+  return p;
+}
+
+/** Per-item fields from the accessors: priority and attrs of the item `id`. */
+export function itemExtras<D>(options: LabelOptions<D>, d: D, i: number, id: string): Partial<Item> {
   const out: Partial<Item> = {};
   if (typeof options.priority === "function") {
-    const p = options.priority(d, i);
-    if (typeof p === "number" && Number.isFinite(p)) out.priority = p;
+    const p = priorityOf(options.priority(d, i), `item "${id}"`);
+    if (p !== undefined) out.priority = p;
   }
   if (options.attrs) {
     const a = options.attrs(d, i);

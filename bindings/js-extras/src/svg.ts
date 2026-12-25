@@ -32,7 +32,7 @@ const XML_NAME = /^[A-Za-z_][\w.-]*$/;
 const NOT_XML = /<!--[^]*?-->|[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu;
 
 export interface SnapshotOptions {
-  /** Elements that will be labeled: they get an id (if they have none) for `svg_id`. */
+  /** Elements that will be labeled: they get an id (if they have none of their own) for `svg_id`. */
   marks?: readonly Element[];
   /** Subtrees to leave out (e.g. the label layer). */
   exclude?: (element: Element) => boolean;
@@ -61,20 +61,25 @@ export function snapshotSvg(root: SVGSVGElement | Element, options: SnapshotOpti
       : undefined;
   const prefix = `la${(snapshotCounter++).toString(36)}m`;
   let next = 0;
+  /** The ids met so far: an id means the first element that has it. */
+  const taken = new Set<string>();
   const clone = root.cloneNode(true) as Element;
 
   const walk = (a: Element, b: Element, parentStyle: Map<string, string> | undefined): void => {
     const style = computed ? inlineStyle(a, b, computed(a), parentStyle) : undefined;
     for (const n of b.getAttributeNames()) if (!XML_NAME.test(n) && !b.getAttributeNode(n)?.namespaceURI) b.removeAttribute(n);
     const k = wanted.get(a);
+    let id = b.getAttribute("id");
     if (k !== undefined) {
-      let id = b.getAttribute("id");
-      if (!id) {
+      if (!id || taken.has(id)) {
         id = `${prefix}${next++}`;
         b.setAttribute("id", id);
       }
       ids[k] = id;
+      // a bar of length 0 draws nothing, but its label has a place all the same
+      for (const n of ["width", "height", "r"]) if (Number.parseFloat(b.getAttribute(n) ?? "") === 0) b.setAttribute(n, "0.01");
     }
+    if (id) taken.add(id);
     let ca = a.firstElementChild;
     let cb = b.firstElementChild;
     while (ca && cb) {
@@ -124,15 +129,33 @@ function inlineStyle(
     const v = cs.getPropertyValue(p);
     if (v && v !== initial) css += `${p}:${v};`;
   }
-  if (css) b.setAttribute("style", css);
-  // A CSS transform (stylesheet or style) on an element without a transform attribute.
-  const t = cs.getPropertyValue("transform");
-  if (t && t !== "none" && !a.hasAttribute("transform")) {
-    const origin = cs.getPropertyValue("transform-origin").split(/\s+/).map((s) => Number.parseFloat(s));
-    const [ox, oy] = [origin[0] || 0, origin[1] || 0];
-    b.setAttribute("transform", ox || oy ? `translate(${ox},${oy}) ${t} translate(${-ox},${-oy})` : t);
+  // (a strict content security policy forbids the attribute)
+  if (css && "style" in b) (b as SVGElement).style.cssText = css;
+  const r = a.localName === "circle" && cs.getPropertyValue("r");
+  if (r) b.setAttribute("r", r);
+  // What CSS moves is where the browser says, relative to its parent.
+  const given = (p: string) => !["", "none"].includes(cs.getPropertyValue(p));
+  if (["translate", "rotate", "scale"].some(given) || (given("transform") && !a.hasAttribute("transform"))) {
+    const t = transformFrom(a.parentElement, a);
+    if (t) {
+      b.setAttribute("transform", t);
+      // (what the element's own style says of it is in the matrix)
+      for (const p of ["transform", "transform-origin", "transform-box", "translate", "rotate", "scale"]) (b as SVGElement).style.removeProperty(p);
+    }
   }
   return mine;
+}
+
+/**
+ * What `transform` shows the user units of `inner` in those of `outer`, as the browser lays them
+ * out; empty where it does not.
+ */
+export function transformFrom(outer: Element | null, inner: Element): string {
+  const from = (outer as Partial<SVGGraphicsElement> | null)?.getScreenCTM?.();
+  const to = (inner as Partial<SVGGraphicsElement>).getScreenCTM?.();
+  if (!from || !to || from.a * from.d === from.b * from.c) return "";
+  const m = from.inverse().multiply(to);
+  return `matrix(${m.a},${m.b},${m.c},${m.d},${m.e},${m.f})`;
 }
 
 /** The root's viewBox mapping (root user units → viewport px) as an SVG matrix. */

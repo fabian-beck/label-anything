@@ -82,11 +82,11 @@ engine in a [worker](#web-workers), the page itself needs none
 it.
 
 * **Loading.** `init()` fetches `label_anything_bg.wasm` from next to the glue code; serve
-  it as `application/wasm`. Bundlers that understand `new URL("…", import.meta.url)` copy
-  the file: Vite, webpack 5, Parcel, esbuild with a loader. `init(input)` loads it from a
-  URL, a `Response`, the bytes or a compiled `WebAssembly.Module`. `initSync(bytesOrModule)`
-  loads it synchronously, e.g. in a worker that received the module. Without a bundler,
-  map the package with an import map ([`examples/web/`](gh:examples/web/index.html)).
+  it as `application/wasm`. Vite, webpack 5 and Parcel copy the file, esbuild needs
+  [a hint](#bundlers). `init(input)` loads it from a URL, a `Response`, the bytes or a compiled
+  `WebAssembly.Module`. `initSync(bytesOrModule)` loads it synchronously, e.g. in a worker that
+  received the module. Without a bundler, map the package with an import map
+  ([`examples/web/`](gh:examples/web/index.html)).
 * **Size.** About 1 MB gzip, or 0.9 MB without the image decoders. `features()`
   lists what is compiled in. Raster pixels work in every build; in browsers, it is faster
   to decode images with the platform (`createImageBitmap`, a canvas) and pass the pixels.
@@ -108,6 +108,29 @@ it.
 * Text is measured with the bundled Noto Sans, a font file read through `readFile`, or
   your `measure` callback.
 
+## Bundlers and TypeScript {#bundlers}
+
+Vite, webpack 5 and most other tools need no settings. These do:
+
+* **TypeScript** finds `@label-anything/core/lean` and the helpers (`@label-anything/extras/d3`,
+  …) when `moduleResolution` is `bundler`, `node16` or `nodenext`, but not when it is `node`.
+  Before version 5.7, it needs `skipLibCheck`, too.
+* **Parcel** finds them with `"@parcel/resolver-default": { "packageExports": true }` in
+  `package.json`.
+* **esbuild** copies the WebAssembly module with the option `--loader:.wasm=file` when you
+  import its address:
+
+    ```js
+    import { init } from "@label-anything/wasm";
+    import url from "@label-anything/wasm/label_anything_bg.wasm";
+    await init(url);
+    ```
+
+* **Vite 5** needs `optimizeDeps: { exclude: ["@label-anything/wasm"] }` to load the WebAssembly
+  module from its development server.
+* A **content security policy** has to allow the WebAssembly module with `'wasm-unsafe-eval'` in
+  its `script-src`.
+
 ## Visualization libraries
 
 The helpers of `@label-anything/extras` turn what a library knows (marks, scales,
@@ -127,14 +150,15 @@ every mark in view.
 title or an event handler. A map draws its labels again in every frame: there, a label keeps
 its element while its text, font and size stay the same and it sits on the same side of its
 item, and `decorate` is called for new elements only. To style a label later, find its element
-by `data-id`. The labels let the mouse through to the map: a label that is to be clicked needs
-`text.style.pointerEvents = "auto"`.
+by `data-id`. Except in Plot, the labels let the mouse through to the marks or the map below: a
+label with a title or a click handler needs `text.style.pointerEvents = "auto"`.
 
 ### d3
 
 `labelSelection(selection, text, options)` labels the selected elements. Everything else
 drawn in the same `<svg>` is an obstacle. The chart must be in the page and visible: its size,
-fonts and styles are read from there.
+fonts and styles are read from there. Of an `<svg>` that is not in the page yet, only the
+attributes and inline styles count.
 
 ```js
 --8<-- "examples/tutorials/js/browser/d3.mjs:d3"
@@ -142,7 +166,7 @@ fonts and styles are read from there.
 
 Call it again after each redraw, also when no element is left. The new labels replace the old
 ones, above everything else in the `<svg>`; to draw them elsewhere, pass a group of your own
-as `container`.
+as `container`. Small multiples, each in an `<svg>` of its own, need a call for each.
 
 With `along: true`, selected elements that draw a line, such as the `<line>`s of a graph's
 links, are labeled along it ([node-link diagrams](../tutorials/node-link.md)).
@@ -153,6 +177,7 @@ links, are labeled along it ([node-link diagrams](../tutorials/node-link.md)).
 drawn before it, so add it last. They may cover the lines of Plot's grid. In a faceted plot,
 they stay in their facet. The mark takes the options of `Plot.text` (`fill`, `title`,
 `lineWidth`, …), but for those that place or turn the text (`dx`, `textAnchor`, `rotate`, …).
+After a transform such as `Plot.groupX`, `priority` and `attrs` get the rows of a group.
 
 ```js
 --8<-- "examples/tutorials/js/browser/plot.mjs:plot"
@@ -160,10 +185,10 @@ they stay in their facet. The mark takes the options of `Plot.text` (`fill`, `ti
 
 ### Vega
 
-`registerVegaTransform(vega)` adds a `labelAnything` transform, a drop-in alternative to
-Vega's `label` transform. Avoided marks become obstacle classes named after the marks. Labels
-never touch them, unless `options`, further fields of the problem as JSON text, gives them a
-cost: `"options": "{\"avoid\": {\"label\": {\"trend\": 0.5}}}"`.
+`registerVegaTransform(vega)` adds a `labelAnything` transform to Vega 5.15 or newer, a drop-in
+alternative to Vega's `label` transform. Avoided marks become obstacle classes named after the
+marks. Labels never touch what is drawn of them, unless `options`, further fields of the problem
+as JSON text, gives them a cost: `"options": "{\"avoid\": {\"label\": {\"trend\": 0.5}}}"`.
 
 ```js
 --8<-- "examples/tutorials/js/browser/vega.mjs:register"
@@ -172,6 +197,9 @@ cost: `"options": "{\"avoid\": {\"label\": {\"trend\": 0.5}}}"`.
 ```js
 --8<-- "examples/tutorials/js/browser/vega.mjs:mark"
 ```
+
+Vega's types do not know the transform. In TypeScript, write it as
+`{ type: "labelAnything", … } as unknown as vega.Transforms`.
 
 ### Maps and graphs
 

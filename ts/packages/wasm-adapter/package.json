@@ -27,7 +27,7 @@
     "build:wasm": "node scripts/build-wasm.mjs",
     "build:ts": "tsc -b",
     "prepack": "npm run build && node scripts/bundle-types.mjs && node scripts/check-pack.mjs",
-    "test": "vitest run",
+    "test": "vitest run --root ../../.. ts/packages/wasm-adapter",
     "test:browser": "tsc -b && playwright test -c browser/playwright.config.mjs",
     "bench": "node scripts/bench.mjs",
     "bench:raster": "node scripts/bench-raster.mjs"

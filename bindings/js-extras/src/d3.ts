@@ -21,10 +21,10 @@
  */
 import type { LabelProblem, LabelResult } from "@label-anything/core";
 import { andThen, resolveEngine, type AnyEngine, type AsyncEngine, type Engine } from "./engine.js";
-import { numericWeight } from "./measure.js";
-import { buildProblem, idOf, itemExtras, labelOf, lineAnchor, placeOptionsOf, resolveFont, usableLine, type Label, type LabelOptions } from "./options.js";
+import { numericWeight, type CssFont } from "./measure.js";
+import { buildProblem, idOf, itemExtras, labelOf, lineAnchor, placeOptionsOf, resolveFont, usableLine, type FontOptions, type Label, type LabelOptions } from "./options.js";
 import { renderLabels, type RenderOptions } from "./render.js";
-import { inverseTransform, markBoxes, markLine, snapshotSvg, SVG_NS, viewBoxMatrix } from "./svg.js";
+import { inverseTransform, markBoxes, markLine, snapshotSvg, SVG_NS, transformFrom, viewBoxMatrix } from "./svg.js";
 
 /**
  * The parts of a d3 selection used here. `nodes()` may hold entries that are not elements
@@ -39,6 +39,12 @@ export interface SelectionLike<D> {
 }
 
 export interface LabelSelectionOptions<D> extends LabelOptions<D>, Omit<RenderOptions, "font"> {
+  /**
+   * Label font: the labels are measured and drawn in it. What it leaves out comes from the page:
+   * the font of the group the labels are drawn into. Without a `size`, a group of 16 px, the
+   * default of the browsers, gets labels of 11 px.
+   */
+  font?: FontOptions;
   /**
    * Use the owner SVG's other content as obstacles (default `true`); `false` avoids only
    * the labeled marks themselves.
@@ -55,6 +61,7 @@ export interface LabelSelectionOptions<D> extends LabelOptions<D>, Omit<RenderOp
   /**
    * Group to draw into; it stays where it is. Default: a `<g data-la-labels>` of the owner
    * `<svg>`, moved to its end at each call, so that marks drawn again do not cover the labels.
+   * It lets the mouse through to the marks (`pointer-events`).
    */
   container?: SVGGElement | Element;
   /** Name of the default container, to label several selections of one `<svg>` independently. */
@@ -91,7 +98,9 @@ export function labelSelection<D>(
   const engine: AnyEngine = resolveEngine(opts.engine);
   // an empty selection (a filter that leaves no row) still names its parents, in d3's `_parents`
   const parents = (selection as { _parents?: (Element | null)[] })._parents ?? [];
-  const svg = ownerSvg(nodes.length ? nodes : [opts.container, ...parents]);
+  const svgs = new Set((nodes.length ? nodes : [opts.container, ...parents]).map(ownerSvg).filter((s) => s !== null));
+  if (svgs.size > 1) throw new Error("labelSelection: the selection is in several <svg>s: call it once for each of them");
+  const [svg] = svgs;
   if (!svg) {
     if (nodes.length) throw new Error("labelSelection: the selection is not inside an <svg>");
     return engine.place({ canvas: { width: 1, height: 1 }, items: [] });
@@ -108,7 +117,8 @@ export function labelSelection<D>(
     if (!label || !node) return;
     marks.push(node);
     const along = typeof opts.along === "function" ? opts.along(d, i) : opts.along === true;
-    meta.push({ id: idOf(opts, d, i), label, extras: itemExtras(opts, d, i), along });
+    const id = idOf(opts, d, i);
+    meta.push({ id, label, extras: itemExtras(opts, d, i, id), along });
   });
 
   const snapshot = snapshotSvg(svg, { marks, exclude: inLabels, inlineStyles: opts.inlineStyles });
@@ -126,7 +136,7 @@ export function labelSelection<D>(
     items.push({ id: m.id, anchor: { type: "point", x: b.x + b.w / 2, y: b.y + b.h / 2 }, label: m.label, svg_id: snapshot.ids[k], ...m.extras });
   });
 
-  const font = resolveFont(opts.font, inheritedFont(svg));
+  const font = resolveFont(opts.font, fontOf(container.isConnected ? (container as SVGElement) : svg));
   const problem = buildProblem(
     {
       canvas: { width: scene.width, height: scene.height },
@@ -146,7 +156,9 @@ export function labelSelection<D>(
   const result = engine.place(problem, placeOptionsOf(opts));
   return andThen(result, (r) => {
     if (opts.draw !== false) {
-      const t = inverseTransform(viewBoxMatrix(scene, svg.getAttribute("preserveAspectRatio")));
+      // the labels are in px of the drawing, wherever the container is
+      const parent: Element | null = container.parentElement;
+      const t = (parent === svg ? "" : transformFrom(parent, svg)) + inverseTransform(viewBoxMatrix(scene, svg.getAttribute("preserveAspectRatio")));
       if (t) container.setAttribute("transform", t);
       else container.removeAttribute("transform");
       container.replaceChildren(); // each call draws its labels anew
@@ -156,18 +168,13 @@ export function labelSelection<D>(
   });
 }
 
-function ownerSvg(nodes: readonly (Element | null | undefined)[]): SVGSVGElement | null {
-  for (const n of nodes) {
-    if (!n) continue;
-    let e: Element | null = n;
-    let top: SVGSVGElement | null = null;
-    while (e) {
-      if (e.namespaceURI === SVG_NS && e.localName === "svg") top = e as SVGSVGElement;
-      e = e.parentElement;
-    }
-    if (top) return top;
+/** The outermost `<svg>` that holds `node`. */
+function ownerSvg(node: Element | null | undefined): SVGSVGElement | null {
+  let top: SVGSVGElement | null = null;
+  for (let e = node; e; e = e.parentElement) {
+    if (e.namespaceURI === SVG_NS && e.localName === "svg") top = e as SVGSVGElement;
   }
-  return null;
+  return top;
 }
 
 /** The helper's own layer of `svg`, last in it when it is drawn into: above marks added since the last call. */
@@ -177,21 +184,24 @@ function labelGroup(svg: SVGSVGElement, key: string, draw: boolean): Element {
     g = svg.ownerDocument.createElementNS(SVG_NS, "g");
     g.setAttribute("data-la-labels", key);
     g.setAttribute("class", "la-labels");
+    g.setAttribute("pointer-events", "none");
   }
   if (draw && svg.lastElementChild !== g) svg.appendChild(g);
   return g;
 }
 
-function inheritedFont(svg: SVGSVGElement): { family?: string; size?: number; weight?: number } {
-  const cs = svg.ownerDocument.defaultView?.getComputedStyle?.(svg);
+/** The font an element has in the page; one that is not in it yet has only what it says itself. */
+function fontOf(element: SVGElement): Partial<CssFont> {
+  const cs = element.ownerDocument.defaultView?.getComputedStyle?.(element);
   if (!cs) return {};
-  const family = cs.getPropertyValue("font-family") || undefined;
-  const size = Number.parseFloat(cs.getPropertyValue("font-size"));
-  const weight = cs.getPropertyValue("font-weight");
+  const get = (p: string) => cs.getPropertyValue(p) || element.style.getPropertyValue(p) || element.getAttribute(p);
+  const size = Number(/^([\d.]+)(px)?$/.exec(get("font-size") ?? "")?.[1]);
+  const weight = get("font-weight");
   return {
-    family,
+    family: get("font-family") || undefined,
     // the browser default (16px) is rarely meant for chart labels
-    size: Number.isFinite(size) && size > 0 && size !== 16 ? size : undefined,
+    size: size > 0 && size !== 16 ? size : undefined,
     weight: weight ? numericWeight(weight) : undefined,
+    italic: get("font-style") === "italic",
   };
 }

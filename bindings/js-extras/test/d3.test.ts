@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { select, selectAll } from "d3-selection";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { labelSelection } from "../src/d3.js";
+import { labelSelection, type SelectionLike } from "../src/d3.js";
 import { cliEngine, fakeEngine, overlaps } from "./engines.js";
 
 const cities = [
@@ -59,6 +59,17 @@ describe("labelSelection", () => {
     expect(texts[0]!.textContent).toBe("Bamberg");
   });
 
+  it("takes priorities as a CSV file holds them, and names the item without a number", () => {
+    const { dots } = chart();
+    const engine = fakeEngine();
+    const pops = ["77", "", null, 127];
+    const prioritized = (priority: (d: (typeof cities)[number], i: number) => string | number | null | undefined) =>
+      labelSelection(dots, (d) => d.name, { engine, id: (d) => d.name, priority });
+    prioritized((_, i) => pops[i]);
+    expect(engine.last.problem.items.map((i) => i.priority)).toEqual([77, undefined, undefined, 127]);
+    expect(() => prioritized((d) => (d.name === "Erlangen" ? "n/a" : 1))).toThrow('the priority of item "Erlangen" is not a finite number: n/a');
+  });
+
   it("re-labeling replaces the label group and leaves it out of the background", () => {
     const { svg, dots } = chart();
     const engine = fakeEngine();
@@ -100,6 +111,28 @@ describe("labelSelection", () => {
     // nothing tells which <svg> it is about
     expect(labelSelection(selectAll([]), "name").placements).toEqual([]);
     expect(() => labelSelection(select(document.body), () => "A")).toThrow("not inside an <svg>");
+  });
+
+  it("asks for one call per <svg>", () => {
+    document.body.innerHTML = `<svg><circle r="4"/></svg><svg><circle r="4"/></svg>`;
+    const label = (dots: SelectionLike<string>) => labelSelection(dots, (d) => d, { engine: fakeEngine() });
+    const charts = selectAll<SVGSVGElement, unknown>("svg");
+    expect(() => label(selectAll("circle").data(["Rome", "Oslo"]))).toThrow("the selection is in several <svg>s: call it once for each");
+    expect(() => label(charts.selectAll("circle").data<string>([]))).toThrow("several <svg>s");
+    charts.each(function () {
+      label(select(this).selectAll("circle").data(["Rome"]));
+    });
+    expect(charts.selectAll("text").size()).toBe(2);
+  });
+
+  it("takes the font of the group it draws into", () => {
+    const { svg, dots } = chart();
+    const engine = fakeEngine();
+    const container = svg.append("g").attr("style", "font: italic 700 15px Georgia").node()!;
+    labelSelection(dots, (d) => d.name, { engine, container });
+    expect(engine.last.problem.defaults?.font).toEqual({ family: "Georgia", size: 15, weight: 700, style: "italic" });
+    labelSelection(dots, (d) => d.name, { engine, container, font: { size: 12, style: "normal" } });
+    expect(engine.last.problem.defaults?.font).toEqual({ family: "Georgia", size: 12, weight: 700, style: "normal" });
   });
 
   it("maps a viewBox to viewport pixels and draws labels back in user units", () => {

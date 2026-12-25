@@ -28,7 +28,7 @@
   "bugs": "https://github.com/fabian-beck/label-anything/issues",
   "publishConfig": { "access": "public" },
   "keywords": ["label placement", "labeling", "d3", "vega", "observable plot", "leaflet", "maplibre", "cytoscape", "sigma"],
-  "scripts": { "build": "tsc -b", "test": "vitest run", "prepack": "tsc -b" },
+  "scripts": { "build": "tsc -b", "test": "vitest run --root ../.. bindings/js-extras", "prepack": "tsc -b" },
   "dependencies": {
     "@label-anything/core": "0.1.0",
     "@label-anything/svg": "0.1.0"

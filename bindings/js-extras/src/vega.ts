@@ -16,14 +16,14 @@
  * Like `label`, it works on a text mark with reactive geometry (`from.data` = the labeled mark)
  * and writes `x`, `y`, `opacity`, `align` and `baseline` (`as`). With `leaders`, it also writes
  * `leaderPath` (SVG path data, for a `path` mark on the text mark's data). Avoided marks become
- * vector obstacles with their mark name as class. `options` takes further fields of the problem
- * as JSON, such as `{"avoid": {"label": {"trend": 0.5}}}`. Vega draws the text items as encoded,
- * so labels are moved but never wrapped or shrunk (the ladder leaves out `wrap`, `truncate` and
- * `shrink`).
+ * obstacles in the shape that Vega draws, with their mark name as class. `options` takes further
+ * fields of the problem as JSON, such as `{"avoid": {"label": {"trend": 0.5}}}`. Vega draws the
+ * text items as encoded, so labels are moved but never wrapped or shrunk (the ladder leaves out
+ * `wrap`, `truncate` and `shrink`).
  */
-import type { FontSpec, LabelProblem, LabelResult, VectorLayer } from "@label-anything/core";
+import type { FontSpec, LabelProblem, LabelResult } from "@label-anything/core";
 import { isPromiseLike, resolveEngine, type AnyEngine, type Engine } from "./engine.js";
-import { avoidByClass, buildProblem, classesOf, keepHostText, placeOptionsOf, resolveFont, type LabelOptions, type PointAnchor } from "./options.js";
+import { avoidByClass, buildProblem, classesOf, keepHostText, placeOptionsOf, priorityOf, resolveFont, type LabelOptions, type PointAnchor } from "./options.js";
 import { leaderPath, leadersOf, lineStart } from "./render.js";
 
 /** The parts of the `vega` module used here. */
@@ -32,6 +32,8 @@ export interface VegaLike {
   Transform: { call(self: unknown, value: unknown, params: unknown): void; prototype: object };
   inherits(child: unknown, parent: unknown, members?: object): unknown;
   textMetrics?: { width(item: object, text: string): number };
+  /** How Vega draws each type of mark in SVG; a `nested` one has a single element for all of its items. */
+  Marks: Record<string, { tag: string; nested: boolean; attr(emit: (name: string, value: unknown) => void, item: object): void }>;
 }
 
 export interface VegaTransformDefaults {
@@ -149,18 +151,10 @@ function layout(
   }
 
   // Priority: a field accessor, else the sort comparator's order (first = most important).
-  const prio = new Map<SceneItem, number>();
   const field = params.priority as ((d: unknown) => unknown) | undefined;
   const sort = params.sort as ((a: unknown, b: unknown) => number) | undefined;
-  if (typeof field === "function") {
-    for (const t of texts) {
-      const v = Number(field(t));
-      if (Number.isFinite(v)) prio.set(t, v);
-    }
-  } else if (typeof sort === "function") {
-    const order = texts.slice().sort((a, b) => sort(a.datum ?? a, b.datum ?? b));
-    order.forEach((t, k) => prio.set(t, order.length - k));
-  }
+  const order = typeof sort === "function" ? texts.slice().sort((a, b) => sort(a.datum ?? a, b.datum ?? b)) : [];
+  const rank = new Map(order.map((t, k) => [t, order.length - k]));
 
   const first = texts[0]!;
   const font = resolveFont({ family: first.font ?? "sans-serif", size: first.fontSize ?? 11 });
@@ -183,12 +177,12 @@ function layout(
       };
     }
     const item: LabelProblem["items"][number] = { id: String(i), anchor: mark ? { ...anchor, mark } : { ...anchor }, label };
-    const p = prio.get(t);
+    const p = typeof field === "function" ? priorityOf(field(t), `text "${text}"`) : rank.get(t);
     if (p !== undefined) item.priority = p;
     items.push(item);
   });
 
-  const vectors: VectorLayer[] = [];
+  const svg: { source: string; classes: { selector: string; class: string }[] }[] = [];
   const avoided = (params.avoidMarks as SceneItem[][] | undefined) ?? [];
   const names = avoided.map((markItems, k) => markItems[0]?.mark?.name ?? `avoid${k}`);
   const classes = classesOf(names);
@@ -196,9 +190,10 @@ function layout(
   const hard: Record<string, "hard"> = {};
   avoided.forEach((markItems, k) => {
     const id = classes.get(names[k]!)!;
-    const layer = obstacleLayer(markItems, id);
-    if (!layer) return;
-    vectors.push(layer);
+    const drawn = svgOf(vega, markItems);
+    if (!drawn) return;
+    const source = `<svg xmlns="http://www.w3.org/2000/svg" width="${size[0]}" height="${size[1]}" fill="none">${drawn}</svg>`;
+    svg.push({ source, classes: [{ selector: "*", class: id }] });
     hard[id] = "hard";
   });
   const costs = avoidByClass(opts.avoid, classes);
@@ -206,7 +201,7 @@ function layout(
 
   // Vega draws the text items as encoded: labels are moved, never wrapped or shrunk.
   const problem = keepHostText(
-    buildProblem({ canvas: { width: size[0], height: size[1] }, items, ...(vectors.length ? { obstacles: { vector: vectors } } : {}) }, opts, font),
+    buildProblem({ canvas: { width: size[0], height: size[1] }, items, ...(svg.length && { obstacles: { svg } }) }, opts, font),
   );
   const measure = vega.textMetrics
     ? (text: string, f: FontSpec) => ({
@@ -259,42 +254,32 @@ function baseGeometry(
   return { anchor, mark: { shape: "rect", w, h } };
 }
 
-/** Vector obstacles of the items of an avoided mark. */
-function obstacleLayer(markItems: SceneItem[], id: string): VectorLayer | null {
-  const rects: [number, number, number, number][] = [];
-  const polylines: [number, number][][] = [];
-  const visit = (items: SceneItem[]) => {
-    if (!items.length) return;
-    const type = items[0]!.mark?.marktype;
-    if (type === "group") {
-      for (const g of items) for (const m of (g.items ?? []) as SceneItem[]) visit((m.items ?? []) as SceneItem[]);
-      return;
-    }
-    if (type === "line" || type === "trail") {
-      const pts = items.filter((d) => Number.isFinite(d.x) && Number.isFinite(d.y)).map((d) => [d.x!, d.y!] as [number, number]);
-      if (pts.length >= 2) polylines.push(pts);
-      return;
-    }
-    if (type === "rule") {
-      for (const d of items) {
-        const x2 = d.x2 ?? d.x;
-        const y2 = d.y2 ?? d.y;
-        if ([d.x, d.y, x2, y2].every(Number.isFinite)) polylines.push([[d.x!, d.y!], [x2!, y2!]]);
-      }
-      return;
-    }
-    for (const d of items) {
-      const b = d.bounds;
-      if (b && Number.isFinite(b.x1) && b.x2 >= b.x1 && b.y2 >= b.y1) rects.push([b.x1, b.y1, b.x2 - b.x1, b.y2 - b.y1]);
-    }
-  };
-  visit(markItems ?? []);
-  if (!rects.length && !polylines.length) return null;
-  const layer: VectorLayer = { class: id };
-  if (rects.length) layer.rects = rects;
-  if (polylines.length) {
-    layer.polylines = polylines;
-    layer.width = 1;
+/** What of an item is drawn. */
+const PAINT = { fill: "fill", fillOpacity: "fill-opacity", stroke: "stroke", strokeOpacity: "stroke-opacity", strokeWidth: "stroke-width", opacity: "opacity" };
+
+/** The items of an avoided mark in SVG as Vega draws them; a text or an image is its box. */
+function svgOf(vega: VegaLike, items: SceneItem[]): string {
+  const type = items[0]?.mark?.marktype;
+  if (!type) return "";
+  if (type === "group") {
+    const inside = (g: SceneItem) => (g.items ?? []).map((mark) => svgOf(vega, mark.items ?? [])).join("");
+    return items.map((g) => `<g transform="translate(${g.x ?? 0},${g.y ?? 0})">${inside(g)}</g>`).join("");
   }
-  return layer;
+  const mark = vega.Marks[type]!;
+  const boxed = type === "text" || type === "image";
+  return (mark.nested ? items.slice(0, 1) : items).map((item) => {
+    let attributes = "";
+    // (a gradient is an object)
+    const emit = (name: string, value: unknown) => {
+      if (value !== undefined && value !== null) attributes += ` ${name}="${typeof value === "object" ? "black" : String(value).replace(/[&<"]/g, "")}"`;
+    };
+    const { bounds: b, opacity } = item;
+    if (boxed) {
+      if (b && b.x2 >= b.x1) Object.entries({ x: b.x1, y: b.y1, width: b.x2 - b.x1, height: b.y2 - b.y1, fill: "black", opacity }).forEach(([name, value]) => emit(name, value));
+      return `<rect${attributes}/>`;
+    }
+    mark.attr(emit, item);
+    for (const [key, name] of Object.entries(PAINT)) emit(name, item[key]);
+    return `<${mark.tag}${attributes}/>`;
+  }).join("");
 }

@@ -28,7 +28,8 @@ cd ../my-project && npm install ../la-packages/*.tgz
 ```
 
 Once they are published, `npm install @label-anything/core` installs the engine, and
-`npm install @label-anything/extras` the helpers.
+`npm install @label-anything/extras` the helpers. Parcel and some TypeScript projects need
+[a setting](../reference/javascript.md#bundlers) to find all parts of the packages.
 
 ## Place labels
 
@@ -39,6 +40,10 @@ You describe what to label as a *problem*: the canvas, and the items, each with 
 ```js
 --8<-- "examples/tutorials/js/basics.mjs:place"
 ```
+
+In TypeScript, give the problem its type: `const problem: LabelProblem = {`, with
+`import { place, type LabelProblem } from "@label-anything/core"`. Otherwise `type: "point"`
+counts as any string, and `place` rejects the problem.
 
 ## What comes back
 

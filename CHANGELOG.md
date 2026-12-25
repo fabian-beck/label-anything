@@ -297,7 +297,16 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 - The helpers work under a strict Content Security Policy and in contrast themes, and draw no
   transitions for users who prefer reduced motion. `renderLabels` draws the labels of a problem
   that names no font in the font it is given; they were drawn in the browser's `sans-serif`.
-  The Vega transform avoids a mark whatever its name is, also when `options` sets other costs.
+  Labels are measured anew as soon as a web font has loaded. The page search finds wrapped
+  labels, and they are copied with their spaces.
+- A `priority` may be a number in a string, as `d3.csv` reads it, in all helpers; one that is no
+  number is an error that names the item. `labelSelection` labels marks that CSS moves or sizes,
+  that share an id or that have no length, draws right in a `container` that is moved or scaled,
+  in the font of that group, and lets the mouse through to the marks. A selection in several
+  `<svg>`s is an error. In Observable Plot, `priority` and `attrs` get the groups that a
+  transform makes. The Vega transform avoids marks as Vega draws them, areas, arcs and curves
+  with the width of their lines, also those in groups, and not the boxes around them; a mark may
+  have any name.
 - The graph helpers place labels as the libraries draw them. `labelCytoscape` takes size,
   wrapping, background and turn from the stylesheet, names a compound node on its top edge and
   a curved edge along its curve, knows the shapes of the nodes and lets leaders go with them;

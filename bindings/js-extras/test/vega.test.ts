@@ -1,5 +1,5 @@
 import * as vega from "vega";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { registerVegaTransform } from "../src/vega.js";
 import { cliEngine, fakeEngine } from "./engines.js";
 
@@ -10,7 +10,12 @@ const values = [
   { name: "Delta", x: 4, y: 4, pop: 1 },
 ];
 
-function spec(transform: Record<string, unknown>, trend = "trend") {
+const rule = {
+  type: "rule",
+  encode: { enter: { x: { value: 0 }, y: { value: 100 }, x2: { value: 300 }, y2: { value: 100 }, stroke: { value: "grey" }, strokeWidth: { value: 3 } } },
+};
+
+function spec(transform: Record<string, unknown>, trend = "trend", drawn: object = rule) {
   return {
     width: 300,
     height: 200,
@@ -20,11 +25,7 @@ function spec(transform: Record<string, unknown>, trend = "trend") {
       { name: "y", domain: { data: "table", field: "y" }, range: "height" },
     ],
     marks: [
-      {
-        name: trend,
-        type: "rule",
-        encode: { enter: { x: { value: 0 }, y: { value: 100 }, x2: { value: 300 }, y2: { value: 100 } } },
-      },
+      { name: trend, ...drawn },
       {
         name: "points",
         type: "symbol",
@@ -42,8 +43,8 @@ function spec(transform: Record<string, unknown>, trend = "trend") {
   };
 }
 
-async function run(transform: Record<string, unknown>, trend?: string) {
-  const view = new vega.View(vega.parse(spec(transform, trend) as vega.Spec), { renderer: "none" });
+async function run(transform: Record<string, unknown>, trend?: string, drawn?: object) {
+  const view = new vega.View(vega.parse(spec(transform, trend, drawn) as vega.Spec), { renderer: "none" });
   await view.runAsync();
   // `root` is not in vega's type declarations
   const { root: scene } = view.scenegraph() as unknown as { root: { items: { items: { name?: string; items: Record<string, unknown>[] }[] }[] } };
@@ -61,7 +62,8 @@ describe("Vega labelAnything transform", () => {
     expect(problem.items.map((i) => i.priority)).toEqual([5, 50, 20, 1]);
     // symbols are circles around the anchor; the rule is a hard obstacle of class "trend"
     expect(problem.items[0]!.anchor).toMatchObject({ x: 75, y: 150, mark: { shape: "circle" } }); // linear scales include zero
-    expect(problem.obstacles?.vector).toEqual([{ class: "trend", polylines: [[[0, 100], [300, 100]]], width: 1 }]);
+    const source = expect.stringContaining('<line transform="translate(0,100)" x2="300" y2="0" stroke="grey" stroke-width="3"/>') as string;
+    expect(problem.obstacles?.svg).toMatchObject([{ source, classes: [{ selector: "*", class: "trend" }] }]);
     expect(problem.avoid?.label).toMatchObject({ trend: "hard" });
     expect(problem.placement?.models).toEqual(["adjacent", "slider"]);
     // Vega draws the text items as encoded: no step may wrap or shrink them, nor put them on
@@ -81,9 +83,33 @@ describe("Vega labelAnything transform", () => {
     registerVegaTransform(vega as never, { engine });
     for (const [name, id] of [["items", "items_"], ["Trend line", "Trend_line"], ["1st", "_1st"]] as const) {
       await run({ avoidMarks: [name], options: JSON.stringify({ avoid: { label: { ink: 0 }, leader: { [name]: 2 } } }) }, name);
-      expect(engine.last.problem.obstacles?.vector?.map((v) => v.class)).toEqual([id]);
+      expect(engine.last.problem.obstacles?.svg).toMatchObject([{ classes: [{ class: id }] }]);
       expect(engine.last.problem.avoid).toMatchObject({ label: { [id]: "hard", ink: 0 }, leader: { [id]: 2 } });
     }
+  });
+
+  it.each([
+    ["area", { x: { scale: "x", field: "x" }, y: { signal: "40 * datum.x" }, y2: { signal: "40 * datum.x + 4" }, fill: { value: "grey" } }],
+    ["path", { path: { value: "M0,200L300,0" }, stroke: { value: "grey" } }],
+    ["arc", { x: { value: 150 }, y: { value: 100 }, innerRadius: { value: 96 }, outerRadius: { value: 98 }, endAngle: { value: 6.28 }, fill: { value: "grey" } }],
+  ])("loses no label to the box around an avoided mark (%s)", async (type, enter) => {
+    registerVegaTransform(vega as never);
+    const mark = { type, from: type === "area" ? { data: "table" } : undefined, encode: { enter } };
+    // (a line for each series is in a group of its own)
+    const drawn = { type: "group", marks: [mark] };
+    const labeled = async (o: Record<string, unknown>) => (await run(o, "trend", drawn)).filter((t) => t.opacity === 1).map((t) => t.text);
+    expect(await labeled({ avoidMarks: ["trend"] })).toEqual(await labeled({}));
+  });
+
+  it("takes numbers in strings as priorities, and names the text without a number", async () => {
+    const engine = fakeEngine();
+    registerVegaTransform(vega as never, { engine });
+    await run({ priority: { expr: "datum.datum.datum.pop == 1 ? null : '' + datum.datum.datum.pop" } });
+    expect(engine.last.problem.items.map((i) => i.priority)).toEqual([5, 50, 20, undefined]);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    await run({ priority: "datum.datum.name" });
+    expect(String(logged.mock.calls[0])).toContain('the priority of text "Alpha" is not a finite number: Alpha');
+    logged.mockRestore();
   });
 
   it("orders by the sort comparator when there is no priority field", async () => {

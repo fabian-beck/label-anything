@@ -17,6 +17,6 @@
   "bugs": "https://github.com/fabian-beck/label-anything/issues",
   "publishConfig": { "access": "public" },
   "keywords": ["label placement", "labeling", "visualization", "leader lines"],
-  "scripts": { "build": "tsc -b", "test": "vitest run", "prepack": "tsc -b" },
+  "scripts": { "build": "tsc -b", "test": "vitest run --root ../../.. ts/packages/raster", "prepack": "tsc -b" },
   "dependencies": {}
 }

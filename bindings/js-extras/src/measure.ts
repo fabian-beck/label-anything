@@ -39,28 +39,23 @@ function context2d(): Ctx2d | null {
   return null;
 }
 
-type FontFaces = Partial<Pick<FontFaceSet, "addEventListener">> & { readonly size?: number };
-
-/** The page's or the worker's web fonts. */
-function fontFaces(): FontFaces | undefined {
-  const scope = globalThis as unknown as { document?: { fonts?: FontFaces }; fonts?: FontFaces };
-  return scope.document?.fonts ?? scope.fonts;
-}
-
-let watched: FontFaces | undefined;
-/** Counts the loads of web fonts. */
-let loads = 0;
+let loaded: number | undefined;
 /**
- * Changes when a web font has loaded (a face that was loading, or one added when it had
- * loaded): the widths measured before are those of a fallback font.
+ * The number of web fonts that the page or the worker has loaded: when it changes, the widths
+ * measured before may be those of a fallback font. It stays the same while a script runs, so it
+ * is counted once in that time, not for every text.
  */
-function fontState(): string {
-  const fonts = fontFaces();
-  if (fonts && fonts !== watched) {
-    watched = fonts;
-    fonts.addEventListener?.("loadingdone", () => loads++);
+function loadedFonts(): number {
+  if (loaded === undefined) {
+    const scope = globalThis as unknown as { document?: { fonts?: FontFaceSet }; fonts?: FontFaceSet };
+    let n = 0;
+    (scope.document?.fonts ?? scope.fonts)?.forEach((f) => {
+      if (f.status === "loaded") n++;
+    });
+    loaded = n;
+    queueMicrotask(() => (loaded = undefined));
   }
-  return `${loads}/${fonts?.size ?? 0}`;
+  return loaded;
 }
 
 /**
@@ -74,11 +69,10 @@ export function canvasMeasure(): MeasureFn | undefined {
   const ctx = context2d();
   if (!ctx) return undefined;
   const cache = new Map<string, TextMetrics>();
-  let state = fontState();
+  let fonts = loadedFonts();
   return (text, font) => {
-    const now = fontState();
-    if (now !== state) {
-      state = now;
+    if (loadedFonts() !== fonts) {
+      fonts = loadedFonts();
       cache.clear();
     }
     const css = cssFont(font);
