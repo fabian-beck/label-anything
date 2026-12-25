@@ -41,7 +41,9 @@ const linkResult = linkLabels(document.body, linkNodes, [
   { source: linkNodes[2], target: linkNodes[0], relation: "reports to" },
 ]);
 ok("d3 links", linkResult, 3);
-assert.ok(linkResult.placements.every((p) => p.model === "internal" && p.rotation), "link labels lie along their lines");
+// two links are flatter than 45° and turn their labels; beside the third, it stays upright
+assert.deepEqual(linkResult.placements.map((p) => [p.model, Boolean(p.rotation)]),
+  [["internal", true], ["internal", true], ["internal", false]], "link labels go along their lines");
 
 // Observable Plot
 const cars = Array.from({ length: 14 }, (_, i) => ({ name: `Car ${i}`, power: 60 + ((i * 37) % 140), economy: 15 + ((i * 11) % 25) }));
