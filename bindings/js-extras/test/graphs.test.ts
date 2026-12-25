@@ -2,7 +2,7 @@
 import cytoscape from "cytoscape";
 import { MultiGraph } from "graphology";
 import type { Sigma } from "sigma";
-import { place as corePlace, type LabelResult } from "@label-anything/core";
+import { place as corePlace, type LabelProblem, type LabelResult } from "@label-anything/core";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { labelCytoscape } from "../src/cytoscape.js";
 import { labelSigma, type SigmaLike } from "../src/sigma.js";
@@ -32,10 +32,10 @@ describe("Cytoscape labels", () => {
   it("solves in model coordinates and positions Cytoscape's own labels", () => {
     const cy = graph();
     const engine = fakeEngine();
-    const labels = labelCytoscape(cy as never, { engine, priority: (n) => (n.id() === "b" ? 10 : 1), measure: false });
+    const labels = labelCytoscape(cy, { engine, priority: (n) => n.degree(), text: (n) => n.data("label"), measure: false });
     const { problem } = engine.last;
     expect(problem.canvas).toBeUndefined(); // unbounded: the solve does not depend on the viewport
-    expect(problem.items.map((i) => [i.id, i.priority])).toEqual([["a", 1], ["b", 10], ["c", 1]]);
+    expect(problem.items.map((i) => [i.id, i.priority])).toEqual([["a", 2], ["b", 1], ["c", 1]]);
     expect(problem.items[0]!.anchor).toMatchObject({ x: 0, y: 0, mark: { shape: "circle", r: 10 } });
     expect(problem.items[0]!.label).toMatchObject({ type: "text", text: "Alpha", font: { size: 12 } });
     const vector = problem.obstacles!.vector!;
@@ -53,19 +53,105 @@ describe("Cytoscape labels", () => {
     expect(Number.parseFloat(node.style("text-margin-x"))).toBe(0);
   });
 
+  it("hides a label that the app has no text for", () => {
+    const cy = graph();
+    let named = ["a"];
+    const labels = labelCytoscape(cy, { engine: fakeEngine(), text: (n) => (named.includes(n.id()) ? n.data("label") : null), measure: false });
+    const opacity = () => ["a", "b", "hub"].map((id) => Number(cy.getElementById(id).style("text-opacity")));
+    expect(opacity()).toEqual([1, 0, 1]);
+    named = ["b"];
+    labels.update();
+    expect(opacity()).toEqual([0, 1, 1]);
+    labels.remove();
+    expect(opacity()).toEqual([1, 1, 1]);
+  });
+
   it("re-solves after graph changes", async () => {
     const cy = graph();
     const engine = fakeEngine();
-    labelCytoscape(cy as never, { engine, debounce: 1, measure: false });
+    labelCytoscape(cy, { engine, debounce: 1, measure: false });
     cy.add({ data: { id: "d", label: "Delta" }, position: { x: 200, y: 50 } });
     await new Promise((r) => setTimeout(r, 20));
     expect(engine.calls.length).toBe(2);
     expect(engine.last.problem.items.map((i) => i.id)).toContain("d");
+    cy.getElementById("d").move({ parent: "hub" });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(engine.calls.length).toBe(3);
+  });
+
+  it("starts from its last result, so that a name keeps its place beside its node", () => {
+    const cy = graph();
+    const engine = fakeEngine();
+    const labels = labelCytoscape(cy, { engine, measure: false });
+    const { x, y, w, h } = labels.result!.placements[1]!.box!;
+    cy.getElementById("b").position({ x: 150, y: 10 });
+    labels.update();
+    expect(engine.last.problem.warm_start!.placements[1]).toEqual({ id: "b", placed: true, box: { x: x + 30, y: y + 10, w, h } });
+  });
+
+  it("gives every element the styles back that the app has set", () => {
+    const cy = graph();
+    const [a, b] = [cy.getElementById("a"), cy.getElementById("b")];
+    a.style({ "text-valign": "bottom", "text-margin-y": 6 });
+    const engine = fakeEngine();
+    labelCytoscape(cy, { engine, measure: false });
+    const labels = labelCytoscape(cy, { engine, measure: false }); // in place of the first
+    expect(a.style("text-valign")).toBe("center");
+    b.style("display", "none");
+    labels.update();
+    labels.remove();
+    b.style("display", "element");
+    labels.update();
+    expect([a, b].map((n) => n.style("text-valign"))).toEqual(["bottom", "top"]);
+    expect([a, b].map((n) => Number.parseFloat(n.style("text-margin-y")))).toEqual([6, 0]);
+    expect(Number.parseFloat(b.style("text-margin-x"))).toBe(0);
+  });
+
+  it("ends with the graph", async () => {
+    const cy = graph();
+    const engine = fakeEngine();
+    const labels = labelCytoscape(cy, { engine, debounce: 1, measure: false });
+    cy.add({ data: { id: "d", label: "Delta" } });
+    cy.destroy();
+    await new Promise((r) => setTimeout(r, 20));
+    labels.update();
+    labels.remove();
+    expect(engine.calls.length).toBe(1);
+  });
+
+  it("names a group on its top edge, and the nodes in it where they are", () => {
+    const cy = cytoscape({
+      headless: true,
+      styleEnabled: true,
+      layout: { name: "preset" },
+      elements: [
+        { data: { id: "g", label: "Backend" } },
+        { data: { id: "h" } }, // a group without a name
+        { data: { id: "a", label: "Alpha", parent: "g" }, position: { x: 0, y: 0 } },
+        { data: { id: "b", label: "Beta", parent: "h" }, position: { x: 200, y: 0 } },
+      ],
+      style: [
+        { selector: "node", style: { label: "data(label)", width: 20, height: 20, "border-width": 2 } },
+        { selector: ":parent", style: { padding: "30px" } },
+      ],
+    });
+    let problem!: LabelProblem;
+    const labels = labelCytoscape(cy, { engine: { place: (p, o) => corePlace((problem = p as LabelProblem), o) }, measure: false });
+    expect(problem.items.map((i) => i.id)).toEqual(["g", "a", "b"]);
+    // the middle of the frame's line: 11 px for the node, 1 that Cytoscape adds, 30 for the padding
+    const top = -42;
+    expect(problem.items[0]!.anchor).toMatchObject({ type: "line", points: [[-43, top], [43, top]], width: 2 });
+    expect(problem.obstacles).toBeUndefined(); // the frames are none
+    // Cytoscape moves the name along with the edge, on which its text stands
+    const g = cy.getElementById("g");
+    const box = labels.result!.placements[0]!.box!;
+    expect(g.style("text-valign")).toBe("top");
+    expect(Number.parseFloat(g.style("text-margin-y"))).toBeCloseTo(box.y + box.h / 2 - (top - 16 / 2), 6);
   });
 
   it.skipIf(!cliEngine)("solves with the Rust engine", () => {
     const cy = graph();
-    const labels = labelCytoscape(cy as never, { engine: cliEngine!, measure: false });
+    const labels = labelCytoscape(cy, { engine: cliEngine!, measure: false });
     expect(labels.result!.placements.filter((p) => p.placed).length).toBe(3);
     expect(overlaps(labels.result!)).toEqual([]);
   });
@@ -473,7 +559,7 @@ describe("edge labels", () => {
     const cy = labeledGraph();
     let problem: { items: { id?: string; anchor: Record<string, unknown>; label: Record<string, unknown> }[] } | undefined;
     const engine = { place: (p: never, o: never) => ((problem = structuredClone(p)), corePlace(p, o)) };
-    const labels = labelCytoscape(cy as never, { engine, measure: false });
+    const labels = labelCytoscape(cy, { engine, measure: false });
     const item = problem!.items.find((i) => i.id === "ab")!;
     // (headless: the edge runs between the node centres)
     expect(item.anchor).toEqual({ type: "line", points: [[0, 0], [200, 100]], width: 2 });
@@ -494,10 +580,38 @@ describe("edge labels", () => {
     expect(edge.style("text-rotation")).toBe("none");
   });
 
+  it("Cytoscape: a curved edge is labeled along the curve, not along its control points", () => {
+    const cy = cytoscape({
+      headless: true,
+      styleEnabled: true,
+      layout: { name: "preset" },
+      elements: [
+        { data: { id: "a" }, position: { x: 0, y: 0 } },
+        { data: { id: "b" }, position: { x: 200, y: 0 } },
+        { data: { id: "ab", source: "a", target: "b", label: "links" } },
+      ],
+      style: [{ selector: "edge", style: { label: "data(label)" } }],
+    });
+    // what a renderer tells of a curve with two control points
+    Object.assign(cy.getElementById("ab"), {
+      sourceEndpoint: () => ({ x: 0, y: 0 }),
+      targetEndpoint: () => ({ x: 200, y: 0 }),
+      controlPoints: () => [{ x: 50, y: 60 }, { x: 150, y: 60 }],
+    });
+    const engine = fakeEngine();
+    labelCytoscape(cy, { engine, measure: false });
+    const line = (engine.last.problem.items[0]!.anchor as { points: [number, number][] }).points;
+    expect(line[0]).toEqual([0, 0]);
+    expect(line).toContainEqual([100, 60]); // two curves meet halfway between the control points
+    expect(line).toContainEqual([50, 45]); // the middle of the first
+    expect(line.at(-1)).toEqual([200, 0]);
+    expect(engine.last.problem.obstacles!.vector!.find((v) => v.class === "edges")!.polylines).toEqual([line]);
+  });
+
   it("Cytoscape: edgeLabels: false leaves edge labels alone", () => {
     const cy = labeledGraph();
     const engine = fakeEngine();
-    labelCytoscape(cy as never, { engine, measure: false, edgeLabels: false });
+    labelCytoscape(cy, { engine, measure: false, edgeLabels: false });
     expect(engine.last.problem.items.map((i) => i.id)).toEqual(["a", "b", "c"]);
     expect(cy.getElementById("ab").style("text-rotation")).toBe("none");
   });
