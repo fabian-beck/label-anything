@@ -28,8 +28,9 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   round balloon, not on the box around it. The elbow of a leader to the margin bends at one
   of `leaders.angles`.
 - A crowd of marks, such as the ends of the lines of a chart, has its labels in a column on
-  leaders that fan out. The column keeps to `leaders.max_length`; where it would be too
-  tall, only the least important labels are left out. It could be given up as a whole.
+  leaders that fan out, on a side that the `position_order` of each item allows. The column
+  keeps to `leaders.max_length`; where it would be too tall, only the least important labels
+  are left out. It could be given up as a whole.
 - Neighbouring leaders go together: straight and angled leaders side by side get similar
   directions and lengths, and their labels line up where there is room.
 - Avoidance by class: other labels, items, text, the canvas edge, vector obstacles, SVG

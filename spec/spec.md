@@ -1301,15 +1301,15 @@ font size.
   boxes, 0 when they overlap) join, nearest first (anchor distance, then index), up to 24
   items. A crowd of one gets a column only when its item has no label and at least one label
   in the way joins it (below).
-* **Sides.** A column stands right of the crowd when the seed's `position_order` has
-  `right`, `top-right` or `bottom-right`, left of it when it has a left position. Each
-  allowed side is laid out; the better plan is applied (labels for more important items:
-  the sorted key lists compared lexicographically, then more labels, then the lower total
-  static cost) and the other side is laid out again for the members left.
-* **Members.** The crowd's items without a label or labeled by the fallback search (§6.4)
-  (`always`: also those labeled on that side, by a non-internal label whose center x is ≥
-  the anchor's for the right side, < for the left), except one that fails in a column of
-  its own for a reason of its own (below).
+* **Sides.** An item allows a column right of it when its `position_order` has `right`,
+  `top-right` or `bottom-right`, and one left of it when it has a left position. Each side
+  that the seed allows is laid out; the better plan is applied (labels for more important
+  items: the sorted key lists compared lexicographically, then more labels, then the lower
+  total static cost) and the other side is laid out again for the members left.
+* **Members.** The crowd's items that allow the side and have no label or one of the
+  fallback search (§6.4) (`always`: also those labeled on that side, by a non-internal
+  label whose center x is ≥ the anchor's for the right side, < for the left), except one
+  that fails in a column of its own for a reason of its own (below).
 * **Layout.** Members ordered by anchor y, x, index keep their placed variant (else the
   first). Each layout is made at full size (as boundary columns, §6.6) first; when a member
   fails and a member's label is shrunk, it is made again with the placed variants, whose
@@ -1327,15 +1327,15 @@ font size.
   against everything placed, the members' own labels lifted and the members tested before
   counting as placed: a member fails for a reason of its own (statically infeasible) or
   because of the first placed label in conflict (in query order), the one in its way.
-* **Repair.** While the column fails: when it is too tall, the member without a label of the
-  highest rank (lowest priority) leaves; else the first label in the way of a failing member
-  whose item is placed, takes part, is not fixed, is labeled on that side and has a mark box
-  within the crowd's horizontal extent ± `em` joins the column; else one leaves, a failing
-  member without a label that fails for a reason of its own, else one with a label, which
-  keeps it (fixed), else another failing member (of these the one of the highest rank). The
-  column is given up when no member is without a label (`always`: and fewer than two members
-  remain), when more than 40 members remain, or when the budget is spent; a column without
-  failures replaces its members' labels.
+* **Repair.** While the column fails: when it is too tall, the member without a label of
+  the highest rank (lowest priority) leaves; else the first label in the way of a failing
+  member whose item is placed, takes part, is not fixed, allows the side, is labeled on it
+  and has a mark box within the crowd's horizontal extent ± `em` joins the column; else
+  one leaves, a failing member without a label that fails for a reason of its own, else
+  one with a label, which keeps it (fixed), else another failing member (of these the one
+  of the highest rank). The column is given up when no member is without a label
+  (`always`: and fewer than two members remain), when more than 40 members remain, or when
+  the budget is spent; a column without failures replaces its members' labels.
 * **Label budget.** A column keeps to `priority.budget`: while its members without a
   label would take the number of labels past `max_labels`, the lowest-priority member
   without a label leaves.

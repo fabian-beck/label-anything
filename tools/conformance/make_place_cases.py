@@ -1355,6 +1355,16 @@ CASES["fan-line-ends"] = case(
     "column (placement.fan = auto, the default) takes all six, the three placed labels in its "
     "way included, stacked in the order of the ends (spec §6.8).")
 
+CASES["fan-keeps-positions"] = case(
+    "a fan takes only the items whose own positions allow its side",
+    {"canvas": {"width": 320, "height": 200}, "placement": {"position_order": ["right"]},
+     "items": [pt(n.lower(), 150, 88 + 4 * k, n, **({"placement": {"position_order": ["top"]}} if n == "Epsilon" else {}))
+               for k, n in enumerate(["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta"])]},
+    {"placed": 5, "reasons": {"epsilon": "no_feasible_candidate"},
+     "model": {k: "fan" for k in ("alpha", "beta", "gamma", "delta", "zeta")}},
+    "Epsilon allows only `top`, where the other ends leave it no room: it gets no label, instead of "
+    "one in the column on the right (spec §6.8).")
+
 CASES["fan-always"] = case(
     "fan labels with placement.fan = always: a crowd's labels move into a column",
     {"canvas": {"width": 240, "height": 140}, "placement": {"fan": "always"},

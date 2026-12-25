@@ -5,10 +5,10 @@
 //! without a label, with `always` every item) seed crowds: the items whose anchors lie
 //! within one label height vertically and one em horizontally (between the marks) of a
 //! crowd member, gathered breadth first, nearest first. For each side the seed's positions
-//! allow (right, left), a column takes the crowd's members without a label (`always`: and
-//! those labeled on that side): ordered by anchor height, stacked around it like boundary
-//! labels, at a distance from the crowd that keeps the leaders at most 45° steep (as far
-//! as the canvas and their greatest length allow). A placed member takes its label's text at
+//! allow (right, left), a column takes the crowd's members that allow it too and have no label
+//! (`always`: and those labeled on that side): ordered by anchor height, stacked around it like
+//! boundary labels, at a distance from the crowd that keeps the leaders at most 45° steep (as
+//! far as the canvas and their greatest length allow). A placed member takes its label's text at
 //! full size when the ladder shrank it, unless only the shrunk size fits. A placed label in
 //! its way whose item stands in the crowd's strip joins the column; members that fail leave
 //! it, a placed one with its label, and so do the least important ones of a column that is
@@ -32,6 +32,7 @@ use crate::cost::Evaluator;
 use crate::geom::{Rect, P};
 use crate::math::{maxf, minf};
 use crate::model::opts::{FanMode, LeaderStyle, Models, Omission, Pos, Step};
+use crate::model::Item;
 
 /// Largest crowd a seed gathers, and most labels a column takes in.
 pub const MAX_CROWD: usize = 24;
@@ -128,15 +129,8 @@ pub fn fan_pass(s: &mut Solve) {
         if crowd.len() < 2 && s.state.placed[seed].is_some() {
             continue;
         }
-        let positions = &model.items[seed].positions;
-        let allows = |ps: &[Pos]| ps.iter().any(|p| positions.contains(p));
-        let mut sides: Vec<bool> = Vec::new();
-        if allows(&[Pos::Right, Pos::TopRight, Pos::BottomRight]) {
-            sides.push(true);
-        }
-        if allows(&[Pos::Left, Pos::TopLeft, Pos::BottomLeft]) {
-            sides.push(false);
-        }
+        let mut sides = vec![true, false];
+        sides.retain(|&right| allows(&model.items[seed], right));
         // the better side first, then the other one for the members it leaves
         while !sides.is_empty() {
             let mut best: Option<(bool, Plan)> = None;
@@ -152,6 +146,16 @@ pub fn fan_pass(s: &mut Solve) {
             sides.retain(|&x| x != right);
         }
     }
+}
+
+/// Whether the label of `item` may stand in a column on this side of it (`position_order`).
+fn allows(item: &Item, right: bool) -> bool {
+    let side = if right {
+        [Pos::Right, Pos::TopRight, Pos::BottomRight]
+    } else {
+        [Pos::Left, Pos::TopLeft, Pos::BottomLeft]
+    };
+    side.iter().any(|p| item.positions.contains(p))
 }
 
 /// Whether item `j`'s label comes from the fallback search for an item without a place
@@ -242,17 +246,16 @@ fn column(
 ) -> Option<Plan> {
     let model = s.model;
     let items = &model.items;
-    let on_side = |s: &Solve, j: usize| match s.state.placed[j] {
-        None => true,
-        Some(c) => {
+    let on_side = |s: &Solve, j: usize| {
+        s.state.placed[j].is_none_or(|c| {
             let c = &s.cands[c as usize];
             c.kind != Kind::Internal && (c.rect.center().x >= items[j].anchor.x) == right
-        }
+        })
     };
     // a member without a label that cannot take even the slot level with its anchor, for
     // a reason of its own (no placed label in its way), cannot take any: it stays out
     let mut members: Vec<usize> = Vec::new();
-    for &j in crowd {
+    for &j in crowd.iter().filter(|&&j| allows(&items[j], right)) {
         // a label of the fallback search stands where nothing nearer was free: its item
         // takes part like one without a label
         if s.state.placed[j].is_some() && !fallback_label(s, j) {
@@ -314,6 +317,7 @@ fn column(
                         && !fixed.contains(&k)
                         && !members.contains(&k)
                         && s.state.placed[k].is_some()
+                        && allows(&items[k], right)
                         && on_side(s, k)
                         && {
                             let b = items[k].shape.bbox();
