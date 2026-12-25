@@ -23,7 +23,7 @@
   },
   "files": ["dist", "src", "README.md"],
   "sideEffects": false,
-  "repository": { "type": "git", "url": "https://github.com/fabian-beck/label-anything", "directory": "bindings/js-extras" },
+  "repository": { "type": "git", "url": "git+https://github.com/fabian-beck/label-anything.git", "directory": "bindings/js-extras" },
   "homepage": "https://fabian-beck.github.io/label-anything/",
   "bugs": "https://github.com/fabian-beck/label-anything/issues",
   "publishConfig": { "access": "public" },
