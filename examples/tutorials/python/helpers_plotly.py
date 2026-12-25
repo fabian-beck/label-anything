@@ -1,9 +1,8 @@
 """The Plotly helper (docs/reference/python.md): annotations and leader shapes for a
 Plotly scatter plot. Writes plotly.html."""
 
-import csv
-
 # --8<-- [start:plotly]
+import csv
 import plotly.graph_objects as go
 import label_anything as la
 from label_anything_extras.plotly import label_points

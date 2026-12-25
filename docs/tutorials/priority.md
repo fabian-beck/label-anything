@@ -9,7 +9,8 @@ The examples label 40 cities in a 480 × 320 canvas at 14 px, where not all name
 ![Crowded cities: the omitted ones are crossed](../assets/gallery/priority-cities.svg)
 
 Red crosses mark the six cities left out. Each city has a population, a region and
-possibly a capital flag:
+possibly a capital flag. The Python code of this page starts with them, in
+[`examples/tutorials/data`](gh:examples/tutorials/data):
 
 ```python
 --8<-- "examples/tutorials/python/priority.py:data"
@@ -146,6 +147,7 @@ prefix   placed  2  inversions 0  placed_weighted 0.147
 
     `max_labels` caps the number of labels, in priority order.
 
+All of these are in the [complete program](gh:examples/tutorials/python/priority.py).
 Every priority field, with its default, is in the [defaults](../reference/defaults.md).
 
 ## In JSON

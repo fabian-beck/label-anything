@@ -57,6 +57,8 @@ legend.
 
 ## In Python
 
+The input files are in [`examples/tutorials/data`](gh:examples/tutorials/data).
+
 ```python
 --8<-- "examples/tutorials/python/svg_background.py:place"
 ```

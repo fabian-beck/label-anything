@@ -1,10 +1,10 @@
 """Raster backgrounds (docs/tutorials/raster-backgrounds.md): an image file with mode
 options, and pixels from memory (NumPy, Pillow)."""
 
-import csv
 from pathlib import Path
 
 # --8<-- [start:file]
+import csv
 import label_anything as la
 
 rows = list(csv.DictReader(open("outliers.csv")))
@@ -23,6 +23,7 @@ same = la.place_problem(Path("../problems/raster-ink.json"))
 assert [(p.id, p.box) for p in same.placements] == [(p.id, p.box) for p in res.placements]
 
 # --8<-- [start:numpy]
+import label_anything as la
 import numpy as np
 from PIL import Image
 

@@ -3,9 +3,10 @@
 You have drawn a scatter plot and know which points matter. Labeling them takes five
 lines: name the points, hand over the chart, read back the boxes.
 
-The chart is an image, `scatter.png` (800 × 600 px). It shows 300 classes of a code base,
-size against coupling, with a trend line and axes. `outliers.csv` lists the 20 outliers in
-canvas pixels (origin top-left, y down):
+The chart is an image, [`scatter.png`](gh:examples/tutorials/data/scatter.png) (800 × 600 px).
+It shows 300 classes of a code base, size against coupling, with a trend line and axes.
+[`outliers.csv`](gh:examples/tutorials/data/outliers.csv) lists the 20 outliers in canvas
+pixels (origin top-left, y down):
 
 ```text
 --8<-- "examples/tutorials/data/outliers.csv:1:4"
@@ -41,8 +42,7 @@ canvas pixels (origin top-left, y down):
     --8<-- "examples/tutorials/c/outliers.c:five"
     ```
 
-    `read_file` loads the file into a string, as the
-    [complete program](gh:examples/tutorials/c/outliers.c) shows.
+    `read_file` loads the file into a string.
 
 === "Go"
 
@@ -62,7 +62,9 @@ canvas pixels (origin top-left, y down):
     --8<-- "examples/tutorials/cli/outliers.sh:csv"
     ```
 
-C, Go and the CLI read the problem as JSON. It is the same problem the other languages build:
+C, Go and the CLI read the problem as JSON,
+[`outliers.json`](gh:examples/tutorials/data/outliers.json). It is the same problem the other
+languages build:
 
 ```json
 --8<-- "examples/tutorials/data/outliers.json:1:6"
@@ -70,6 +72,11 @@ C, Go and the CLI read the problem as JSON. It is the same problem the other lan
   ]
 }
 ```
+
+The complete programs, with their imports and `main`, are
+[`Outliers.java`](gh:examples/tutorials/java/Outliers.java),
+[`outliers.c`](gh:examples/tutorials/c/outliers.c) and
+[`main.go`](gh:examples/tutorials/go/outliers/main.go).
 
 ## What happened
 

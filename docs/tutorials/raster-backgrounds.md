@@ -103,7 +103,8 @@ orientation). A JPEG file is read upright, as viewers show it.
 
 ## In Python
 
-A path with mode options, as in the JSON problems above:
+A path with mode options, as in the JSON problems above. The input files are in
+[`examples/tutorials/data`](gh:examples/tutorials/data).
 
 ```python
 --8<-- "examples/tutorials/python/raster_backgrounds.py:file"

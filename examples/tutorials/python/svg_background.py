@@ -1,11 +1,11 @@
 """Labels over an SVG background (docs/tutorials/svg-background.md): class rules with CSS
 selectors, item marks taken from the SVG, and checking what the rules matched."""
 
-import csv
 import json
 from pathlib import Path
 
 # --8<-- [start:place]
+import csv
 import label_anything as la
 
 rows = list(csv.DictReader(open("outliers.csv")))

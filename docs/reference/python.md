@@ -1,7 +1,8 @@
 # Python
 
 The API of `label_anything` and `label_anything_extras`. To install them and make a first
-call, see [Get started: Python](../getting-started/python.md).
+call, see [Get started: Python](../getting-started/python.md). The examples of this page start
+with `import label_anything as la`.
 
 ## `la.place`
 
@@ -71,7 +72,7 @@ the JSON works on its own, e.g. with the CLI.
 ## Results
 
 `Result.placements` holds one frozen `Placement` per item, in input order. `res["id"]`
-looks one up. Ids are strings: `res[101]` looks up `"101"`.
+looks one up. Ids are strings: `res[101]` looks up `"101"`. The result of the problem above:
 
 ```python
 --8<-- "examples/tutorials/python/basics.py:result"
@@ -145,6 +146,8 @@ The solve releases the GIL; callbacks reacquire it. An exception in a callback s
 solve and is re-raised with its traceback. So is Ctrl-C on the main thread.
 
 ## Plotting helpers
+
+The examples read `points.csv` from [`examples/tutorials/data`](gh:examples/tutorials/data).
 
 ### matplotlib
 

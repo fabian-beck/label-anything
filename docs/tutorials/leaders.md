@@ -111,6 +111,8 @@ The `illustration` preset combines boundary and distant labels with elbow leader
 
 ## In Python
 
+This program runs in [`examples/tutorials/data`](gh:examples/tutorials/data):
+
 ```python
 --8<-- "examples/tutorials/python/leaders.py:styles"
 ```

@@ -2,7 +2,8 @@
 
 The API of `@label-anything/core`, `@label-anything/wasm` and `@label-anything/extras`. To
 install them and make a first call, see
-[Get started: JavaScript and TypeScript](../getting-started/javascript.md).
+[Get started: JavaScript and TypeScript](../getting-started/javascript.md). The first examples
+of this page continue its program.
 
 `place(problem, options?)` takes the problem as an object or as JSON text, and returns the
 [result](result.md). The problem must be JSON-serializable: functions and pixels go into

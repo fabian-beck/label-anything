@@ -21,7 +21,7 @@ and `raster`.
 
 ```sh
 npm ci && npm run build
-mkdir -p ../la-packages
+mkdir -p ../la-packages ../my-project         # the packages, and your project
 npm pack -w @label-anything/text -w @label-anything/svg -w @label-anything/raster \
          -w @label-anything/core -w @label-anything/extras --pack-destination ../la-packages
 cd ../my-project && npm install ../la-packages/*.tgz
@@ -34,7 +34,7 @@ Once they are published, `npm install @label-anything/core` installs the engine,
 
 You describe what to label as a *problem*: the canvas, and the items, each with an
 *anchor* (the point, shape or line it belongs to) and a *label* (the text or box to place).
-`place` returns where the labels go.
+`place` returns where the labels go. In Node, save this as `first.mjs` and run `node first.mjs`:
 
 ```js
 --8<-- "examples/tutorials/js/basics.mjs:place"
@@ -54,7 +54,9 @@ You describe what to label as a *problem*: the canvas, and the items, each with 
 ## WebAssembly
 
 In browsers and bundlers, call `await init()` once before the first solve of
-`@label-anything/wasm`. In Node, the module loads on first use.
+`@label-anything/wasm`. In Node, the module loads on first use. This Node program solves the
+problem of the [outliers tutorial](../tutorials/outliers.md), whose files are in
+[`examples/tutorials/data`](gh:examples/tutorials/data):
 
 ```js
 --8<-- "examples/tutorials/js/wasm.mjs:wasm"

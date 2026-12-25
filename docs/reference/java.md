@@ -1,7 +1,8 @@
 # Java
 
 The API of `io.github.fabianbeck.labelanything`. To install it and make a first call, see
-[Get started: Java](../getting-started/java.md).
+[Get started: Java](../getting-started/java.md). The examples of this page continue its
+program, which has the imports.
 
 ## The builder
 
