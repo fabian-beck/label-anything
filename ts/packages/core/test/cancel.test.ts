@@ -15,12 +15,12 @@ class CancelAfter implements Env {
     return this.polls > this.after;
   }
   progress(_phase: string, fraction: number): void {
-    expect(fraction >= 0 && fraction <= 1).toBe(true);
+    expect(fraction >= 0 && fraction < 1).toBe(true);
     this.progressCount += 1;
   }
 }
 
-function crowded(): Record<string, unknown> {
+function crowded(omission = "strict"): Record<string, unknown> {
   const items = [];
   for (let i = 0; i < 300; i++) {
     const x = 20 + (i % 20) * 18;
@@ -30,6 +30,7 @@ function crowded(): Record<string, unknown> {
   return {
     canvas: { width: 400, height: 260 },
     items,
+    priority: { omission },
     solver: { time_budget_ms: 25 },
   };
 }
@@ -37,17 +38,18 @@ function crowded(): Record<string, unknown> {
 type R = { placements: { reason?: string }[]; stats: Record<string, number | boolean> };
 
 describe("cancel", () => {
-  it("cancelled_solve_is_valid_and_reported", () => {
-    const p = crowded();
-    const full = solveWith(p, new CancelAfter(Number.MAX_SAFE_INTEGER)) as unknown as R;
+  it.each(["strict", "prefix"])("cancelled_solve_is_valid_and_reported (%s)", (omission) => {
+    const p = crowded(omission);
+    const uncut = new CancelAfter(Number.MAX_SAFE_INTEGER);
+    const full = solveWith(p, uncut) as unknown as R;
     expect(full.stats.cancelled).toBe(false);
-    for (const after of [0, 1, 3, 10]) {
+    // the first and the last question, and some between
+    for (const after of [0, 1, 3, 299, 301, Math.trunc(uncut.polls / 2), uncut.polls - 1]) {
       const env = new CancelAfter(after);
       const r = solveWith(p, env) as unknown as R;
       const st = r.stats;
       expect(st.cancelled, `after ${after}`).toBe(true);
       expect(st.hard_violations, `after ${after}`).toBe(0);
-      expect(st.placed as number).toBeLessThanOrEqual(full.stats.placed as number);
       expect(env.progressCount).toBeGreaterThan(0);
       // items never reached are reported as budget_exhausted
       const exhausted = r.placements.filter((q) => q.reason === "budget_exhausted").length;

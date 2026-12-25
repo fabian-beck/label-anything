@@ -161,8 +161,14 @@ export function run(s: Solve): void {
     let finish: number | null = null;
     for (let k = 0; k < order.length; k++) {
       const i = order[k]!;
+      if (k % 64 === 0) s.pollCancel();
       if (s.model.warmYield) pin(s, g, [i]);
       if (g.done[i]) continue;
+      if (s.cancelled) {
+        g.done[i] = 1;
+        s.reasons[i] = Reason.BudgetExhausted;
+        continue;
+      }
       if (!cut && k % 64 === 63) {
         if (finish === null) {
           if (guardPassed(s, started, budgetGuard)) {

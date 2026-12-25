@@ -564,13 +564,25 @@ impl<'a> Solve<'a> {
                 .filter(|c| !out_of_sight(item, c, kept.0.iter()));
             (kept, dropped, warm)
         };
-        let generated: Vec<Generated> = if self.env.has_cost_callback() {
-            let env = self.env;
-            (0..n).map(|i| per_item(env, i)).collect()
+        // (without host costs the evaluation does not use the environment; the host is asked
+        // for a cancellation between parts of the items)
+        let host_costs = self.env.has_cost_callback();
+        let part = if host_costs {
+            1
         } else {
-            // without host callbacks the evaluation does not use the environment
-            crate::par::map(n, |i| per_item(&crate::env::BasicEnv, i))
+            16 * crate::par::threads()
         };
+        let mut generated: Vec<Generated> = Vec::with_capacity(n);
+        while generated.len() < n && !self.env.cancelled() {
+            let from = generated.len();
+            if host_costs {
+                generated.push(per_item(self.env, from));
+            } else {
+                let of = |k| per_item(&crate::env::BasicEnv, from + k);
+                generated.extend(crate::par::map(part.min(n - from), of));
+            }
+        }
+        self.cancelled |= generated.len() < n;
         for (i, ((kept, pruned), dropped, warm)) in generated.into_iter().enumerate() {
             self.pruned[i] = pruned;
             self.warm_box[i] = warm_variant(self.model, &self.model.items[i], &self.variants[i]);
@@ -602,6 +614,9 @@ impl<'a> Solve<'a> {
                 .count();
             if n > 0 && lacking as f64 > frac * n_labeled as f64 {
                 for i in 0..n {
+                    if self.poll_cancel() {
+                        break;
+                    }
                     let add = Models(crowded_models.0 & !self.models[i].0);
                     if add.0 != 0 {
                         self.models[i] = Models(self.models[i].0 | add.0);
