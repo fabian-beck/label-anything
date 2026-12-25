@@ -131,6 +131,8 @@ function inlineStyle(
   }
   // (a strict content security policy forbids the attribute)
   if (css && "style" in b) (b as SVGElement).style.cssText = css;
+  const r = a.localName === "circle" && cs.getPropertyValue("r");
+  if (r) b.setAttribute("r", r);
   // What CSS moves is where the browser says, relative to its parent.
   const given = (p: string) => !["", "none"].includes(cs.getPropertyValue(p));
   if (["translate", "rotate", "scale"].some(given) || (given("transform") && !a.hasAttribute("transform"))) {

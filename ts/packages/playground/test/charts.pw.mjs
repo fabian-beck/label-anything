@@ -76,13 +76,15 @@ for (const dir of ["ltr", "rtl"]) {
   });
 }
 
-test("labels are beside dots that the page's CSS moves", async ({ page }) => {
+test("labels are beside dots that the page's CSS moves or sizes", async ({ page }) => {
   await open(page, `
     circle:nth-of-type(1) { translate: 40px 10px }
     circle:nth-of-type(2) { transform-box: fill-box; transform-origin: center; transform: scale(2) }
-    circle:nth-of-type(3) { transform-origin: 60px 40px; transform: rotate(5deg) }`);
-  const gaps = await page.evaluate(() => globalThis.t.gaps(globalThis.t.scatterplot(["Rome", "Oslo", "Bern"]).svg));
-  expect(gaps).toHaveLength(3);
+    circle:nth-of-type(3) { transform-origin: 60px 40px; transform: rotate(5deg) }
+    circle:nth-of-type(4) { r: 20px }`);
+  const gaps = await page.evaluate(() => globalThis.t.gaps(globalThis.t.scatterplot(["Rome", "Oslo", "Bern", "Lima"]).svg));
+  expect(gaps).toHaveLength(4);
+  expect(Math.min(...gaps)).toBeGreaterThan(0);
   expect(Math.max(...gaps)).toBeLessThan(6);
 });
 
