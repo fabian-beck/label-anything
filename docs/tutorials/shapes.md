@@ -30,7 +30,8 @@ An anchor may lie outside its polygon, such as the middle of a ring. A leader th
 where it crosses the outline for the last time.
 
 Leaders keep clear of other marks, so from the middle of a thin slice of a pie they find no
-way out between its neighbours. Put the anchors of slices on the rim.
+way out between its neighbours. Put the anchors of slices on the rim, or let leaders cross
+marks at a price: `"avoid": {"leader": {"items": 0.5}}`.
 
 ## Internal labels
 
@@ -100,7 +101,9 @@ anchor has the line's `points`, as drawn, and its stroke `width`:
   When something is in the way, it moves along the line or to the other side.
   `"placement": {"rotation": 0}` keeps labels upright.
 * **On the line.** A line at least as wide as the font size carries the label on it ("Main
-  Street"). A narrower one has it above or below ("Mill Lane").
+  Street"). A narrower one has it above or below ("Mill Lane"). The bars of a timeline can be
+  lines, too, with the bar's height as `width`: a name then slides along its bar, out of the
+  way of a `"hard"` class, while a bar that is a mark has one place for it, the middle.
 * **Straight stretches.** A label is never bent along a curve. It needs a stretch where the
   line stays within the label's height, as a river does that winds a little. A line without
   one gets its label beside a dot halfway along it, or on a leader.

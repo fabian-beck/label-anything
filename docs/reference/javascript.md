@@ -203,6 +203,9 @@ as `container`. Small multiples, each in an `<svg>` of its own, need a call for 
 With `along: true`, selected elements that draw a line, such as the `<line>`s of a graph's
 links, are labeled along it ([node-link diagrams](../tutorials/node-link.md)).
 
+The slices of a pie with thin ones among them need `avoid: { leader: { items: 0.5 } }`, so that
+the leaders of these find a way out across their neighbours.
+
 ### Observable Plot
 
 `labelAnything(data, options)` is a text mark. Its labels avoid each other and the marks

@@ -62,6 +62,9 @@ reads them for an example. What to try depends on what blocks a label you need:
 | `regions` | a larger `placement.max_distance`, so that a leader reaches open space such as the sea; or `placement.regions: "soft"`, which lets the label lie in a [neighbour](../reference/avoidance.md#what-regions-change) |
 | nothing: the label fits nowhere inside its area or along its line | a shorter text in `alternatives`, a smaller font, or `placement.fallback: "point"`, which lets it stand outside |
 
+To have all labels, whatever they cover, see
+[When no label may be missing](priority.md#when-no-label-may-be-missing).
+
 ## The debug overlay
 
 The debug overlay is an SVG of what the engine saw and did. Look at it first when a label

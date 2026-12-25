@@ -135,6 +135,19 @@ prefix placed  2  inversions 0  placed_weighted 0.147
 
 `prefix` stops at Aukel, the third city in the order, which has no place.
 
+## When no label may be missing
+
+Where every label counts, give overlaps a price instead of forbidding them:
+
+```python
+--8<-- "examples/tutorials/python/priority.py:every"
+```
+
+All 40 cities have their label then. With `distant` among the models, a label weighs a
+[leader](leaders.md) against an overlap, and covers another label or a mark only where both
+its surroundings and a leader of 8 em offer nothing better. When labels pile up even so, the
+picture is too small for them, and only a larger one or a smaller font helps.
+
 ## More ways to rank
 
 === "Coverage"

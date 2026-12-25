@@ -26,7 +26,8 @@ rules in the [specification](gh:spec/spec.md#6-candidates).
 
 The default is `adjacent`, `slider` and `distant`. The `auto` preset, which applies unless
 you choose another, adds `distant` only where the picture is crowded
-([presets](presets.md#auto)).
+([presets](presets.md#auto)). In a crowd, a `max_distance` of 8 to 12 em finds the most labels
+a place. A larger one tries as many places, only farther apart, and finds fewer.
 
 `placement.position_order` ranks the 8 fixed positions. A position earlier in the order
 costs less:

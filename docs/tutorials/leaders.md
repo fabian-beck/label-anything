@@ -34,8 +34,9 @@ leader (`distant`), at most `max_distance` away.
     --8<-- "examples/tutorials/problems/leaders-angles.json:5:5"
     ```
 
-    Straight, but only in the listed directions (degrees, 0 = right, 90 = up). Only the
-    leaders of [boundary labels](#boundary-labels) take any direction.
+    Straight, but only in the listed directions (degrees, 0 = right, 90 = up): `[30, 60]`
+    leads up to the right and nowhere else. Only the leaders of
+    [boundary labels](#boundary-labels) take any direction.
 
     ![Leaders at multiples of 45°](../assets/gallery/leaders-angles.svg)
 
@@ -109,7 +110,8 @@ labels then stay near their points' heights, and still line up where they can.
 
 The `illustration` preset combines boundary and distant labels with elbow leaders
 ([presets](../reference/presets.md)). An elbow leader to the margin bends at the one of the
-`angles` that is nearest to its direction. It is straight where none of them fits.
+`angles` that is nearest to its direction. It is straight where none of them fits, so list
+the directions to every side: `[30, 150, 210, 330]`, not only `[30]`.
 
 ## In Python
 

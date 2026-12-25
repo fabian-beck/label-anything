@@ -76,6 +76,14 @@ for omission in ["strict", "prefix"]:
         assert ranks == list(range(len(ranks))), ranks            # the top of the priority order
     assert st["priority_inversions"] == 0
 
+# --8<-- [start:every]
+every = {**common, "models": ["adjacent", "slider", "distant"], "max_distance": "8em"}
+res = la.place(anchors, names, avoid={"label": {"labels": 100, "items": 10},
+                                      "leader": {"labels": 10, "items": 1, "leaders": 10}}, **every)
+print(res)                                 # <Result placed=40/40 hard_violations=0 omitted=0>
+# --8<-- [end:every]
+assert len(res.placed) == len(cities), res
+
 # --8<-- [start:font-classes]
 classes = [{"first": 4, "scale": 1.4, "weight": "bold"},   # the 4 most important cities
            {"first": "25%", "scale": 1.15},                 # then up to a quarter of all 40
