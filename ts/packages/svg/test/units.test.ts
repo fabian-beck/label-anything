@@ -298,8 +298,8 @@ describe("flattening", () => {
         expect(maxDeviation(curve, arc[0]!.pts)).toBeLessThanOrEqual(tol * 1.0001);
       }
     }
-    expect(arcSegments(30, 2 * Math.PI, 0.1)).toBe(39);
-    expect(arcSegments(0.01, 2 * Math.PI, 0.25)).toBe(4);
+    expect(arcSegments(30, 360, 0.1)).toBe(39);
+    expect(arcSegments(0.01, 360, 0.25)).toBe(4);
     expect(arcSegments(1e300, 1, 0.25)).toBe(MAX_CURVE_SEGMENTS);
   });
 });

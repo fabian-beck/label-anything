@@ -1,7 +1,7 @@
 //! Affine matrices and bounding boxes. Mirrors `geom.ts` (same operation order, so the
 //! two implementations produce the same floating-point results).
 
-use std::f64::consts::PI;
+use la_expr::det_math::sin_cos_deg;
 
 /// `x' = a·x + c·y + e`, `y' = b·x + d·y + f` (SVG matrix order).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -37,17 +37,18 @@ impl Affine {
     }
 
     pub(crate) fn rotate(deg: f64) -> Affine {
-        let r = deg * PI / 180.0;
-        let (s, c) = (r.sin(), r.cos());
+        let (s, c) = sin_cos_deg(deg);
         Affine::new(c, s, -s, c, 0.0, 0.0)
     }
 
     pub(crate) fn skew_x(deg: f64) -> Affine {
-        Affine::new(1.0, 0.0, (deg * PI / 180.0).tan(), 1.0, 0.0, 0.0)
+        let (s, c) = sin_cos_deg(deg);
+        Affine::new(1.0, 0.0, s / c, 1.0, 0.0, 0.0)
     }
 
     pub(crate) fn skew_y(deg: f64) -> Affine {
-        Affine::new(1.0, (deg * PI / 180.0).tan(), 0.0, 1.0, 0.0, 0.0)
+        let (s, c) = sin_cos_deg(deg);
+        Affine::new(1.0, s / c, 0.0, 1.0, 0.0, 0.0)
     }
 
     /// `self · o` (apply `o` first). Multiplication by the identity is skipped (as in TS,

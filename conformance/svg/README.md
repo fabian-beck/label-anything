@@ -78,9 +78,9 @@ reference; once each `transform-box`, `writing-mode` and the path of a `<textPat
 ## Parity of the two implementations
 
 Beyond these properties, the Rust crate and the TypeScript package must produce
-*identical* scenes, classifications and `select` results (numbers to 1e-9 relative, codes
-exactly). `ts/packages/svg/scripts/parity.mjs` compares both on every case here and on
-random documents. From `ts/`:
+*identical* scenes, classifications and `select` results, numbers included.
+`ts/packages/svg/scripts/parity.mjs` compares both on every case here and on random
+documents. From `ts/`:
 
 ```sh
 npx tsc -b packages/svg

@@ -1,8 +1,7 @@
 // Differential test of the two implementations: every conformance case and a stream of
 // random SVG documents (valid, invalid and truncated markup; DTD entities, namespaces,
 // CSS, <use>, text, ...) must produce identical scenes, classifications and selections in
-// the Rust crate `label-anything-svg` and in this package (numbers to 1e-9 relative,
-// warning and error codes exactly; messages are not compared).
+// the Rust crate `label-anything-svg` and in this package (messages are not compared).
 //
 // From ts/, after building this package:
 //
@@ -27,7 +26,6 @@ const presetDir = join(repo, "spec/presets");
 
 const count = Number(process.argv[2] ?? 2000);
 const seed = Number(process.argv[3] ?? 1);
-const REL = 1e-9;
 
 function die(message) {
   console.error(message);
@@ -477,7 +475,7 @@ function codes(v) {
 function diff(a, b, path, out) {
   if (out.length >= 10) return;
   if (typeof a === "number" && typeof b === "number") {
-    if (!(Math.abs(a - b) <= REL * Math.max(1, Math.abs(a), Math.abs(b)))) out.push(`${path}: ${a} (rust) != ${b} (ts)`);
+    if (a !== b) out.push(`${path}: ${a} (rust) != ${b} (ts)`);
   } else if (Array.isArray(a) && Array.isArray(b)) {
     if (a.length !== b.length) out.push(`${path}: length ${a.length} (rust) != ${b.length} (ts)`);
     for (let i = 0; i < Math.min(a.length, b.length); i++) diff(a[i], b[i], `${path}[${i}]`, out);

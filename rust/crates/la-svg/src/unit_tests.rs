@@ -466,8 +466,8 @@ fn flattening_respects_the_tolerance() {
         }
     }
     // Sagitta-based segment counts.
-    assert_eq!(arc_segments(30.0, std::f64::consts::TAU, 0.1), 39);
-    assert_eq!(arc_segments(0.01, std::f64::consts::TAU, 0.25), 4);
+    assert_eq!(arc_segments(30.0, 360.0, 0.1), 39);
+    assert_eq!(arc_segments(0.01, 360.0, 0.25), 4);
     assert_eq!(
         arc_segments(1e300, 1.0, 0.25),
         crate::flatten::MAX_CURVE_SEGMENTS

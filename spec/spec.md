@@ -390,14 +390,14 @@ patterns, `<foreignObject>` content, external resources, `calc()`; and with an `
 warning for the first use of each `transform-box` other than `view-box`, `writing-mode`
 other than horizontal and the path of a `<textPath>`.
 
-**Flattening** (tolerance `tolerance`): quadratic and cubic Béziers are
-transformed to canvas px and split into n uniform parameter steps, n = ⌈√(k·M/tol)⌉,
-M = maxᵢ |Pᵢ − 2Pᵢ₊₁ + Pᵢ₊₂|, k = ¼ (quadratic) or ¾ (cubic). Elliptical arcs (SVG
-implementation notes F.6.5; radii that are too small are scaled up and the centre is the
-chord midpoint), circles, ellipses and rounded corners are sampled uniformly in their
-angle with n = max(⌈|Δθ| / (2·acos(1 − tol/r))⌉, ⌈|Δθ| / 90°⌉), r = the largest singular
-value of CTM · R(φ) · diag(rx, ry); n ≤ 4096. All vertices lie on the exact curve and
-the polyline is within `tol` of it.
+**Flattening** (tolerance `tolerance`): quadratic and cubic Béziers are transformed to
+canvas px and split into n uniform parameter steps, n = ⌈√(k·M/tol)⌉, M = maxᵢ |Pᵢ − 2Pᵢ₊₁ +
+Pᵢ₊₂|, k = ¼ (quadratic) or ¾ (cubic). Elliptical arcs (SVG implementation notes F.6.5;
+radii that are too small are scaled up and the centre is the chord midpoint), circles,
+ellipses and rounded corners are sampled uniformly in their angle with n = max(⌈|Δθ| /
+(2·acos(1 − tol/r))⌉, ⌈|Δθ| / 90°⌉), r = the largest singular value of CTM · R(φ) · diag(rx,
+ry); n ≤ 4096. (In `det_math`, §10.4, with angles in degrees: acos x = atan2(√((1 − x)·(1 +
+x)), x).) All vertices lie on the exact curve and the polyline is within `tol` of it.
 
 **Text boxes.** Whitespace in a `<text>` collapses to single spaces and is trimmed at
 both ends (`xml:space="preserve"`: tabs and newlines become spaces). `<tspan>`, `<a>` and
