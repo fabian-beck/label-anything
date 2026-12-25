@@ -19,7 +19,8 @@ Third-party dependencies
 All runtime dependencies are licensed under MIT, Apache-2.0, BSD, ISC, Zlib or
 compatible permissive licenses. tools/check-licenses.mjs verifies this for the
 Rust workspace (cargo metadata) and the npm workspace (package-lock.json), and
-CI runs it on every change.
+CI runs it on every change. Their licenses are in the packages that contain
+their code (wasm/THIRD-PARTY-LICENSES.txt in @label-anything/wasm).
 
 ---------------------------------------------------------------------------
 Benchmark data

@@ -126,8 +126,12 @@ Vite, webpack 5 and most other tools need no settings. These do:
     await init(url);
     ```
 
-* **Vite 5** needs `optimizeDeps: { exclude: ["@label-anything/wasm"] }` to load the WebAssembly
-  module from its development server.
+* **Vite 5 to 7** need `optimizeDeps: { exclude: ["@label-anything/wasm"] }` to load the
+  WebAssembly module from their development server.
+* **Next.js** needs `serverExternalPackages: ["@label-anything/wasm"]` in `next.config.mjs` to
+  use the WebAssembly package on the server. **SvelteKit** and other tools that bundle the
+  server leave a package out if it is in the `dependencies` of `package.json`, not in the
+  `devDependencies`.
 * A **content security policy** has to allow the WebAssembly module with `'wasm-unsafe-eval'` in
   its `script-src`.
 

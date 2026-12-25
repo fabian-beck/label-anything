@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Builds the Rust core (rust/crates/la-wasm) to WebAssembly and generates the
- * wasm-bindgen glue into ../wasm (label_anything.js, label_anything_bg.wasm, snippets/).
+ * wasm-bindgen glue into ../wasm (label_anything.js, label_anything_bg.wasm, snippets/), with
+ * the licenses of the crates it contains (THIRD-PARTY-LICENSES.txt).
  *
  *   node scripts/build-wasm.mjs [--no-default-features] [--features a,b]
  *                               [--opt-level z] [--core-opt-level 3] [--keep-names]
@@ -29,7 +30,7 @@
  * CARGO_HOME is longer than most) and a little smaller.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
@@ -110,9 +111,8 @@ const cargoArgs = [
   "--config",
   `build.rustflags=${JSON.stringify(remaps)}`,
 ];
-if (noDefault) cargoArgs.push("--no-default-features");
-if (features) cargoArgs.push("--features", features);
-run("cargo", cargoArgs, { cwd: rustDir });
+const featureArgs = [...(noDefault ? ["--no-default-features"] : []), ...(features ? ["--features", features] : [])];
+run("cargo", [...cargoArgs, ...featureArgs], { cwd: rustDir });
 
 const targetDir = process.env.CARGO_TARGET_DIR ?? `${rustDir}target`;
 const input = `${targetDir}/wasm32-unknown-unknown/${profile}/label_anything_wasm.wasm`;
@@ -136,6 +136,9 @@ const bindgenArgs = [
 ];
 if (!keepNames) bindgenArgs.unshift("--remove-name-section");
 run("wasm-bindgen", bindgenArgs, { cwd: pkgDir });
+
+const notices = [`${rustDir}../tools/check-licenses.mjs`, "--notices", "label-anything-wasm", "--target", "wasm32-unknown-unknown"];
+writeFileSync(`${outDir}THIRD-PARTY-LICENSES.txt`, execFileSync(process.execPath, [...notices, ...featureArgs]));
 
 const wasm = `${outDir}label_anything_bg.wasm`;
 const raw = statSync(wasm).size;

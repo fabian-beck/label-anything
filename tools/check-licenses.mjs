@@ -2,13 +2,16 @@
 // Check that every third-party dependency is permissively licensed.
 //
 //   node tools/check-licenses.mjs            # Rust (cargo metadata) + npm (package-lock.json)
+//   node tools/check-licenses.mjs --notices label-anything-wasm [CARGO TREE OPTIONS]
+//                                            # print the licenses of the crates compiled into a
+//                                            # crate of the workspace, for its binaries
 //
 // Rust crates and npm runtime dependencies must be MIT/Apache-2.0/BSD/ISC/Zlib-like.
 // npm development dependencies (never shipped) may also use a few other permissive
 // licenses (Python-2.0, BlueOak, CC-BY for data). SPDX expressions are evaluated: `OR`
 // needs one allowed alternative, `AND` needs all, `WITH` exceptions are accepted.
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -57,12 +60,36 @@ function allowed(expr, ok) {
 const problems = [];
 
 // --- Rust ---
-const meta = JSON.parse(
-  execFileSync("cargo", ["metadata", "--format-version", "1", "--manifest-path", join(ROOT, "rust/Cargo.toml")], {
+const cargo = (command, ...args) =>
+  execFileSync("cargo", [command, "--manifest-path", join(ROOT, "rust/Cargo.toml"), ...args], {
     encoding: "utf8",
     maxBuffer: 1 << 28,
-  }),
-);
+  });
+const meta = JSON.parse(cargo("metadata", "--format-version", "1"));
+
+const notices = process.argv.indexOf("--notices");
+if (notices > 0) {
+  const [crate, ...options] = process.argv.slice(notices + 1);
+  const tree = cargo("tree", "-p", crate, "-e", "normal,no-proc-macro", "--prefix", "none", "--format", "{p}", ...options);
+  const linked = new Set(tree.split("\n").map((line) => line.split(" ").slice(0, 2).join(" ")));
+  const texts = new Map(); // license text → the crates under it
+  for (const p of meta.packages) {
+    if (p.source === null || !linked.has(`${p.name} v${p.version}`)) continue;
+    const dir = dirname(p.manifest_path);
+    const files = readdirSync(dir).filter((f) => /^(licen[cs]e|copying|copyright|notice|unlicense)/i.test(f));
+    // of a choice of licenses the MIT license is enough; a notice always goes along
+    const mit = files.filter((f) => /mit/i.test(f));
+    const chosen = mit.length > 0 ? files.filter((f) => /mit|notice|copyright/i.test(f)) : files;
+    const text = chosen.map((f) => readFileSync(join(dir, f), "utf8").replace(/\r/g, "").trim()).join("\n\n");
+    const key = text || `(The crate has no file with its license: ${p.license}. ${p.repository ?? ""})`;
+    texts.set(key, [...(texts.get(key) ?? []), `${p.name} ${p.version} (${p.license})`]);
+  }
+  const rule = "-".repeat(80);
+  const parts = [...texts].map(([text, crates]) => `${rule}\n${crates.join("\n")}\n${rule}\n\n${text}\n`);
+  console.log(`This file holds the licenses of the Rust crates that ${crate} is compiled with.\n\n${parts.join("\n")}`);
+  process.exit(0);
+}
+
 const members = new Set(meta.workspace_members);
 let nRust = 0;
 for (const p of meta.packages) {
