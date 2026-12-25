@@ -604,6 +604,15 @@ describe("avoided layers of MapLibre", () => {
     expect(north(point, { "circle-radius": 18 }, { pointRadius: 3 })).toBe(true);
   });
 
+  it("tells the layers apart whatever their ids are", () => {
+    // each layer north of its station, only the first may be covered
+    const ids = ["River tunnel", "River-tunnel", "River_tunnel", "1st", "labels"];
+    const stations = ids.map((id, i): Station => ({ name: `At ${id}`, at: [8.9 + i * 0.75, 49] }));
+    const layers = ids.map((id, i): Feature => ({ layer: { id, paint: { "line-width": 20 } }, geometry: { type: "LineString", coordinates: [[8.7 + i * 0.75, 49.26], [9.1 + i * 0.75, 49.26]] } }));
+    const { boxes } = labeled(fakeMap(layers), stations, { avoidLayers: ids, avoid: { label: Object.fromEntries(ids.map((id, i) => [id, i ? "hard" : "ignore"])) } });
+    expect(stations.map((d) => boxes()[d.name]!.y < 90)).toEqual([true, false, false, false, false]);
+  });
+
   it("solves again when features come after the map has stopped, and moves the labels that are on them", () => {
     const stations = [0, 1, 2, 3].map((i): Station => ({ name: `Stop ${i}`, at: [9 + (i % 2) * 2, 49 - (i >> 1)] }));
     // water north of the first two, where their labels stand

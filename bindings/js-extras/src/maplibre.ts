@@ -27,7 +27,7 @@
  */
 import type { LabelProblem, LabelResult, VectorLayer } from "@label-anything/core";
 import type { LabelOptions, Mark, Overscan } from "./options.js";
-import { marksMargin, obstacleClass, resolveFont, resolveOverscan } from "./options.js";
+import { marksMargin, resolveFont, resolveOverscan } from "./options.js";
 import { mapItems, mapPositions, Overlay } from "./overlay.js";
 import type { RenderOptions } from "./render.js";
 
@@ -136,10 +136,11 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
     return [c.clientWidth, c.clientHeight] as const;
   };
   const layers = options.avoidLayers ?? [];
+  const classes = classesOf(layers);
   const query = (box: [Point, Point]) => (layers.length ? (map.queryRenderedFeatures?.(box, { layers }) ?? []) : []);
   const avoided = () => {
     const [w, h] = size(), m = marksMargin(overscan) ?? 0;
-    return query([[-m, -m], [w + m, h + m]]).map((f) => obstacleOf(f, obstacleClass(f.layer?.id, "features"), source.project, options.lineWidth, options.pointRadius));
+    return query([[-m, -m], [w + m, h + m]]).map((f) => obstacleOf(f, classes.get(f.layer?.id ?? "") ?? "features", source.project, options.lineWidth, options.pointRadius));
   };
   /** What a solve depends on that the map can change without a move. */
   const state = (vector: VectorLayer[]) => JSON.stringify([vector, ...(overlay.positions() ?? [])]);
@@ -151,9 +152,11 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
     if (!vector.length) return extra;
     return { ...extra, vector: [...(extra?.vector ?? []), ...vector] };
   };
+  const { label, leader } = options.avoid ?? {};
+  const byClass = (costs: object) => Object.fromEntries(Object.entries(costs).map(([id, cost]) => [classes.get(id) ?? id, cost]));
   const overlay = new Overlay<D>({
     container: map.getCanvasContainer(),
-    options,
+    options: { ...options, avoid: { ...(label && { label: byClass(label) }), ...(leader && { leader: byClass(leader) }) } },
     font,
     render: { halo: "white", ...options },
     size,
@@ -197,6 +200,19 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
       return overlay.result;
     },
   };
+}
+
+/** A class for each style layer: its id, changed where that is no class name or has another meaning in `avoid`. */
+function classesOf(ids: string[]): Map<string, string> {
+  const taken = new Set(["items", "labels", "leaders", "canvas_edge", "own_mark", "lower_items"]);
+  const classes = new Map<string, string>();
+  for (const id of ids) {
+    let name = id.replace(/[^A-Za-z0-9_.:-]/g, "_").replace(/^(?![A-Za-z_])/, "_");
+    while (taken.has(name)) name += "_";
+    taken.add(name);
+    classes.set(id, name);
+  }
+  return classes;
 }
 
 /** A rendered feature as an obstacle: a line as wide as it is drawn, a point as large. */
