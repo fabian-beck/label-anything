@@ -69,6 +69,29 @@ for (const scene of ["map", "atlas", "network", "picture"]) {
   });
 }
 
+test("in a narrow window every scene can be chosen and the title does not cover the numbers", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await open(page, "map");
+  const at = await page.evaluate(() => {
+    const box = (s) => document.querySelector(s).getBoundingClientRect();
+    const nav = document.getElementById("scenes");
+    return { hidden: nav.scrollWidth - nav.clientWidth, chip: box("#hud-stats .chip").bottom, title: box("#hud-title .title").top };
+  });
+  expect(at.hidden).toBeLessThanOrEqual(0);
+  expect(at.title).toBeGreaterThan(at.chip);
+});
+
+test("the arrow keys move between the tabs", async ({ page }) => {
+  await open(page, "scatter");
+  await page.locator("#tab-options").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("#tab-inspect")).toBeFocused();
+  await expect(page.locator("#panel-inspect")).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.locator("#panel-code")).toBeVisible();
+});
+
 test("an option changes the problem and the layout", async ({ page }) => {
   await open(page, "network");
   await page.evaluate(() => globalThis.playground.setPlaying(false));

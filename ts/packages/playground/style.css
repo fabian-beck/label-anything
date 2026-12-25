@@ -104,6 +104,7 @@ code, pre, .mono { font-family: var(--font-mono); font-size: 12px; }
 .app { display: flex; height: calc(100% - var(--top-h)); }
 .stage-wrap { position: relative; flex: 1; min-width: 0; background: var(--paper); overflow: hidden; }
 #stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+#stage:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 #stage.grab { cursor: grab; }
 #stage.grabbing { cursor: grabbing; }
 #stage.pointer { cursor: pointer; }
@@ -138,21 +139,22 @@ code, pre, .mono { font-family: var(--font-mono); font-size: 12px; }
   .hud-bl { left: 8px; bottom: 8px; }
   .hud-br { right: 8px; bottom: 8px; }
 }
+@media (max-width: 1240px) { .product, .brand span { display: none; } }
+@media (max-width: 1040px) { .toplink { display: none; } }
 @media (max-width: 860px) {
   body { overflow: auto; }
   .app { flex-direction: column; height: auto; }
   .stage-wrap { height: min(68vh, 560px); flex: none; }
   .panel { width: auto; border-left: 0; border-top: 1px solid var(--rule); }
   .tabpanel { overflow: visible; }
-  .product, .toplink { display: none; }
   .top { gap: 8px; }
-  .brand span { display: none; }
 }
 
 /* --- HUD on the drawing --------------------------------------------------------- */
 .hud { position: absolute; pointer-events: none; color: var(--hud-fg); }
 .hud > * { pointer-events: auto; }
 .hud-tl { left: 12px; top: 12px; max-width: min(520px, calc(100% - 24px)); }
+@media (max-width: 1400px) { .hud-tl { top: 52px; } } /* below the chip, which reaches as far to the left */
 .hud-tl .title { display: inline-flex; flex-direction: column; gap: 2px; background: var(--hud); border: 1px solid var(--hud-rule); border-radius: 8px; padding: 7px 11px; box-shadow: var(--shadow); }
 .hud-tl .title { transition: opacity 0.6s; }
 .hud-tl .title.gone { opacity: 0; visibility: hidden; transition: opacity 0.6s, visibility 0s 0.6s; }
