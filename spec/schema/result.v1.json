@@ -121,6 +121,7 @@
     },
     "placement": {
       "type": "object",
+      "description": "What became of an item's label: placed or omitted (`placed`).",
       "required": ["id", "placed"],
       "properties": {
         "id": { "type": "string" },
@@ -150,6 +151,19 @@
         "blocked_by": { "type": "array", "items": { "type": "string" }, "description": "Placed items whose label or leader conflicts with this item's best feasible candidates (spec §9.3; only with explanations in output.include)." },
         "item_shape": { "type": "object", "description": "Resolved item geometry in canvas px (only with item_shape in output.include)." },
         "displacement": { "type": "number", "description": "Distance moved relative to warm_start (px)." }
+      },
+      "if": { "properties": { "placed": { "const": true } } },
+      "then": {
+        "required": ["box", "anchor", "anchor_side", "model", "leader"],
+        "properties": { "reason": false, "blocking": false, "blocked_by": false }
+      },
+      "else": {
+        "required": ["reason"],
+        "properties": {
+          "box": false, "rotation": false, "anchor": false, "anchor_side": false, "model": false, "text": false, "parts": false,
+          "leader": false, "leaders": false, "members": false, "cost": false, "cost_breakdown": false, "item_shape": false,
+          "displacement": false
+        }
       }
     },
     "candidate": {

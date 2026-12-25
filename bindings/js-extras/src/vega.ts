@@ -83,7 +83,8 @@ export function registerVegaTransform(vega: VegaLike, defaults: VegaTransformDef
       { name: "avoidMarks", type: "data", array: true },
       { name: "avoidBaseMark", type: "boolean", default: true },
       { name: "radius", type: "number" },
-      { name: "padding", type: "number", default: 0 },
+      { name: "canvasPadding", type: "number" },
+      { name: "padding", type: "number" }, // (of Vega's `label` transform: here an error, which says what to write)
       { name: "preset", type: "string" },
       { name: "leaders", type: "string" },
       { name: "options", type: "string" },
@@ -146,7 +147,10 @@ function layout(
   if (typeof params.preset === "string") opts.preset = params.preset as LabelProblem["preset"];
   if (typeof params.leaders === "string") opts.leaders = params.leaders === "none" ? false : (params.leaders as LabelOptions["leaders"]);
   if (params.leaders === undefined && opts.leaders === undefined) opts.leaders = false;
-  if (typeof params.padding === "number") opts.padding = params.padding;
+  if (typeof params.padding === "number") {
+    throw new TypeError('labelAnything: there is no parameter "padding": "canvasPadding" keeps the labels off the edge of the view; the space around each text is "defaults": {"padding": …} in "options"');
+  }
+  if (typeof params.canvasPadding === "number") opts.canvasPadding = params.canvasPadding;
   if (typeof params.options === "string" && params.options) {
     // (its `avoid` is the helper's option: the avoided marks stay hard unless it says otherwise)
     const { avoid, ...problem } = JSON.parse(params.options) as Partial<LabelProblem>;
@@ -223,7 +227,7 @@ function apply(texts: SceneItem[], result: LabelResult): Laid[] {
   const byId = new Map(result.placements.map((p) => [p.id, p]));
   return texts.map((item, i) => {
     const p = byId.get(String(i));
-    if (!p || !p.placed || !p.box) return { item, x: item.x, y: item.y, placed: false, leader: null, align: "left" };
+    if (!p?.placed) return { item, x: item.x, y: item.y, placed: false, leader: null, align: "left" };
     const t = p.text ?? p.parts?.find((q) => q.text)?.text;
     const y = p.box.y + (t?.baseline_offsets[0] ?? p.box.h * 0.8);
     const leaders = leadersOf(p);

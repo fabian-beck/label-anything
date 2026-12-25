@@ -142,9 +142,9 @@ export function inRing(p: readonly [number, number], ring: Ring): boolean {
  * was placed (default: the placement's own anchor).
  */
 export function warmPlacement(p: LabelResult["placements"][number], at?: readonly [number, number], from: readonly number[] | undefined = p.anchor): Obj {
-  if (!p.placed || !p.box) return { id: p.id, placed: p.placed };
+  if (!p.placed) return { id: p.id, placed: false };
   if (at && from) return { ...moveLabel(p, at[0] - from[0]!, at[1] - from[1]!) };
-  return { ...moveLabel(p, 0, 0), ...(p.anchor ? { anchor: p.anchor } : {}) };
+  return { ...moveLabel(p, 0, 0), anchor: p.anchor };
 }
 
 /** Base64url of UTF-8 text (for the share link) and back. */

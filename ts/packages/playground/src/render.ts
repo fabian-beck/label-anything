@@ -87,7 +87,7 @@ export function drawLabels(
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
   for (const p of result.placements) {
-    if (!p.placed || !p.box) continue;
+    if (!p.placed) continue;
     const a = (leaderOpacity?.get(p.id) ?? opacity?.get(p.id) ?? 1) * (dim?.(p.id) ?? 1);
     if (a <= 0) continue;
     ctx.globalAlpha = a;
@@ -101,7 +101,7 @@ export function drawLabels(
   }
   ctx.textBaseline = "alphabetic";
   for (const p of result.placements) {
-    if (!p.placed || !p.box) continue;
+    if (!p.placed) continue;
     const a = (opacity?.get(p.id) ?? 1) * (dim?.(p.id) ?? 1);
     if (a <= 0) continue;
     ctx.globalAlpha = a;
@@ -150,7 +150,7 @@ export function drawBoxes(ctx: CanvasRenderingContext2D, result: LabelResult): v
   ctx.save();
   ctx.lineWidth = 1;
   for (const p of result.placements) {
-    if (!p.placed || !p.box) continue;
+    if (!p.placed) continue;
     ctx.strokeStyle = MODEL_COLORS[p.model ?? "adjacent"] ?? ACCENT;
     ctx.setLineDash(p.model === "adjacent" ? [] : [3, 2]);
     const b = p.box;
@@ -207,7 +207,7 @@ export function drawCandidates(ctx: CanvasRenderingContext2D, candidates: readon
 
 /** Outline of the hovered or selected label, and of the labels in an omitted item's way. */
 export function drawHighlight(ctx: CanvasRenderingContext2D, p: Placement | undefined, color = ACCENT, width = 2): void {
-  if (!p?.placed || !p.box) return;
+  if (!p?.placed) return;
   ctx.save();
   ctx.strokeStyle = color;
   ctx.lineWidth = width;

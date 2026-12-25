@@ -18,12 +18,12 @@
  * result arrives.
  */
 import { initializer, text as plotText, type RenderableMark, type TextOptions } from "@observablehq/plot";
-import type { LabelProblem, LabelResult } from "@label-anything/core";
-import { nearest, type KindsOf } from "./check.js";
+import type { LabelProblem, LabelResult, PlacedLabel } from "@label-anything/core";
+import { meant, type KindsOf } from "./check.js";
 import { andThen, resolveEngine } from "./engine.js";
 import { measureIn, numericWeight, type CssFont } from "./measure.js";
 import { buildProblem, checkHelper, itemExtras, placeOptionsOf, SHARED, type LabelOptions } from "./options.js";
-import { renderLabels, type Placement } from "./render.js";
+import { renderLabels } from "./render.js";
 import { snapshotSvg, SVG_NS } from "./svg.js";
 
 /** Options of `Plot.text` for what the engine decides, or does not measure. */
@@ -133,7 +133,7 @@ export function labelAnything<D>(data: Iterable<D> | ArrayLike<D>, options: Labe
     leaders,
     placement,
     solver,
-    padding,
+    canvasPadding,
     problem,
     measure,
     placeOptions,
@@ -142,14 +142,14 @@ export function labelAnything<D>(data: Iterable<D> | ArrayLike<D>, options: Labe
     onResult,
     ...textOptions
   } = options;
-  const helper: LabelOptions<D> = { engine, priority, attrs, preset, avoid, leaders, placement, solver, padding, problem, measure, placeOptions };
+  const helper: LabelOptions<D> = { engine, priority, attrs, preset, avoid, leaders, placement, solver, canvasPadding, problem, measure, placeOptions };
   checkHelper("labelAnything", { ...helper, ...{ r, background, onResult } }, OPTIONS);
   // (Plot leaves it at that when it does not know an option)
   for (const [name, value] of Object.entries(textOptions)) {
     if (value === undefined || value === null) continue;
     if (EXCLUDED.some((n) => n === name)) throw new TypeError(`labelAnything: the option "${name}" of Plot.text has no effect: the engine places, turns and wraps the texts`);
-    const near = nearest(name, Object.keys(OPTIONS));
-    if (near) throw new TypeError(`labelAnything: there is no option "${name}" (did you mean "${near}"?)`);
+    const hint = meant(name, Object.keys(OPTIONS));
+    if (hint) throw new TypeError(`labelAnything: there is no option "${name}"${hint}`);
   }
   /** What the labels stand for: the rows of `data`, or what a transform makes of them, such as groups. */
   let rows: D[] = [];
@@ -207,7 +207,7 @@ export function labelAnything<D>(data: Iterable<D> | ArrayLike<D>, options: Labe
     const obstacles: LabelProblem["obstacles"] | undefined =
       background && svg ? { svg: { source: snapshotSvg(svg, { exclude: (e) => isGrid(e) || own.has(e) }).source } } : undefined;
     const p = buildProblem({ canvas, items, ...(obstacles ? { obstacles } : {}) }, helper, font);
-    const decorate = (label: SVGTextElement, { id }: Placement) => dress(label, textOf.get(id)!);
+    const decorate = (label: SVGTextElement, { id }: PlacedLabel) => dress(label, textOf.get(id)!);
     const draw = (result: LabelResult) => {
       renderLabels(layer, result, { font, fill: this.fill, decorate });
       onResult?.(result);

@@ -54,6 +54,7 @@ describe("options of the helpers", () => {
     };
     expect(error({ leader: "elbow" })).toBe(`${name}: there is no option "leader" (did you mean "leaders"?)`);
     expect(error({ preset: "map", leaders: true })).toBe(`${name}: the option "leaders" must be a string, an object or false, not true`);
+    expect(error({ padding: 4 })).toBe(`${name}: there is no option "padding": "canvasPadding" keeps the labels off the edge of the canvas; the space around each text is problem: { defaults: { padding: … } }`);
     if (name !== "labelAnything") expect(error({ font: "12px Arial" })).toBe(`${name}: the option "font" must be an object, not "12px Arial"`);
   });
 

@@ -1965,7 +1965,8 @@ search as `(phase, fraction)`.
 ## 11. Result
 
 See `schema/result.v1.json`. `version` is `"1"`; a reader refuses a result of another version.
-Placements are reported in input order. `cost` is the final
+Placements are reported in input order. The schema says which fields a placed and an
+omitted label have (`placed`). `cost` is the final
 total cost of the label (static + dynamic). `stats.hard_violations` and
 `stats.leader_crossings` are computed by the independent verification pass. A placed
 label reports `anchor`, its item's reference point in canvas px (point items: the

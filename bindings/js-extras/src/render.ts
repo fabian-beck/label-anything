@@ -1,14 +1,11 @@
 /** Draws a result as SVG: one `<path>` per leader and one `<text>` per label. */
-import type { LabelResult } from "@label-anything/core";
+import type { Box, LabelPlacement, LabelResult, Leader, PlacedLabel } from "@label-anything/core";
 import type { Kinds } from "./check.js";
 import { cssFamilies, cssFont, namedFamily, type CssFont } from "./measure.js";
 import { moved, type Anchors } from "./stable.js";
 import { SVG_NS } from "./svg.js";
 
-export type Placement = LabelResult["placements"][number];
-type Leader = NonNullable<Placement["leader"]>;
-type TextInfo = NonNullable<Placement["text"]>;
-type Box = NonNullable<Placement["box"]>;
+type TextInfo = NonNullable<PlacedLabel["text"]>;
 
 export interface RenderOptions {
   /** The font the labels were measured with. A label is drawn in the family, size and weight that the result gives it. */
@@ -25,14 +22,14 @@ export interface RenderOptions {
   leaderStroke?: string;
   leaderWidth?: number;
   /** Draws icon/box parts of composite labels (default: nothing), called when `decorate` is. */
-  renderPart?: (part: NonNullable<Placement["parts"]>[number], placement: Placement, parent: SVGGElement) => void;
+  renderPart?: (part: NonNullable<PlacedLabel["parts"]>[number], placement: PlacedLabel, parent: SVGGElement) => void;
   /**
    * Called for each new label element, e.g. to add event handlers or titles. Where labels are
    * drawn again and again (maps, animations), a label keeps its element, with what was added,
    * while its text, font and size stay the same and it sits on the same side of its item. To
    * style it later, find it by its `data-id`.
    */
-  decorate?: (text: SVGTextElement, placement: Placement) => void;
+  decorate?: (text: SVGTextElement, placement: PlacedLabel) => void;
   /** Opacity per label id, e.g. of labels fading in or out (`LabelMotion`); absent: 1. */
   opacity?: ReadonlyMap<string, number>;
   /** Opacity of the leaders per label id (absent: the label's). */
@@ -66,7 +63,7 @@ function styled<E extends SVGElement>(e: E, css: string): E {
 }
 
 /** The leaders of a placement: `leaders` (a label with several), else its one `leader`, else none. */
-export const leadersOf = (p: Placement): Leader[] => p.leaders ?? (p.leader ? [p.leader] : []);
+export const leadersOf = (p: PlacedLabel): Leader[] => p.leaders ?? (p.leader ? [p.leader] : []);
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -147,7 +144,7 @@ function textElement(doc: Document, box: Box, t: TextInfo, o: RenderOptions, cls
 }
 
 /** The elements of a label, at the box they are first drawn for. */
-function labelElement(doc: Document, p: Placement, o: RenderOptions, cls: string): SVGGElement {
+function labelElement(doc: Document, p: PlacedLabel, o: RenderOptions, cls: string): SVGGElement {
   // (with a transition for everything, `*`, it would trail behind a map)
   const g = styled(el(doc, "g", { class: `${cls}-item`, "data-id": p.id }), "transition:none");
   if (p.parts && p.parts.length) {
@@ -156,9 +153,9 @@ function labelElement(doc: Document, p: Placement, o: RenderOptions, cls: string
       else o.renderPart?.(part, p, g);
     }
   } else if (p.text) {
-    g.appendChild(textElement(doc, p.box!, p.text, o, cls));
+    g.appendChild(textElement(doc, p.box, p.text, o, cls));
   } else {
-    o.renderPart?.({ type: "box", box: p.box! }, p, g);
+    o.renderPart?.({ type: "box", box: p.box }, p, g);
   }
   for (const t of Array.from(g.children)) {
     if (t.tagName.toLowerCase() === "text") {
@@ -173,10 +170,10 @@ function labelElement(doc: Document, p: Placement, o: RenderOptions, cls: string
  * Whether two placements of a label look the same apart from their place. (While labels only
  * move, `LabelMotion` hands on the same `text`.)
  */
-function alike(p: Placement, q: Placement): boolean {
+function alike(p: PlacedLabel, q: PlacedLabel): boolean {
   const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
   const size = (a: Box, b: Box) => r2(a.w) === r2(b.w) && r2(a.h) === r2(b.h);
-  const [a, b] = [p.box!, q.box!];
+  const [a, b] = [p.box, q.box];
   if (p.anchor_side !== q.anchor_side || leadersOf(p).length !== leadersOf(q).length || !size(a, b) || !same(p.text, q.text)) return false;
   if (p.parts?.length !== q.parts?.length) return false;
   return (p.parts ?? []).every(({ box, text, ...rest }, i) => {
@@ -194,7 +191,7 @@ interface Drawing {
   look: string;
   options: RenderOptions;
   /** The labels by id, each as it was first drawn. */
-  labels: Map<string, { p: Placement; g: SVGGElement; leaders: SVGPathElement[] }>;
+  labels: Map<string, { p: PlacedLabel; g: SVGGElement; leaders: SVGPathElement[] }>;
 }
 
 const drawings = new WeakMap<Element, Drawing>();
@@ -280,7 +277,7 @@ export function renderLabels(group: SVGGElement | Element, result: LabelResult, 
   const texts: Element[] = [];
   const opacityOf = (v: number | undefined): string => (v !== undefined && v < 1 ? String(r3(v)) : "");
   for (const p of result.placements) {
-    if (!p.placed || !p.box) continue;
+    if (!p.placed) continue;
     const was = d.labels.get(p.id);
     const l = was && alike(was.p, p) ? was : { p, g: labelElement(doc, p, options, cls), leaders: was?.leaders ?? [] };
     labels.set(p.id, l);
@@ -297,7 +294,7 @@ export function renderLabels(group: SVGGElement | Element, result: LabelResult, 
       leaders.push(path);
     });
     if (!l.g.childNodes.length) continue;
-    const { x, y } = l.p.box!;
+    const { x, y } = l.p.box;
     const [dx, dy] = [r2(p.box.x - x), r2(p.box.y - y)];
     // a turned label (the label of an area along it): drawn upright in its box, then turned
     // about the box's center
@@ -312,13 +309,15 @@ export function renderLabels(group: SVGGElement | Element, result: LabelResult, 
 
 /**
  * A copy of `result` with every placed label (and its leaders) moved by its anchor's
- * displacement, for following moving anchors (pan/zoom) until the next solve.
+ * displacement, for following moving anchors (pan/zoom) until the next solve. A label whose
+ * anchor is not in `after` is omitted.
  */
 export function followAnchors(result: LabelResult, before: Anchors, after: Anchors): LabelResult {
-  const placements = result.placements.map((p) => {
+  const placements = result.placements.map((p): LabelPlacement => {
     const a = before.get(p.id);
     const b = after.get(p.id);
-    if (!p.placed || !p.box || !a || !b) return b || !p.placed ? p : { ...p, placed: false };
+    if (!p.placed || (b && !a)) return p;
+    if (!a || !b) return { id: p.id, placed: false, reason: "outside" };
     const dx = b[0] - a[0];
     const dy = b[1] - a[1];
     if (dx === 0 && dy === 0 && a[2] === b[2]) return p;
@@ -330,7 +329,7 @@ export function followAnchors(result: LabelResult, before: Anchors, after: Ancho
       underline: l.underline ? l.underline.map(move) : l.underline,
       curve: l.curve ? l.curve.map(move) : l.curve,
     });
-    const out: Placement = { ...p, ...moved({ box: p.box, rotation: p.rotation }, a, b) };
+    const out: PlacedLabel = { ...p, ...moved({ box: p.box, rotation: p.rotation }, a, b) };
     if (p.leader) out.leader = moveLeader(p.leader);
     if (p.leaders) out.leaders = p.leaders.map(moveLeader);
     if (p.parts) out.parts = p.parts.map((part) => ({ ...part, box: { ...part.box, x: part.box.x + dx, y: part.box.y + dy } }));

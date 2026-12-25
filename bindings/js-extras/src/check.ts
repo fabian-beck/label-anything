@@ -29,10 +29,17 @@ function distance(a: string, b: string): number {
 }
 
 /** The one of `names` that `name` was probably meant as: at most a third of its letters are others. */
-export function nearest(name: string, names: readonly string[]): string | undefined {
+function nearest(name: string, names: readonly string[]): string | undefined {
   const plain = (s: string) => s.replace(/[_-]/g, "").toLowerCase();
   const near = names.map((n) => [distance(plain(name), plain(n)), n] as const).sort(([a], [b]) => a - b)[0];
   return near && near[0] <= name.length / 3 ? near[1] : undefined;
+}
+
+/** What the wrong name of an option was probably meant as, for the end of a message. */
+export function meant(name: string, names: readonly string[]): string | undefined {
+  if (name === "padding" && names.includes("canvasPadding")) return `: "canvasPadding" keeps the labels off the edge of the canvas; the space around each text is problem: { defaults: { padding: … } }`;
+  const near = nearest(name, names);
+  return near && ` (did you mean "${near}"?)`;
 }
 
 /** Those of `options` that `kinds` lists. */
@@ -48,8 +55,7 @@ export function checkOptions(where: string, options: unknown, kinds: KindsOf): v
   for (const [name, value] of Object.entries(options)) {
     if (value === undefined || value === null) continue;
     if (!names.includes(name)) {
-      const near = nearest(name, names);
-      const hint = near ? ` (did you mean "${near}"?)` : names.includes("problem") && Object.keys(FIELDS).includes(name) ? `, but a field of the problem: problem: { ${name}: … }` : `; there are ${names.join(", ")}`;
+      const hint = meant(name, names) ?? (names.includes("problem") && Object.keys(FIELDS).includes(name) ? `, but a field of the problem: problem: { ${name}: … }` : `; there are ${names.join(", ")}`);
       throw new TypeError(`${where}: there is no option "${name}"${hint}`);
     }
     const kind = Array.isArray(value) ? "array" : typeof value;

@@ -22,7 +22,7 @@
  * placed along their lines, turned to the edge's direction, and drawn by a replacement of
  * sigma's edge label renderer; their ids in the result are `edge:<key>`.
  */
-import type { LabelProblem, LabelResult } from "@label-anything/core";
+import type { LabelProblem, LabelResult, PlacedLabel } from "@label-anything/core";
 import type { Kinds } from "./check.js";
 import { errorHandler, LatestRunner, resolveEngine, type Solve } from "./engine.js";
 import { cssFont, numericWeight, type CssFont } from "./measure.js";
@@ -54,7 +54,6 @@ type Attrs = Record<string, unknown>;
 type DisplayData = { x: number; y: number; size: number; label?: string | null; hidden?: boolean; highlighted?: boolean };
 type EdgeData = { size?: number; label?: string | null; hidden?: boolean };
 type Reducer = (key: string, data: Attrs) => Attrs;
-type Placement = LabelResult["placements"][number];
 
 /** The parts of a graphology graph used here. */
 export interface GraphLike {
@@ -214,7 +213,7 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
     return { ...d, x: p.x, y: p.y };
   };
   // the labels as drawn now (moving or fading), at the positions of the last `snapshot`
-  let shown = new Map<string, { p: Placement; opacity: number; leaderOpacity: number }>();
+  let shown = new Map<string, { p: PlacedLabel; opacity: number; leaderOpacity: number }>();
   // the labeled edges: their nodes, and where the label's anchor lies relative to the point
   // halfway between these
   let edges = new Map<string, { source: string; target: string; dx: number; dy: number }>();
@@ -293,7 +292,7 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
     const fill = options.fill ?? color;
     const s = shown.get(id);
     const p = s?.p;
-    if (!s || !p || !p.box || !p.anchor) return;
+    if (!s || !p) return;
     const dx = x - p.anchor[0];
     const dy = y - p.anchor[1];
     ctx.save();
@@ -320,7 +319,7 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
       ctx.font = cssFont({ ...font, size: t.font_size });
       ctx.textAlign = "left";
       ctx.textBaseline = "alphabetic";
-      t.lines.forEach((line, i) => ctx.fillText(line, p.box!.x + lineStart(t, i) + dx, p.box!.y + (t.baseline_offsets[i] ?? 0) + dy));
+      t.lines.forEach((line, i) => ctx.fillText(line, p.box.x + lineStart(t, i) + dx, p.box.y + (t.baseline_offsets[i] ?? 0) + dy));
     }
     ctx.restore();
   };

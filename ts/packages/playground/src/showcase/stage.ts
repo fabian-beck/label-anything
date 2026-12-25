@@ -356,7 +356,7 @@ export class Stage {
     if (this.result) {
       const f = this.#motion.frame(this.#ex.anchors());
       renderLabels(this.labels, f.result, { ...this.#ex.render, opacity: f.opacity, leaderOpacity: f.leaderOpacity });
-      this.#shown = f.result.placements.filter((p) => p.placed && p.box);
+      this.#shown = f.result.placements;
       this.#ex.drawn?.(f);
       this.#markHover();
       if (!this.live) this.#goLive();

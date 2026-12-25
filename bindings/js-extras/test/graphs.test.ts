@@ -435,7 +435,7 @@ describe("sigma labels", () => {
       const engine: Engine = {
         place(problem, options) {
           const res = base.place(problem, options) as LabelResult;
-          return { ...res, placements: res.placements.map((p) => (omitted.includes(p.id) ? { ...p, placed: false } : p)) };
+          return { ...res, placements: res.placements.map((p) => (omitted.includes(p.id) ? { id: p.id, placed: false, reason: "outside" } : p)) };
         },
       };
       labelSigma(r, { engine, debounce: 1, measure: false, edgeLabels: true, edgeText: () => "links" });

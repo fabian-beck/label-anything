@@ -751,7 +751,7 @@ export class Hero {
     this.#drawn.clear();
     const byId = new Map(this.things.map((t) => [t.id, t] as const));
     for (const p of placements) {
-      if (!p.placed || !p.box) continue;
+      if (!p.placed) continue;
       const id = p.id;
       const main = id === "name";
       if (!main && !byId.has(id)) continue;

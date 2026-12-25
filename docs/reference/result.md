@@ -71,6 +71,8 @@ own `box` and `text`.
 | `displacement` | with `warm_start`: how far the label moved, in px |
 | `reason` | why an omitted item has no label, below |
 
+An omitted label has only `id`, `placed`, `reason`, `priority` and `degrade_steps`.
+
 With `output.include`, there are also `cost_breakdown` and `item_shape`, and for omitted
 items `blocking` (the obstacle classes in the way, most frequent first) and `blocked_by` (the
 ids of the placed labels in the way). If `blocking` is empty, the label does not fit into its

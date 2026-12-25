@@ -2,7 +2,7 @@
  * The place of a label along its line (the name of a street). The label goes with it, and turns
  * with the line there, however the view shows the line: moved, zoomed, turned or tilted.
  */
-import type { LabelResult } from "@label-anything/core";
+import type { PlacedLabel } from "@label-anything/core";
 import type { Anchor } from "./stable.js";
 
 type Point = readonly [number, number];
@@ -41,8 +41,8 @@ export function anchorAt(line: Line, seat: Seat): Anchor {
 }
 
 /** The seat of a label that lies along `line`. */
-export function seatOf(line: Line, p: LabelResult["placements"][number]): Seat {
-  const { x, y, w, h } = p.box!;
+export function seatOf(line: Line, p: PlacedLabel): Seat {
+  const { x, y, w, h } = p.box;
   const r = ((p.rotation ?? 0) * Math.PI) / 180;
   const [m, a, b] = [0, -w / 2, w / 2].map((d) => nearest(line, [x + w / 2 + d * Math.cos(r), y + h / 2 + d * Math.sin(r)])) as [number, number, number];
   // (an upright label at a line that is not level stays upright: its seat has no direction)

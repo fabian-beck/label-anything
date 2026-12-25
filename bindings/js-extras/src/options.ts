@@ -110,9 +110,12 @@ export interface LabelOptions<D = unknown> {
   leaders?: false | LeaderStyle | LabelProblem["leaders"];
   placement?: LabelProblem["placement"];
   solver?: LabelProblem["solver"];
-  /** Keep labels this far inside the canvas edge (px). */
-  padding?: number;
-  /** Any other problem fields, merged last (top-level keys replace the helper's). */
+  /** Keep labels this far inside the canvas edge (px): `canvas.padding` of the problem. */
+  canvasPadding?: number;
+  /**
+   * Any other problem fields, merged last: they replace the helper's. Only the fields of
+   * `defaults` and its `font` are added to those of the helper, which hold the font.
+   */
   problem?: Partial<LabelProblem>;
   /**
    * Text measurement. Default: the browser's canvas (`canvasMeasure()`), which matches how
@@ -135,7 +138,7 @@ export const SHARED: Kinds<LabelOptions> = {
   leaders: ["string", "object", false],
   placement: ["object"],
   solver: ["object"],
-  padding: ["number"],
+  canvasPadding: ["number"],
   problem: ["object"],
   measure: ["function", false],
   placeOptions: ["object"],
@@ -257,7 +260,7 @@ export function buildProblem<D>(
     ...base.defaults,
     font: { family: font.family, size: font.size, weight: font.weight, style: font.italic ? "italic" : "normal" },
   };
-  if (options.padding !== undefined && p.canvas) p.canvas = { ...p.canvas, padding: options.padding };
+  if (options.canvasPadding !== undefined && p.canvas) p.canvas = { ...p.canvas, padding: options.canvasPadding };
   if (options.avoid) p.avoid = options.avoid;
   // with a priority, important labels may cover the dots of less important items, which
   // then go unlabeled (ADR priority/lower-items); the caller's own lower_items wins
@@ -280,7 +283,9 @@ export function buildProblem<D>(
   }
   if (options.priority && typeof options.priority === "object") p.priority = options.priority;
   if (options.solver) p.solver = options.solver;
-  return { ...p, ...options.problem };
+  const { defaults, ...rest } = options.problem ?? {};
+  if (defaults) p.defaults = { ...p.defaults, ...defaults, font: { ...p.defaults.font, ...defaults.font } };
+  return { ...p, ...rest };
 }
 
 /**

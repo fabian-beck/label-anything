@@ -283,7 +283,7 @@ export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions
         const l = elements.get(p.id);
         const at = memory.anchors.get(p.id);
         if (!l || !at) continue;
-        if (!p.placed || !p.box) {
+        if (!p.placed) {
           restyle(l.e, { "text-opacity": 0 });
           continue;
         }

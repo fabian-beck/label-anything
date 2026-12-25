@@ -389,7 +389,7 @@ export class MapScene implements Scene {
    */
   anchorOf(p: Placement): readonly number[] | undefined {
     if (p.id.startsWith("f")) return undefined;
-    return p.placed && p.box && p.model === "internal" ? [p.box.x + p.box.w / 2, p.box.y + p.box.h / 2] : p.anchor;
+    return p.placed && p.model === "internal" ? [p.box.x + p.box.w / 2, p.box.y + p.box.h / 2] : p.anchor;
   }
 
   /** (The label moves with the map, not with its country's pole of the moment.) */
@@ -419,7 +419,7 @@ export class MapScene implements Scene {
       const a = this.anchorOf(p);
       if (a) this.#spots.set(p.id, onMap(a));
       if (p.placed && p.model !== "internal") this.#external.add(p.id);
-      if (p.placed && p.box && a) this.#labels.set(p.id, [p.box.x - a[0]!, p.box.y - a[1]!, p.box.w, p.box.h]);
+      if (p.placed && a) this.#labels.set(p.id, [p.box.x - a[0]!, p.box.y - a[1]!, p.box.w, p.box.h]);
       else this.#labels.delete(p.id);
     }
   }

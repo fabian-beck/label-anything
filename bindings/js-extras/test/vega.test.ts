@@ -69,6 +69,12 @@ describe("Vega labelAnything transform", () => {
     // Vega draws the text items as encoded: no step may wrap or shrink them, nor put them on
     // leaders, which only a spec with `leaders` draws
     expect(problem.degrade).toEqual(["alternatives", "omit"]);
+    await run({ canvasPadding: 9 });
+    expect(engine.last.problem.canvas).toEqual({ width: 300, height: 200, padding: 9 });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {}); // (where Vega reports it)
+    await run({ padding: 9 });
+    expect(String(log.mock.lastCall)).toContain('there is no parameter "padding": "canvasPadding" keeps');
+    log.mockRestore();
     for (const t of items) {
       expect(t.align).toBe("left");
       expect(t.baseline).toBe("alphabetic");

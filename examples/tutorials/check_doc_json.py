@@ -55,7 +55,8 @@ def closed(schema: Any) -> Any:
     if not isinstance(schema, dict):
         return schema
     own = {"additionalProperties": False} if "properties" in schema else {}
-    return {**own, **{k: closed(v) for k, v in schema.items()}}
+    # (the parts of a condition name only some of the fields)
+    return {**own, **{k: v if k in ("if", "then", "else") else closed(v) for k, v in schema.items()}}
 
 
 def main() -> int:

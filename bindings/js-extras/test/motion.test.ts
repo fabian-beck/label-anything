@@ -1,24 +1,22 @@
-import type { LabelResult } from "@label-anything/core";
+import type { LabelResult, PlacedLabel } from "@label-anything/core";
 import { describe, expect, it, vi } from "vitest";
-import { LabelMotion } from "../src/motion.js";
+import { LabelMotion, type MotionFrame } from "../src/motion.js";
 import type { Anchors } from "../src/stable.js";
-import { textInfo } from "./engines.js";
-
-type Placement = LabelResult["placements"][number];
+import { placedLabel, textInfo } from "./engines.js";
 
 /** A label `[id, x, y, w, h]` of an item at `anchor`; `extra` adds fields (leader, text). */
-function lab(id: string, box: [number, number, number, number], anchor: [number, number], extra: Partial<Placement> = {}): Placement {
+function lab(id: string, box: [number, number, number, number], anchor: [number, number], extra: Partial<PlacedLabel> = {}): PlacedLabel {
   const [x, y, w, h] = box;
-  return { id, placed: true, box: { x, y, w, h }, anchor, anchor_side: "right", model: "adjacent", leader: null, ...extra };
+  return placedLabel(id, { x, y, w, h }, { anchor, ...extra });
 }
 
-function result(...placements: Placement[]): LabelResult {
-  return { version: "1", placements, stats: {} } as unknown as LabelResult;
+function result(...placements: PlacedLabel[]) {
+  return { version: "1" as const, placements, stats: {} as LabelResult["stats"] };
 }
 
-const boxOf = (f: { result: LabelResult }, id: string) => f.result.placements.find((p) => p.id === id)?.box;
-const idsOf = (f: { result: LabelResult }) => f.result.placements.map((p) => p.id);
-const rank = (r: number): Partial<Placement> => ({ priority: { tier: 0, score: 0, rank: r } as Placement["priority"] });
+const boxOf = (f: Pick<MotionFrame, "result">, id: string) => f.result.placements.find((p) => p.id === id)?.box;
+const idsOf = (f: Pick<MotionFrame, "result">) => f.result.placements.map((p) => p.id);
+const rank = (r: number) => ({ priority: { tier: 0, score: 0, rank: r } });
 const at = (...a: [string, number, number][]) => new Map<string, [number, number]>(a.map(([id, x, y]) => [id, [x, y]]));
 
 describe("LabelMotion", () => {
@@ -459,7 +457,7 @@ describe("LabelMotion", () => {
 
   it("shows a changed text at once, and another variant of the same text after the move delay", () => {
     const m = new LabelMotion({ duration: 300, moveDelay: 400 });
-    const text = (line: string, used = "original") => ({ text: { lines: [line], used, baseline_offsets: [10], font_size: 12 } as Placement["text"] });
+    const text = (line: string, used = "original") => ({ text: { lines: [line], used, baseline_offsets: [10], font_size: 12 } as PlacedLabel["text"] });
     const drawn = (now: number) => m.frame(undefined, now).result.placements[0]!.text!.lines[0];
     m.target(result(lab("a", [12, 0, 50, 14], [10, 7], text("queue 98"))), undefined, 0);
     m.target(result(lab("a", [12, 0, 62, 14], [10, 7], text("queue 1204"))), undefined, 1000);
@@ -490,7 +488,7 @@ describe("LabelMotion", () => {
 
   it("draws every solve as it is with duration 0, and uses the solve's anchors without placement anchors", () => {
     const m = new LabelMotion({ duration: 0 });
-    const bare = (x: number): Placement => ({ id: "a", placed: true, box: { x, y: 0, w: 10, h: 10 } }) as Placement;
+    const bare = (x: number): PlacedLabel => ({ id: "a", placed: true, box: { x, y: 0, w: 10, h: 10 } }) as PlacedLabel;
     const at = (x: number, y: number) => new Map<string, [number, number]>([["a", [x, y]]]);
     m.target(result(bare(12)), at(10, 5), 0);
     m.target(result(bare(40)), at(10, 5), 10);

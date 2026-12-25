@@ -39,7 +39,8 @@ def placement(it: Item, box: Box | None, side: str | None = None, model: str | N
               reason: str | None = None) -> dict:
     if box is None:
         return {"id": it.id, "placed": False, "reason": reason or "no_feasible_candidate"}
-    p = {"id": it.id, "placed": True, "box": box.as_dict(), "anchor_side": side, "model": model, "leader": None}
+    p = {"id": it.id, "placed": True, "box": box.as_dict(), "anchor": list(it.ref), "anchor_side": side, "model": model,
+         "leader": None}
     t = text_info(it.label)
     if t is not None:
         p["text"] = t

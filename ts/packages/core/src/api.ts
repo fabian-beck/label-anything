@@ -8,9 +8,9 @@
  * non-schema options documented there.
  */
 import type { LabelProblem, Point, Polyline, Rect4, Ring, VectorLayer, WarmStart } from "./generated/problem.js";
-import type { Issue, LabelResult } from "./generated/result.js";
+import type { Issue, LabelResult, OmittedLabel, PlacedLabel } from "./generated/result.js";
 
-export type { LabelProblem, LabelResult, Issue };
+export type { LabelProblem, LabelResult, PlacedLabel, OmittedLabel, Issue };
 // the geometry of a problem: `[x, y]`, lists of points, `[x, y, w, h]`, a layer of obstacles
 export type { Point, Polyline, Rect4, Ring, VectorLayer, WarmStart };
 
@@ -20,12 +20,15 @@ export type LabelItem = LabelProblem["items"][number];
 export type Anchor = LabelItem["anchor"];
 /** What to place: a text, an icon or box of a given size, or a composite of these. */
 export type Label = LabelItem["label"];
-/** One entry of `LabelResult.placements`: the label box, leader and text layout of an item. */
-export type LabelPlacement = LabelResult["placements"][number];
+/**
+ * One entry of `LabelResult.placements`: a {@link PlacedLabel} with its box, leader and text
+ * layout, or an {@link OmittedLabel} with the reason. `if (p.placed)` tells them apart.
+ */
+export type LabelPlacement = PlacedLabel | OmittedLabel;
 /** A label box in canvas px: top-left corner `x`, `y` and size `w`, `h`. */
-export type Box = NonNullable<LabelPlacement["box"]>;
+export type Box = PlacedLabel["box"];
 /** A leader line from the anchor to the label (`points`, `style`, `port`, ...). */
-export type Leader = NonNullable<LabelPlacement["leader"]>;
+export type Leader = NonNullable<PlacedLabel["leader"]>;
 /** Summary of a solve (`LabelResult.stats`). */
 export type Stats = LabelResult["stats"];
 

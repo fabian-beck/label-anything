@@ -3,7 +3,7 @@
  * the items' new positions, becomes the next solve's `warm_start`, so labels keep their
  * side and only move when they must.
  */
-import type { LabelProblem, LabelResult } from "@label-anything/core";
+import type { LabelProblem, LabelResult, Leader, PlacedLabel } from "@label-anything/core";
 
 type WarmStart = NonNullable<LabelProblem["warm_start"]>;
 
@@ -49,16 +49,14 @@ export function moved({ box: { x, y, w, h }, rotation }: Spot, a: Anchor, b: Anc
  */
 export type Pin = boolean | "yield";
 
-type Placed = LabelResult["placements"][number];
-
 /**
  * The entry of `warm_start` for a placed label whose anchor has moved by (`dx`, `dy`): its
  * box, turned as it was, with its leaders. A label is its box only with both: without them a
  * pinned label (`warm_start.pin`) is placed anew. A boundary label stays in its margin and
  * moves along it.
  */
-export function moveLabel(p: Placed, dx: number, dy: number): WarmStart["placements"][number] {
-  const { x, y, w, h } = p.box!;
+export function moveLabel(p: PlacedLabel, dx: number, dy: number): WarmStart["placements"][number] {
+  const { x, y, w, h } = p.box;
   const l = p.leader;
   if (p.model === "boundary" && l) {
     // (its leader ends on the side of the box that faces the picture)
@@ -69,7 +67,7 @@ export function moveLabel(p: Placed, dx: number, dy: number): WarmStart["placeme
     else dy = 0;
   }
   const move = (pts: readonly (readonly number[])[]) => pts.map((q): [number, number] => [q[0]! + dx, q[1]! + dy]);
-  const lead = (l: NonNullable<Placed["leader"]>) => ({
+  const lead = (l: Leader) => ({
     points: move(l.points),
     style: l.style,
     ...(l.curve ? { curve: move(l.curve) } : {}),
@@ -124,7 +122,7 @@ export class LabelMemory {
       const a = this.#anchors.get(p.id);
       const b = anchors.get(p.id);
       if (!a || !b) continue;
-      if (!p.placed || !p.box) {
+      if (!p.placed) {
         placements.push({ id: p.id, placed: false });
         continue;
       }

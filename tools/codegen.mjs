@@ -374,6 +374,21 @@ async function tsTypes() {
       // an object that may be null would become an intersection of the object with itself
       schema.$defs.warmStart.type = "object";
       schema.properties.warm_start = { anyOf: [{ $ref: "#/$defs/warmStart" }, { type: "null" }] };
+    } else {
+      // A placed and an omitted label are types of their own, told apart by `placed`. The
+      // fields of the one are `undefined` in the other, so that `if (p.box)` tells, too.
+      const { if: _, then: placed, else: omitted, description, ...all } = schema.$defs.placement;
+      const kind = (value, { required, properties }, text) => ({
+        ...all,
+        description: text,
+        required: [...all.required, ...required],
+        properties: { ...all.properties, ...Object.fromEntries(Object.keys(properties).map((k) => [k, { tsType: "undefined" }])), placed: { const: value } },
+      });
+      Object.assign(schema.$defs, {
+        placement: { description, oneOf: [{ $ref: "#/$defs/placedLabel" }, { $ref: "#/$defs/omittedLabel" }] },
+        placedLabel: kind(true, placed, "A placed label: its box, text and leader."),
+        omittedLabel: kind(false, omitted, "An item without its label, and the reason."),
+      });
     }
     const ts = await compile(schema, schema.title, {
       bannerComment: `/* ${banner} (spec/schema/${file}) */`,

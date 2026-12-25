@@ -39,13 +39,11 @@
  * mid-way bends smoothly into the new one); fades are linear. The engine's results stay as
  * they are (every one free of overlaps); only what is drawn, and when, changes.
  */
-import type { LabelResult } from "@label-anything/core";
+import type { LabelResult, Leader, PlacedLabel } from "@label-anything/core";
 import { leadersOf } from "./render.js";
 import { moved, type Anchor, type Anchors } from "./stable.js";
 
-type Placement = LabelResult["placements"][number];
-type Leader = NonNullable<Placement["leader"]>;
-type TextInfo = NonNullable<Placement["text"]>;
+type TextInfo = NonNullable<PlacedLabel["text"]>;
 type Pt = [number, number];
 
 const ORIGIN: Anchor = [0, 0];
@@ -98,7 +96,7 @@ export interface MotionFrame {
    * attached), including the labels that are fading out (as placed). Labels waiting to
    * appear or hidden by a collision are left out.
    */
-  result: LabelResult;
+  result: Omit<LabelResult, "placements"> & { placements: PlacedLabel[] };
   /** Opacity per label id, for labels fading in or out (absent: 1). */
   opacity: Map<string, number>;
   /** Opacity of the leaders per label id, for leaders fading out (absent: the label's). */
@@ -111,7 +109,7 @@ export interface MotionFrame {
  * is level: so are the box and the rotation in `p`.
  */
 interface Target {
-  p: Placement;
+  p: PlacedLabel;
   a: Anchor;
   fixed: boolean;
   tOff: Pt;
@@ -121,7 +119,7 @@ interface Target {
 interface Label {
   id: string;
   /** The placement drawn: the target, or the last one while the label fades out. */
-  p: Placement;
+  p: PlacedLabel;
   /** The anchor `p` was placed for. */
   a: Anchor;
   /** Placed in the latest result. */
@@ -166,7 +164,7 @@ interface Label {
   oldOpacity: number;
 }
 
-function anchorOf(p: Placement, anchors: Anchors | undefined): Anchor {
+function anchorOf(p: PlacedLabel, anchors: Anchors | undefined): Anchor {
   // the host's point for the label first: it is the one `frame` gets later
   const a = anchors?.get(p.id);
   if (a) return [...a];
@@ -175,15 +173,15 @@ function anchorOf(p: Placement, anchors: Anchors | undefined): Anchor {
 }
 
 /** `columns`: the models whose labels stay where they are while the points move; the leaders follow them. */
-function targetOf(p: Placement, anchors: Anchors | undefined, columns: ReadonlySet<unknown>): Target {
+function targetOf(p: PlacedLabel, anchors: Anchors | undefined, columns: ReadonlySet<unknown>): Target {
   const a = anchorOf(p, anchors);
   const fixed = columns.has(p.model);
-  const { box, rotation } = moved({ box: p.box!, rotation: p.rotation }, fixed ? ORIGIN : a, ORIGIN);
+  const { box, rotation } = moved({ box: p.box, rotation: p.rotation }, fixed ? ORIGIN : a, ORIGIN);
   return { p: rotation === p.rotation ? p : { ...p, rotation }, a, fixed, tOff: [box.x, box.y], tSize: [box.w, box.h] };
 }
 
 /** Where a label whose box is at `off` from its anchor is while that is at `a`. */
-function spotOf(l: { p: Placement; fixed: boolean }, [x, y]: Pt, [w, h]: Pt, a: Anchor) {
+function spotOf(l: { p: PlacedLabel; fixed: boolean }, [x, y]: Pt, [w, h]: Pt, a: Anchor) {
   return moved({ box: { x, y, w, h }, rotation: l.p.rotation }, ORIGIN, l.fixed ? ORIGIN : a);
 }
 
@@ -194,16 +192,16 @@ function inFrame(l: { fixed: boolean }, o: Pt, t: Target): Pt {
 }
 
 /** The texts of a label or of its parts, line by line. */
-const linesOf = (p: Placement): string => (p.parts ?? [p]).map((q) => q.text?.lines.join("\n")).join("\n");
+const linesOf = (p: PlacedLabel): string => (p.parts ?? [p]).map((q) => q.text?.lines.join("\n")).join("\n");
 
 /** Whether the text of an item has changed, not only how the solver wraps or shortens it. */
-function reworded(p: Placement, q: Placement): boolean {
-  const word = (r: Placement) => linesOf(r).replace(/\s/g, "");
-  const own = (r: Placement) => (r.parts ?? [r]).every((s) => !s.text || s.text.used === "original");
+function reworded(p: PlacedLabel, q: PlacedLabel): boolean {
+  const word = (r: PlacedLabel) => linesOf(r).replace(/\s/g, "");
+  const own = (r: PlacedLabel) => (r.parts ?? [r]).every((s) => !s.text || s.text.used === "original");
   return own(p) && own(q) && word(p) !== word(q);
 }
 
-const rankOf = (p: Placement): number => p.priority?.rank ?? Number.POSITIVE_INFINITY;
+const rankOf = (p: PlacedLabel): number => p.priority?.rank ?? Number.POSITIVE_INFINITY;
 
 /** One spring component: exact solution of the critically damped oscillator over `dt`. */
 function spring(x: Pt, v: Pt, target: Pt, dt: number, w: number): void {
@@ -404,7 +402,7 @@ export class LabelMotion {
     this.#result = result;
     const seen = new Set<string>();
     for (const p of result.placements) {
-      if (!p.placed || !p.box) continue;
+      if (!p.placed) continue;
       seen.add(p.id);
       const t = targetOf(p, anchors, this.#columns);
       const l = this.#labels.get(p.id);
@@ -553,7 +551,7 @@ export class LabelMotion {
   #glide(l: Label, t: Target): void {
     const had = leadersOf(l.p);
     if (had.length && !leadersOf(t.p).length && l.opacity > 0) {
-      l.old = { leaders: had, a: l.a, box: [l.p.box!.x, l.p.box!.y], size: [l.p.box!.w, l.p.box!.h] };
+      l.old = { leaders: had, a: l.a, box: [l.p.box.x, l.p.box.y], size: [l.p.box.w, l.p.box.h] };
       l.oldOpacity = 1;
     } else if (leadersOf(t.p).length) {
       l.old = null;
@@ -599,8 +597,8 @@ export class LabelMotion {
     now = this.#advance(now);
     const opacity = new Map<string, number>();
     const leaderOpacity = new Map<string, number>();
-    const fading: Placement[] = [];
-    const live: Placement[] = [];
+    const fading: PlacedLabel[] = [];
+    const live: PlacedLabel[] = [];
     const labels = [...this.#labels.values()];
     const at = new Map(labels.map((l) => [l, anchors?.get(l.id)]));
     const anchor = (l: Label): Anchor => at.get(l) ?? l.a;
@@ -618,12 +616,12 @@ export class LabelMotion {
     for (const l of labels) {
       if (l.opacity <= 0) continue;
       const a = anchor(l);
-      const pb = l.p.box!;
+      const pb = l.p.box;
       const s: Pt = [l.size[0] / (pb.w || 1), l.size[1] / (pb.h || 1)];
       const spot = spotOf(l, l.off, l.size, a);
       const end = spotOf(l, l.tOff, l.tSize, a).box;
       const [box, boxTo]: [Pt, Pt] = [[spot.box.x, spot.box.y], [end.x, end.y]];
-      const out: Placement = { ...l.p, ...spot, anchor: [a[0], a[1]] };
+      const out: PlacedLabel = { ...l.p, ...spot, anchor: [a[0], a[1]] };
       if (l.p.text) out.text = scaleText(l.p.text, s[1]);
       if (l.p.parts) {
         out.parts = l.p.parts.map((part) => {

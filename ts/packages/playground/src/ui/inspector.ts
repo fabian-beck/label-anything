@@ -69,24 +69,22 @@ export class Inspector {
     const pr: Partial<NonNullable<typeof p.priority>> = p.priority ?? {};
     const rows: [string, Node | string][] = [["Item", h("span", {}, text, text === id ? null : h("span", { class: "mono", style: { color: "var(--faint)" } }, `  ${id}`))]];
     if (p.placed) {
-      const model = p.model ?? "adjacent";
-      rows.push(["Model", h("span", { class: "pill", style: { color: MODEL_COLORS[model] } }, model)]);
-      rows.push(["Side", String(p.anchor_side ?? "–")]);
+      rows.push(["Model", h("span", { class: "pill", style: { color: MODEL_COLORS[p.model] } }, p.model)]);
+      rows.push(["Side", p.anchor_side]);
       if (p.text) {
         const t = p.text;
         rows.push(["Text", t.lines.join(" ⏎ ") + (t.used && t.used !== "original" ? `  (${t.used})` : "")]);
         rows.push(["Font", `${fmt(t.font_size)} px${t.font_weight !== 400 ? `, weight ${t.font_weight}` : ""}${t.scale < 1 ? `, shrunk to ${Math.round(t.scale * 100)}%` : ""}`]);
       }
-      rows.push(["Box", `${fmt(p.box!.x)}, ${fmt(p.box!.y)}  ·  ${fmt(p.box!.w)} × ${fmt(p.box!.h)} px`]);
+      rows.push(["Box", `${fmt(p.box.x)}, ${fmt(p.box.y)}  ·  ${fmt(p.box.w)} × ${fmt(p.box.h)} px`]);
       if (p.rotation) rows.push(["Rotation", `${fmt(p.rotation)}° (along the area)`]);
       if (p.leader) rows.push(["Leader", `${p.leader.style}, ${fmt(leaderLength(p.leader.points as number[][]))} px`]);
       if (typeof p.cost === "number") rows.push(["Cost", fmt(p.cost, 3)]);
       if (p.degrade_steps?.length) rows.push(["Ladder", p.degrade_steps.join(" → ")]);
       if (typeof p.displacement === "number") rows.push(["Moved", `${fmt(p.displacement)} px since the last solve`]);
     } else {
-      const reason = String(p.reason ?? "");
       rows.push(["Status", h("span", { class: "pill err" }, "no label")]);
-      rows.push(["Why", REASONS[reason] ?? reason ?? "–"]);
+      rows.push(["Why", REASONS[p.reason] ?? p.reason]);
       const blocking = p.blocking ?? [];
       if (blocking.length) rows.push(["Hard classes", blocking.join(", ")]);
       const by = p.blocked_by ?? [];

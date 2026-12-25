@@ -59,6 +59,10 @@ read with `readFile`, which returns a `Uint8Array` or a string. In Node, pass
 geometry `Point`, `Polyline`, `Ring`, `Rect4` and `VectorLayer`. The
 [declarations](gh:ts/packages/core/src/api.ts) are on GitHub.
 
+A `LabelPlacement` is a `PlacedLabel` or an `OmittedLabel`, told apart by `placed`: after
+`if (p.placed)`, TypeScript knows that there are a `box` and an `anchor`; otherwise, there is a
+`reason`.
+
 ## Size {#lean}
 
 `@label-anything/core` adds about 215 kB (gzip) to a page, a quarter of it fonts.
@@ -123,8 +127,8 @@ and draw the labels. None of the libraries is a dependency. All helpers take the
 | `font` | `{family, size, weight, style}`, for measuring and drawing |
 | `leaders` | a [style](../tutorials/leaders.md), `false` for none, or the whole section `leaders` |
 | `preset`, `avoid`, `placement`, `solver`, and `priority` as an object | as in the [problem](problem.md) |
-| `padding` | px to keep free at the edge |
-| `problem` | any other field of the problem |
+| `canvasPadding` | px to keep free at the edge of the canvas (`canvas.padding`) |
+| `problem` | any other field of the problem, such as `{defaults: {padding: 2}}` for space around each text |
 | `engine` | `@label-anything/core` (default), `@label-anything/wasm` or a [worker](#web-workers) |
 | `measure`, `placeOptions` | the [options](#options) of `place`; text is measured with a canvas by default |
 
@@ -201,8 +205,9 @@ place or turn the text (`dx`, `textAnchor`, `rotate`, …). After a transform su
 
 `avoidMarks` names the marks to avoid besides the labeled ones. Each is an obstacle class of
 that name, and labels never touch it unless `options`, further fields of the problem as JSON
-text, gives it a cost: `"options": "{\"avoid\": {\"label\": {\"trend\": 0.5}}}"`. The
-parameters `anchor`, `offset`, `lineAnchor`, `markIndex` and `method` of `label` have no effect.
+text, gives it a cost: `"options": "{\"avoid\": {\"label\": {\"trend\": 0.5}}}"`. To keep labels
+off the edge of the view, set `canvasPadding`; the `padding` of `label` is an error. The other
+parameters of `label` (`anchor`, `offset`, `lineAnchor`, `markIndex`, `method`) have no effect.
 
 Vega's types do not know the transform: in TypeScript, write it as
 `{ type: "labelAnything", … } as unknown as vega.Transforms`.
