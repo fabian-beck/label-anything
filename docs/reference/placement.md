@@ -123,8 +123,8 @@ through these phases on a real solve. `stats.strategy_used` reports what ran.
 | `"medium"` (default) | with the local search | most pictures |
 | `"high"` | also twice as many leader directions | crowded pictures that are made once |
 
-On the benchmark's pictures, `low` takes about a third less time than `medium` and labels
-4 % fewer items; `high` takes 10 to 20 % more time and labels 1 % more.
+On most pictures the levels differ little: `low` saves some time and leaves out a few more
+labels, `high` takes a little longer and places a few more.
 
 ### The time budget is a budget of steps
 
