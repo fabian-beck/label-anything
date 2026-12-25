@@ -126,7 +126,10 @@ export interface SigmaLabelOptions extends Omit<LabelOptions<SigmaNode>, "id" | 
    * moved for so long, the labels change in one transition.
    */
   debounce?: number;
-  /** Transition time in ms (default 300): labels glide into new places and fade in and out; 0: none. */
+  /**
+   * Transition time in ms (default 300, or 1 for a user who prefers reduced motion): labels
+   * glide into new places and fade in and out; 0: none.
+   */
   transition?: number;
   onResult?: (result: LabelResult) => void;
   onError?: (error: unknown) => void;
@@ -182,7 +185,7 @@ export function labelSigma(renderer: SigmaLike, options: SigmaLabelOptions = {})
     text: undefined,
     priority: typeof options.priority === "function" ? (n) => (options.priority as (k: string, a: Attrs) => number)(n.key, n.attributes) : options.priority,
   };
-  const motion = new LabelMotion({ duration: options.transition ?? 300 });
+  const motion = new LabelMotion({ duration: options.transition });
 
   const viewport = (key: string): (DisplayData & P) | undefined => {
     const d = renderer.getNodeDisplayData(key);

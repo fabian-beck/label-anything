@@ -72,7 +72,9 @@ extra_css:
   - assets/extra.css
 
 plugins:
-  - search
+  - search:
+      # The names in code stand between quotes, brackets and dots.
+      separator: '[\s\-,:!=\[\]()"`/{}]+|\.(?!\d)|&[lg]t;'
   # Pages that moved or were merged into others: old links keep working.
   - redirects:
       redirect_maps:

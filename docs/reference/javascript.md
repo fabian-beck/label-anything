@@ -118,6 +118,18 @@ labels are drawn in. Where a helper draws the labels itself, style sheets can ch
 colours (classes `la-label` and `la-leader`), but not the font and spacing they were measured
 in. None of the libraries is a dependency.
 
+With a `priority`, an important label may
+[cover the marks](../tutorials/priority.md#important-labels-over-minor-marks) of less
+important items, which then have no label. `avoid: { label: { lower_items: "hard" } }` keeps
+every mark in view.
+
+`decorate(text, placement)` is called for each `<text>` element that a helper draws, to add a
+title or an event handler. A map draws its labels again in every frame: there, a label keeps
+its element while its text, font and size stay the same and it sits on the same side of its
+item, and `decorate` is called for new elements only. To style a label later, find its element
+by `data-id`. The labels let the mouse through to the map: a label that is to be clicked needs
+`text.style.pointerEvents = "auto"`.
+
 ### d3
 
 `labelSelection(selection, text, options)` labels the selected elements. Everything else
@@ -131,10 +143,6 @@ fonts and styles are read from there.
 Call it again after each redraw, also when no element is left. The new labels replace the old
 ones, above everything else in the `<svg>`; to draw them elsewhere, pass a group of your own
 as `container`.
-
-With a `priority`, a label may [cover the dots](../tutorials/priority.md#important-labels-over-minor-marks)
-of less important items, which then have none. `avoid: { label: { lower_items: "hard" } }`
-keeps the labels off them.
 
 With `along: true`, selected elements that draw a line, such as the `<line>`s of a graph's
 links, are labeled along it ([node-link diagrams](../tutorials/node-link.md)).
@@ -150,13 +158,12 @@ they stay in their facet. The mark takes the options of `Plot.text` (`fill`, `ti
 --8<-- "examples/tutorials/js/browser/plot.mjs:plot"
 ```
 
-As in d3, the labels may cover marks of less important data when there is a `priority`, unless
-`avoid: { label: { lower_items: "hard" } }` forbids it.
-
 ### Vega
 
 `registerVegaTransform(vega)` adds a `labelAnything` transform, a drop-in alternative to
-Vega's `label` transform. Avoided marks become obstacle classes named after the marks.
+Vega's `label` transform. Avoided marks become obstacle classes named after the marks. Labels
+never touch them, unless `options`, further fields of the problem as JSON text, gives them a
+cost: `"options": "{\"avoid\": {\"label\": {\"trend\": 0.5}}}"`.
 
 ```js
 --8<-- "examples/tutorials/js/browser/vega.mjs:register"
@@ -177,7 +184,8 @@ streets and rivers, named along them. For Cytoscape and sigma, see
 
 `Overlay` is what the map helpers are made of. It draws labels in an `<svg>` over any
 element, such as your canvas with zoom and pan: you say where the items are now, it solves,
-pins the labels while the view only pans, and moves them smoothly.
+pins the labels while the view only pans, and moves them smoothly. For an item with a `line`,
+`positions` gives the points of the line: the label stays at its place on it and turns with it.
 
 ```js
 --8<-- "examples/tutorials/js/browser/own-view.mjs:view"
@@ -193,8 +201,9 @@ Its parts can be used alone, for a canvas or WebGL renderer for instance:
 |---|---|
 | `LatestRunner` | runs one solve at a time, always for the newest view |
 | `LabelMemory` | turns the last result into the next `warm_start`, moved along with the items |
-| `LabelMotion` | [smooth transitions](../tutorials/moving-points.md#smooth-transitions) between results |
-| `renderLabels`, `leaderPath` | draw a result into an SVG group |
+| `moveLabel` | the entry of `warm_start` for one label whose item has moved |
+| `LabelMotion` | [smooth transitions](../tutorials/moving-points.md#smooth-transitions) between results; with an anchor `[x, y, direction]`, a label turns with its line |
+| `renderLabels`, `leaderPath` | draw a result into an SVG group; a label that only moves keeps its element, unless you pass another `decorate` |
 | `canvasMeasure`, `cssFont` | text measurement for `measure`, and the CSS font it measures |
 | `buildProblem`, `resolveFont` | the options shared by the helpers, as a problem |
 | `snapshotSvg` | a drawn `<svg>` as markup for `obstacles.svg` |

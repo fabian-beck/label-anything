@@ -3,7 +3,7 @@
  * their anchors while the map moves and are re-solved (warm-started) on `moveend`. The map
  * is a window on a larger drawing: points a little beyond its edge are labeled too
  * (`overscan`), and a label at the edge is cut there instead of being pushed inside.
- * The labels keep their places (`pin`): while the map is only panned, none moves; after
+ * The labels keep their places (`pin`): while a flat map is only panned, none moves; after
  * a zoom or a turn those beside their points stay there.
  * Rendered features of other layers can be obstacles (`avoidLayers`).
  *
@@ -12,6 +12,7 @@
  * const labels = labelMapLibre(map, stations, {
  *   lngLat: (d) => [d.lon, d.lat],
  *   text: (d) => d.name,
+ *   id: (d) => d.id,                              // for `setData`: which rows are the same
  *   priority: (d) => d.passengers,
  *   avoidLayers: ["roads", "rivers"],
  *   avoid: { label: { roads: 0.5, rivers: "hard" } },
@@ -19,7 +20,8 @@
  * ```
  *
  * A datum with a `line` (a street, a river, a route) is labeled along it: its name follows
- * the line's direction, on a line wide enough for it (`strokeWidth`) or beside it.
+ * the line's direction, on a line wide enough for it (`strokeWidth`) or beside it. It keeps
+ * its place on the line, and turns with it, while the map is moved, zoomed and turned.
  *
  * ```js
  * labelMapLibre(map, streets, { line: (d) => d.geometry.coordinates, text: (d) => d.properties.name, strokeWidth: 6 });
@@ -27,11 +29,12 @@
  */
 import type { LabelProblem, LabelResult, VectorLayer } from "@label-anything/core";
 import type { LabelOptions, Mark, Overscan } from "./options.js";
-import { marksMargin, obstacleClass, resolveFont, resolveOverscan } from "./options.js";
-import { mapItems, Overlay, type OverlayItem } from "./overlay.js";
+import { avoidByClass, classesOf, marksMargin, resolveFont, resolveOverscan } from "./options.js";
+import { mapItems, mapPositions, Overlay, setRows, type MapRows } from "./overlay.js";
 import type { RenderOptions } from "./render.js";
 
-type LngLatLike = readonly [number, number] | { lng: number; lat: number };
+/** What the maps take as a position, and a position of GeoJSON. */
+type LngLatLike = readonly number[] | { lng: number; lat: number } | { lon: number; lat: number };
 type Position = number[];
 type Geometry =
   | { type: "Point"; coordinates: Position }
@@ -40,28 +43,40 @@ type Geometry =
   | { type: "MultiPolygon"; coordinates: Position[][][] }
   | { type: "GeometryCollection"; geometries: Geometry[] };
 
+type Feature = { layer?: { id: string; paint?: object }; geometry: Geometry };
+type Point = [number, number];
+type Area = { shape: "polygon"; points: Point[]; holes: Point[][]; x: number; y: number };
+
 /** The parts of a MapLibre/Mapbox map used here. */
 export interface MapLibreLike {
-  project(lngLat: LngLatLike): { x: number; y: number };
+  // (not `LngLatLike`: the maps declare that they take a tuple they could write to)
+  project(lngLat: [number, number] | { lng: number; lat: number }): { x: number; y: number };
   getCanvasContainer(): HTMLElement;
   getCanvas(): { clientWidth: number; clientHeight: number };
   on(type: string, listener: () => void): unknown;
   off(type: string, listener: () => void): unknown;
-  queryRenderedFeatures?(geometry?: unknown, options?: { layers?: string[] }): { layer?: { id: string }; geometry: Geometry }[];
+  queryRenderedFeatures?(geometry?: unknown, options?: { layers?: string[] }): Feature[];
   getZoom?(): number;
   getBearing?(): number;
   getPitch?(): number;
+  getCenter?(): { lng: number; lat: number };
+  getRenderWorldCopies?(): boolean;
+  unproject?(point: [number, number]): { lng: number; lat: number };
+  /** `type` in MapLibre, `name` in Mapbox. */
+  getProjection?(): { type?: unknown; name?: unknown } | null | undefined;
 }
 
 export interface MapLibreLabelOptions<D> extends LabelOptions<D>, Omit<RenderOptions, "font"> {
-  /** Position of a datum (not needed for data that are lines). */
+  /** Label text, or a full label object. A point without a text gets no label, and those of others avoid its mark. */
+  text: NonNullable<LabelOptions<D>["text"]>;
+  /** Position of a datum (not needed for data that are lines). A datum without one is left out. */
   lngLat?: (d: D, i: number) => LngLatLike | null | undefined;
   /**
    * The line of a datum that is one (a street, a river; the coordinates of a GeoJSON
    * `LineString`): its label goes along the line, turned to its direction. A datum without
    * a line is a point at `lngLat`. Pass a line whole: it is labeled on the piece in view.
    */
-  line?: (d: D, i: number) => readonly (LngLatLike | Position)[] | null | undefined;
+  line?: (d: D, i: number) => readonly LngLatLike[] | null | undefined;
   /**
    * The width a line is drawn with, in px (default 1): a label goes on a line at least as
    * wide as the label's font size, and beside a thinner one.
@@ -76,27 +91,33 @@ export interface MapLibreLabelOptions<D> extends LabelOptions<D>, Omit<RenderOpt
    */
   overscan?: Overscan;
   /**
-   * The labels keep their places (default `true`; needs `overscan`). While the map is only
-   * panned (the same zoom, bearing and pitch), none moves, and labels are added where the
-   * map moves on. After a zoom or a turn the labels beside their points stay there, and
-   * only those on leaders are placed anew. `false`: every label may move after every move
-   * of the map.
+   * The labels keep their places (default `true`; needs `overscan`). While a flat map is
+   * only panned (the same zoom and bearing), none moves, and labels are added where the map
+   * moves on. After a zoom or a turn, and when `setData` changes a text or a priority, the
+   * labels beside their points stay there, giving way only to more important ones, and those
+   * on leaders are placed anew. `false`: every label may move after every move of the map.
    */
   pin?: boolean;
   /** Style layers whose rendered features are obstacles (class = layer id). */
   avoidLayers?: string[];
-  /** Stroke width of the line features of `avoidLayers` (px, default 2) and radius of their point features (default 3). */
+  /**
+   * The width in px of the line features of `avoidLayers` and the radius of their point
+   * features. Default: as the layer draws them (`line-width`, `circle-radius`). Of a symbol
+   * the map gives only the point, which counts with a radius of 5.
+   */
   lineWidth?: number;
   pointRadius?: number;
   /** Further obstacles in container px. */
   obstacles?: (map: MapLibreLike) => NonNullable<LabelProblem["obstacles"]> | undefined;
   /**
-   * Transition time in ms (default 300): labels glide into new places and fade in and out; 0:
-   * none. After a move of the map they do so all at once, after `setData` and `update` once the
-   * change has held (points that keep moving stay calm).
+   * Transition time in ms (default 300, or 1 for a user who prefers reduced motion): labels
+   * glide into new places and fade in and out; 0: none. After a move of the map they do so all
+   * at once, after `setData` and `update` once the change has held (points that keep moving
+   * stay calm).
    */
   transition?: number;
   onResult?: (result: LabelResult) => void;
+  /** Gets the error of a failed solve (default: `console.error`). The labels stay as they were. */
   onError?: (error: unknown) => void;
 }
 
@@ -108,40 +129,48 @@ export interface MapLabels<D> {
 }
 
 export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options: MapLibreLabelOptions<D>): MapLabels<D> {
-  let rows = data;
+  const source: MapRows<D, LngLatLike> = {
+    rows: data,
+    options,
+    pointOf: options.lngLat,
+    lineOf: options.line,
+    project: projector(map),
+  };
   const font = resolveFont(options.font, { size: 12, family: "sans-serif" });
   const overscan = resolveOverscan(options.overscan, font);
   const size = () => {
     const c = map.getCanvas();
     return [c.clientWidth, c.clientHeight] as const;
   };
-  /** The labeled rows at their projected positions: those near the view (the engine labels those in its overscan), or all of them. */
-  const collect = (all = false): OverlayItem[] => {
-    const project = (c: LngLatLike | Position): [number, number] => {
-      const p = map.project(c as LngLatLike);
-      return [p.x, p.y];
-    };
-    return mapItems(rows, options, options.lngLat, options.line, project, all ? null : size(), marksMargin(overscan));
+  const layers = options.avoidLayers ?? [];
+  const classes = classesOf(layers);
+  const query = (box: [Point, Point]) => (layers.length ? (map.queryRenderedFeatures?.(box, { layers }) ?? []) : []);
+  const avoided = () => {
+    const [w, h] = size(), m = marksMargin(overscan) ?? 0;
+    return query([[-m, -m], [w + m, h + m]]).map((f) => obstacleOf(f, classes.get(f.layer?.id ?? "") ?? "features", source.project, options.lineWidth, options.pointRadius));
   };
+  /** What a solve depends on that the map can change without a move. */
+  const state = (vector: VectorLayer[]) => JSON.stringify([vector, Array.from(overlay.positions() ?? [], ([id, at]) => [id, at.slice(0, 2)])]);
+  let solved = "";
   const obstacles = (): LabelProblem["obstacles"] | undefined => {
-    const vector = options.avoidLayers?.length ? featureObstacles(map, options.avoidLayers, options.lineWidth ?? 2, options.pointRadius ?? 3) : [];
+    const vector = avoided();
+    solved = state(vector);
     const extra = options.obstacles?.(map);
     if (!vector.length) return extra;
     return { ...extra, vector: [...(extra?.vector ?? []), ...vector] };
   };
   const overlay = new Overlay<D>({
     container: map.getCanvasContainer(),
-    options,
+    options: { ...options, avoid: avoidByClass(options.avoid, classes) },
     font,
     render: { halo: "white", ...options },
     size,
     overscan,
     // (a map without a zoom to ask is never known to have only panned)
-    viewKey: () => (map.getZoom ? `${map.getZoom()}/${map.getBearing?.() ?? 0}/${map.getPitch?.() ?? 0}` : undefined),
+    viewKey: () => (map.getZoom ? `${map.getZoom()}/${map.getBearing?.() ?? 0}/${map.getPitch?.() ?? 0}/${projectionOf(map)}` : undefined),
     pin: options.pin,
-    collect: () => collect(),
-    // while the map moves, a label follows its anchor out of the view
-    positions: () => new Map(collect(true).map((it) => [it.id, [it.x, it.y] as const])),
+    collect: () => mapItems(source, size(), marksMargin(overscan)),
+    positions: () => mapPositions(source),
     obstacles,
     transition: options.transition,
     onResult: options.onResult,
@@ -150,13 +179,18 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
   const follow = () => overlay.follow();
   const update = () => overlay.update();
   const settle = () => overlay.settle();
+  // the tiles of a view may come after its solve; so may a new projection or a layer shown
+  const idle = () => {
+    if (state(avoided()) !== solved) overlay.settle((b) => query([[b.x, b.y], [b.x + b.w, b.y + b.h]]).length > 0);
+  };
   map.on("move", follow);
   map.on("moveend", settle);
   map.on("resize", settle);
+  map.on("idle", idle);
   update();
   return {
     setData(next) {
-      rows = next;
+      setRows(source, next, overlay.motion);
       update();
     },
     update,
@@ -164,6 +198,7 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
       map.off("move", follow);
       map.off("moveend", settle);
       map.off("resize", settle);
+      map.off("idle", idle);
       overlay.destroy();
     },
     get result() {
@@ -172,56 +207,90 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
   };
 }
 
-function featureObstacles(map: MapLibreLike, layers: string[], lineWidth: number, pointRadius: number): VectorLayer[] {
-  if (!map.queryRenderedFeatures) return [];
-  const byClass = new Map<string, { polylines: [number, number][][]; polygons: [number, number][][]; points: [number, number][] }>();
-  const project = (c: Position): [number, number] => {
-    const p = map.project([c[0]!, c[1]!]);
-    return [p.x, p.y];
+/**
+ * Where a map shows a place, in container px: `map.project` answers for the world from -180°
+ * to 180°, and as if one could see through the globe.
+ */
+function projector(map: MapLibreLike): (c: LngLatLike, line: readonly LngLatLike[]) => Point | null {
+  const lngLat = (c: LngLatLike) => {
+    const [lng, lat] = "lat" in c ? ["lng" in c ? c.lng : c.lon, c.lat] : c;
+    return { lng: Number(lng ?? NaN), lat: Number(lat ?? NaN) };
   };
-  const add = (cls: string, g: Geometry) => {
-    let e = byClass.get(cls);
-    if (!e) byClass.set(cls, (e = { polylines: [], polygons: [], points: [] }));
+  return (c, line) => {
+    let { lng, lat } = lngLat(c);
+    // the copy of the world nearest to the center, the same one for a whole line
+    if (map.getCenter && map.getRenderWorldCopies?.() !== false) {
+      lng += 360 * (Math.round((map.getCenter().lng - lngLat(line[line.length >> 1]!).lng) / 360) || 0);
+    }
+    const { x, y } = map.project([lng, lat]);
+    if (/globe|perspective/.test(projectionOf(map)) && map.unproject) {
+      // behind the globe when the map finds another place there, more than 2° away
+      const front = map.unproject([x, y]), rad = Math.PI / 180;
+      const [a, b] = [lat * rad, front.lat * rad];
+      if (Math.sin(a) * Math.sin(b) + Math.cos(a) * Math.cos(b) * Math.cos((lng - front.lng) * rad) < Math.cos(2 * rad)) return null;
+    }
+    return [x, y];
+  };
+}
+
+/** The name of a map's projection, or an expression with it (the globe flattens while one zooms in). */
+function projectionOf(map: MapLibreLike): string {
+  try {
+    const p = map.getProjection?.();
+    return String(p?.type ?? p?.name);
+  } catch {
+    return ""; // no style yet
+  }
+}
+
+/** A rendered feature as an obstacle: a line as wide as it is drawn, a point as large. */
+function obstacleOf(f: Feature, cls: string, project: ReturnType<typeof projector>, lineWidth?: number, pointRadius?: number): VectorLayer {
+  const points: Point[] = [], polylines: Point[][] = [], shapes: Area[] = [];
+  const at = (cs: Position[], line = cs) => cs.map((c) => project(c, line)).filter((p) => p !== null);
+  /** An area; its holes are free, as the islands of a lake. */
+  const area = (rings: Position[][]): Area[] => {
+    const [outer, ...holes] = rings.map((r) => at(r.slice(0, -1), rings[0]));
+    return outer && outer.length > 2 ? [{ shape: "polygon", points: outer, holes: holes.filter((h) => h.length > 2), x: 0, y: 0 }] : [];
+  };
+  const add = (g: Geometry): void => {
     switch (g.type) {
       case "Point":
-        e.points.push(project(g.coordinates));
+        points.push(...at([g.coordinates]));
         break;
       case "MultiPoint":
-        for (const c of g.coordinates) e.points.push(project(c));
+        points.push(...at(g.coordinates));
         break;
       case "LineString":
-        if (g.coordinates.length >= 2) e.polylines.push(g.coordinates.map(project));
+        polylines.push(at(g.coordinates));
         break;
       case "MultiLineString":
-        for (const l of g.coordinates) if (l.length >= 2) e.polylines.push(l.map(project));
+        polylines.push(...g.coordinates.map((l) => at(l)));
         break;
       case "Polygon":
-        if (g.coordinates[0] && g.coordinates[0].length >= 4) e.polygons.push(g.coordinates[0].slice(0, -1).map(project));
+        shapes.push(...area(g.coordinates));
         break;
       case "MultiPolygon":
-        for (const poly of g.coordinates) if (poly[0] && poly[0].length >= 4) e.polygons.push(poly[0].slice(0, -1).map(project));
+        shapes.push(...g.coordinates.flatMap(area));
         break;
       case "GeometryCollection":
-        for (const sub of g.geometries) add(cls, sub);
+        g.geometries.forEach(add);
         break;
     }
   };
-  for (const f of map.queryRenderedFeatures(undefined, { layers })) {
-    add(obstacleClass(f.layer?.id, "features"), f.geometry);
-  }
-  const out: VectorLayer[] = [];
-  for (const [cls, e] of byClass) {
-    const layer: VectorLayer = { class: cls };
-    if (e.polylines.length) {
-      layer.polylines = e.polylines;
-      layer.width = lineWidth;
-    }
-    if (e.polygons.length) layer.polygons = e.polygons;
-    if (e.points.length) {
-      layer.points = e.points;
-      layer.r = pointRadius;
-    }
-    out.push(layer);
-  }
-  return out;
+  add(f.geometry);
+  /** A value of the layer's `paint` as the map has evaluated it for the feature. */
+  const px = (key: string, unset: number): number => {
+    const v = (f.layer?.paint as Record<string, unknown> | undefined)?.[key];
+    return typeof v === "number" ? v : unset;
+  };
+  const gap = px("line-gap-width", 0);
+  const width = px("line-width", 1);
+  return {
+    class: cls,
+    points,
+    r: pointRadius ?? px("circle-radius", 5) + px("circle-stroke-width", 0),
+    polylines: polylines.filter((l) => l.length > 1),
+    width: lineWidth ?? (gap ? gap + 2 * width : width),
+    shapes,
+  };
 }

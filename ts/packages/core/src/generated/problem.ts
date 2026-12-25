@@ -68,7 +68,7 @@ export type Anchor =
         | {
             shape: "path";
             /**
-             * SVG path data, flattened with 0.25 px tolerance.
+             * SVG path data. Its curves become polygons, true to 0.25 px of the canvas.
              */
             d: string;
             /**
@@ -143,7 +143,7 @@ export type Anchor =
         | {
             shape: "path";
             /**
-             * SVG path data, flattened with 0.25 px tolerance.
+             * SVG path data. Its curves become polygons, true to 0.25 px of the canvas.
              */
             d: string;
             /**
@@ -221,7 +221,7 @@ export type Anchor =
         | {
             shape: "path";
             /**
-             * SVG path data, flattened with 0.25 px tolerance.
+             * SVG path data. Its curves become polygons, true to 0.25 px of the canvas.
              */
             d: string;
             /**
@@ -311,7 +311,7 @@ export type MarkBase =
   | {
       shape: "path";
       /**
-       * SVG path data, flattened with 0.25 px tolerance.
+       * SVG path data. Its curves become polygons, true to 0.25 px of the canvas.
        */
       d: string;
       /**
@@ -464,7 +464,7 @@ export interface ItemDefaults {
     | {
         shape: "path";
         /**
-         * SVG path data, flattened with 0.25 px tolerance.
+         * SVG path data. Its curves become polygons, true to 0.25 px of the canvas.
          */
         d: string;
         /**

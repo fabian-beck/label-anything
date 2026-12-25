@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { select, selectAll } from "d3-selection";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { labelSelection } from "../src/d3.js";
 import { cliEngine, fakeEngine, overlaps } from "./engines.js";
 
@@ -67,6 +67,14 @@ describe("labelSelection", () => {
     expect(svg.selectAll("g[data-la-labels]").size()).toBe(1);
     const source = (engine.last.problem.obstacles!.svg as { source: string }).source;
     expect(source).not.toContain("data-la-labels");
+  });
+
+  it("calls decorate for every label at every call", () => {
+    const { dots } = chart();
+    const decorate = vi.fn();
+    const draw = () => labelSelection(dots, (d) => d.name, { engine: fakeEngine(), decorate }).placements.filter((p) => p.placed);
+    const drawn = [...draw(), ...draw()].map((p) => p.id);
+    expect(decorate.mock.calls.map(([, p]) => p.id)).toEqual(drawn);
   });
 
   it("draws above marks added since the last call, but leaves a given container in its place", () => {

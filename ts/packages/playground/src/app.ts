@@ -262,8 +262,10 @@ export class App {
       jsonStatus: () => {
         if (this.#jsonError) return { ok: false, text: this.#jsonError };
         if (this.#engineError) return { ok: false, text: this.#engineError };
-        if (this.view.customJson.trim()) return { ok: true, text: "Merged into the problem." };
-        return null;
+        if (!this.view.customJson.trim()) return null;
+        const warnings = this.result?.warnings ?? [];
+        if (warnings.length) return { ok: false, text: `Merged, with a warning. ${warnings.map((w) => `${w.pointer}: ${w.message}`).join("; ")}` };
+        return { ok: true, text: "Merged into the problem." };
       },
     };
   }
@@ -547,6 +549,7 @@ export class App {
           moved: st.flicker?.mean_displacement, at: performance.now(),
         });
         if (this.history.length > 240) this.history.splice(0, this.history.length - 240);
+        if (this.view.customJson.trim()) this.#panel.update(); // the engine's warnings about it
       },
       (err: unknown) => {
         this.#inFlight = false;

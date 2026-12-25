@@ -272,6 +272,17 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   the hover label of sigma shows names that have no place. `serveEngine` takes the promise of
   an engine. `canvasMeasure` measures a problem without a font family in `sans-serif`: the
   browser ignored the family `default`, and with it the font size.
+- The map helpers follow the map as Leaflet and MapLibre draw it, and compile with their types
+  (Mapbox GL's too). The names of streets turn with their streets, labels stay beside their
+  points through a flight, on a globe and across the antimeridian, and a label that only moves
+  keeps its element, so that it can be clicked. A row without coordinates is left out, one
+  without a text is a mark that labels keep off. The features of `avoidLayers` are as large as
+  they are drawn, with their holes, and are read again when their tiles arrive. An item that
+  becomes more important gets its label at once. A forgotten `text` or position is an error.
+- The helpers work under a strict Content Security Policy and in contrast themes, and draw no
+  transitions for users who prefer reduced motion. `renderLabels` draws the labels of a problem
+  that names no font in the font it is given; they were drawn in the browser's `sans-serif`.
+  The Vega transform avoids a mark whatever its name is, also when `options` sets other costs.
 - The graph helpers place labels as the libraries draw them. `labelCytoscape` takes size,
   wrapping, background and turn from the stylesheet, names a compound node on its top edge and
   a curved edge along its curve, knows the shapes of the nodes and lets leaders go with them;

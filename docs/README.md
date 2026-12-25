@@ -59,6 +59,9 @@ python3 examples/showcase/make_showcase.py --cli rust/target/release/label-anyth
 
 * Change a tutorial's code in `examples/tutorials/<language>/`; the page includes it by
   section (`--8<-- [start:name]` … `[end:name]` comments in the file).
+* Code on a page runs as pasted: the first block has the imports and reads the data, and a
+  later one continues it. Where that is not so, the page says what is missing and links the
+  complete program.
 * `examples/tutorials/data/make_data.py` writes the tutorial data; CI checks that the
   committed files are current (`--check`).
 * The defaults, presets, expression grammar and API definitions are included from their

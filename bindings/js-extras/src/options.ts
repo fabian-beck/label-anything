@@ -93,7 +93,10 @@ export interface LabelOptions<D = unknown> {
   attrs?: (d: D, i: number) => Record<string, unknown> | undefined;
   /** Preset: auto (default), scatter, map, graph, illustration, none. */
   preset?: LabelProblem["preset"];
-  /** Label font: the labels are measured and drawn in it, whatever the page's style sheets say. */
+  /**
+   * Label font: the labels are measured and drawn in it, whatever the page's style sheets say.
+   * A label object can have another family, size or weight (`font`), but no other style.
+   */
   font?: FontOptions;
   /** Avoidance policy (`{label: {points: 0.3, ...}, leader: {...}}`). */
   avoid?: LabelProblem["avoid"];
@@ -160,12 +163,13 @@ export function marksMargin(overscan: number | null): number | null {
   return overscan === null ? null : 3 * overscan;
 }
 
-/** The label of a datum (`null` when it has no text). */
+/** The label of a datum (`null` when it has no text). `fallback`: its text in a helper that needs no `text`. */
 export function labelOf<D>(options: LabelOptions<D>, d: D, i: number, fallback?: (d: D) => unknown): Label | null {
   let t: unknown;
   if (typeof options.text === "function") t = options.text(d, i);
   else if (typeof options.text === "string") t = (d as Record<string, unknown> | null)?.[options.text];
-  else t = fallback ? fallback(d) : undefined;
+  else if (fallback) t = fallback(d);
+  else throw new Error("no text for the labels: set `text`");
   if (t === null || t === undefined || t === "") return null;
   if (typeof t === "object") return t as Label;
   return { type: "text", text: String(t) };
@@ -240,9 +244,27 @@ export function keepHostText(problem: LabelProblem): LabelProblem {
   return { ...problem, degrade: ladder };
 }
 
-/** `name` as an obstacle class if it is a valid class name, else `fallback`. */
-export function obstacleClass(name: string | undefined, fallback: string): string {
-  return name && /^[A-Za-z_][A-Za-z0-9_.:-]*$/.test(name) ? name : fallback;
+/**
+ * An obstacle class for each name that a library gives to what is avoided (a style layer, a
+ * mark): the name, changed where it is no class name or has another meaning in `avoid`.
+ */
+export function classesOf(names: readonly string[]): Map<string, string> {
+  const taken = new Set(["items", "labels", "leaders", "canvas_edge", "own_mark", "lower_items"]);
+  const classes = new Map<string, string>();
+  for (const name of new Set(names)) {
+    let id = name.replace(/[^A-Za-z0-9_.:-]/g, "_").replace(/^(?![A-Za-z_])/, "_");
+    while (taken.has(id)) id += "_";
+    taken.add(id);
+    classes.set(name, id);
+  }
+  return classes;
+}
+
+/** `avoid` with the costs that are given by the names of the library under their classes. */
+export function avoidByClass(avoid: LabelOptions["avoid"], classes: ReadonlyMap<string, string>): NonNullable<LabelOptions["avoid"]> {
+  const rename = (costs: object) => Object.fromEntries(Object.entries(costs).map(([name, cost]) => [classes.get(name) ?? name, cost]));
+  const { label, leader } = avoid ?? {};
+  return { ...avoid, ...(label && { label: rename(label) }), ...(leader && { leader: rename(leader) }) };
 }
 
 /** Solve options: the measurement (canvas by default) plus `placeOptions`. */

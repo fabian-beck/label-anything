@@ -10,7 +10,7 @@ const values = [
   { name: "Delta", x: 4, y: 4, pop: 1 },
 ];
 
-function spec(transform: Record<string, unknown>) {
+function spec(transform: Record<string, unknown>, trend = "trend") {
   return {
     width: 300,
     height: 200,
@@ -21,7 +21,7 @@ function spec(transform: Record<string, unknown>) {
     ],
     marks: [
       {
-        name: "trend",
+        name: trend,
         type: "rule",
         encode: { enter: { x: { value: 0 }, y: { value: 100 }, x2: { value: 300 }, y2: { value: 100 } } },
       },
@@ -42,8 +42,8 @@ function spec(transform: Record<string, unknown>) {
   };
 }
 
-async function run(transform: Record<string, unknown>) {
-  const view = new vega.View(vega.parse(spec(transform) as vega.Spec), { renderer: "none" });
+async function run(transform: Record<string, unknown>, trend?: string) {
+  const view = new vega.View(vega.parse(spec(transform, trend) as vega.Spec), { renderer: "none" });
   await view.runAsync();
   // `root` is not in vega's type declarations
   const { root: scene } = view.scenegraph() as unknown as { root: { items: { items: { name?: string; items: Record<string, unknown>[] }[] }[] } };
@@ -74,6 +74,16 @@ describe("Vega labelAnything transform", () => {
     }
     const placed = engine.place(problem, {}).placements.filter((p) => p.placed).length;
     expect(items.filter((t) => t.opacity === 1).length).toBe(placed);
+  });
+
+  it("avoids a mark whatever its name is", async () => {
+    const engine = fakeEngine();
+    registerVegaTransform(vega as never, { engine });
+    for (const [name, id] of [["items", "items_"], ["Trend line", "Trend_line"], ["1st", "_1st"]] as const) {
+      await run({ avoidMarks: [name], options: JSON.stringify({ avoid: { label: { ink: 0 }, leader: { [name]: 2 } } }) }, name);
+      expect(engine.last.problem.obstacles?.vector?.map((v) => v.class)).toEqual([id]);
+      expect(engine.last.problem.avoid).toMatchObject({ label: { [id]: "hard", ink: 0 }, leader: { [id]: 2 } });
+    }
   });
 
   it("orders by the sort comparator when there is no priority field", async () => {

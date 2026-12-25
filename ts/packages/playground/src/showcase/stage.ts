@@ -44,6 +44,8 @@ export interface Example {
   /** How the labels and leaders are drawn. */
   readonly render: Omit<RenderOptions, "opacity" | "leaderOpacity">;
   readonly motion?: MotionOptions;
+  /** On a narrow screen: how much larger the type gets at most, and the width at which labels then wrap. */
+  readonly narrow?: { type: number; width: number };
   /** Draws the picture and adds the controls. */
   mount(stage: Stage): void;
   /** The problem of the current state; `rest`: nothing moves, so the solve may take its time. */
@@ -72,6 +74,19 @@ export interface Example {
 }
 
 const BUDGET_MOVING = 8; // ms of the Rust core; the TypeScript worker scales it
+
+/** `problem` with its type `k` times as large, and its labels wrapped at `width`. */
+function enlarge(problem: LabelProblem, k: number, width?: number): LabelProblem {
+  if (k === 1) return problem;
+  const font = problem.defaults?.font;
+  const items = problem.items.map((item) => {
+    const label = item.label;
+    if (label.type !== "text" || typeof label.font?.size !== "number") return item;
+    return { ...item, label: { ...label, font: { ...label.font, size: label.font.size * k } } };
+  });
+  const wrap = width === undefined ? {} : { wrap: { max_width: width } };
+  return { ...problem, items, defaults: { ...problem.defaults, ...wrap, font: { ...font, size: Number(font?.size ?? 12) * k } } };
+}
 
 export class Stage {
   readonly root: HTMLDivElement;
@@ -106,6 +121,8 @@ export class Stage {
   #busy = false;
   #rest = true;
   #cold = false;
+  /** How much larger than drawn the type of the latest solve is. */
+  #k = 1;
   #raf = 0;
   #shown: Placement[] = [];
   #pointer: Pt = [0, 0];
@@ -148,6 +165,13 @@ export class Stage {
       if (this.hoverId !== null && !this.svg.contains(ev.target as Node)) this.setHover(null);
     });
     this.request(true);
+    new ResizeObserver(() => this.#scale() !== this.#k && this.request(true, true)).observe(figure.parentElement!);
+  }
+
+  /** How much larger than drawn the type is: as much as the picture is shown narrower (its slide may be hidden). */
+  #scale(): number {
+    const k = this.#ex.width / (this.#figure.parentElement!.clientWidth || this.#ex.width);
+    return Math.max(1, Math.min(k, this.#ex.narrow?.type ?? k));
   }
 
   /** A pointer event's place in the drawing's coordinates. */
@@ -274,7 +298,9 @@ export class Stage {
       const shown = this.#memory.warmStart(solve.anchors, solve.pin)?.placements.filter((p) => p.placed);
       const warm = shown?.length ? { ...(solve.pin ? { pin: solve.pin } : {}), placements: shown } : undefined;
       const solver = { ...solve.problem.solver, ...(rest ? {} : { time_budget_ms: BUDGET_MOVING }) };
-      const problem = { ...solve.problem, solver, ...(warm ? { warm_start: warm } : {}) } as LabelProblem;
+      // the type is as large on a phone as on a desktop: a narrow drawing has fewer labels, not smaller ones
+      this.#k = this.#scale();
+      const problem = { ...enlarge(solve.problem, this.#k, this.#ex.narrow?.width), solver, ...(warm ? { warm_start: warm } : {}) } as LabelProblem;
       try {
         const result = await this.#engine.place(problem, solve.raster ? { raster: solve.raster } : {});
         this.result = result;

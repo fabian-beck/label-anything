@@ -67,6 +67,8 @@ export class Retina implements Example {
     leaderWidth: 1,
   };
   readonly motion = { duration: 350, appearDelay: 0, holdTime: 0, moveDelay: 0, jump: Infinity };
+  // the longest word then just fits beside the photograph
+  readonly narrow = { type: 2.1, width: OX - 26 };
 
   sides: Sides = "sides";
   style: Style = "elbow";

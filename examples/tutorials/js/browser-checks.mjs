@@ -70,9 +70,9 @@ const streets = [
   { id: "main", name: "Hauptstraße", latLngs: [[49.9, 10.3], [49.62, 10.9], [49.5, 11.7]], width: 16 },
   { id: "quay", name: "Am Kanal", latLngs: [[49.3, 10.5], [49.42, 11.0], [49.36, 11.5]], width: 3 },
 ];
-const streetLayer = addStreetLabels(L, map, streets);
-ok("leaflet streets", streetLayer.result, 2);
-assert.deepEqual(streetLayer.result.placements.map((p) => p.anchor_side), ["internal", "top"], "a wide street carries its name, a lane has it beside it");
+const streetLayer = addStreetLabels(L, map, streets, towns);
+ok("leaflet streets and places", streetLayer.result, 12);
+assert.deepEqual(streetLayer.result.placements.slice(0, 2).map((p) => p.anchor_side), ["internal", "top"], "a wide street carries its name, a lane has it beside it");
 streetLayer.remove();
 
 // MapLibre (stand-in map: a linear projection, one road layer)

@@ -11,12 +11,17 @@ export interface CssFont {
   italic: boolean;
 }
 
+/** The family of a text in a result, `undefined` where the problem names none (`default`, or a font file only). */
+export function namedFamily(family: string | undefined): string | undefined {
+  return family === undefined || /^(default|user-font-\d+)$/i.test(family) ? undefined : family;
+}
+
 /**
- * The CSS `font` shorthand of a font. The problem's `default` family is `sans-serif` here: it
- * is no CSS family, and a canvas ignores a `font` it cannot parse.
+ * The CSS `font` shorthand of a font. A family that the problem does not name is `sans-serif`
+ * here: `default` is no CSS family, and a canvas ignores a `font` it cannot parse.
  */
 export function cssFont(font: { family: string; size: number; weight?: number; italic?: boolean }): string {
-  const family = /^default$/i.test(font.family) ? "sans-serif" : font.family;
+  const family = namedFamily(font.family) ?? "sans-serif";
   return `${font.italic ? "italic " : ""}${font.weight ?? 400} ${font.size}px ${family}`;
 }
 

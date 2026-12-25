@@ -28,7 +28,7 @@ const PAGE = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>showcase</title>
 <style>
   body { margin: 0; font: 16px/1.5 system-ui, sans-serif; }
-  figure { margin: 16px auto; width: 960px; }
+  figure { margin: 16px auto; max-width: 960px; }
   [hidden] { display: none !important; }
   .la-example__stage { position: relative; }
   .la-example__svg { display: block; width: 100%; height: auto; }
@@ -148,6 +148,31 @@ test("the examples start from the problems of the static figures", async ({ page
   // the graph: the very problem
   await open(page, "modules");
   expect(await page.evaluate(() => globalThis.labelAnythingShowcase.examples.modules.problem())).toEqual(committed("modules"));
+});
+
+test("on a phone the type is as large as on a desktop, and fewer labels are shown", async ({ page }) => {
+  /** The type sizes of the labels in px of the screen. */
+  const type = (name) =>
+    page.evaluate((n) => {
+      const { svg, result } = globalThis.labelAnythingShowcase.stages[n];
+      const scale = svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
+      return result.placements.filter((p) => p.placed).map((p) => p.text.font_size * scale);
+    }, name);
+  await page.setViewportSize({ width: 375, height: 740 });
+  await open(page, "retina");
+  const names = (await state(page, "retina")).placed;
+  expect(names.length).toBe(9);
+  for (const { id, box } of names) expect(box.x + box.w <= 200 || box.x >= 760, `${id} is beside the photograph`).toBe(true);
+  expect(Math.min(...(await type("retina")))).toBeGreaterThan(9);
+
+  await open(page, "economies");
+  const phone = (await state(page, "economies")).placed;
+  expectDisjoint(phone);
+  expect(Math.min(...(await type("economies")))).toBeGreaterThan(9);
+  // turned, or in a wider window, there is room for more
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(async () => (await state(page, "economies")).placed.length).toBeGreaterThan(3 * phone.length);
+  expect(Math.min(...(await type("economies")))).toBeGreaterThan(9);
 });
 
 test("hovering a mark or a label makes it stand out and names it, also without a label", async ({ page }) => {
