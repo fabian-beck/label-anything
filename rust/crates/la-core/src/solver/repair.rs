@@ -389,9 +389,9 @@ pub fn priority_repair(s: &mut Solve) {
 }
 
 /// The candidate that omitted item `h` takes in the priority repair and the labels it
-/// removes: those of lower priority, not required, not pinned; the fewest, then the
-/// smallest sum of their gains, then the lowest cost. Where the budget is used up, the least
-/// important labels give their share to it (`holders`: [`Solve::budget_holders`]).
+/// removes: those of lower priority, not pinned; the fewest, then the smallest sum of their
+/// gains, then the lowest cost. Where the budget is used up, the least important labels give
+/// their share to it (`holders`: [`Solve::budget_holders`]).
 fn repair_choice(s: &mut Solve, h: usize, holders: &[u32]) -> Option<(u32, Vec<u32>)> {
     let key_h = s.pri.prio[h].key;
     // ((removed labels, their gain, cost), candidate, removed)
@@ -399,7 +399,7 @@ fn repair_choice(s: &mut Solve, h: usize, holders: &[u32]) -> Option<(u32, Vec<u
     let mut best: Option<Choice> = None;
     let mut confl = Vec::new();
     let mut below = s.budget_below(h, holders).to_vec();
-    below.retain(|&j| !s.model.items[j as usize].required && !s.holds(j as usize));
+    below.retain(|&j| !s.holds(j as usize));
     for c in s.by_item[h].clone() {
         let cand = &s.cands[c as usize];
         if cand.evaluated && !cand.feasible {
@@ -419,11 +419,10 @@ fn repair_choice(s: &mut Solve, h: usize, holders: &[u32]) -> Option<(u32, Vec<u
         }
         s.state
             .conflicts(cand, &s.cands, &s.obs.dynamic, h, &mut confl);
-        if !confl.iter().all(|&j| {
-            s.pri.prio[j as usize].key > key_h
-                && !s.model.items[j as usize].required
-                && !s.holds(j as usize)
-        }) {
+        if !confl
+            .iter()
+            .all(|&j| s.pri.prio[j as usize].key > key_h && !s.holds(j as usize))
+        {
             continue;
         }
         for &j in &below {

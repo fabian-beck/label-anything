@@ -296,16 +296,15 @@ export function priorityRepair(s: Solve): void {
 
 /**
  * The candidate that omitted item `h` takes in the priority repair and the labels it
- * removes: those of lower priority, not required, not pinned; the fewest, then the smallest
- * sum of their gains, then the lowest cost. Where the budget is used up, the least important
- * labels give their share to it (`holders`: `Solve.budgetHolders`).
+ * removes: those of lower priority, not pinned; the fewest, then the smallest sum of their
+ * gains, then the lowest cost. Where the budget is used up, the least important labels give
+ * their share to it (`holders`: `Solve.budgetHolders`).
  */
 function repairChoice(s: Solve, h: number, holders: readonly number[]): [number, number[]] | null {
   const prio = s.pri.prio;
-  const items = s.model.items;
   const keyH = prio[h]!.key;
   const confl: number[] = [];
-  const below = s.budgetBelow(h, holders).filter((j) => !items[j]!.required && !s.holds(j));
+  const below = s.budgetBelow(h, holders).filter((j) => !s.holds(j));
   let bestN = 0;
   let bestGain = 0;
   let bestCost = 0;
@@ -318,7 +317,7 @@ function repairChoice(s: Solve, h: number, holders: readonly number[]): [number,
     s.ensureEval(c);
     if (!cand.feasible) continue;
     s.state.conflicts(cand, s.cands, s.obs.dynamic, h, confl);
-    if (!confl.every((j) => prio[j]!.key > keyH && !items[j]!.required && !s.holds(j))) continue;
+    if (!confl.every((j) => prio[j]!.key > keyH && !s.holds(j))) continue;
     for (const j of below) {
       if (s.budgetAllows(confl.length)) break;
       if (!confl.includes(j)) confl.push(j);

@@ -1928,6 +1928,16 @@ CASES["pin-yield"] = case(
     "pinned label of the less important a leaves the only place b has to b; a is placed again, "
     "to the right. c, in nobody's way, keeps its box. With pin: true b would wait (pin-outranks-priority).")
 
+CASES["pin-yield-required"] = case(
+    "pin yield: a required label gives way to a more important required item",
+    {"canvas": {"width": 300, "height": 120}, "degrade": ["omit"],
+     "items": [pt("a", 100, 60, "Alpha", priority=1, required=True),
+               pt("b", 100, 30, "Beta", priority=2, required=True, placement={"position_order": ["bottom"]})],
+     "warm_start": {"pin": "yield", "placements": [
+         {"id": "a", "placed": True, "box": ALPHA_BOX, "anchor": [100, 60]}]}},
+    {"placed": 2, "anchor_side": {"a": "right", "b": "bottom"}},
+    PIN_ABOUT + " As pin-yield, both items required: that ranks them above the others, not above each other.")
+
 CASES["pin-yield-line"] = case(
     "pin yield: a line's label that the zoom took off the line stays at its place along it",
     {"canvas": {"width": 400, "height": 300},
