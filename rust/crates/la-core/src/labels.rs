@@ -1,6 +1,6 @@
 //! Label measurement and label variants (spec §5.1–5.4).
 
-use crate::env::{Env, FontSpec};
+use crate::env::{Env, FontSpec, TextMetrics};
 use crate::geom::{polygon::convex_hull, Rect, P};
 use crate::math::maxf;
 use crate::model::{
@@ -21,7 +21,7 @@ pub fn user_fonts(
 ) -> Result<Option<FontBook>, (String, String)> {
     use crate::model::{LabelSpec, PartSpec};
     let mut book: Option<FontBook> = None;
-    let mut loaded: Vec<(String, String)> = Vec::new(); // (file, family)
+    let mut loaded: Vec<(Arc<str>, String)> = Vec::new(); // (file, family)
     for item in &mut model.items {
         let crate::model::Item {
             input: i,
@@ -111,9 +111,17 @@ impl<'a> Measurer<'a> {
         }
     }
 
+    /// The host's measurement of `text`, if it has one.
+    fn host(&self, text: &str, spec: &FontSpec) -> Option<TextMetrics> {
+        let m = self.env.measure(text, spec)?;
+        let finite = [m.width, m.ascent, m.descent].iter().all(|v| v.is_finite());
+        assert!(finite, "Env::measure: {m:?} for the text {text:?}");
+        Some(m)
+    }
+
     pub fn width(&self, font: &FontSel, scale: f64, text: &str) -> f64 {
         let spec = font.spec(scale);
-        if let Some(m) = self.env.measure(text, &spec) {
+        if let Some(m) = self.host(text, &spec) {
             return m.width;
         }
         let f = self
@@ -201,7 +209,7 @@ impl<'a> Measurer<'a> {
     /// (ascent, descent) in px, both positive, and whether the host measured them.
     pub fn vmetrics(&self, font: &FontSel, scale: f64) -> (f64, f64, bool) {
         let spec: FontSpec = font.spec(scale);
-        if let Some(m) = self.env.measure("", &spec) {
+        if let Some(m) = self.host("", &spec) {
             return (m.ascent, m.descent, true);
         }
         let f = self

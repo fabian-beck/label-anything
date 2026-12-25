@@ -356,10 +356,6 @@ export class OptionsEnv implements Env {
     );
   }
 
-  hasPriorityCallback(): boolean {
-    return this.options.priority !== undefined;
-  }
-
   extraCost(itemId: string, bbox: Rect, leader: boolean): number {
     const c = this.options.cost;
     if (c === undefined) return 0;

@@ -10,6 +10,7 @@ use crate::geom::{Rect, P};
 
 /// Font selection passed to a host `measure` callback.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct FontSpec {
     pub family: String,
     pub weight: u16,
@@ -242,14 +243,16 @@ impl SvgBackend for BuiltinSvg {
     }
 }
 
-/// Everything the core needs from its host.
+/// Everything the core needs from its host. Every method has a default, so an environment
+/// implements what it changes. The core calls them on the thread that solves.
 pub trait Env {
     /// The SVG backend ([`BUILTIN_SVG`] unless the host supplies its own).
     fn svg(&self) -> Option<&dyn SvgBackend> {
         Some(&BUILTIN_SVG)
     }
     /// A raster background supplied directly by the host (C ABI / bindings): replaces the
-    /// image of the first `obstacles.raster` source (or adds one with default options).
+    /// image of the first `obstacles.raster` source, whose `source` may then be `""` (or adds
+    /// one with default options). Asked for once in a solve.
     fn raster_override(&self) -> Option<RgbaImage> {
         None
     }
@@ -259,11 +262,14 @@ pub trait Env {
             "file access is not available in this environment ({path})"
         ))
     }
-    /// Monotonic time in milliseconds (only used for the wall-clock guard and stats).
+    /// Monotonic time in milliseconds (only used for the wall-clock guards and stats). At 0,
+    /// the default, there are no guards.
     fn now_ms(&self) -> f64 {
         0.0
     }
-    /// Host text measurement (overrides the built-in shaper when it returns `Some`).
+    /// Host text measurement of one line (overrides the built-in shaper when it returns
+    /// `Some`). For the empty text, its `ascent` and `descent` are those of the font's lines.
+    /// A solve panics on a number that is not finite.
     fn measure(&self, _text: &str, _font: &FontSpec) -> Option<TextMetrics> {
         None
     }
@@ -274,24 +280,28 @@ pub trait Env {
     fn has_measure_callback(&self) -> bool {
         true
     }
-    /// Host priority callback: `(tier, score)` per item, evaluated once per item.
+    /// Host priority callback: `(tier, score)` of an item (its JSON, its index), evaluated
+    /// once per item. As soon as one item has a score, these take the place of the problem's
+    /// `priority.terms`; an item's own `priority` and `tier` count more. A solve panics on a
+    /// score that is not finite.
     fn priority(&self, _item: &serde_json::Value, _index: usize) -> Option<(Option<i64>, f64)> {
         None
     }
-    /// Whether a host priority callback is installed.
-    fn has_priority_callback(&self) -> bool {
-        false
-    }
-    /// Extra user cost of a candidate (item id, box, has leader).
+    /// Extra user cost of a candidate (item id, box, has leader). Only called when
+    /// [`Env::has_cost_callback`] is `true`. A solve panics on a cost that is not finite.
     fn extra_cost(&self, _item_id: &str, _bbox: &Rect, _leader: bool) -> f64 {
         0.0
     }
+    /// Whether to call [`Env::extra_cost`]. The candidates are then evaluated on the calling
+    /// thread alone, not on all cores.
     fn has_cost_callback(&self) -> bool {
         false
     }
-    /// Progress notification.
+    /// Progress notification: the phase and the fraction of it that is done, below 1.
     fn progress(&self, _phase: &str, _fraction: f64) {}
-    /// Cancellation request.
+    /// Whether the host wants the solve to end. Asked while candidates are generated and in
+    /// every phase after that, not while the problem and its backgrounds are read. The result
+    /// is valid and has the labels placed until then (`stats.cancelled`).
     fn cancelled(&self) -> bool {
         false
     }

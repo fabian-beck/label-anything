@@ -248,12 +248,9 @@ fn place_json(
     let outcome = py.detach(move || {
         catch_unwind(AssertUnwindSafe(move || {
             let env = env_ref;
-            let value: Value = match serde_json::from_str(&problem) {
+            let value = match label_anything::parse_json(&problem) {
                 Ok(v) => v,
-                Err(e) => {
-                    let msg = format!("invalid problem JSON: {e}");
-                    return Outcome::Invalid(vec![Issue::new("", "parse", msg)], vec![]);
-                }
+                Err(e) => return Outcome::Invalid(vec![e], vec![]),
             };
             drop(problem);
             let report = label_anything::validate(&value);
@@ -291,19 +288,8 @@ fn place_json(
 fn validate_json(py: Python<'_>, problem: String) -> PyResult<String> {
     let report = py.detach(|| {
         catch_unwind(AssertUnwindSafe(|| {
-            let r = match serde_json::from_str::<Value>(&problem) {
-                Ok(v) => label_anything::validate(&v),
-                Err(e) => label_anything::Report {
-                    valid: false,
-                    errors: vec![Issue::new(
-                        "",
-                        "parse",
-                        format!("invalid problem JSON: {e}"),
-                    )],
-                    warnings: vec![],
-                },
-            };
-            serde_json::to_string(&r).unwrap_or_default()
+            let report = label_anything::validate_json(&problem);
+            serde_json::to_string(&report).unwrap_or_default()
         }))
         .map_err(panic_message)
     });

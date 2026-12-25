@@ -8,16 +8,12 @@ labels move little. A d3-force layout, labeled every 4th tick:
 --8<-- "examples/tutorials/js/force.mjs:force"
 ```
 
-```text
-30 frames; labels move 0.7 px per frame warm-started, 3.4 px from scratch
-```
-
+Solved from scratch each time, the labels would jump much farther.
 [Pan and zoom maps](interactive-maps.md#warm-starts) explains warm starts and pins.
 
 Where many points move through a crowd, as planes on a radar, add `"pin": "yield"` to the
-warm start: about half as many labels jump from one side of their point to another. In
-return, about a tenth fewer labels are shown: new ones wait until a place comes free
-([pins](interactive-maps.md#a-pan-moves-no-label)).
+warm start: fewer labels then jump from one side of their point to another. In return, new
+labels wait until a place comes free ([pins](interactive-maps.md#a-pan-moves-no-label)).
 
 ## Smooth transitions
 

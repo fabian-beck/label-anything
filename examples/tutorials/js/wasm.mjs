@@ -1,10 +1,10 @@
 // @label-anything/wasm (docs/getting-started/javascript.md): the Rust core compiled to
 // WebAssembly, with the API of @label-anything/core.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import * as core from "@label-anything/core";
 
 // --8<-- [start:wasm]
+import { readFileSync } from "node:fs";
 import { init, place, features, VERSION } from "@label-anything/wasm";
 
 await init();                // browsers: fetches label_anything_bg.wasm once; Node: optional

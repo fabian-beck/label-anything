@@ -1,10 +1,10 @@
 """Node-link diagrams (docs/tutorials/node-link.md): nodes as items with their true shapes,
 edges as obstacles, internal labels for large nodes, priority by degree."""
 
-import math
 from pathlib import Path
 
 # --8<-- [start:graph]
+import math
 import label_anything as la
 
 nodes = {"core": (300, 190), "api": (170, 120), "db": (440, 100), "cache": (450, 260), "auth": (160, 275),

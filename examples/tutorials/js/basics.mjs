@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 
 // --8<-- [start:place]
-import { place, validate, renderDebugSvg, PlaceError } from "@label-anything/core";
+import { place } from "@label-anything/core";
 
 const problem = {
   canvas: { width: 800, height: 600 },
@@ -24,6 +24,8 @@ assert.equal(result.stats.placed, 3);
 assert.equal(result.stats.hard_violations, 0);
 
 // --8<-- [start:validate]
+import { validate, PlaceError } from "@label-anything/core";
+
 const report = validate({ canvas: { width: -1, height: 100 }, items: [] });
 console.log(report.valid, report.errors);   // false [{ pointer: "/canvas/width", code: "range", ... }]
 try {
@@ -67,6 +69,8 @@ const box = onPixels.placements[0].box;
 assert.ok(onPixels.placements[0].placed && (box.x + box.w <= 180 || box.x >= 220), JSON.stringify(onPixels.placements[0]));
 
 // --8<-- [start:debug]
+import { renderDebugSvg } from "@label-anything/core";
+
 writeFileSync("overlay.svg", renderDebugSvg(problem, result));   // marks, obstacles, boxes, leaders
 // --8<-- [end:debug]
 console.log("ok");

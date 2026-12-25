@@ -57,28 +57,34 @@ the module path, start the JVM with
 
 ## Place labels
 
-Every builder method sets a field of the [problem](../reference/problem.md):
+The classes are in the package `io.github.fabianbeck.labelanything`. Every builder method
+sets a field of the [problem](../reference/problem.md):
 
 ```java
---8<-- "examples/tutorials/java/GettingStarted.java:builder"
+--8<-- "examples/tutorials/java/GettingStarted.java:program"
+  }
+}
+```
+
+Save it as `GettingStarted.java`. Java runs a single source file directly:
+
+```sh
+java --enable-native-access=ALL-UNNAMED -cp bindings/java/target/label-anything-0.1.0.jar GettingStarted.java
 ```
 
 ## What comes back
 
 `LabelAnything.place` returns a `LabelResult` with one `LabelPlacement` per item, in input
-order:
-
-```java
---8<-- "examples/tutorials/java/GettingStarted.java:results"
-```
-
-A placed label has a `box` and, at a distance from its anchor, a `leader`. An omitted
+order. A placed label has a `box` and, at a distance from its anchor, a `leader`. An omitted
 label has a `reason` and the labels in its way, `blockedBy`.
+
+`renderSvg` draws the [debug overlay](../tutorials/debugging.md): what the solve saw and
+chose.
 
 ## Draw the labels
 
 The engine does not draw. With Java2D, measure each text in the font you draw it in, and
-pass its size:
+pass its size ([complete program](gh:examples/tutorials/java/Java2D.java)):
 
 ```java
 --8<-- "examples/tutorials/java/Java2D.java:measure"

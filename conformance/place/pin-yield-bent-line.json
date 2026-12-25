@@ -1,0 +1,100 @@
+{
+  "kind": "place",
+  "name": "pin yield: the label of a line that bends under it stays though the line's places are new",
+  "$comment": "With warm_start.pin every label keeps its warm-start box, moved with its anchor, where the hard rules still allow it, whatever its priority; the solve only adds labels around the pinned ones. The label got its place when the line ended at (204, 146). It still lies at the line, but the line's point nearest to its centre is not the middle of the stretch it stands at, and the stretch runs in another direction a few px along the line: it bends too much for a direction known to 5° (spec §6.5a, warm start).",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 300
+    },
+    "placement": {
+      "fallback": "none"
+    },
+    "items": [
+      {
+        "id": "brook",
+        "anchor": {
+          "type": "line",
+          "points": [
+            [
+              150,
+              150
+            ],
+            [
+              158,
+              140
+            ],
+            [
+              162,
+              134
+            ],
+            [
+              176,
+              142
+            ],
+            [
+              188,
+              134
+            ],
+            [
+              204,
+              146
+            ],
+            [
+              254,
+              156
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "Brook",
+          "width": 40,
+          "height": 14,
+          "padding": 0
+        }
+      }
+    ],
+    "warm_start": {
+      "pin": "yield",
+      "placements": [
+        {
+          "id": "brook",
+          "placed": true,
+          "rotation": 14.64748566156954,
+          "box": {
+            "x": 161.6878631454941,
+            "y": 145.27214267313803,
+            "w": 40,
+            "h": 14
+          }
+        }
+      ]
+    }
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 1,
+    "model": {
+      "brook": "internal"
+    },
+    "anchor_side": {
+      "brook": "bottom"
+    },
+    "rotation": {
+      "brook": 14.64748566156954
+    },
+    "box": {
+      "brook": {
+        "x": 161.6878631454941,
+        "y": 145.27214267313803,
+        "w": 40,
+        "h": 14,
+        "tol": 1e-06
+      }
+    }
+  }
+}

@@ -29,7 +29,7 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `canvas.region` | `null` | rect or null | Rectangle labels must stay inside; leaders may leave it. In a window (`canvas.overscan`) the bounds of the whole drawing, which may reach beyond the canvas. |
 | `canvas.background` | `"#ffffff"` | #rrggbb | Colour of the canvas where no raster lies: the backdrop of labels there (`contrast` cost term). |
 | `y_axis` | `"down"` | down \| up | `up` flips input y: y_px = canvas.height − y (after `transform`). |
-| `transform` | `null` | 6 numbers or null | Affine data→pixel map `[a,b,c,d,e,f]`. |
+| `transform` | `null` | 6 numbers | Affine data→pixel map `[a,b,c,d,e,f]`. |
 | `preset` | `"auto"` | enum | Bundle of defaults: `auto`, `scatter`, `map`, `graph`, `illustration` or `none`. |
 | `defaults.font.family` | `"default"` | string | `default` = bundled Noto Sans (Latin/Greek/Cyrillic). |
 | `defaults.font.size` | `12` | > 0 | Font size in px. |
@@ -102,10 +102,10 @@ are stale. (The documentation's Defaults page shows this file from here on.)
 | `weights.stability` | `1.0` | ≥ 0 | × displacement from `warm_start`: 1 per em up to 1 em, then 1/4 per em up to 5 em (at most 2 per label). |
 | `obstacles.vector.r` | `2` | ≥ 0 | Radius of vector points. |
 | `obstacles.vector.width` | `1` | ≥ 0 | Stroke width of vector polylines. |
-| `obstacles.vector.region` | `null` | region or null | The layer's polygons, rects, circles and shapes on the region map (spec §4.8): `each`, `open`, `none` or a region name. |
+| `obstacles.vector.region` | `null` | region | The layer's polygons, rects, circles and shapes on the region map (spec §4.8): `each`, `open`, `none` or a region name. |
 | `obstacles.vector.fill_rule` | `"nonzero"` | nonzero \| evenodd | Fill rule of vector polygons. |
 | `obstacles.svg.auto_mark_items` | `false` | bool | Take item marks from SVG elements with the item's `svg_id`. |
-| `obstacles.svg.regions` | `null` | selector, rules or null | Regions of the picture (spec §4.8): every element a selector matches is a region; labels keep inside one region, leaders cross few borders. |
+| `obstacles.svg.regions` | `null` | selector or rules | Regions of the picture (spec §4.8): every element a selector matches is a region; labels keep inside one region, leaders cross few borders. |
 | `obstacles.svg.tolerance` | `0.25` | > 0 | Curve flattening tolerance (px). |
 | `obstacles.raster.mode` | `"ink"` | enum | ink \| alpha \| cost \| classmap \| saliency. |
 | `obstacles.raster.class` | `"ink"` | class | Class produced by ink, alpha, cost and saliency modes. |

@@ -25,8 +25,7 @@ default = ["decode"]
 decode = ["label-anything/decode"]
 
 [dependencies]
-# not `workspace = true`: the facade's default features include `std-clock`
-# (`std::time::Instant` panics on wasm32-unknown-unknown) and `decode`
+# not `workspace = true`: `decode` is a feature here, and there are no threads for `parallel`
 label-anything = { path = "../label-anything", version = "0.1.0", default-features = false }
 serde_json = { workspace = true }
 wasm-bindgen = { workspace = true }

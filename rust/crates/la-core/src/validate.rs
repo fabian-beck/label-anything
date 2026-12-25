@@ -15,6 +15,7 @@ use std::sync::OnceLock;
 
 /// One validation error or warning.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[non_exhaustive]
 pub struct Issue {
     pub pointer: String,
     pub code: String,
@@ -31,8 +32,21 @@ impl Issue {
     }
 }
 
+/// `pointer code: message`; the pointer of the problem itself is written `/`.
+impl std::fmt::Display for Issue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let pointer = if self.pointer.is_empty() {
+            "/"
+        } else {
+            &self.pointer
+        };
+        write!(f, "{pointer} {}: {}", self.code, self.message)
+    }
+}
+
 /// Result of `validate`.
 #[derive(Clone, Debug, Default, Serialize)]
+#[non_exhaustive]
 pub struct Report {
     pub valid: bool,
     pub errors: Vec<Issue>,

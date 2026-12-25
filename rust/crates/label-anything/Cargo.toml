@@ -13,9 +13,7 @@ keywords.workspace = true
 categories.workspace = true
 
 [features]
-default = ["std-clock", "decode", "parallel"]
-# the system clock for the solver's time guard (not on wasm32-unknown-unknown)
-std-clock = []
+default = ["decode", "parallel"]
 # PNG, JPEG and WebP raster backgrounds (raw RGBA always works)
 decode = ["la-core/decode"]
 # data-parallel phases (rayon); results do not depend on the number of threads

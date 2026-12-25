@@ -321,12 +321,12 @@ export function compute(model: Model, variants: readonly Variant[][], env: Env):
   // scores
   const scores = new Array<number>(n).fill(0);
   const contribs: [string, number][][] = model.items.map(() => []);
-  const callback = env.hasPriorityCallback ? env.hasPriorityCallback() : false;
+  const hosted = model.items.map((it, i) => env.priority?.(it.raw, i) ?? null);
   const terms = asArray(get(pv, "terms"));
-  if (callback) {
+  if (hosted.some((r) => r !== null)) {
     model.items.forEach((it, i) => {
-      const r = env.priority ? env.priority(it.raw, i) : null;
-      if (r !== null && r !== undefined) {
+      const r = hosted[i]!;
+      if (r !== null) {
         const [t, s] = r;
         scores[i] = s;
         if (t !== null && it.explicitTier === null) tiers[i] = t;

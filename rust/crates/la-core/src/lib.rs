@@ -40,34 +40,31 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// A failed solve: validation errors or a problem that cannot be prepared.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct PlaceError {
     pub errors: Vec<Issue>,
 }
 
-/// One line per error (`pointer code: message`), without a trailing newline.
+/// One line per error, without a trailing newline.
 impl std::fmt::Display for PlaceError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         for (k, e) in self.errors.iter().enumerate() {
             if k > 0 {
                 writeln!(f)?;
             }
-            write!(
-                f,
-                "{} {}: {}",
-                if e.pointer.is_empty() {
-                    "/"
-                } else {
-                    &e.pointer
-                },
-                e.code,
-                e.message
-            )?;
+            write!(f, "{e}")?;
         }
         Ok(())
     }
 }
 
 impl std::error::Error for PlaceError {}
+
+impl From<Vec<Issue>> for PlaceError {
+    fn from(errors: Vec<Issue>) -> PlaceError {
+        PlaceError { errors }
+    }
+}
 
 impl From<model::BuildError> for PlaceError {
     fn from(e: model::BuildError) -> PlaceError {
@@ -93,9 +90,7 @@ pub struct DebugData {
 pub fn place(problem: &Value, env: &dyn Env) -> Result<Value, PlaceError> {
     let report = validate::validate(problem);
     if !report.valid {
-        return Err(PlaceError {
-            errors: report.errors,
-        });
+        return Err(report.errors.into());
     }
     place_validated(problem, env, report.warnings).map(|(r, _)| r)
 }

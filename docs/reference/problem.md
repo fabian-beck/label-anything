@@ -17,7 +17,7 @@ the same object from Python keywords, the Java builder or plain JavaScript objec
 | [`avoid`](avoidance.md) | how hard to avoid each obstacle class, for labels and for leaders |
 | [`placement`](placement.md#candidate-models) | candidate models and their options |
 | [`leaders`](../tutorials/leaders.md) | leader style and geometry |
-| [`priority`](../tutorials/priority.md) | priority terms, tiers, coverage, omission mode, budget |
+| [`priority`](../tutorials/priority.md) | `terms` (each with an `attr`, `builtin` or `expr` and a `weight`), `tiers`, `coverage`, `omission`, `budget` |
 | [`solver`](placement.md#the-solver) | effort, time budget, grid cell |
 | [`degrade`, `degrade_options`](placement.md#the-degradation-ladder) | the degradation ladder |
 | [`weights`](placement.md#costs) | weights of the cost terms |
@@ -123,7 +123,7 @@ Without `canvas`, the canvas is:
 | `label` | text, icon, box or composite ([labels](#labels)) |
 | `attrs` | free data for priority terms and expressions |
 | `priority`, `tier`, `required` | an explicit score; a tier; `required`: never omitted while a non-required label is placed |
-| `group` | items with the same group share one label, for example coincident points. A distant label has a leader to each of them, a boundary label one for all, and a label beside or between them none: for points that lie apart, set `models: ["distant"]` |
+| `group` | items with the same group share one label, for example coincident points. It joins their different texts with commas. A distant label has a leader to each of them, a boundary label one for all, and a label beside or between them none: for points that lie apart, set `models: ["distant"]` |
 | `keep_with` | all or none: a set name shared by the members, or a list of item ids |
 | `svg_id` | the SVG element that draws the item (with `obstacles.svg.auto_mark_items`) |
 | `region` | the item's home on the [region map](avoidance.md#regions), when it is not the region under its anchor |

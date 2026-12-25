@@ -22,7 +22,9 @@ The loader must find the shared library at startup, here through `LD_LIBRARY_PAT
 ## C
 
 ```c
---8<-- "examples/tutorials/c/basics.c:place"
+--8<-- "examples/tutorials/c/basics.c:program"
+    return rc;
+}
 ```
 
 `la_place_json` returns `LA_OK` and the result JSON, or an error code and a JSON array of
@@ -30,7 +32,8 @@ the errors. Release every string it returns with `la_free`, exactly once.
 
 ## Go
 
-The `#cgo` lines point to the header and the library in this repository; `${SRCDIR}` is
+This program is one file, [`main.go`](gh:examples/tutorials/go/basics/main.go), shown in three
+parts. The `#cgo` lines point to the header and the library in this repository; `${SRCDIR}` is
 the Go file's directory.
 
 ```go
@@ -47,6 +50,7 @@ An omitted label has `placed: false`, a `reason` and no `box`:
 
 ```go
 --8<-- "examples/tutorials/go/basics/main.go:use"
+}
 ```
 
 Build and run (cgo needs a C compiler):

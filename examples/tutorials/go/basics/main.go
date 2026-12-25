@@ -3,9 +3,9 @@
 //
 //	cd examples/tutorials/go && go build -o la-basics ./basics
 //	LD_LIBRARY_PATH=../../../rust/target/release ./la-basics
-package main
 
 // --8<-- [start:cgo]
+package main
 
 /*
 #cgo CFLAGS: -I${SRCDIR}/../../../../rust/crates/la-capi/include
@@ -15,14 +15,14 @@ package main
 */
 import "C"
 
-// --8<-- [end:cgo]
-
 import (
 	"encoding/json"
 	"fmt"
 	"os"
 	"unsafe"
 )
+
+// --8<-- [end:cgo]
 
 // --8<-- [start:wrapper]
 

@@ -47,7 +47,8 @@ and chose.
 ## Label a matplotlib chart {#matplotlib}
 
 `label_points` from `label_anything_extras.matplotlib` labels points of a finished figure.
-Everything already drawn is an obstacle:
+Its labels avoid what is already drawn. The example reads `points.csv` from
+[`examples/tutorials/data`](gh:examples/tutorials/data):
 
 ```python
 --8<-- "examples/tutorials/python/helpers_matplotlib.py:matplotlib"
@@ -55,8 +56,11 @@ Everything already drawn is an obstacle:
 
 ![Output of the matplotlib helper](../assets/figures/matplotlib.png){ width="560" }
 
-Call it once the figure is final: its size, layout, axis limits and legends. A label that
-does not fit is omitted; it keeps its size unless you add a `shrink` step to the
+The `priority` decides which points get the 15 labels. A label may then cover points of lower
+priority; `avoid={"lower_items": "hard"}` keeps every point in view.
+
+Call the helper once the figure is final: its size, layout, axis limits and legends. A label
+that does not fit is omitted; it keeps its size unless you add a `shrink` step to the
 [degradation ladder](../reference/placement.md).
 
 ## Next
