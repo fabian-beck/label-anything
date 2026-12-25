@@ -1,5 +1,5 @@
 /**
- * Leaflet: a layer of labels for point and line data, re-solved after every move and warm-started
+ * Leaflet 1.x: a layer of labels for point and line data, re-solved after every move and warm-started
  * from the previous result, so labels keep their places while you pan and zoom. The map is
  * a window on a larger drawing: points a little beyond its edge are labeled too
  * (`overscan`), and a label at the edge is cut there instead of being pushed inside.
@@ -13,6 +13,7 @@
  * labelLayer(L, cities, {
  *   latLng: (d) => [d.lat, d.lon],
  *   text: (d) => d.name,
+ *   id: (d) => d.id,                              // for `setData`: which rows are the same
  *   priority: (d) => d.population,                // larger cities win
  *   mark: { shape: "icon", w: 25, h: 41 },        // the default marker pin
  * }).addTo(map);
@@ -52,9 +53,9 @@ export interface LeafletLike {
 }
 
 export interface LeafletLabelOptions<D> extends LabelOptions<D>, Omit<RenderOptions, "font"> {
-  /** Position of a datum (not needed for data that are lines). A datum without one is left out. */
   /** Label text, or a full label object. A point without a text gets no label, and those of others avoid its mark. */
   text: NonNullable<LabelOptions<D>["text"]>;
+  /** Position of a datum (not needed for data that are lines). A datum without one is left out. */
   latLng?: (d: D, i: number) => LatLngLike | null | undefined;
   /**
    * The line of a datum that is one (a street, a river): its label goes along the line,

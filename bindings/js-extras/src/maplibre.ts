@@ -3,7 +3,7 @@
  * their anchors while the map moves and are re-solved (warm-started) on `moveend`. The map
  * is a window on a larger drawing: points a little beyond its edge are labeled too
  * (`overscan`), and a label at the edge is cut there instead of being pushed inside.
- * The labels keep their places (`pin`): while the map is only panned, none moves; after
+ * The labels keep their places (`pin`): while a flat map is only panned, none moves; after
  * a zoom or a turn those beside their points stay there.
  * Rendered features of other layers can be obstacles (`avoidLayers`).
  *
@@ -12,6 +12,7 @@
  * const labels = labelMapLibre(map, stations, {
  *   lngLat: (d) => [d.lon, d.lat],
  *   text: (d) => d.name,
+ *   id: (d) => d.id,                              // for `setData`: which rows are the same
  *   priority: (d) => d.passengers,
  *   avoidLayers: ["roads", "rivers"],
  *   avoid: { label: { roads: 0.5, rivers: "hard" } },
@@ -66,9 +67,9 @@ export interface MapLibreLike {
 }
 
 export interface MapLibreLabelOptions<D> extends LabelOptions<D>, Omit<RenderOptions, "font"> {
-  /** Position of a datum (not needed for data that are lines). A datum without one is left out. */
   /** Label text, or a full label object. A point without a text gets no label, and those of others avoid its mark. */
   text: NonNullable<LabelOptions<D>["text"]>;
+  /** Position of a datum (not needed for data that are lines). A datum without one is left out. */
   lngLat?: (d: D, i: number) => LngLatLike | null | undefined;
   /**
    * The line of a datum that is one (a street, a river; the coordinates of a GeoJSON

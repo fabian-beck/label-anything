@@ -8,7 +8,7 @@ three options do it: `warm_start`, its `pin`, and `canvas.overscan`.
 
 ## Leaflet
 
-`labelLayer` from `@label-anything/extras/leaflet` is a Leaflet layer. After each move, it
+`labelLayer` from `@label-anything/extras/leaflet` is a layer for Leaflet 1.x. After each move, it
 collects the points in view and a little beyond, solves, and draws the labels in an SVG
 pane.
 
@@ -20,6 +20,10 @@ The icon mark is Leaflet's default pin, so labels avoid the whole pin. Pass all 
 are drawn: one without a text gets no label, and the labels of the others avoid it. The options
 `overscan` and `pin` work as described [below](#the-view-is-a-window); the type declarations
 ([`leaflet.ts`](gh:bindings/js-extras/src/leaflet.ts)) document every option.
+
+`setData` replaces the data. Give every datum an `id`, so that its label stays with it when rows
+come, go or change their order. Without one, the number of the row counts: names glide across
+the map to the rows that have their numbers now.
 
 The labels stay beside their points through a `flyTo` and a pinch. While Leaflet animates the
 step of a mouse wheel or a double click, a quarter of a second, they are hidden.
@@ -75,6 +79,9 @@ larger drawing:
   `pin: false` in the warm start: it takes the best place there is now, and stays where a
   move would gain too little.
 
+On a globe or a tilted map, points come closer to each other as you pan, so a pinned label can
+lose its place.
+
 A camera over the 40 cities of the [priority tutorial](priority.md) pans, zooms in twice,
 pans and zooms in again. The program runs in
 [`examples/tutorials/data`](gh:examples/tutorials/data).
@@ -114,7 +121,8 @@ map helpers do when you give them a priority.
 Streets and rivers are items with a `line` anchor ([line anchors](shapes.md#line-anchors)).
 Pass each street whole: in a window, its name goes on the longest piece in view. The
 Leaflet and MapLibre helpers take a street's coordinates as `line` and its drawn width in
-px as `strokeWidth`:
+px as `strokeWidth`. A datum without a line is a point. Put streets and places in one layer:
+two layers on a map do not know each other, and their labels overlap.
 
 ```js
 --8<-- "examples/tutorials/js/browser/leaflet.mjs:streets"
