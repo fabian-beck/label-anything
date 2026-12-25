@@ -844,6 +844,16 @@ describe("data that cannot be placed", () => {
     }
   });
 
+  it("names an option that is missing", () => {
+    const onError = vi.fn();
+    const options = { engine: fakeEngine(), measure: false as const, onError };
+    // @ts-expect-error `text` is missing
+    labelMapLibre(fakeMap(), towns, { ...options, lngLat: (d) => [d.lng, d.lat] });
+    expect(String(onError.mock.lastCall)).toContain("`text`");
+    labelMapLibre(fakeMap(), towns, { ...options, text: "name" });
+    expect(String(onError.mock.lastCall)).toContain("`lngLat`");
+  });
+
   it("reports what is wrong with all rows, and never fails in the map's events", () => {
     const onError = vi.fn();
     const bad: [string, Row[]][] = [

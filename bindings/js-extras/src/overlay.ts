@@ -115,7 +115,8 @@ function* placesOf<D, C>({ pointOf, lineOf, project }: MapRows<D, C>, rows: Iter
 
 /** The labeled rows of a map layer within `margin` px of a view of `size`. */
 export function mapItems<D, C>(source: MapRows<D, C>, [w, h]: readonly [number, number], margin: number | null): OverlayItem[] {
-  const { options } = source;
+  const { options, pointOf, lineOf } = source;
+  if (!pointOf && !lineOf) throw new Error("no place for the labels: set `latLng` (Leaflet), `lngLat` (MapLibre) or `line`");
   const out: OverlayItem[] = [];
   for (const [d, i, at] of placesOf(source, source.rows.entries())) {
     // (the other accessors are called for the rows in view only)

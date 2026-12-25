@@ -160,12 +160,13 @@ export function marksMargin(overscan: number | null): number | null {
   return overscan === null ? null : 3 * overscan;
 }
 
-/** The label of a datum (`null` when it has no text). */
+/** The label of a datum (`null` when it has no text). `fallback`: its text in a helper that needs no `text`. */
 export function labelOf<D>(options: LabelOptions<D>, d: D, i: number, fallback?: (d: D) => unknown): Label | null {
   let t: unknown;
   if (typeof options.text === "function") t = options.text(d, i);
   else if (typeof options.text === "string") t = (d as Record<string, unknown> | null)?.[options.text];
-  else t = fallback ? fallback(d) : undefined;
+  else if (fallback) t = fallback(d);
+  else throw new Error("no text for the labels: set `text`");
   if (t === null || t === undefined || t === "") return null;
   if (typeof t === "object") return t as Label;
   return { type: "text", text: String(t) };
