@@ -154,5 +154,6 @@ default, uses FFM on Java 22+ and JNI otherwise.
 * Relative file paths in JSON text (`obstacles.raster.source`, `obstacles.svg.path`,
   `font.file`) resolve against the process's working directory. The builder sends absolute
   paths.
-* A solve cannot be cancelled: interrupting its thread has no effect. The time budget
-  (`solver.time_budget_ms`) bounds it.
+* A solve cannot be cancelled: interrupting its thread has no effect. The
+  [time budget](placement.md#the-time-budget-is-a-budget-of-steps) bounds the search for
+  places, but not the preparation, such as measuring the texts of a large problem.

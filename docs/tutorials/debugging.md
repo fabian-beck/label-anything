@@ -86,6 +86,7 @@ that cannot be read is an error, as in a solve.
 | C | `output.debug_svg` in the problem | `la_render_svg(problem, result, &svg)` |
 
 Each kind of content is an SVG group that a viewer can hide, such as `heatmap-<class>`,
-`candidates` or `unplaced`. For the numbers behind a choice, set
+`candidates` or `unplaced`. The group `stats` contains the run time, so leave it out when a
+test compares two overlays. For the numbers behind a choice, set
 `"output": {"include": ["cost_breakdown"]}` for each label's cost per term, or
 `["candidates"]` for every candidate with its cost.
