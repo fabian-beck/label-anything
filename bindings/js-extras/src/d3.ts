@@ -92,7 +92,9 @@ export function labelSelection<D>(
   const engine: AnyEngine = resolveEngine(opts.engine);
   // an empty selection (a filter that leaves no row) still names its parents, in d3's `_parents`
   const parents = (selection as { _parents?: (Element | null)[] })._parents ?? [];
-  const svg = ownerSvg(nodes.length ? nodes : [opts.container, ...parents]);
+  const svgs = new Set((nodes.length ? nodes : [opts.container, ...parents]).map(ownerSvg).filter((s) => s !== null));
+  if (svgs.size > 1) throw new Error("labelSelection: the selection is in several <svg>s: call it once for each of them");
+  const [svg] = svgs;
   if (!svg) {
     if (nodes.length) throw new Error("labelSelection: the selection is not inside an <svg>");
     return engine.place({ canvas: { width: 1, height: 1 }, items: [] });
@@ -158,18 +160,13 @@ export function labelSelection<D>(
   });
 }
 
-function ownerSvg(nodes: readonly (Element | null | undefined)[]): SVGSVGElement | null {
-  for (const n of nodes) {
-    if (!n) continue;
-    let e: Element | null = n;
-    let top: SVGSVGElement | null = null;
-    while (e) {
-      if (e.namespaceURI === SVG_NS && e.localName === "svg") top = e as SVGSVGElement;
-      e = e.parentElement;
-    }
-    if (top) return top;
+/** The outermost `<svg>` that holds `node`. */
+function ownerSvg(node: Element | null | undefined): SVGSVGElement | null {
+  let top: SVGSVGElement | null = null;
+  for (let e = node; e; e = e.parentElement) {
+    if (e.namespaceURI === SVG_NS && e.localName === "svg") top = e as SVGSVGElement;
   }
-  return null;
+  return top;
 }
 
 /** The helper's own layer of `svg`, last in it when it is drawn into: above marks added since the last call. */

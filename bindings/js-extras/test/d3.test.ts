@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { select, selectAll } from "d3-selection";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { labelSelection } from "../src/d3.js";
+import { labelSelection, type SelectionLike } from "../src/d3.js";
 import { cliEngine, fakeEngine, overlaps } from "./engines.js";
 
 const cities = [
@@ -111,6 +111,18 @@ describe("labelSelection", () => {
     // nothing tells which <svg> it is about
     expect(labelSelection(selectAll([]), "name").placements).toEqual([]);
     expect(() => labelSelection(select(document.body), () => "A")).toThrow("not inside an <svg>");
+  });
+
+  it("asks for one call per <svg>", () => {
+    document.body.innerHTML = `<svg><circle r="4"/></svg><svg><circle r="4"/></svg>`;
+    const label = (dots: SelectionLike<string>) => labelSelection(dots, (d) => d, { engine: fakeEngine() });
+    const charts = selectAll<SVGSVGElement, unknown>("svg");
+    expect(() => label(selectAll("circle").data(["Rome", "Oslo"]))).toThrow("the selection is in several <svg>s: call it once for each");
+    expect(() => label(charts.selectAll("circle").data<string>([]))).toThrow("several <svg>s");
+    charts.each(function () {
+      label(select(this).selectAll("circle").data(["Rome"]));
+    });
+    expect(charts.selectAll("text").size()).toBe(2);
   });
 
   it("maps a viewBox to viewport pixels and draws labels back in user units", () => {

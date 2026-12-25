@@ -142,7 +142,7 @@ fonts and styles are read from there.
 
 Call it again after each redraw, also when no element is left. The new labels replace the old
 ones, above everything else in the `<svg>`; to draw them elsewhere, pass a group of your own
-as `container`.
+as `container`. Small multiples, each in an `<svg>` of its own, need a call for each.
 
 With `along: true`, selected elements that draw a line, such as the `<line>`s of a graph's
 links, are labeled along it ([node-link diagrams](../tutorials/node-link.md)).
