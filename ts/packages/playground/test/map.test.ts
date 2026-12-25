@@ -59,17 +59,40 @@ describe("world map", () => {
     expect(largest).toBeLessThan(0.06 * globe![0]!);
   });
 
-  it("draws no mark for a country named beside it: the country is the mark", async () => {
+  it("draws a dot at a country too small to see, and none at another one named beside it", async () => {
     vi.stubGlobal("fetch", async () => new Response(WORLD));
     const scene = new MapScene();
     await scene.load({ asset: (p) => p, invalidate: () => undefined, moved: () => undefined, toast: () => undefined });
     scene.resize(1000, 600);
-    const placements = [{ id: "DEU", placed: true, model: "adjacent", anchor: [500, 200], box: { x: 504, y: 190, w: 50, h: 15 } }];
+    // (Barbados is a pixel wide, Germany 25: both named beside their middle)
+    scene.setParam("named", 240);
+    const at = (id: string) => {
+      const a = scene.items().find((i) => i.id === id)!.anchor as { x?: number; y?: number; polygon?: P[] };
+      if (!a.polygon) return [a.x!, a.y!] as P;
+      const [xs, ys] = [a.polygon.map((p) => p[0]), a.polygon.map((p) => p[1])];
+      return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2] as P;
+    };
+    const placements = ["DEU", "BRB"].map((id) => ({ id, placed: true, model: "adjacent", anchor: at(id), box: { x: at(id)[0] + 4, y: at(id)[1] - 8, w: 50, h: 15 } }));
     scene.onResult({ placements } as never, scene.snapshot());
-    const drawn: string[] = [];
-    const ctx = new Proxy({}, { get: (_, key) => () => void drawn.push(String(key)), set: () => true });
-    scene.draw(ctx as CanvasRenderingContext2D, "marks", { hover: null, selected: null, placed: new Set(["DEU"]) });
-    expect(drawn.filter((k) => ["arc", "fill", "stroke", "fillRect"].includes(k))).toEqual([]);
+    const dots: number[][] = [];
+    const ctx = new Proxy({}, { get: (_, key) => (...a: number[]) => void (key === "arc" && dots.push(a.slice(0, 2))), set: () => true });
+    scene.draw(ctx as CanvasRenderingContext2D, "marks", { hover: null, selected: null, placed: new Set(["DEU", "BRB"]) });
+    expect(dots).toEqual([[expect.closeTo(at("BRB")[0], 6), expect.closeTo(at("BRB")[1], 6)]]);
+  });
+
+  it("passes every country in view as a region, and every item the name of its own", async () => {
+    vi.stubGlobal("fetch", async () => new Response(WORLD));
+    const scene = new MapScene();
+    await scene.load({ asset: (p) => p, invalidate: () => undefined, moved: () => undefined, toast: () => undefined });
+    scene.resize(1000, 600);
+    const regions = scene.obstacles().vector.map((l) => l.region);
+    expect(regions.length).toBeGreaterThan(200);
+    // (Lesotho lies within South Africa: it is painted later)
+    expect(regions.indexOf("LSO")).toBeGreaterThan(regions.indexOf("ZAF"));
+    for (const i of scene.items() as { id: string; region?: string }[]) {
+      expect(i.region).toBe(i.id);
+      expect(regions).toContain(i.id);
+    }
   });
 
   it("names the most important countries and those with room first, the others from a zoom level on", async () => {

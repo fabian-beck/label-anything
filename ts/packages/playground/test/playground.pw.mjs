@@ -154,8 +154,9 @@ test("the world map is a window on the map: labels are cut at its border, none m
   };
 
   expect((await canvas()).overscan).toBeGreaterThan(0);
-  // the controls on the map are no obstacles: labels would dodge them as the map moves
-  expect(await page.evaluate(() => globalThis.playground.problem.obstacles)).toBeUndefined();
+  // the controls on the map are no obstacles: labels would dodge them as the map moves (the
+  // countries are the regions of the map, and layers of regions have no class)
+  expect(await page.evaluate(() => globalThis.playground.problem.obstacles.vector.filter((l) => l.class !== undefined))).toEqual([]);
   // zoomed in, the labels that sit at their items are pinned too: of those that are still
   // there, nearly all have their box exactly where the host moved it (one gives way where two
   // of them meet), and no settle solve follows

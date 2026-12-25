@@ -219,10 +219,10 @@ export function drawHighlight(ctx: CanvasRenderingContext2D, p: Placement | unde
   ctx.restore();
 }
 
-/** Vector obstacles of the problem, outlined by class. */
+/** Vector obstacles of the problem, outlined by class (a layer without one is of regions, no obstacle). */
 export function drawObstacles(ctx: CanvasRenderingContext2D, obstacles: { vector?: unknown[] } | undefined): void {
-  const layers = (obstacles?.vector ?? []) as {
-    class: string;
+  const layers = ((obstacles?.vector ?? []) as {
+    class?: string;
     points?: number[][];
     r?: number;
     circles?: number[][];
@@ -230,7 +230,7 @@ export function drawObstacles(ctx: CanvasRenderingContext2D, obstacles: { vector
     polygons?: number[][][];
     polylines?: number[][][];
     width?: number;
-  }[];
+  }[]).filter((layer) => layer.class !== undefined);
   ctx.save();
   ctx.globalAlpha = 0.85;
   layers.forEach((layer, i) => {
