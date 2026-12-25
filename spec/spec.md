@@ -219,6 +219,8 @@ are tested on their grid: a rectangle "touches" a raster class iff its covered a
   only, see §6.5 and §6.5a).
 * `labels`, `leaders`: placed labels and leaders (dynamic, exact).
 * `canvas_edge`: outside of the label area (§2.3).
+* `points`: unlabeled points: the marks of items with a blank label (§5.1), and what vector
+  layers and SVG rules put into this class.
 * `ink`, `text`: produced by SVG/raster backgrounds (and usable in vector layers).
 * any other string: user classes.
 

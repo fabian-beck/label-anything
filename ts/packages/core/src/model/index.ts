@@ -162,7 +162,7 @@ const BLANK = /^\p{White_Space}*$/u;
  * Whether the label of the problem `label` has nothing to draw (spec §5.1): blank texts only
  * (empty or white space), none of a size given by the host.
  */
-export function isBlankLabel(label: unknown): boolean {
+function isBlankLabel(label: unknown): boolean {
   const blank = (t: unknown): boolean => {
     const text = get(t, "text");
     const sized = typeof get(t, "width") === "number" && typeof get(t, "height") === "number";

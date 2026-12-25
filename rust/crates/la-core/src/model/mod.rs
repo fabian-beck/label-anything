@@ -190,7 +190,7 @@ impl LabelSpec {
 
 /// Whether the label of the problem `label` has nothing to draw (spec §5.1): blank texts
 /// only (empty or white space), none of a size given by the host.
-pub(crate) fn is_blank_label(label: &Value) -> bool {
+fn is_blank_label(label: &Value) -> bool {
     let blank = |t: &Value| {
         t["type"] == "text"
             && !(t["width"].is_number() && t["height"].is_number())

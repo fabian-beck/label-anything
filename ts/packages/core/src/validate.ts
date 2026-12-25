@@ -24,7 +24,6 @@ import { compareCodePoints } from "./expr/index.js";
 import { attrNamesOf, checkExpr } from "./expr-check.js";
 import { PRESETS, PROBLEM_SCHEMA } from "./generated/spec-data.js";
 import { type JsonObject, asU64, errorMessage, fmtF64, get, isObject } from "./json.js";
-import { isBlankLabel } from "./model/index.js";
 
 /** One validation error or warning. */
 export class Issue {
@@ -47,7 +46,7 @@ export interface Report {
 }
 
 /** Reserved obstacle classes. */
-export const RESERVED_CLASSES: readonly string[] = ["items", "labels", "leaders", "canvas_edge", "ink", "text"];
+export const RESERVED_CLASSES: readonly string[] = ["items", "labels", "leaders", "canvas_edge", "points", "ink", "text"];
 
 const hasOwnProperty = Object.prototype.hasOwnProperty;
 
@@ -1007,9 +1006,6 @@ function knownClasses(root: JsonObject): Set<string> {
       }
     }
   }
-  // the marks of the items without a label (spec §5.1)
-  const items = get(root, "items");
-  if (Array.isArray(items) && items.some((it) => isBlankLabel(get(it, "label")))) k.add("points");
   k.delete("ignore");
   return k;
 }

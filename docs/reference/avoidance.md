@@ -29,6 +29,7 @@ leader."
 | `items` | the marks of all items, in their true shapes; area and line anchors add only their dot |
 | `labels`, `leaders` | the labels and leaders placed so far |
 | `canvas_edge` | everything outside the label area: the canvas or `canvas.region`, minus `canvas.padding` |
+| `points` | the marks of items with a [blank label](problem.md#text), and the unlabeled points you give |
 | `ink`, `text` | what SVG and raster backgrounds draw; `text` is SVG text |
 | any other name | your own classes, from vector layers, SVG class rules, raster sources and class maps |
 
