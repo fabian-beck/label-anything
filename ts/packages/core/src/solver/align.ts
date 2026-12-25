@@ -174,6 +174,8 @@ function betterPlace(s: Solve, i: number, near: readonly Ray[], dirs: readonly P
   const least = len.minDistance;
   const most = minf(maxf(len.maxDistance, ray.len), len.leaderMax);
   let limit = was.cost + s.dynamicCost(i, id) + disorder(ray, near, em) - 1e-6;
+  // what every place tried here costs besides its leader: its position and its variant
+  const fixed = maxf(w.position + w.shape * v.penalty, 0) - 1e-9;
   let best: Cand | null = null;
   const p = item.shape.reference();
   const style = model.leaders.style;
@@ -193,10 +195,10 @@ function betterPlace(s: Solve, i: number, near: readonly Ray[], dirs: readonly P
       if (!(run > 0 && run >= least && run >= len.leaderMin && run <= most + 1e-9)) continue;
       const px = from.x + u.x * run;
       const py = from.y + u.y * run;
-      // the least the leader costs, whatever is around, without the disorder and with it
+      // the least the label costs there, whatever is around, without the disorder and with it
       const length = len2d(start.x - px, start.y - py);
       const lead = w.leader + (w.leaderLength * length) / em;
-      if (lead >= limit) continue;
+      if (lead >= limit || lead + fixed >= limit) continue;
       attachLabel(px, py, u, hw, hh, model.leaders.port, BOX);
       const x0 = BOX[0]!;
       const y0 = BOX[1]!;
@@ -206,7 +208,7 @@ function betterPlace(s: Solve, i: number, near: readonly Ray[], dirs: readonly P
       if (!(x0 >= area.x0 - EPS && x1 <= area.x1 + EPS && y0 >= area.y0 - EPS && y1 <= area.y1 + EPS)) continue;
       setRay(ray, start, px, py, length, x0, x1);
       const extra = disorder(ray, near, em);
-      if (lead + extra >= limit) continue;
+      if (lead + extra >= limit || lead + fixed + extra >= limit) continue;
       const box = new Rect(x0, y0, x1, y1);
       if (s.state.boxTaken(i, box, s.cands, s.obs.dynamic)) continue;
       const c = new Cand(i, was.variant, was.level, Kind.Distant, SIDE_DISTANT, 8, box);

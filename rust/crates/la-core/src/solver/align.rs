@@ -193,6 +193,8 @@ fn better_place<'a>(
     let least = len.min_distance;
     let most = minf(maxf(len.max_distance, ray.len), len.leader_max);
     let mut limit = old + disorder(&ray) - 1e-6;
+    // what every place tried here costs besides its leader: its position and its variant
+    let fixed = maxf(w.position + w.shape * v.penalty, 0.0) - 1e-9;
     let mut best = None;
     let p = item.shape.reference();
     for &u in dirs {
@@ -211,14 +213,15 @@ fn better_place<'a>(
                 continue;
             }
             let (rect, port) = attach_label(from + u * run, u, hw, hh, model.leaders.port);
-            // the least the leader costs, whatever is around, without the disorder and with it
+            // the least the label costs there, whatever is around, without the disorder and
+            // with it
             let length = start.dist(port);
             let lead = w.leader + w.leader_length * length / em;
-            if lead >= limit || !area.contains_rect(&rect) {
+            if lead >= limit || lead + fixed >= limit || !area.contains_rect(&rect) {
                 continue;
             }
             let extra = disorder(&Ray::new(start, port, length, &rect));
-            if lead + extra >= limit {
+            if lead + extra >= limit || lead + fixed + extra >= limit {
                 continue;
             }
             if s.state.box_taken(i, &rect, &s.cands, &s.obs.dynamic) {
