@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
+import type { Geometry, GeometryCollection, Position } from "geojson";
 import L from "leaflet";
 import { place as corePlace, type LabelProblem, type LabelResult } from "@label-anything/core";
-import { describe, expect, it, vi } from "vitest";
-import { labelLayer } from "../src/leaflet.js";
-import { labelMapLibre, type MapLibreLike } from "../src/maplibre.js";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
+import { labelLayer, type LabelLayer } from "../src/leaflet.js";
+import { labelMapLibre, type MapLibreLabelOptions, type MapLibreLike } from "../src/maplibre.js";
 import { cliEngine, fakeEngine, overlaps } from "./engines.js";
 import type { Engine } from "../src/engine.js";
 
@@ -21,6 +22,12 @@ function leafletMap() {
   map.getSize = () => L.point(400, 300);
   map.setView([49.6, 11.0], 8, { animate: false });
   return map;
+}
+
+/** Where the text of a label starts: it is moved by the group around it. */
+function textStart(text: Element | null) {
+  const [, dx, dy] = /translate\((\S+) (\S+)\)/.exec(text!.closest("g[data-id]")!.getAttribute("transform") ?? "") ?? [, 0, 0];
+  return { x: Number(text!.getAttribute("x")) + Number(dx), y: Number(text!.getAttribute("y")) + Number(dy) };
 }
 
 describe("Leaflet labelLayer", () => {
@@ -86,6 +93,23 @@ describe("Leaflet labelLayer", () => {
       expect(engine.last.problem.warm_start?.placements.length).toBe(3);
       expect(engine.last.problem.warm_start?.pin).toBeUndefined();
     }
+  });
+
+  it("gives a row that becomes more important its label also when the map is at rest", () => {
+    const engine = { place: vi.fn(corePlace) };
+    const crowd = Array.from({ length: 20 }, (_, i) => ({ id: `s${i}`, name: `Stop ${i}`, lat: 49.8 - 0.057 * (i >> 2), lng: 10.6 + 0.137 * (i % 4), pax: 20 - i }));
+    const layer = labelLayer(L, crowd, { engine, latLng: (d) => [d.lat, d.lng], text: "name", id: (d) => d.id, priority: (d) => d.pax, measure: false, leaders: false, transition: 0 }).addTo(leafletMap());
+    const labeled = () => layer.result!.placements.filter((p) => p.placed).map((p) => p.id);
+    const without = crowd.filter((d) => !labeled().includes(d.id));
+    expect(without.length).toBeGreaterThan(10);
+    for (const picked of without) {
+      layer.setData(crowd.map((d) => (d === picked ? { ...d, pax: 100 } : d)));
+      expect(labeled()).toContain(picked.id);
+    }
+    // rows that come move no label
+    layer.setData([...crowd, { id: "new", name: "New", lat: 49, lng: 10, pax: 200 }]);
+    layer.setData([...crowd, { id: "new", name: "New", lat: 49, lng: 10, pax: 200 }, { id: "newer", name: "Newer", lat: 49, lng: 11, pax: 300 }]);
+    expect((engine.place.mock.lastCall![0] as LabelProblem).warm_start?.pin).toBe(true);
   });
 
   it("passes the points near the map: labeled in the overscan, marks only beyond it", () => {
@@ -166,6 +190,54 @@ describe("Leaflet labelLayer", () => {
     expect(c.x + c.w).toBeLessThanOrEqual(400);
   });
 
+  it("is a layer for Leaflet and its types: in groups and in the control", () => {
+    const map = leafletMap();
+    const labels = labelLayer(L, towns, { engine: fakeEngine(), latLng: (d): L.LatLngExpression => [d.lat, d.lng], text: "name", measure: false });
+    const group = L.layerGroup([labels]).addTo(map);
+    expect(map.hasLayer(labels)).toBe(true);
+    L.control.layers({}, { Names: labels }).addTo(map);
+    expect(document.querySelector(".leaflet-control-layers-overlays")!.textContent).toContain("Names");
+    group.removeLayer(labels);
+    map.addLayer(labels);
+    expect(labels.result!.placements.length).toBe(3);
+    // with the type of the data alone, it is what this module declares
+    expectTypeOf(labelLayer<(typeof towns)[number]>).returns.toEqualTypeOf<LabelLayer<(typeof towns)[number]>>();
+  });
+
+  it("keeps the labels beside their points in a flight or a pinch, and hides them while Leaflet animates a zoom", () => {
+    const map = leafletMap();
+    labelLayer(L, towns, { engine: fakeEngine(), latLng: (d) => [d.lat, d.lng], text: (d) => d.name, id: (d) => d.id, measure: false }).addTo(map);
+    const svg = map.getPane("labelAnything")!.querySelector("svg")!;
+    const beside = () => {
+      const [text, point] = [textStart(svg.querySelector('g[data-id="n"] text')), map.latLngToContainerPoint([49.45, 11.08])];
+      return [text.x - point.x, text.y - point.y].map((v) => Math.round(v * 100) / 100);
+    };
+    const before = beside();
+    map.fire("zoomstart");
+    for (const zoom of [8.2, 8.6, 9.1]) {
+      // what Leaflet runs in every frame of `flyTo` and of a pinch
+      (map as unknown as { _move(center: L.LatLngExpression, zoom: number): void })._move([49.5, 11.2], zoom);
+      expect(svg.style.display).toBe("");
+      expect(beside()).toEqual(before);
+    }
+    // (a CSS transition of the map's own layers)
+    map.fire("zoomanim");
+    expect(svg.style.display).toBe("none");
+    map.fire("moveend");
+    expect(svg.style.display).toBe("");
+  });
+
+  it("draws the fading label of a point far outside where the point is, not over the new view", () => {
+    const map = leafletMap();
+    labelLayer(L, towns, { engine: fakeEngine(), latLng: (d) => [d.lat, d.lng], text: (d) => d.name, id: (d) => d.id, measure: false }).addTo(map);
+    map.setView([49.6, 11.0], 11, { animate: false });
+    const text = map.getPane("labelAnything")!.querySelector('g[data-id="ba"] text')!;
+    const point = map.latLngToContainerPoint([49.89, 10.89]);
+    expect(point.y).toBeLessThan(-300);
+    expect(textStart(text).x - point.x).toBeCloseTo(6, 1);
+    expect(Math.abs(textStart(text).y - point.y)).toBeLessThan(10);
+  });
+
   it("keeps labels on their anchors when they are drawn while the map is dragged", async () => {
     const map = leafletMap();
     const base = fakeEngine();
@@ -183,7 +255,7 @@ describe("Leaflet labelLayer", () => {
     // where Bamberg's label is on the screen, relative to its anchor
     const offset = () => {
       const text = svg.querySelector('g[data-id="ba"] text')!;
-      const x = L.DomUtil.getPosition(mapPane).x + L.DomUtil.getPosition(svg as never).x + Number(text.getAttribute("x"));
+      const x = L.DomUtil.getPosition(mapPane).x + L.DomUtil.getPosition(svg as never).x + textStart(text).x;
       return x - map.latLngToContainerPoint([49.89, 10.89]).x;
     };
     // a drag moves the map pane, and the overlay with it; the result arrives meanwhile
@@ -226,7 +298,7 @@ describe("label transitions", () => {
       };
       const labels = labelMapLibre(map, towns, { engine, lngLat: (d) => [d.lng, d.lat], text: "name", id: (d) => d.id, measure: false });
       const svg = map.getCanvasContainer().querySelector("svg")!;
-      const y = () => Number(svg.querySelector('g[data-id="ba"] text')!.getAttribute("y"));
+      const y = () => textStart(svg.querySelector('g[data-id="ba"] text')).y;
       const y0 = y(); // the first solve is drawn at once
       second = true;
       labels.update();
@@ -277,7 +349,7 @@ describe("label transitions", () => {
     let y0 = 0;
     const now = () => {
       const n = svg.querySelector('g[data-id="n"]');
-      return { moved: Number(svg.querySelector('g[data-id="ba"] text')!.getAttribute("y")) - y0, opacity: n ? Number(n.getAttribute("opacity") ?? 1) : 0 };
+      return { moved: textStart(svg.querySelector('g[data-id="ba"] text')).y - y0, opacity: n ? Number(n.getAttribute("opacity") ?? 1) : 0 };
     };
     const start = async () => {
       await vi.advanceTimersByTimeAsync(lag + 20);
@@ -401,32 +473,133 @@ describe("label transitions", () => {
   });
 });
 
-/** A fake map: Web Mercator-free linear projection with a movable offset. */
-function fakeMap() {
+type Feature = { layer: { id: string; paint?: object }; geometry: Exclude<Geometry, GeometryCollection> };
+const road: Feature = { layer: { id: "roads", paint: { "line-width": 2 } }, geometry: { type: "LineString", coordinates: [[10, 49.7], [12, 49.7]] } };
+
+/** A fake map: Web Mercator-free linear projection with a movable offset; `features` are rendered. */
+function fakeMap(features: Feature[] = [road]) {
   const listeners = new Map<string, Set<() => void>>();
   const container = document.createElement("div");
-  const state = { dx: 0, dy: 0, scale: 100, zoom: 7 };
+  const state = { dx: 0, dy: 0, scale: 100, zoom: 7, features };
   const map: MapLibreLike & { fire(e: string): void; state: typeof state } = {
     state,
     project: (ll) => {
       const [lng, lat] = Array.isArray(ll) ? ll : [(ll as { lng: number }).lng, (ll as { lat: number }).lat];
+      if (!Number.isFinite(lng) || !(Math.abs(lat) <= 90)) throw new Error(`Invalid LngLat object: (${lng}, ${lat})`);
       return { x: (lng - 10.5) * state.scale + 200 + state.dx, y: (50 - lat) * state.scale + state.dy };
     },
     getCanvasContainer: () => container,
     getCanvas: () => ({ clientWidth: 400, clientHeight: 300 }),
     getZoom: () => state.zoom,
+    getCenter: () => ({ lng: 10.5 - state.dx / state.scale, lat: 50 - (150 - state.dy) / state.scale }),
     on: (e, f) => listeners.set(e, (listeners.get(e) ?? new Set()).add(f)),
     off: (e, f) => listeners.get(e)?.delete(f),
     fire: (e) => listeners.get(e)?.forEach((f) => f()),
-    queryRenderedFeatures: (_g, o) =>
-      o?.layers?.includes("roads")
-        ? [{ layer: { id: "roads" }, geometry: { type: "LineString", coordinates: [[10, 49.7], [12, 49.7]] } }]
-        : [],
+    queryRenderedFeatures: (box = [[0, 0], [400, 300]], o) => {
+      const [[x0, y0], [x1, y1]] = box as [number, number][];
+      return state.features.filter((f) => {
+        const flat = (f.geometry.coordinates as Position[][]).flat(3), at = (k: number) => flat.filter((_, i) => i % 2 === k);
+        const a = map.project([Math.min(...at(0)), Math.max(...at(1))]), b = map.project([Math.max(...at(0)), Math.min(...at(1))]);
+        return o?.layers?.includes(f.layer.id) && a.x <= x1 && b.x >= x0 && a.y <= y1 && b.y >= y0;
+      });
+    },
   };
   return map;
 }
 
+type Point = { x: number; y: number };
+type LngLat = { lng: number; lat: number };
+type LngLatLike = LngLat | { lon: number; lat: number } | [number, number];
+type PointLike = Point | [number, number];
+type Listener = (event: object) => void;
+
+/**
+ * What `maplibre-gl` 5 and 6 and `mapbox-gl` 3 declare of their maps, where they agree. (The
+ * packages are too large to be installed for this.)
+ */
+interface DeclaredMap {
+  project(lnglat: LngLatLike): Point;
+  unproject(point: PointLike): LngLat;
+  getCenter(): LngLat;
+  getZoom(): number;
+  getBearing(): number;
+  getPitch(): number;
+  getRenderWorldCopies(): boolean;
+  getCanvas(): HTMLCanvasElement;
+  getCanvasContainer(): HTMLElement;
+}
+interface MapLibreMap extends DeclaredMap {
+  getProjection(): { type?: string | [string, string, string] | unknown[] };
+  queryRenderedFeatures(
+    geometryOrOptions?: PointLike | [PointLike, PointLike] | { layers?: string[] | Set<string> },
+    options?: { layers?: string[] | Set<string> },
+  ): { geometry: Geometry; layer: { id: string; type: "line"; paint?: { "line-width"?: number | unknown[] } } | { id: string; type: "symbol" } }[];
+  on<T extends "move" | "idle">(type: T, layer: string, listener: Listener): { unsubscribe(): void };
+  on<T extends "move" | "idle">(type: T, listener: Listener): { unsubscribe(): void };
+  off<T extends "move" | "idle">(type: T, layer: string, listener: Listener): this;
+  off<T extends "move" | "idle">(type: T, listener: Listener): this;
+}
+interface MapboxMap extends DeclaredMap {
+  getProjection(): { name: "mercator" | "globe"; center?: [number, number] };
+  queryRenderedFeatures(geometry: PointLike | [PointLike, PointLike], options?: { layers?: string[]; target?: never }): { geometry: Geometry; layer?: { id: string; type: "slot" } }[];
+  queryRenderedFeatures(options?: { layers?: string[]; target?: never }): { geometry: Geometry; layer?: { id: string; type: "slot" } }[];
+  on<T extends "move" | (string & {})>(type: T, listener: Listener): this;
+  on<T extends "move" | (string & {})>(type: T, targets: string | string[], listener: Listener): this;
+  off<T extends "move" | (string & {})>(type: T, listener: Listener): this;
+  off<T extends "move" | (string & {})>(type: T, targets: string | string[], listener: Listener): this;
+}
+
 describe("MapLibre labels", () => {
+  it("takes the maps of MapLibre GL 5 and 6 and of Mapbox GL 3", () => {
+    expectTypeOf<MapLibreMap>().toExtend<MapLibreLike>();
+    expectTypeOf<MapboxMap>().toExtend<MapLibreLike>();
+    // positions of the map's own type, and those of GeoJSON
+    expectTypeOf<LngLatLike>().toExtend<ReturnType<NonNullable<MapLibreLabelOptions<object>["lngLat"]>>>();
+    expectTypeOf<Position>().toExtend<ReturnType<NonNullable<MapLibreLabelOptions<object>["lngLat"]>>>();
+  });
+
+  it("styles its drawing in a way that a strict Content Security Policy allows, and keeps the halo's contrast in forced colours", () => {
+    const attribute = vi.spyOn(Element.prototype, "setAttribute");
+    const css = vi.spyOn(CSSStyleDeclaration.prototype, "cssText", "set");
+    const map = fakeMap();
+    const labels = labelMapLibre(map, towns, { engine: fakeEngine(), lngLat: (d) => [d.lng, d.lat], text: "name", measure: false });
+    // (`style-src` without 'unsafe-inline' forbids the attribute, not the property)
+    expect(attribute.mock.calls.filter(([name]) => name === "style")).toEqual([]);
+    expect(map.getCanvasContainer().querySelector("svg")!.style.position).toBe("absolute");
+    // (jsdom does not know this property)
+    expect(css.mock.calls.join()).toContain("forced-color-adjust:none");
+    attribute.mockRestore();
+    css.mockRestore();
+    labels.remove();
+  });
+
+  it("moves the fading label of a row that has left the data along with the map", () => {
+    const map = fakeMap();
+    const labels = labelMapLibre(map, towns, { engine: fakeEngine(), lngLat: (d) => [d.lng, d.lat], text: (d) => d.name, id: (d) => d.id, measure: false });
+    const start = (id: string) => textStart(map.getCanvasContainer().querySelector(`text[data-id="${id}"]`));
+    const { x, y } = start("n");
+    labels.setData(towns.slice(0, 1));
+    labels.setData([...towns.slice(0, 1), towns[3]!]);
+    map.state.dx = -60;
+    map.state.dy = 20;
+    map.fire("move");
+    expect(start("n")).toEqual({ x: x - 60, y: y + 20 });
+    labels.remove();
+  });
+
+  it("changes the labels at once for a user who prefers reduced motion, unless the app asks for a transition", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(prefers-reduced-motion: reduce)" }));
+    for (const [transition, left] of [[undefined, 2], [300, 3]] as const) {
+      const map = fakeMap();
+      const labels = labelMapLibre(map, towns, { engine: fakeEngine(), lngLat: (d) => [d.lng, d.lat], text: "name", id: (d) => d.id, measure: false, transition });
+      labels.setData(towns.slice(0, 2));
+      // (a label that has left the data fades out with a transition)
+      expect(map.getCanvasContainer().querySelectorAll("text").length).toBe(left);
+      labels.remove();
+    }
+    vi.unstubAllGlobals();
+  });
+
   it("follows anchors while moving and re-solves on moveend", () => {
     const map = fakeMap();
     const engine = fakeEngine();
@@ -446,15 +619,15 @@ describe("MapLibre labels", () => {
     expect(roads.map((v) => [v.class, v.width])).toEqual([["roads", 2]]);
     expect(roads[0]!.polylines![0]!.flat().map((v) => Math.round(v * 1e6) / 1e6)).toEqual([150, 30, 350, 30]);
     const svg = map.getCanvasContainer().querySelector("svg")!;
-    const x0 = Number(svg.querySelector("text")!.getAttribute("x"));
+    const x0 = textStart(svg.querySelector("text")).x;
     map.state.dx = 15;
     map.fire("move");
     expect(engine.calls.length).toBe(1); // following does not solve
-    expect(Number(svg.querySelector("text")!.getAttribute("x"))).toBeCloseTo(x0 + 15, 6);
+    expect(textStart(svg.querySelector("text")).x).toBeCloseTo(x0 + 15, 6);
     // a label follows its anchor out of the view instead of going back to where it was solved
     map.state.dx = -400;
     map.fire("move");
-    expect(Number(svg.querySelector("text")!.getAttribute("x"))).toBeCloseTo(x0 - 400, 6);
+    expect(textStart(svg.querySelector("text")).x).toBeCloseTo(x0 - 400, 6);
     map.state.dx = 15;
     map.fire("moveend");
     expect(engine.calls.length).toBe(2);
@@ -486,6 +659,221 @@ describe("MapLibre labels", () => {
     labelMapLibre(map, data, { ...common, overscan: false }).remove();
     expect(engine.last.problem.canvas).toEqual({ width: 400, height: 300 });
     expect(engine.last.problem.items.map((i) => i.id)).toEqual(["ba", "n", "er"]);
+  });
+});
+
+describe("avoided layers of MapLibre", () => {
+  const box = (x0: number, y0: number, x1: number, y1: number): Position[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]];
+  type Station = { name: string; at: [number, number] };
+  /** Labels these stations, without leaders: the labels, and where they are. */
+  function labeled(map: ReturnType<typeof fakeMap>, stations: Station[], options: Partial<MapLibreLabelOptions<Station>>) {
+    const place = vi.fn(corePlace);
+    const labels = labelMapLibre(map, stations, { engine: { place }, lngLat: (d) => d.at, text: "name", id: (d) => d.name, leaders: false, measure: false, transition: 0, ...options });
+    const boxes = () => Object.fromEntries(labels.result!.placements.filter((p) => p.placed).map((p) => [p.id, p.box!]));
+    return { labels, place, boxes };
+  }
+
+  it("labels a station on an island: the holes of a polygon are free", () => {
+    const lake = [box(9, 47.5, 12, 49.5), box(10, 48.2, 11, 48.8)];
+    for (const geometry of [{ type: "Polygon", coordinates: lake }, { type: "MultiPolygon", coordinates: [lake] }] satisfies Geometry[]) {
+      const map = fakeMap([{ layer: { id: "water" }, geometry }]);
+      const { boxes } = labeled(map, [{ name: "Isle", at: [10.4, 48.5] }, { name: "Buoy", at: [9.5, 48] }], { avoidLayers: ["water"], avoid: { label: { water: "hard" } } });
+      expect(Object.keys(boxes())).toEqual(["Isle"]);
+    }
+  });
+
+  it("knows the features beyond the edge, where labels are placed as well", () => {
+    const map = fakeMap([{ layer: { id: "water" }, geometry: { type: "Polygon", coordinates: [box(12.6, 48, 14, 49)] } }]);
+    const pier: Station = { name: "Pier", at: [12.9, 48.5] }; // 40 px beyond the right edge
+    const { boxes } = labeled(map, [pier], { avoidLayers: ["water"], avoid: { label: { water: "hard" } } });
+    expect(boxes()).toEqual({});
+  });
+
+  it("takes features as large as they are drawn", () => {
+    // each north of a station, where its label stands: 14 px high, 4 px from the point
+    const station: Station = { name: "Mole", at: [10.5, 49] };
+    const line: Geometry = { type: "LineString", coordinates: [[9, 49.26], [12, 49.26]] };
+    const point: Geometry = { type: "Point", coordinates: [10.5, 49.32] };
+    const north = (geometry: Feature["geometry"], paint: object, options = {}) => {
+      const { boxes } = labeled(fakeMap([{ layer: { id: "avoid", paint }, geometry }]), [station], { avoidLayers: ["avoid"], avoid: { label: { avoid: "hard" } }, ...options });
+      return boxes()["Mole"]!.y < 90;
+    };
+    expect(north(line, { "line-width": 1 })).toBe(true);
+    expect(north(line, { "line-width": 20 })).toBe(false);
+    expect(north(line, { "line-width": 3, "line-gap-width": 14 })).toBe(false);
+    expect(north(line, { "line-width": 20 }, { lineWidth: 2 })).toBe(true);
+    expect(north(point, { "circle-radius": 4 })).toBe(true);
+    expect(north(point, { "circle-radius": 12, "circle-stroke-width": 6 })).toBe(false);
+    expect(north(point, { "circle-radius": 18 }, { pointRadius: 3 })).toBe(true);
+  });
+
+  it("tells the layers apart whatever their ids are", () => {
+    // each layer north of its station, only the first may be covered
+    const ids = ["River tunnel", "River-tunnel", "River_tunnel", "1st", "labels"];
+    const stations = ids.map((id, i): Station => ({ name: `At ${id}`, at: [8.9 + i * 0.75, 49] }));
+    const layers = ids.map((id, i): Feature => ({ layer: { id, paint: { "line-width": 20 } }, geometry: { type: "LineString", coordinates: [[8.7 + i * 0.75, 49.26], [9.1 + i * 0.75, 49.26]] } }));
+    const { boxes } = labeled(fakeMap(layers), stations, { avoidLayers: ids, avoid: { label: Object.fromEntries(ids.map((id, i) => [id, i ? "hard" : "ignore"])) } });
+    expect(stations.map((d) => boxes()[d.name]!.y < 90)).toEqual([true, false, false, false, false]);
+  });
+
+  it("passes on what it does not know in `avoid`, so that the engine can name a typo", () => {
+    const onError = vi.fn();
+    labeled(fakeMap(), [{ name: "Mole", at: [10.5, 49] }], { avoid: { labels: { roads: "hard" } } as object, onError });
+    expect(String(onError.mock.lastCall)).toMatch(/avoid.*labels.*did you mean.*label/s);
+  });
+
+  it("solves again when features come after the map has stopped, and moves the labels that are on them", () => {
+    const stations = [0, 1, 2, 3].map((i): Station => ({ name: `Stop ${i}`, at: [9 + (i % 2) * 2, 49 - (i >> 1)] }));
+    // water north of the first two, where their labels stand
+    const water = [9, 11].map((x): Feature => ({ layer: { id: "water" }, geometry: { type: "Polygon", coordinates: [box(x - 0.6, 49.04, x + 0.6, 49.4)] } }));
+    for (const weight of ["hard", 2] as const) {
+      const map = fakeMap([]);
+      const { labels, place, boxes } = labeled(map, stations, { avoidLayers: ["water"], avoid: { label: { water: weight } } });
+      const before = boxes();
+      const north = () => stations.map((d) => boxes()[d.name]!.y < map.project(d.at).y - 10);
+      expect(north()).toEqual([true, true, true, true]);
+      map.fire("idle");
+      expect(place).toHaveBeenCalledTimes(1); // nothing has changed
+      map.state.features = water;
+      map.fire("idle");
+      expect(place).toHaveBeenCalledTimes(2);
+      expect(north()).toEqual([false, false, true, true]);
+      expect([boxes()["Stop 2"], boxes()["Stop 3"]]).toEqual([before["Stop 2"], before["Stop 3"]]);
+      map.fire("idle");
+      expect(place).toHaveBeenCalledTimes(2);
+      labels.remove();
+      map.state.features = [];
+      map.fire("idle");
+      expect(place).toHaveBeenCalledTimes(2);
+    }
+  });
+});
+
+describe("the world on MapLibre maps", () => {
+  type Place = { name: string; at?: [number, number]; line?: Position[] };
+  const labelPlaces = (map: MapLibreLike, places: Place[], options: Partial<MapLibreLabelOptions<Place>> = {}) => {
+    const labels = labelMapLibre(map, places, { engine: { place: corePlace }, lngLat: (d) => d.at, line: (d) => d.line, strokeWidth: 16, text: "name", id: (d) => d.name, leaders: false, measure: false, transition: 0, ...options });
+    return () => Object.fromEntries(labels.result!.placements.filter((p) => p.placed).map((p) => [p.id, p.box!]));
+  };
+
+  it("labels places beyond the antimeridian in the copy of the world in view", () => {
+    const map = fakeMap([{ layer: { id: "land" }, geometry: { type: "Polygon", coordinates: [[[-180, 52], [-162, 52], [-162, 44], [-180, 44], [-180, 52]]] } }]);
+    Object.assign(map.state, { scale: 10, dx: (10.5 - 175) * 10, dy: 50 }); // centered at 175° east, 10 px per degree
+    map.queryRenderedFeatures = () => map.state.features;
+    const places: Place[] = [
+      { name: "Suva", at: [178, 40] },
+      { name: "Apia", at: [-172, 40] },
+      { name: "Date line", line: [[-185, 30], [-165, 30]] },
+      { name: "On land", at: [-172, 47.5] },
+    ];
+    const names = (options = {}) => Object.keys(labelPlaces(map, places, { avoidLayers: ["land"], avoid: { label: { land: "hard" } }, ...options })());
+    expect(names()).toEqual(["Suva", "Apia", "Date line"]);
+    map.getRenderWorldCopies = () => false;
+    expect(names()).toEqual(["Suva"]);
+  });
+
+  it("labels no place behind the globe, and a label goes behind it with its place", () => {
+    const rad = Math.PI / 180;
+    const view = { center: 0 };
+    const map = Object.assign(fakeMap([]), {
+      getProjection: () => ({ type: "globe" }),
+      // orthographic; as the map does, also for the far side
+      project: ([lng, lat]: [number, number]) => ({ x: 200 + 140 * Math.cos(lat * rad) * Math.sin((lng - view.center) * rad), y: 150 - 140 * Math.sin(lat * rad) }),
+      unproject: ([x, y]: [number, number]) => {
+        const lat = Math.asin((150 - y) / 140);
+        return { lat: lat / rad, lng: view.center + Math.asin((x - 200) / 140 / Math.cos(lat)) / rad };
+      },
+    });
+    const boxes = labelPlaces(map, [{ name: "Accra", at: [0, 5] }, { name: "Suva", at: [178, -18] }, { name: "Equator", line: Array.from({ length: 36 }, (_, i) => [i * 10 - 180, -45]) }]);
+    expect(Object.keys(boxes())).toEqual(["Accra", "Equator"]);
+    expect(boxes()["Equator"]!.y).toBeGreaterThan(200);
+    const accra = () => textStart(map.getCanvasContainer().querySelector('[data-id="Accra"] text')).x;
+    const x = accra();
+    view.center = 120;
+    map.fire("move");
+    expect(accra()).toBeLessThan(-1000);
+    view.center = 0;
+    map.fire("move");
+    expect(accra()).toBeCloseTo(x);
+  });
+});
+
+describe("data that cannot be placed", () => {
+  type Row = { id: string; name: string; lat?: number | null; lng?: number };
+  const common = { text: (d: Row) => d.name, id: (d: Row) => d.id, measure: false as const, transition: 0 };
+  /** Both helpers with this data: a layer, what it draws, and a way to move its map. */
+  function layers(data: readonly Row[], onError: (e: unknown) => void) {
+    const leaflet = leafletMap();
+    const pane = () => leaflet.getPane("labelAnything")!;
+    const a = labelLayer(L, data, { ...common, onError, latLng: (d) => [d.lat!, d.lng!] }).addTo(leaflet);
+    const map = fakeMap();
+    const b = labelMapLibre(map, data, { ...common, onError, lngLat: (d) => [d.lng!, d.lat!] });
+    return [
+      { setData: a.setData.bind(a), move: () => void leaflet.panBy([5, 0], { animate: false }), texts: () => pane().querySelectorAll("text").length },
+      { setData: b.setData, move: () => ["move", "moveend"].forEach(map.fire), texts: () => map.getCanvasContainer().querySelectorAll("text").length },
+    ];
+  }
+
+  it("leaves out a row without coordinates, and labels the others", () => {
+    const onError = vi.fn();
+    const some: Row[] = [...towns.slice(0, 3), { id: "u", name: "Unknown" }, { id: "x", name: "Nowhere", lat: Number.NaN, lng: 11 }, { id: "z", name: "Null", lat: null, lng: Number.NaN }];
+    for (const layer of layers(some, onError)) {
+      expect(layer.texts()).toBe(3);
+      layer.move();
+      expect(layer.texts()).toBe(3);
+    }
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("keeps the labels off the marks of points without a text", () => {
+    // each north of a named town, where its label would stand
+    const unnamed = [null, undefined, "", " "].map((name, i) => ({ id: `u${i}`, name: name as string, lat: 49.7, lng: 9.7 + i * 0.8 }));
+    const rows = [...unnamed.map((d, i) => ({ ...d, id: `t${i}`, name: "Town", lat: 49.6 })), ...unnamed];
+    const engine = { place: corePlace };
+    const leaflet = leafletMap();
+    const map = fakeMap();
+    const layers = [
+      { layer: labelLayer(L, rows, { ...common, engine, latLng: (d) => [d.lat, d.lng] }).addTo(leaflet), at: (d: Row) => leaflet.latLngToContainerPoint([d.lat!, d.lng!]) },
+      { layer: labelMapLibre(map, rows, { ...common, engine, lngLat: (d) => [d.lng, d.lat] }), at: (d: Row) => map.project([d.lng!, d.lat!]) },
+    ];
+    for (const { layer, at } of layers) {
+      const boxes = layer.result!.placements.flatMap((p) => (p.placed ? [p.box!] : []));
+      expect(boxes.length).toBe(4);
+      const covered = unnamed.map(at).filter(({ x, y }) => boxes.some((b) => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h));
+      expect(covered).toEqual([]);
+    }
+  });
+
+  it("names an option that is missing", () => {
+    const onError = vi.fn();
+    const options = { engine: fakeEngine(), measure: false as const, onError };
+    // @ts-expect-error `text` is missing
+    labelMapLibre(fakeMap(), towns, { ...options, lngLat: (d) => [d.lng, d.lat] });
+    expect(String(onError.mock.lastCall)).toContain("`text`");
+    labelMapLibre(fakeMap(), towns, { ...options, text: "name" });
+    expect(String(onError.mock.lastCall)).toContain("`lngLat`");
+  });
+
+  it("reports what is wrong with all rows, and never fails in the map's events", () => {
+    const onError = vi.fn();
+    const bad: [string, Row[]][] = [
+      ["Invalid LngLat object|Invalid LatLng object", [{ id: "u", name: "Unknown" }]],
+      ["duplicate", [towns[0]!, towns[0]!]],
+      ["undefined", [undefined as unknown as Row]],
+    ];
+    for (const layer of layers(towns, onError)) {
+      for (const [message, rows] of bad) {
+        layer.setData(rows);
+        expect(String(onError.mock.lastCall?.[0])).toMatch(new RegExp(message));
+        expect(() => layer.move()).not.toThrow();
+        // the labels are those of the last good data until there are better ones
+        expect(layer.texts()).toBe(3);
+        layer.setData(towns.slice(0, 2));
+        expect(layer.texts()).toBe(2);
+        layer.setData(towns);
+        onError.mockClear();
+      }
+    }
   });
 });
 
@@ -561,10 +949,71 @@ describe("lines on maps", () => {
     // while the map moves, the label follows the middle of its line
     const svg = map.getCanvasContainer().querySelector("svg")!;
     const text = () => svg.querySelector('text[data-id="lane"]')!;
-    const x0 = Number(text().getAttribute("x"));
+    const x0 = textStart(text()).x;
     map.state.dx = 15;
     map.fire("move");
-    expect(Number(text().getAttribute("x"))).toBeCloseTo(x0 + 15, 6);
+    expect(textStart(text()).x).toBeCloseTo(x0 + 15, 6);
+    labels.remove();
+  });
+
+  it("MapLibre: a street's name keeps its place on the street and turns with it while the map is zoomed and turned", () => {
+    const map = fakeMap();
+    const north = map.project;
+    let turn = 0; // clockwise, about the middle of the view
+    map.project = (c) => {
+      const { x, y } = north(c);
+      const [cos, sin] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
+      return { x: 200 + (x - 200) * cos - (y - 150) * sin, y: 150 + (x - 200) * sin + (y - 150) * cos };
+    };
+    map.getBearing = () => -turn;
+    const streets: Record<string, [number, number][]> = {
+      "Level Street": [[8, 49.7], [13, 49.7]],
+      "Bent Street": [[8.7, 47.2], [9.7, 48.8], [10.4, 49.3], [12.5, 48.9]],
+      "Steep Lane": [[11.3, 50.5], [11.7, 47.5]],
+    };
+    let problem: LabelProblem | undefined;
+    const engine = { place: (p: never, o: never) => ((problem = structuredClone(p)), corePlace(p, o)) };
+    const labels = labelMapLibre(map, Object.keys(streets), { engine, line: (d) => streets[d], text: (d) => d, id: (d) => d, strokeWidth: 16, measure: false, transition: 0 });
+    const first = labels.result!.placements;
+    expect(first.map((p) => p.placed)).toEqual([true, true, true]);
+    /** Where the middle of a name is drawn: its distance to the street, how far along the street it is (longitude), its angle and that of the street. */
+    const place = ({ id, box }: (typeof first)[number]) => {
+      const t = map.getCanvasContainer().querySelector(`g[data-id="${id}"]`)!.getAttribute("transform") ?? "";
+      const [, dx, dy] = (/translate\((\S+) (\S+)\)/.exec(t) ?? [0, 0, 0]).map(Number) as [number, number, number];
+      const [x, y] = [box!.x + box!.w / 2 + dx, box!.y + box!.h / 2 + dy];
+      const angle = Number(/rotate\((\S+)/.exec(t)?.[1] ?? 0);
+      const line = streets[id]!;
+      const pieces = line.slice(1).map((end, k) => {
+        const [a, b] = [map.project(line[k]!), map.project(end)];
+        const [ux, uy] = [b.x - a.x, b.y - a.y];
+        const f = Math.min(Math.max(((x - a.x) * ux + (y - a.y) * uy) / (ux * ux + uy * uy), 0), 1);
+        const askew = Math.abs(Math.sin((angle * Math.PI) / 180 - Math.atan2(uy, ux)));
+        return { off: Math.hypot(a.x + f * ux - x, a.y + f * uy - y), lng: line[k]![0] + f * (end[0] - line[k]![0]), angle, askew };
+      });
+      return pieces.reduce((a, b) => (b.off < a.off ? b : a));
+    };
+    const before = first.map(place);
+    for (const [scale, degrees] of [[130, 0], [130, 40], [100, 130]] as const) {
+      map.state.scale = scale;
+      turn = degrees;
+      map.fire("move");
+      first.map(place).forEach((now, i) => {
+        const which = `${first[i]!.id} at ${scale}, ${degrees}`;
+        expect(now.off, which).toBeLessThan(3);
+        expect(now.askew, which).toBeLessThan(0.1);
+        expect(now.lng, which).toBeCloseTo(before[i]!.lng, 1);
+        // it reads from left to right, or upwards
+        expect(now.angle, which).toBeGreaterThan(-100);
+        expect(now.angle, which).toBeLessThanOrEqual(80);
+      });
+    }
+    // the solve at the end finds the names where they are
+    map.fire("moveend");
+    expect(problem!.warm_start!.pin).toBe("yield");
+    for (const [i, p] of problem!.warm_start!.placements.entries()) {
+      const { box, rotation } = labels.result!.placements[i]!;
+      expect([box!.x, box!.y, rotation]).toEqual([p.box!.x, p.box!.y, p.rotation].map((v) => expect.closeTo(v!, 6)));
+    }
     labels.remove();
   });
 });

@@ -1,6 +1,7 @@
 /** Draws a result as SVG: one `<path>` per leader and one `<text>` per label. */
 import type { LabelResult } from "@label-anything/core";
 import { cssFont, type CssFont } from "./measure.js";
+import { moved, type Anchors } from "./stable.js";
 import { SVG_NS } from "./svg.js";
 
 export type Placement = LabelResult["placements"][number];
@@ -22,9 +23,14 @@ export interface RenderOptions {
   /** Leader colour (default `currentColor`) and width (default 1). */
   leaderStroke?: string;
   leaderWidth?: number;
-  /** Draws icon/box parts of composite labels (default: nothing). */
+  /** Draws icon/box parts of composite labels (default: nothing), called when `decorate` is. */
   renderPart?: (part: NonNullable<Placement["parts"]>[number], placement: Placement, parent: SVGGElement) => void;
-  /** Called for each label element, e.g. to add event handlers or titles. */
+  /**
+   * Called for each new label element, e.g. to add event handlers or titles. Where labels are
+   * drawn again and again (maps, animations), a label keeps its element, with what was added,
+   * while its text, font and size stay the same and it sits on the same side of its item. To
+   * style it later, find it by its `data-id`.
+   */
   decorate?: (text: SVGTextElement, placement: Placement) => void;
   /** Opacity per label id, e.g. of labels fading in or out (`LabelMotion`); absent: 1. */
   opacity?: ReadonlyMap<string, number>;
@@ -93,19 +99,65 @@ function textElement(doc: Document, box: Box, t: TextInfo, o: RenderOptions, cls
   return text;
 }
 
+/** The elements of a label, at the box they are first drawn for. */
+function labelElement(doc: Document, p: Placement, o: RenderOptions, cls: string): SVGGElement {
+  const g = el(doc, "g", { class: `${cls}-item`, "data-id": p.id });
+  if (p.parts && p.parts.length) {
+    for (const part of p.parts) {
+      if (part.type === "text" && part.text) g.appendChild(textElement(doc, part.box, part.text, o, cls));
+      else o.renderPart?.(part, p, g);
+    }
+  } else if (p.text) {
+    g.appendChild(textElement(doc, p.box!, p.text, o, cls));
+  } else {
+    o.renderPart?.({ type: "box", box: p.box! }, p, g);
+  }
+  for (const t of Array.from(g.children)) {
+    if (t.tagName.toLowerCase() === "text") {
+      t.setAttribute("data-id", p.id);
+      o.decorate?.(t as SVGTextElement, p);
+    }
+  }
+  return g;
+}
+
+/** What `labelElement` draws, apart from its place: a label is drawn anew when this changes. */
+function contentOf(p: Placement): string {
+  const b = p.box!;
+  const parts = p.parts?.map(({ box: q, ...part }) => [part, r2(q.x - b.x), r2(q.y - b.y), r2(q.w), r2(q.h)]);
+  return JSON.stringify([p.anchor_side, leadersOf(p).length, r2(b.w), r2(b.h), p.text, parts]);
+}
+
+/** What `renderLabels` has drawn into a group. */
+interface Drawing {
+  leaders: SVGGElement;
+  texts: SVGGElement;
+  /** The attributes of both. */
+  look: string;
+  options: RenderOptions;
+  /** The labels by id, each with the corner of the box it was drawn for. */
+  labels: Map<string, { g: SVGGElement; content: string; x: number; y: number }>;
+}
+
+const drawings = new WeakMap<Element, Drawing>();
+
+const setOrRemove = (e: Element, name: string, value: string): void => (value ? e.setAttribute(name, value) : e.removeAttribute(name));
+
 /**
  * Replaces the content of `group` with the placed labels and leaders of `result` (canvas
- * px). Labels get `data-id` attributes; leaders are drawn below the texts.
+ * px). Labels get `data-id` attributes; leaders are drawn below the texts. A label of the last
+ * call that only moves keeps its element, for replaced between the press and the release of a
+ * button it is not clicked. Another `decorate` or `renderPart` draws all labels anew.
  */
 export function renderLabels(group: SVGGElement | Element, result: LabelResult, options: RenderOptions): void {
   const doc = group.ownerDocument;
   const cls = options.className ?? "la";
-  const leaders = el(doc, "g", {
+  const leaderAttrs = {
     class: `${cls}-leaders`,
     fill: "none",
     stroke: options.leaderStroke ?? "currentColor",
     "stroke-width": options.leaderWidth ?? 1,
-  });
+  };
   const f = options.font;
   // What each text has in its style is here for documents without CSS: the boxes are laid out
   // from the text's left and its alphabetic baseline.
@@ -128,62 +180,66 @@ export function renderLabels(group: SVGGElement | Element, result: LabelResult, 
       "paint-order": "stroke",
     });
   }
-  const texts = el(doc, "g", textAttrs);
-  for (const p of result.placements) {
-    if (!p.placed || !p.box) continue;
-    const op = options.opacity?.get(p.id);
-    const lop = options.leaderOpacity?.get(p.id) ?? op;
+  const look = JSON.stringify([leaderAttrs, textAttrs]);
+  let d = drawings.get(group);
+  const kept = d?.look === look && d.options.decorate === options.decorate && d.options.renderPart === options.renderPart;
+  if (!d || !kept || group.firstChild !== d.leaders || group.lastChild !== d.texts) {
+    d = { leaders: el(doc, "g", leaderAttrs), texts: el(doc, "g", textAttrs), look, options, labels: new Map() };
+    drawings.set(group, d);
+    group.replaceChildren(d.leaders, d.texts);
+  }
+  const placed = result.placements.filter((p) => p.placed && p.box);
+  const opacityOf = (v: number | undefined): string => (v !== undefined && v < 1 ? String(r3(v)) : "");
+
+  d.leaders.replaceChildren();
+  for (const p of placed) {
     for (const leader of leadersOf(p)) {
       // a stub (placement.stubs) also gets the class `la-stub`, to be drawn more lightly
       const kind = leader.stub ? `${cls}-leader ${cls}-stub` : `${cls}-leader`;
       const path = el(doc, "path", { class: kind, d: leaderPath(leader), "data-id": leader.member ?? p.id });
-      if (lop !== undefined && lop < 1) path.setAttribute("opacity", String(r3(lop)));
-      leaders.appendChild(path);
+      setOrRemove(path, "opacity", opacityOf(options.leaderOpacity?.get(p.id) ?? options.opacity?.get(p.id)));
+      d.leaders.appendChild(path);
     }
-    const g = el(doc, "g", { class: `${cls}-item`, "data-id": p.id });
-    if (op !== undefined && op < 1) g.setAttribute("opacity", String(r3(op)));
+  }
+
+  const contents = new Map(placed.map((p) => [p.id, contentOf(p)]));
+  for (const [id, l] of d.labels) {
+    if (contents.get(id) === l.content) continue;
+    l.g.remove();
+    d.labels.delete(id);
+  }
+  let last: Element | null = null;
+  for (const p of placed) {
+    const box = p.box!;
+    let l = d.labels.get(p.id);
+    if (!l) {
+      l = { g: labelElement(doc, p, options, cls), content: contents.get(p.id)!, x: box.x, y: box.y };
+      if (!l.g.childNodes.length) continue;
+      d.texts.insertBefore(l.g, last ? last.nextSibling : d.texts.firstChild);
+      d.labels.set(p.id, l);
+    }
+    last = l.g;
+    const [dx, dy] = [r2(box.x - l.x), r2(box.y - l.y)];
     // a turned label (the label of an area along it): drawn upright in its box, then turned
     // about the box's center
-    if (p.rotation) {
-      g.setAttribute("transform", `rotate(${r3(p.rotation)} ${r2(p.box.x + p.box.w / 2)} ${r2(p.box.y + p.box.h / 2)})`);
-    }
-    if (p.parts && p.parts.length) {
-      for (const part of p.parts) {
-        if (part.type === "text" && part.text) g.appendChild(textElement(doc, part.box, part.text, options, cls));
-        else options.renderPart?.(part, p, g);
-      }
-    } else if (p.text) {
-      g.appendChild(textElement(doc, p.box, p.text, options, cls));
-    } else {
-      options.renderPart?.({ type: "box", box: p.box }, p, g);
-    }
-    for (const t of Array.from(g.children)) {
-      if (t.tagName.toLowerCase() === "text") {
-        t.setAttribute("data-id", p.id);
-        options.decorate?.(t as SVGTextElement, p);
-      }
-    }
-    if (g.childNodes.length) texts.appendChild(g);
+    const turn = p.rotation ? `rotate(${r3(p.rotation)} ${r2(l.x + box.w / 2)} ${r2(l.y + box.h / 2)})` : "";
+    setOrRemove(l.g, "transform", `${dx || dy ? `translate(${dx} ${dy}) ` : ""}${turn}`.trim());
+    setOrRemove(l.g, "opacity", opacityOf(options.opacity?.get(p.id)));
   }
-  group.replaceChildren(leaders, texts);
 }
 
 /**
  * A copy of `result` with every placed label (and its leaders) moved by its anchor's
  * displacement, for following moving anchors (pan/zoom) until the next solve.
  */
-export function followAnchors(
-  result: LabelResult,
-  before: ReadonlyMap<string, readonly [number, number]>,
-  after: ReadonlyMap<string, readonly [number, number]>,
-): LabelResult {
+export function followAnchors(result: LabelResult, before: Anchors, after: Anchors): LabelResult {
   const placements = result.placements.map((p) => {
     const a = before.get(p.id);
     const b = after.get(p.id);
     if (!p.placed || !p.box || !a || !b) return b || !p.placed ? p : { ...p, placed: false };
     const dx = b[0] - a[0];
     const dy = b[1] - a[1];
-    if (dx === 0 && dy === 0) return p;
+    if (dx === 0 && dy === 0 && a[2] === b[2]) return p;
     const move = (q: readonly number[]): [number, number] => [q[0]! + dx, q[1]! + dy];
     const moveLeader = (l: Leader): Leader => ({
       ...l,
@@ -192,7 +248,7 @@ export function followAnchors(
       underline: l.underline ? l.underline.map(move) : l.underline,
       curve: l.curve ? l.curve.map(move) : l.curve,
     });
-    const out: Placement = { ...p, box: { ...p.box, x: p.box.x + dx, y: p.box.y + dy } };
+    const out: Placement = { ...p, ...moved({ box: p.box, rotation: p.rotation }, a, b) };
     if (p.leader) out.leader = moveLeader(p.leader);
     if (p.leaders) out.leaders = p.leaders.map(moveLeader);
     if (p.parts) out.parts = p.parts.map((part) => ({ ...part, box: { ...part.box, x: part.box.x + dx, y: part.box.y + dy } }));

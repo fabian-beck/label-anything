@@ -17,10 +17,11 @@ export function addCityLabels(L, map, cities) {
 // --8<-- [end:leaflet]
 
 // --8<-- [start:streets]
-// streets: [{ id, name, latLngs: [[lat, lon], ...], width }]
-export function addStreetLabels(L, map, streets) {
-  return labelLayer(L, streets, {
+// streets: [{ id, name, latLngs: [[lat, lon], ...], width }], places: [{ id, name, lat, lon }]
+export function addStreetLabels(L, map, streets, places) {
+  return labelLayer(L, [...streets, ...places], {
     line: (d) => d.latLngs,                    // the whole street: it is named on the piece in view
+    latLng: (d) => [d.lat, d.lon],             // of the data without a line
     text: (d) => d.name,
     id: (d) => d.id,
     strokeWidth: (d) => d.width,               // as drawn, in px: a wide street carries its name
