@@ -32,10 +32,10 @@ describe("Cytoscape labels", () => {
   it("solves in model coordinates and positions Cytoscape's own labels", () => {
     const cy = graph();
     const engine = fakeEngine();
-    const labels = labelCytoscape(cy as never, { engine, priority: (n) => (n.id() === "b" ? 10 : 1), measure: false });
+    const labels = labelCytoscape(cy, { engine, priority: (n) => n.degree(), text: (n) => n.data("label"), measure: false });
     const { problem } = engine.last;
     expect(problem.canvas).toBeUndefined(); // unbounded: the solve does not depend on the viewport
-    expect(problem.items.map((i) => [i.id, i.priority])).toEqual([["a", 1], ["b", 10], ["c", 1]]);
+    expect(problem.items.map((i) => [i.id, i.priority])).toEqual([["a", 2], ["b", 1], ["c", 1]]);
     expect(problem.items[0]!.anchor).toMatchObject({ x: 0, y: 0, mark: { shape: "circle", r: 10 } });
     expect(problem.items[0]!.label).toMatchObject({ type: "text", text: "Alpha", font: { size: 12 } });
     const vector = problem.obstacles!.vector!;
@@ -56,7 +56,7 @@ describe("Cytoscape labels", () => {
   it("re-solves after graph changes", async () => {
     const cy = graph();
     const engine = fakeEngine();
-    labelCytoscape(cy as never, { engine, debounce: 1, measure: false });
+    labelCytoscape(cy, { engine, debounce: 1, measure: false });
     cy.add({ data: { id: "d", label: "Delta" }, position: { x: 200, y: 50 } });
     await new Promise((r) => setTimeout(r, 20));
     expect(engine.calls.length).toBe(2);
@@ -65,7 +65,7 @@ describe("Cytoscape labels", () => {
 
   it.skipIf(!cliEngine)("solves with the Rust engine", () => {
     const cy = graph();
-    const labels = labelCytoscape(cy as never, { engine: cliEngine!, measure: false });
+    const labels = labelCytoscape(cy, { engine: cliEngine!, measure: false });
     expect(labels.result!.placements.filter((p) => p.placed).length).toBe(3);
     expect(overlaps(labels.result!)).toEqual([]);
   });
@@ -473,7 +473,7 @@ describe("edge labels", () => {
     const cy = labeledGraph();
     let problem: { items: { id?: string; anchor: Record<string, unknown>; label: Record<string, unknown> }[] } | undefined;
     const engine = { place: (p: never, o: never) => ((problem = structuredClone(p)), corePlace(p, o)) };
-    const labels = labelCytoscape(cy as never, { engine, measure: false });
+    const labels = labelCytoscape(cy, { engine, measure: false });
     const item = problem!.items.find((i) => i.id === "ab")!;
     // (headless: the edge runs between the node centres)
     expect(item.anchor).toEqual({ type: "line", points: [[0, 0], [200, 100]], width: 2 });
@@ -497,7 +497,7 @@ describe("edge labels", () => {
   it("Cytoscape: edgeLabels: false leaves edge labels alone", () => {
     const cy = labeledGraph();
     const engine = fakeEngine();
-    labelCytoscape(cy as never, { engine, measure: false, edgeLabels: false });
+    labelCytoscape(cy, { engine, measure: false, edgeLabels: false });
     expect(engine.last.problem.items.map((i) => i.id)).toEqual(["a", "b", "c"]);
     expect(cy.getElementById("ab").style("text-rotation")).toBe("none");
   });
