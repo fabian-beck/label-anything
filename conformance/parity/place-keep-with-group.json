@@ -1,0 +1,307 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 300,
+      "height": 200
+    },
+    "placement": {
+      "models": [
+        "adjacent",
+        "slider"
+      ]
+    },
+    "degrade": [
+      "omit"
+    ],
+    "obstacles": {
+      "vector": [
+        {
+          "class": "wall",
+          "rects": [
+            [
+              0,
+              120,
+              60,
+              200
+            ]
+          ]
+        }
+      ]
+    },
+    "avoid": {
+      "label": {
+        "wall": "hard"
+      }
+    },
+    "items": [
+      {
+        "id": "a",
+        "anchor": {
+          "type": "point",
+          "x": 60,
+          "y": 50
+        },
+        "label": {
+          "type": "text",
+          "text": "Alpha"
+        },
+        "group": "g"
+      },
+      {
+        "id": "b",
+        "anchor": {
+          "type": "point",
+          "x": 66,
+          "y": 50
+        },
+        "label": {
+          "type": "text",
+          "text": "Bravo"
+        },
+        "group": "g",
+        "keep_with": "s"
+      },
+      {
+        "id": "c",
+        "anchor": {
+          "type": "point",
+          "x": 200,
+          "y": 50
+        },
+        "label": {
+          "type": "text",
+          "text": "Charlie"
+        },
+        "keep_with": "s"
+      },
+      {
+        "id": "d",
+        "anchor": {
+          "type": "point",
+          "x": 200,
+          "y": 150
+        },
+        "label": {
+          "type": "text",
+          "text": "Delta"
+        },
+        "group": "h"
+      },
+      {
+        "id": "e",
+        "anchor": {
+          "type": "point",
+          "x": 206,
+          "y": 150
+        },
+        "label": {
+          "type": "text",
+          "text": "Echo"
+        },
+        "group": "h",
+        "keep_with": [
+          "f"
+        ]
+      },
+      {
+        "id": "f",
+        "anchor": {
+          "type": "point",
+          "x": 30,
+          "y": 160
+        },
+        "label": {
+          "type": "text",
+          "text": "Walled in"
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "a",
+        "placed": true,
+        "box": {
+          "x": 25.584000000000003,
+          "y": 31.397588007059216,
+          "w": 74.832,
+          "h": 15.599999999999998
+        },
+        "anchor": [
+          63.0,
+          50.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Alpha, Bravo"
+          ],
+          "used": "group",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            71.232
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.5247990005882678,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        },
+        "members": [
+          "a",
+          "b"
+        ]
+      },
+      {
+        "id": "b",
+        "placed": false,
+        "reason": "grouped",
+        "blocking": [],
+        "blocked_by": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 2
+        }
+      },
+      {
+        "id": "c",
+        "placed": true,
+        "box": {
+          "x": 178.376,
+          "y": 34.16,
+          "w": 43.24799999999999,
+          "h": 12.840000000000003
+        },
+        "anchor": [
+          200.0,
+          50.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Charlie"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            39.648
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.024999999999999998,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        }
+      },
+      {
+        "id": "d",
+        "placed": false,
+        "reason": "keep_with",
+        "blocking": [],
+        "blocked_by": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 3
+        }
+      },
+      {
+        "id": "e",
+        "placed": false,
+        "reason": "grouped",
+        "blocking": [],
+        "blocked_by": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 5
+        }
+      },
+      {
+        "id": "f",
+        "placed": false,
+        "reason": "no_feasible_candidate",
+        "blocking": [
+          "canvas_edge",
+          "wall"
+        ],
+        "blocked_by": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 4
+        },
+        "degrade_steps": [
+          "omit"
+        ]
+      }
+    ],
+    "stats": {
+      "placed": 2,
+      "total": 6,
+      "placed_weighted": 0.4935232796777481,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 0,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 200,
+      "omission_order": [
+        "e",
+        "f",
+        "d",
+        "b"
+      ],
+      "priority_inversions": 0,
+      "total_cost": 0.5497990005882678,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 100,
+        "rows": 67,
+        "classes": [
+          "wall"
+        ]
+      }
+    },
+    "debug_svg": null
+  }
+}

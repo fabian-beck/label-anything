@@ -2,6 +2,7 @@ package io.github.fabianbeck.labelanything;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -80,6 +81,15 @@ class JsonTest {
     assertFalse(Json.equalValues(Json.parse("{\"a\":1}"), Json.parse("{\"a\":1,\"b\":2}")));
     assertFalse(Json.equalValues(Json.parse("[1]"), Json.parse("[\"1\"]")));
     assertNull(Json.parse("null"));
+  }
+
+  @Test
+  void hashValuesGoesWithEqualValues() {
+    Object a = Json.parse("{\"a\":[1,2.0,-0.0],\"b\":\"x\",\"c\":null}");
+    Object b = Json.parse("{\"c\":null,\"b\":\"x\",\"a\":[1.0,2,0]}");
+    assertTrue(Json.equalValues(a, b));
+    assertEquals(Json.hashValues(a), Json.hashValues(b));
+    assertNotEquals(Json.hashValues(a), Json.hashValues(Json.parse("{\"a\":[2,1,0],\"b\":\"x\",\"c\":null}")));
   }
 
   @Test

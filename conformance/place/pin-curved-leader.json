@@ -1,0 +1,107 @@
+{
+  "kind": "place",
+  "name": "pin: a label on a leader of any style keeps its box and the leader",
+  "$comment": "With warm_start.pin every label keeps its warm-start box, moved with its anchor, where the hard rules still allow it, whatever its priority; the solve only adds labels around the pinned ones. The leader comes with the box, moved like it: its curve cannot be told from the box.",
+  "problem": {
+    "canvas": {
+      "width": 240,
+      "height": 180
+    },
+    "placement": {
+      "models": [
+        "distant"
+      ]
+    },
+    "leaders": {
+      "style": "curved",
+      "port": "side-center"
+    },
+    "items": [
+      {
+        "id": "a",
+        "anchor": {
+          "type": "point",
+          "x": 110,
+          "y": 100
+        },
+        "label": {
+          "type": "text",
+          "text": "Alpha"
+        }
+      }
+    ],
+    "warm_start": {
+      "pin": true,
+      "placements": [
+        {
+          "id": "a",
+          "placed": true,
+          "anchor": [
+            100,
+            100
+          ],
+          "model": "distant",
+          "box": {
+            "x": 48.905,
+            "y": 76.997,
+            "w": 35.892,
+            "h": 15.6
+          },
+          "leader": {
+            "points": [
+              [
+                96.853,
+                98.468
+              ],
+              [
+                84.797,
+                92.597
+              ]
+            ],
+            "style": "curved",
+            "port": [
+              84.797,
+              92.597
+            ],
+            "curve": [
+              [
+                96.853,
+                98.468
+              ],
+              [
+                90.825,
+                95.532
+              ],
+              [
+                84.797,
+                92.597
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 1,
+    "model": {
+      "a": "distant"
+    },
+    "has_leader": {
+      "a": true
+    },
+    "box": {
+      "a": {
+        "x": 58.905,
+        "y": 76.997,
+        "w": 35.892,
+        "h": 15.6,
+        "tol": 0.001
+      }
+    }
+  }
+}

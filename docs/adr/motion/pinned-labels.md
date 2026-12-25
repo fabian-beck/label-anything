@@ -11,9 +11,9 @@ important item that comes into view takes its place first.
 
 ## Decision
 Spec §10.1:
-- **`pin: true`**: every item takes its warm-start box first, where the hard rules still
-  allow it, and nothing later moves or removes it. A more important item whose place it
-  holds waits for a solve without `pin: true`.
+- **`pin: true`**: every item takes its warm-start box first, with its leader, where the
+  hard rules still allow it, and nothing later moves or removes it; a `keep_with` set as a
+  whole. A more important item whose place it holds waits for a solve without `pin: true`.
 - **The region map does not unpin a label** (ADR obstacles/regions): its cells move with
   the view, and a box at the limit of a quarter in other regions would lose its place to a
   one-pixel pan.
@@ -37,7 +37,8 @@ Spec §10.1:
   fits inside), so that a pinned minor label does not hold the room of what comes later.
 
 ## Consequences
-While a view is panned, no label moves and none is lost. The layout depends on the way the
+While a view is panned, no label moves and none is lost, but for the labels in a margin,
+which stay there and follow their anchors along it. The layout depends on the way the
 view came, and with `pin: true` a more important newcomer can be without a label until the
 next zoom. A pinned label may stand nearer to another item's mark than to its own.
 

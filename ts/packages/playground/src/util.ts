@@ -1,5 +1,6 @@
 /** Small helpers: problem merging (the engine's merge rule), dotted paths, random numbers, rings, warm starts. */
 import type { LabelResult } from "@label-anything/core";
+import { moveLabel } from "@label-anything/extras";
 
 export type Obj = Record<string, unknown>;
 
@@ -141,18 +142,9 @@ export function inRing(p: readonly [number, number], ring: Ring): boolean {
  * was placed (default: the placement's own anchor).
  */
 export function warmPlacement(p: LabelResult["placements"][number], at?: readonly [number, number], from: readonly number[] | undefined = p.anchor): Obj {
-  const out: Obj = { id: p.id, placed: p.placed };
-  if (p.placed && p.box) {
-    const by = at && from ? [at[0] - from[0]!, at[1] - from[1]!] : null;
-    out.box = by ? { ...p.box, x: p.box.x + by[0]!, y: p.box.y + by[1]! } : p.box;
-    if (p.rotation) out.rotation = p.rotation;
-    if (!by && p.anchor) out.anchor = p.anchor;
-    if (p.leader) {
-      const points = by ? p.leader.points.map((q) => [q[0]! + by[0]!, q[1]! + by[1]!]) : p.leader.points;
-      out.leader = { points, style: p.leader.style };
-    }
-  }
-  return out;
+  if (!p.placed || !p.box) return { id: p.id, placed: p.placed };
+  if (at && from) return { ...moveLabel(p, at[0] - from[0]!, at[1] - from[1]!) };
+  return { ...moveLabel(p, 0, 0), ...(p.anchor ? { anchor: p.anchor } : {}) };
 }
 
 /** Base64url of UTF-8 text (for the share link) and back. */

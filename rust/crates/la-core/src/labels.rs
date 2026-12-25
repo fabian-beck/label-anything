@@ -30,26 +30,25 @@ pub fn user_fonts(
             raw,
             ..
         } = item;
-        // (composite part index, font)
-        let mut fonts: Vec<(Option<usize>, &mut FontSel)> = vec![(None, font)];
+        let mut fonts: Vec<&mut FontSel> = vec![font];
         match label {
-            LabelSpec::Text(t) => fonts.push((None, &mut t.font)),
+            LabelSpec::Text(t) => fonts.push(&mut t.font),
             LabelSpec::Composite { parts, .. } => {
-                for (k, p) in parts.iter_mut().enumerate() {
+                for p in parts.iter_mut() {
                     if let PartSpec::Text(t) = p {
-                        fonts.push((Some(k), &mut t.font));
+                        fonts.push(&mut t.font);
                     }
                 }
             }
             _ => {}
         }
-        for (part, f) in fonts {
+        for f in fonts {
             let Some(file) = f.file.clone() else { continue };
             if let Some((_, fam)) = loaded.iter().find(|(fl, _)| *fl == file) {
                 f.family = fam.clone();
                 continue;
             }
-            let ptr = font_file_ptr(raw, *i, part, &file);
+            let ptr = font_ptr(raw, *i, "file", &file);
             let bytes = font_bytes(&file, env).map_err(|e| (ptr.clone(), e))?;
             let family = if f.family.eq_ignore_ascii_case("default") {
                 format!("user-font-{}", loaded.len())
@@ -75,21 +74,23 @@ pub fn font_bytes(file: &str, env: &dyn Env) -> Result<Vec<u8>, String> {
     }
 }
 
-/// Where the font file of item `i` (of its composite part `part`) is set: the part's or
-/// the label's `font.file` when it names `file`, else `defaults.font.file`.
-fn font_file_ptr(raw: &serde_json::Value, i: usize, part: Option<usize>, file: &str) -> String {
-    let names =
-        |v: &serde_json::Value| v.pointer("/font/file").and_then(|f| f.as_str()) == Some(file);
-    if let Some(k) = part {
-        if raw.pointer(&format!("/label/parts/{k}")).is_some_and(names) {
-            return format!("/items/{i}/label/parts/{k}/font/file");
-        }
-    }
+/// Where item `i` gets a font from whose field `key` is `value`: the `font` of its label or
+/// of a composite part, else `defaults.font`.
+fn font_ptr(raw: &serde_json::Value, i: usize, key: &str, value: &str) -> String {
+    let field = format!("/font/{key}");
+    let names = |v: &serde_json::Value| v.pointer(&field).and_then(|f| f.as_str()) == Some(value);
     if raw.get("label").is_some_and(names) {
-        return format!("/items/{i}/label/font/file");
+        return format!("/items/{i}/label{field}");
     }
-    "/defaults/font/file".to_string()
+    let parts = raw.pointer("/label/parts").and_then(|p| p.as_array());
+    match parts.and_then(|p| p.iter().position(names)) {
+        Some(k) => format!("/items/{i}/label/parts/{k}{field}"),
+        None => format!("/defaults{field}"),
+    }
 }
+
+/// What leaders keep from the letters of other labels, in em of the label (spec §7).
+const INK_GAP: f64 = 0.05;
 
 /// Text measurement with the host callback first, then the font book.
 pub struct Measurer<'a> {
@@ -168,9 +169,9 @@ impl<'a> Measurer<'a> {
 
     /// The outline of a text for leaders (spec §7), relative to its box's top left: the
     /// convex hull of the cells of the glyphs of its `lines` ([`la_text::Font::ink_cells`]),
-    /// each line from its start (`x_offsets`) on its baseline (`baselines`). `None` when a
-    /// line is measured with full shaping, the font has no glyph bounds, or no glyph has an
-    /// outline. For text the fonts measure, not the host.
+    /// each line from its start (`x_offsets`) on its baseline (`baselines`), grown by
+    /// `INK_GAP`. `None` when a line is measured with full shaping, the font has no glyph
+    /// bounds, or no glyph has an outline. For text the fonts measure, not the host.
     pub fn text_outline(
         &self,
         font: &FontSel,
@@ -189,10 +190,8 @@ impl<'a> Measurer<'a> {
                 return None;
             }
             for (x0, x1, up, down) in f.ink_cells(line, size)? {
-                corners.push(P::new(x + x0, base - up));
-                corners.push(P::new(x + x1, base - up));
-                corners.push(P::new(x + x1, base + down));
-                corners.push(P::new(x + x0, base + down));
+                let cell = Rect::new(x + x0, base - up, x + x1, base + down);
+                corners.extend(cell.inflate(INK_GAP * size).corners());
             }
         }
         let hull = convex_hull(&corners);
@@ -358,6 +357,45 @@ fn text_variant(
     };
     let top = first.map_or(asc, |ink| ink.0);
     let bottom = last.map_or(desc, |ink| ink.1);
+    let p = pad * scale;
+    let (w, h, mut text) = text_block(m, spec, scale, lines, (top, bottom), p);
+    text.used = used.to_string();
+    text.truncated = truncated;
+    let outline = if host {
+        None
+    } else {
+        m.text_outline(
+            &spec.font,
+            scale,
+            &text.lines,
+            &text.baselines,
+            &text.x_offsets,
+        )
+    };
+    Variant {
+        w: w + 2.0 * p,
+        h: h + 2.0 * p,
+        level: 0,
+        penalty: 0.0,
+        text: Some(text),
+        parts: vec![],
+        shape: LabelShape::Rect,
+        ink: outline,
+        steps: vec![],
+        scale,
+    }
+}
+
+/// The size of the block of `lines`, which reaches `top` above its first and `bottom` below
+/// its last baseline (spec §5.2), and its layout in a box with padding `p`.
+fn text_block(
+    m: &Measurer,
+    spec: &TextSpec,
+    scale: f64,
+    lines: Vec<String>,
+    (top, bottom): (f64, f64),
+    p: f64,
+) -> (f64, f64, TextLayout) {
     let size = spec.font.size * scale;
     let pitch = spec.font.line_height * size;
     let widths: Vec<f64> = lines
@@ -369,38 +407,40 @@ fn text_variant(
         wmax = maxf(wmax, w);
     }
     let n = lines.len().max(1);
-    let content_h = top + bottom + (n as f64 - 1.0) * pitch;
-    let p = pad * scale;
-    let baselines: Vec<f64> = (0..n).map(|i| p + top + i as f64 * pitch).collect();
-    let x_offsets = line_offsets(&widths, wmax, p, spec.align);
-    let outline = if host {
-        None
-    } else {
-        m.text_outline(&spec.font, scale, &lines, &baselines, &x_offsets)
-    };
-    Variant {
-        w: wmax + 2.0 * p,
-        h: content_h + 2.0 * p,
-        level: 0,
-        penalty: 0.0,
-        text: Some(TextLayout {
-            lines,
-            widths,
-            baselines,
-            x_offset: p,
-            x_offsets,
-            align: spec.align,
-            font_size: size,
-            scale,
-            used: used.to_string(),
-            truncated,
-        }),
-        parts: vec![],
-        shape: LabelShape::Rect,
-        ink: outline,
-        steps: vec![],
+    let text = TextLayout {
+        baselines: (0..n).map(|i| p + top + i as f64 * pitch).collect(),
+        x_offset: p,
+        x_offsets: line_offsets(&widths, wmax, p, spec.align),
+        lines,
+        widths,
+        align: spec.align,
+        font_size: size,
         scale,
-    }
+        used: "original".into(),
+        truncated: false,
+    };
+    (wmax, top + bottom + (n as f64 - 1.0) * pitch, text)
+}
+
+/// [`text_block`] of a text whose size the host gives, `None` for any other.
+fn host_block(spec: &TextSpec, scale: f64, p: f64) -> Option<(f64, f64, TextLayout)> {
+    let (w, h, lines) = spec.explicit.as_ref()?;
+    let n = lines.len().max(1);
+    let line_h = h * scale / n as f64;
+    let text = TextLayout {
+        lines: lines.clone(),
+        widths: vec![w * scale; n],
+        baselines: (0..n).map(|i| p + line_h * (i as f64 + 0.8)).collect(),
+        x_offset: p,
+        // host-measured lines all have the block's width
+        x_offsets: vec![p; n],
+        align: spec.align,
+        font_size: spec.font.size * scale,
+        scale,
+        used: "original".into(),
+        truncated: false,
+    };
+    Some((w * scale, h * scale, text))
 }
 
 /// Where lines of `widths` start in a box with padding `p`: aligned per `align` within the
@@ -487,31 +527,15 @@ fn text_variants(
     scale: f64,
     used: &str,
 ) -> Vec<Variant> {
-    if let Some((w, h, lines)) = &spec.explicit {
-        let p = pad * scale;
-        let n = lines.len().max(1) as f64;
-        let line_h = h * scale / n;
-        let baselines = (0..lines.len().max(1))
-            .map(|i| p + line_h * (i as f64 + 0.8))
-            .collect();
+    let p = pad * scale;
+    if let Some((w, h, mut text)) = host_block(spec, scale, p) {
+        text.used = used.to_string();
         return vec![Variant {
-            w: w * scale + 2.0 * p,
-            h: h * scale + 2.0 * p,
+            w: w + 2.0 * p,
+            h: h + 2.0 * p,
             level: 0,
             penalty: 0.0,
-            text: Some(TextLayout {
-                lines: lines.clone(),
-                widths: vec![w * scale; lines.len().max(1)],
-                baselines,
-                x_offset: p,
-                // host-measured lines all have the box's width
-                x_offsets: vec![p; lines.len().max(1)],
-                align: spec.align,
-                font_size: spec.font.size * scale,
-                scale,
-                used: used.to_string(),
-                truncated: false,
-            }),
+            text: Some(text),
             parts: vec![],
             shape: LabelShape::Rect,
             ink: None,
@@ -654,27 +678,19 @@ fn truncated(m: &Measurer, spec: &TextSpec, text: &str, pad: f64, scale: f64) ->
     out
 }
 
-fn fixed_variant(
-    kind: FixedKind,
-    w: f64,
-    h: f64,
-    shape: &LabelShape,
-    pad: f64,
-    scale: f64,
-) -> Variant {
-    let p = pad * scale;
+fn fixed_variant(kind: FixedKind, w: f64, h: f64, shape: &LabelShape, p: f64) -> Variant {
+    // The collision shape is relative to the padded box: a circle icon becomes the
+    // circle inscribed in the box, a rounded box keeps its radius grown by the padding.
     let shape = match shape {
-        LabelShape::Polygon(pts) => LabelShape::Polygon(
-            pts.iter()
-                .map(|q| *q * scale + crate::geom::P::new(p, p))
-                .collect(),
-        ),
-        LabelShape::Rounded(r) => LabelShape::Rounded(r * scale),
+        LabelShape::Polygon(pts) => {
+            LabelShape::Polygon(pts.iter().map(|q| *q + P::new(p, p)).collect())
+        }
+        LabelShape::Rounded(r) => LabelShape::Rounded(r + p),
         s => s.clone(),
     };
     Variant {
-        w: w * scale + 2.0 * p,
-        h: h * scale + 2.0 * p,
+        w: w + 2.0 * p,
+        h: h + 2.0 * p,
         level: 0,
         penalty: 0.0,
         text: None,
@@ -684,19 +700,23 @@ fn fixed_variant(
             } else {
                 PartKind::Box
             },
-            rect: Rect::new(p, p, p + w * scale, p + h * scale),
+            rect: Rect::new(p, p, p + w, p + h),
             text: None,
         }],
-        // The collision shape is relative to the padded box: a circle icon becomes the
-        // circle inscribed in the box, a rounded box keeps its radius grown by the padding.
-        shape: match shape {
-            LabelShape::Rounded(r) => LabelShape::Rounded(r + p),
-            s => s,
-        },
+        shape,
         ink: None,
         steps: vec![],
-        scale,
+        scale: 1.0,
     }
+}
+
+/// [`text_block`] of a composite's part, in the box of the part (spec §5.1).
+fn part_block(m: &Measurer, spec: &TextSpec, scale: f64) -> (f64, f64, TextLayout) {
+    host_block(spec, scale, 0.0).unwrap_or_else(|| {
+        let (asc, desc, _) = m.vmetrics(&spec.font, scale);
+        let lines = hard_lines(&spec.text).unwrap_or_else(|| vec![spec.text.clone()]);
+        text_block(m, spec, scale, lines, (asc, desc), 0.0)
+    })
 }
 
 fn composite_variant(
@@ -711,14 +731,13 @@ fn composite_variant(
     // measure parts
     let mut sizes = Vec::with_capacity(parts.len());
     for part in parts {
-        match part {
+        sizes.push(match part {
             PartSpec::Text(t) => {
-                let (asc, desc, _) = m.vmetrics(&t.font, scale);
-                let w = m.width(&t.font, scale, &t.text);
-                sizes.push((w, asc + desc, Some((t, asc))));
+                let (w, h, text) = part_block(m, t, scale);
+                (w, h, Some(text))
             }
-            PartSpec::Fixed { w, h, .. } => sizes.push((w * scale, h * scale, None)),
-        }
+            PartSpec::Fixed { w, h, .. } => (w * scale, h * scale, None),
+        });
     }
     let gap = gap * scale;
     let p = pad * scale;
@@ -730,11 +749,11 @@ fn composite_variant(
     }
     let mut out_parts = Vec::with_capacity(parts.len());
     let mut cursor = 0.0;
-    for (i, ((w, h, t), spec)) in sizes.iter().zip(parts).enumerate() {
+    for (i, ((w, h, mut text), spec)) in sizes.into_iter().zip(parts).enumerate() {
         if i > 0 {
             cursor += gap;
         }
-        let (a, b) = if row { (*w, *h) } else { (*h, *w) };
+        let (a, b) = if row { (w, h) } else { (h, w) };
         let off = match align {
             "start" => 0.0,
             "end" => cross - b,
@@ -746,18 +765,11 @@ fn composite_variant(
             (p + off, p + cursor)
         };
         let rect = Rect::new(x, y, x + w, y + h);
-        let text = t.map(|(ts, asc)| TextLayout {
-            lines: vec![ts.text.clone()],
-            widths: vec![*w],
-            baselines: vec![y + asc],
-            x_offset: x,
-            x_offsets: vec![x],
-            align: ts.align,
-            font_size: ts.font.size * scale,
-            scale,
-            used: "original".into(),
-            truncated: false,
-        });
+        if let Some(t) = &mut text {
+            t.x_offset += x;
+            t.x_offsets.iter_mut().for_each(|dx| *dx += x);
+            t.baselines.iter_mut().for_each(|dy| *dy += y);
+        }
         let kind = match spec {
             PartSpec::Text(_) => PartKind::Text,
             PartSpec::Fixed {
@@ -815,7 +827,7 @@ pub fn base_variants(m: &Measurer, item: &Item) -> Vec<Variant> {
                 .unwrap_or(own)
         }
         LabelSpec::Fixed { kind, w, h, shape } => {
-            vec![fixed_variant(*kind, *w, *h, shape, pad, 1.0)]
+            vec![fixed_variant(*kind, *w, *h, shape, pad)]
         }
         LabelSpec::Composite {
             row,
@@ -885,11 +897,15 @@ pub fn ladder_variants(
         }
         (Step::Truncate, LabelSpec::Text(spec)) => dedup(truncated(m, spec, &spec.text, pad, 1.0)),
         (Step::Shrink(f), _) => {
+            // (a label without a text keeps its size)
+            let Some(size) = smallest_font(&item.label) else {
+                return vec![];
+            };
             // no text below min_font_size: em of its size before a smaller font class, or px
             // (spec §9.4)
             let min_scale = match options.min_font_size {
                 Length::Em(m) => m / item.class_scale.min(1.0),
-                Length::Px(px) => smallest_font(&item.label).map_or(0.0, |size| px / size),
+                Length::Px(px) => px / size,
             };
             let mut out = Vec::new();
             let mut s = *f;
@@ -913,7 +929,7 @@ pub fn ladder_variants(
 }
 
 /// The texts of a label.
-fn texts(label: &LabelSpec) -> Vec<&TextSpec> {
+pub fn texts(label: &LabelSpec) -> Vec<&TextSpec> {
     match label {
         LabelSpec::Text(t) => vec![t],
         LabelSpec::Composite { parts, .. } => parts
@@ -930,6 +946,33 @@ fn texts(label: &LabelSpec) -> Vec<&TextSpec> {
 /// The smallest font size (px) in a label, `None` without text.
 fn smallest_font(label: &LabelSpec) -> Option<f64> {
     texts(label).iter().map(|t| t.font.size).reduce(f64::min)
+}
+
+/// The warnings for font families the engine does not have, one for each, where the first
+/// label in it gets it from (spec §5.2): the texts are measured with the bundled font, while
+/// whatever draws them may have the family. None for texts whose size the host gives, nor
+/// for a family when the host measures the first text in it.
+pub fn unknown_fonts(m: &Measurer, items: &[Item]) -> Vec<Issue> {
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for item in items {
+        for t in texts(&item.label) {
+            let family = t.font.family.as_str();
+            if t.explicit.is_some()
+                || m.fonts.has(family)
+                || !seen.insert(family)
+                || m.env.measure(&t.text, &t.font.spec(1.0)).is_some()
+            {
+                continue;
+            }
+            out.push(Issue::new(
+                font_ptr(&item.raw, item.input, "family", family),
+                "unknown_font",
+                format!("the engine has no font '{family}': its texts are measured with the bundled Noto Sans, and the label boxes may be too narrow or too wide; set font.file, pass a measure callback, or give the texts a width and height"),
+            ));
+        }
+    }
+    out
 }
 
 /// Most characters the message of `missing_glyphs` lists.
@@ -1012,7 +1055,7 @@ fn rescale(m: &Measurer, item: &Item, v: &Variant, s: f64) -> Option<Variant> {
                 t.truncated,
             ))
         }
-        LabelSpec::Fixed { kind, w, h, shape } => Some(fixed_variant(*kind, *w, *h, shape, pad, s)),
+        LabelSpec::Fixed { .. } => None,
         LabelSpec::Composite {
             row,
             gap,
@@ -1042,7 +1085,8 @@ pub fn label_size_em2(item: &Item, variants: &[Variant]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::env::{BasicEnv, Env};
+    use crate::env::{BasicEnv, Env, TextMetrics};
+    use serde_json::{json, Value};
 
     /// An environment that declares a host measurement callback.
     struct HostMeasure;
@@ -1081,5 +1125,116 @@ mod tests {
         assert!(!prepared(&BasicEnv, "auto", hebrew));
         assert!(!prepared(&BasicEnv, "full", "org.example.Foo"));
         assert!(!prepared(&HostMeasure, "simple", "org.example.Foo"));
+    }
+
+    /// The placement of a composite label with these parts, in a font of 10 px.
+    fn composite(parts: Value) -> Value {
+        let problem = json!({
+            "canvas": {"width": 400, "height": 200},
+            "defaults": {"font": {"size": 10}, "padding": 2},
+            "items": [{"anchor": {"type": "point", "x": 200, "y": 100},
+                "label": {"type": "composite", "gap": 3, "parts": parts}}]
+        });
+        crate::place(&problem, &BasicEnv).unwrap()["placements"][0].take()
+    }
+
+    fn assert_near(v: &Value, expected: &[f64]) {
+        let v: Vec<f64> = serde_json::from_value(v.clone()).unwrap();
+        let near = v.iter().zip(expected).all(|(a, b)| (a - b).abs() < 1e-9);
+        assert!(v.len() == expected.len() && near, "{v:?} != {expected:?}");
+    }
+
+    #[test]
+    fn a_part_has_the_size_the_host_gives() {
+        let p = composite(json!([
+            {"type": "icon", "width": 12, "height": 12},
+            {"type": "text", "text": "OrderService", "width": 110, "height": 36, "lines": ["Order", "Service"]}
+        ]));
+        assert_near(&json!([p["box"]["w"], p["box"]["h"]]), &[129.0, 40.0]);
+        let part = &p["parts"][1];
+        assert_near(&json!([part["box"]["w"], part["box"]["h"]]), &[110.0, 36.0]);
+        assert_eq!(part["text"]["lines"], json!(["Order", "Service"]));
+        assert_near(&part["text"]["baseline_offsets"], &[14.4, 32.4]);
+        assert_near(&part["text"]["x_offsets"], &[0.0, 0.0]);
+    }
+
+    #[test]
+    fn a_part_reports_its_own_font() {
+        let p = composite(json!([
+            {"type": "text", "text": "Coesfeld"},
+            {"type": "icon", "width": 5, "height": 5},
+            {"type": "text", "text": "4.9 %", "font": {"family": "Noto Sans", "weight": 700, "size": 14}}
+        ]));
+        let font = |part: usize| {
+            let t = &p["parts"][part]["text"];
+            json!([t["font_family"], t["font_weight"], t["font_size"]])
+        };
+        assert_eq!(font(0), json!(["default", 400, 10.0]));
+        assert_eq!(font(2), json!(["Noto Sans", 700, 14.0]));
+    }
+
+    #[test]
+    fn a_font_the_engine_does_not_have_warns_once() {
+        /// A host that measures what is written in Inter.
+        struct Inter;
+        impl Env for Inter {
+            fn measure(&self, text: &str, font: &FontSpec) -> Option<TextMetrics> {
+                (font.family == "Inter").then_some(TextMetrics {
+                    width: text.len() as f64,
+                    ascent: 8.0,
+                    descent: 2.0,
+                })
+            }
+        }
+        let warnings = |defaults: &str, labels: Value, env: &dyn Env| -> Vec<String> {
+            let items: Vec<Value> = (labels.as_array().unwrap().iter().enumerate())
+                .map(|(i, l)| json!({"anchor": {"type": "point", "x": 40 + 60 * i, "y": 50}, "label": l}))
+                .collect();
+            let problem = json!({
+                "canvas": {"width": 400, "height": 100},
+                "defaults": {"font": {"family": defaults}},
+                "items": items
+            });
+            let result = crate::place(&problem, env).unwrap();
+            let warnings = result.get("warnings").and_then(|w| w.as_array());
+            (warnings.into_iter().flatten())
+                .map(|w| {
+                    assert_eq!(w["code"], "unknown_font");
+                    w["pointer"].as_str().unwrap().to_owned()
+                })
+                .collect()
+        };
+        let text = |family: &str| json!({"type": "text", "text": "Ab", "font": {"family": family}});
+        let plain = json!({"type": "text", "text": "Ab"});
+        // the bundled font by its names, and lists that accept it
+        for family in ["default", "noto sans", "sans-serif", "Inter, sans-serif"] {
+            assert_eq!(warnings(family, json!([plain]), &BasicEnv), [""; 0]);
+        }
+        let labels = json!([
+            plain,
+            text("Arial"),
+            plain,
+            {"type": "composite", "parts": [{"type": "icon", "width": 9, "height": 9}, text("Georgia, serif")]},
+            {"type": "text", "text": "Ab", "width": 20, "height": 10, "font": {"family": "Lato"}}
+        ]);
+        let others = [
+            "/items/1/label/font/family",
+            "/items/3/label/parts/1/font/family",
+        ];
+        let all = [&["/defaults/font/family"][..], &others].concat();
+        assert_eq!(warnings("Inter", labels.clone(), &BasicEnv), all);
+        assert_eq!(warnings("Inter", labels, &Inter), others);
+    }
+
+    #[test]
+    fn a_line_feed_breaks_the_line_of_a_part() {
+        let p = composite(json!([{"type": "text", "text": "Paris\r\nii", "align": "end"}]));
+        let part = &p["parts"][0];
+        assert_eq!(part["text"]["lines"], json!(["Paris", "ii"]));
+        // ascent and descent of the bundled font, and the default line pitch of 1.2
+        let w: Vec<f64> = serde_json::from_value(part["text"]["line_widths"].clone()).unwrap();
+        assert_near(&json!([part["box"]["w"], part["box"]["h"]]), &[w[0], 25.62]);
+        assert_near(&part["text"]["baseline_offsets"], &[10.69, 22.69]);
+        assert_near(&part["text"]["x_offsets"], &[0.0, w[0] - w[1]]);
     }
 }

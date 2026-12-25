@@ -67,7 +67,7 @@ is where to look when a label takes a place you did not expect.
 | `distant` | places on leaders, even if `distant` is not in `placement.models` |
 | `distant:f` | places on leaders up to f × `placement.max_distance` away |
 | `boundary` | places in the canvas margins |
-| `shrink:f` | the font scaled by f, f², … down to `degrade_options.min_font_size`: a size in px, or in em of the size the text has (default `"0.7em"`) |
+| `shrink:f` | the font scaled by f, f², … down to `degrade_options.min_font_size`: a size in px, or in em of the size the text has (default `"0.7em"`). An icon or a box without a text keeps its size |
 | `omit` | nothing more: the label is omitted, with its reason |
 
 The default ladder is `["alternatives", "wrap", "distant", "distant:2", "omit"]`. Each step
@@ -102,7 +102,8 @@ each mark. Before and after the search, the engine stacks such a crowd's labels 
 column beside it, each on a leader fanning out of the crowd. Their placements have the
 model `fan`. `placement.fan` decides when: `"auto"` (default) where the column places
 more labels than there were, `"always"` for every crowd of two or more items, `"off"`
-never.
+never. The leaders keep to `leaders.max_length`: its default of 10 em is enough for about 13
+one-line labels beside a single point, so raise it where more lines end together.
 
 ## The solver
 

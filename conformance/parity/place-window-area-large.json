@@ -44,10 +44,10 @@
         "id": "a",
         "placed": true,
         "box": {
-          "x": 985.6242109375,
-          "y": 1056.1182734375,
-          "w": 29.483999999999924,
-          "h": 12.32400000000007
+          "x": 65.258,
+          "y": 43.838,
+          "w": 29.48400000000001,
+          "h": 12.323999999999998
         },
         "anchor": [
           1000.3662109375,
@@ -98,7 +98,7 @@
       "iterations": 0,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 10,
+      "candidates": 9,
       "omission_order": [],
       "priority_inversions": 0,
       "total_cost": -0.075,

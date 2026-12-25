@@ -85,16 +85,20 @@ impl Shape {
         Shape::Circle { c, r: maxf(r, 0.0) }
     }
 
-    /// Ellipse with rotation in degrees (clockwise on screen).
+    /// Ellipse with rotation in degrees (clockwise on screen). One without a width or a
+    /// height is a line.
     pub fn ellipse(c: P, rx: f64, ry: f64, rotation_deg: f64) -> Shape {
-        let (sin, cos) = sin_cos_deg(rotation_deg);
         if (rx - ry).abs() <= 0.0 {
-            return Shape::Circle { c, r: rx };
+            return Shape::circle(c, rx);
         }
+        if rx <= 0.0 || ry <= 0.0 {
+            return Shape::rect(c, 2.0 * rx, 2.0 * ry, 0.0, rotation_deg);
+        }
+        let (sin, cos) = sin_cos_deg(rotation_deg);
         Shape::Ellipse {
             c,
-            rx: maxf(rx, 0.0),
-            ry: maxf(ry, 0.0),
+            rx,
+            ry,
             cos,
             sin,
         }
@@ -157,18 +161,6 @@ impl Shape {
                 Rect::from_center(*c, hx, hy)
             }
             Shape::Polygon(p) => p.bbox,
-        }
-    }
-
-    /// A rectangle containing every point that `contains` accepts: the bounding box,
-    /// except for degenerate ellipses, which `signed_distance` treats as discs.
-    pub fn contains_bound(&self) -> Rect {
-        match self {
-            Shape::Ellipse { c, rx, ry, .. } if *rx <= 0.0 || *ry <= 0.0 => {
-                let m = maxf(*rx, *ry);
-                Rect::from_center(*c, m, m)
-            }
-            _ => self.bbox(),
         }
     }
 
@@ -327,9 +319,9 @@ impl Shape {
                 // distance between the inner (sharp) rect and `r` < rad
                 let inner = rotated_rect_corners(*c, hw - rad, hh - rad, *cos, *sin);
                 if *rad <= 0.0 {
-                    return convex_polygons_overlap(&inner, &r.corners(), EPS);
+                    return rects_overlap(&inner, &r.corners(), EPS);
                 }
-                convex_poly_rect_distance(&inner, r) < rad - EPS
+                turned_rect_distance(&inner, r) < rad - EPS
             }
             Shape::Polygon(p) => polygon::overlaps_rect(&p.rings, p.even_odd, &p.bbox, r),
         }
@@ -349,22 +341,14 @@ impl Shape {
                 sin,
             } => {
                 let inner = rotated_rect_corners(*c, hw - rad, hh - rad, *cos, *sin);
-                maxf(convex_poly_rect_distance(&inner, r) - rad, 0.0)
+                maxf(turned_rect_distance(&inner, r) - rad, 0.0)
             }
-            Shape::Ellipse { rx, ry, .. } => {
+            Shape::Ellipse { .. } => {
                 if self.overlaps_rect(r) {
                     return 0.0;
                 }
                 let k = r.corners();
                 let mut m = f64::INFINITY;
-                if *rx <= 0.0 || *ry <= 0.0 {
-                    // a degenerate ellipse is a disc to `signed_distance`: a ternary search
-                    // per rectangle edge (the distance is convex along a segment)
-                    for i in 0..4 {
-                        m = minf(m, min_dist_on_segment(self, k[i], k[(i + 1) % 4]));
-                    }
-                    return maxf(m, 0.0);
-                }
                 // The nearest point of the rectangle to a disjoint convex shape is a corner,
                 // or lies inside an edge, straight across from the shape's extreme point in
                 // that edge's normal direction (a closed form for an ellipse). That point is
@@ -426,7 +410,7 @@ impl Shape {
         let n = maxf((len / maxf(step, 0.25)).ceil(), 1.0) as usize;
         let mut inside = 0usize;
         // only the samples that can fall inside the shape (the margin absorbs rounding)
-        let bound = self.contains_bound().inflate(1.0);
+        let bound = self.bbox().inflate(1.0);
         let (k0, k1) = super::sample_range_in_rect(a, b, n, &bound);
         for k in k0..k1 {
             let t = (k as f64 + 0.5) / n as f64;
@@ -648,25 +632,6 @@ pub fn shapes_overlap(a: &Shape, b: &Shape) -> bool {
     }
 }
 
-/// Minimum signed distance from the points of segment `ab` to a convex shape.
-fn min_dist_on_segment(s: &Shape, a: P, b: P) -> f64 {
-    let (mut lo, mut hi) = (0.0f64, 1.0f64);
-    for _ in 0..60 {
-        let m1 = lo + (hi - lo) / 3.0;
-        let m2 = hi - (hi - lo) / 3.0;
-        if s.signed_distance(a.lerp(b, m1)) <= s.signed_distance(a.lerp(b, m2)) {
-            hi = m2;
-        } else {
-            lo = m1;
-        }
-    }
-    let t = (lo + hi) * 0.5;
-    minf(
-        s.signed_distance(a.lerp(b, t)),
-        minf(s.signed_distance(a), s.signed_distance(b)),
-    )
-}
-
 /// cos(π / n): its reciprocal is the factor for a circumscribed regular n-gon.
 fn cos_half_step(n: usize) -> f64 {
     let (_, c) = sin_cos_deg(180.0 / n as f64);
@@ -727,9 +692,6 @@ fn support_hull(hull: &[P], reference: P, d: P) -> P {
 /// Signed distance to an axis-aligned ellipse centered at the origin (local frame),
 /// using a fixed number of bisection steps on the parametric angle (deterministic).
 fn ellipse_signed_distance(p: P, a: f64, b: f64) -> f64 {
-    if a <= 0.0 || b <= 0.0 {
-        return p.len() - maxf(a, b);
-    }
     // Symmetry: work in the first quadrant.
     let px = p.x.abs();
     let py = p.y.abs();
@@ -829,8 +791,14 @@ fn point_in_convex(poly: &[P], p: P) -> bool {
     true
 }
 
-/// Separating-axis overlap test for two convex polygons (interiors overlap by > eps).
-fn convex_polygons_overlap(a: &[P], b: &[P], eps: f64) -> bool {
+/// Separating-axis overlap test for two rectangles, turned or not (interiors overlap by
+/// > eps; of one without a width or a height, the line it is lies inside the other).
+fn rects_overlap(a: &[P; 4], b: &[P; 4], eps: f64) -> bool {
+    // two of those have no interior, and their sides are not all the axes to look at
+    let flat = |k: &[P; 4]| k[0] == k[1] || k[1] == k[2];
+    if flat(a) && flat(b) {
+        return false;
+    }
     for poly in [a, b] {
         let n = poly.len();
         for i in 0..n {
@@ -859,23 +827,15 @@ fn convex_polygons_overlap(a: &[P], b: &[P], eps: f64) -> bool {
     true
 }
 
-/// Distance between a convex polygon and a rectangle (0 if overlapping/touching).
-fn convex_poly_rect_distance(poly: &[P], r: &Rect) -> f64 {
-    let rc = r.corners();
-    if poly.len() >= 3 && convex_polygons_overlap(poly, &rc, 0.0) {
+/// Distance between a rectangle by its corners and an upright one (0 if they overlap or
+/// touch).
+fn turned_rect_distance(k: &[P; 4], r: &Rect) -> f64 {
+    if rects_overlap(k, &r.corners(), 0.0) {
         return 0.0;
     }
-    let mut m = f64::INFINITY;
-    let n = poly.len();
-    if n == 1 {
-        return r.dist_point(poly[0]);
-    }
-    for i in 0..n {
-        let a = poly[i];
-        let b = poly[(i + 1) % n];
-        m = minf(m, super::dist_seg_rect(a, b, r));
-    }
-    m
+    (0..4).fold(f64::INFINITY, |m, i| {
+        minf(m, super::dist_seg_rect(k[i], k[(i + 1) % 4], r))
+    })
 }
 
 #[cfg(test)]
@@ -920,6 +880,53 @@ mod tests {
         let r = Shape::ellipse(P::new(0.0, 0.0), 10.0, 5.0, 90.0);
         assert!(r.contains(P::new(0.0, 9.0)));
         assert!(!r.contains(P::new(9.0, 0.0)));
+    }
+
+    /// Minimum signed distance from the points of segment `ab` to a convex shape.
+    fn min_dist_on_segment(s: &Shape, a: P, b: P) -> f64 {
+        let (mut lo, mut hi) = (0.0f64, 1.0f64);
+        for _ in 0..60 {
+            let m1 = lo + (hi - lo) / 3.0;
+            let m2 = hi - (hi - lo) / 3.0;
+            if s.signed_distance(a.lerp(b, m1)) <= s.signed_distance(a.lerp(b, m2)) {
+                hi = m2;
+            } else {
+                lo = m1;
+            }
+        }
+        let t = (lo + hi) * 0.5;
+        minf(
+            s.signed_distance(a.lerp(b, t)),
+            minf(s.signed_distance(a), s.signed_distance(b)),
+        )
+    }
+
+    #[test]
+    fn shapes_without_a_width_or_a_height_are_lines_and_points() {
+        let at = |x: f64, y: f64| P::new(x, y);
+        // (x from -5 to 5, a point, and the line turned by 90°)
+        let line = Shape::ellipse(at(0.0, 0.0), 5.0, 0.0, 0.0);
+        let point = Shape::rect(at(0.0, 0.0), 0.0, 0.0, 0.0, 30.0);
+        let down = Shape::ellipse(at(0.0, 0.0), 5.0, 0.0, 90.0);
+        for (s, p, d) in [
+            (&line, at(8.0, 4.0), 5.0),
+            (&line, at(2.0, 3.0), 3.0),
+            (&point, at(3.0, 4.0), 5.0),
+            (&down, at(3.0, 9.0), 5.0),
+        ] {
+            assert!((s.signed_distance(p) - d).abs() < 1e-12, "{s:?} {p:?}");
+            // a flat rectangle, and one with an area that has its corner at the point
+            let flat = Rect::new(p.x, p.y, p.x, p.y);
+            assert!((s.dist_rect(&flat) - d).abs() < 1e-12, "{s:?} {p:?}");
+            let r = Rect::new(p.x, p.y, p.x + 9.0, p.y + 9.0);
+            assert!((s.dist_rect(&r) - d).abs() < 1e-12, "{s:?} {r:?}");
+            assert!(!s.overlaps_rect(&r));
+            // and one around the shape's middle
+            let r = Rect::new(-1.0, -1.0, 1.0, 1.0);
+            assert!(s.overlaps_rect(&r) && s.dist_rect(&r) == 0.0, "{s:?}");
+        }
+        let touching = Rect::new(-9.0, 0.0, 9.0, 9.0);
+        assert!(!line.overlaps_rect(&touching) && line.dist_rect(&touching) == 0.0);
     }
 
     #[test]

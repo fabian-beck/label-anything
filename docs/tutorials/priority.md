@@ -18,7 +18,8 @@ possibly a capital flag:
 ## Explicit priorities
 
 The simplest priority is a number per item, `item.priority` in JSON. Higher is more
-important, and a less important label never takes the place of a more important one.
+important. No label is left out because of less important ones: a label that is left out
+would find no free place without them either.
 
 ```python
 --8<-- "examples/tutorials/python/priority.py:explicit"

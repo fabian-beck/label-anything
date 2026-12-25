@@ -113,3 +113,39 @@ fn a_place_moved_from_serves_an_item_visited_before() {
     );
     assert_eq!(r["stats"]["priority_inversions"], 0);
 }
+
+#[test]
+fn an_omitted_label_takes_a_place_dropped_for_its_cost() {
+    // "H" has a cheap position above its mark, where "B" stands and cannot move, and one
+    // below, under a costly shade, which the pruning drops
+    let mut p = problem(&[]);
+    p["items"][0]["placement"]["position_order"] = json!(["right"]);
+    p["items"][1]["placement"]["position_order"] = json!(["top", "bottom"]);
+    p["items"][1]["anchor"]["y"] = json!(57);
+    p["obstacles"] = json!({"vector": [{"class": "shade", "rects": [[85, 59, 30, 10]]}]});
+    p["avoid"] = json!({"label": {"shade": 5}});
+    p["placement"]["prune_factor"] = json!(1);
+    for effort in ["low", "medium"] {
+        p["solver"] = json!({"effort": effort});
+        let r = place(&p, &BasicEnv).unwrap();
+        assert_eq!(
+            sides(&r),
+            vec![s("B", Some("right")), s("H", Some("bottom"))],
+            "{effort}"
+        );
+    }
+}
+
+#[test]
+fn no_step_runs_after_omit() {
+    let label = json!({"type": "text", "text": "a label too long for the canvas"});
+    let short = json!({"type": "text", "text": "b"});
+    let item = |id: &str, x: f64, label: &Value| json!({"id": id, "anchor": {"type": "point", "x": x, "y": 30}, "label": label});
+    let mut p = json!({"canvas": {"width": 150, "height": 60},
+        "items": [item("a", 75.0, &label), item("b", 10.0, &short)]});
+    for (degrade, placed) in [(["truncate", "omit"], true), (["omit", "truncate"], false)] {
+        p["degrade"] = json!(degrade);
+        let r = place(&p, &BasicEnv).unwrap();
+        assert_eq!(r["placements"][0]["placed"], placed, "{degrade:?}");
+    }
+}

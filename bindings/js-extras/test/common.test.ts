@@ -289,6 +289,30 @@ describe("following anchors", () => {
         { id: "l", placed: true, box: { x: 50, y: 30, w: 30, h: 12 }, leader: { points: [[40, 60], [50, 42]], style: "straight" } },
       ],
     });
+    // a boundary label moves along its margin only, with all that belongs to its leader
+    const column = {
+      ...result,
+      placements: [
+        {
+          id: "m",
+          placed: true,
+          model: "boundary",
+          box: { x: 4, y: 20, w: 30, h: 12 },
+          leader: { points: [[60, 40], [34, 26]], style: "curved", port: [34, 26], curve: [[60, 40], [50, 30], [34, 26]] },
+        },
+      ],
+    } as unknown as typeof result;
+    m.remember(column, new Map([["m", [60, 40] as const]]));
+    expect(m.warmStart(new Map([["m", [70, 45] as const]]))!.placements).toEqual([
+      {
+        id: "m",
+        placed: true,
+        model: "boundary",
+        box: { x: 4, y: 25, w: 30, h: 12 },
+        leader: { points: [[60, 45], [34, 31]], style: "curved", curve: [[60, 45], [50, 35], [34, 31]] },
+      },
+    ]);
+    m.remember(turned, new Map([["t", [0, 0] as const], ["l", [50, 50] as const]]));
     // pinned: after a pan every label; after a zoom those that sit at their items, while
     // one on a leader is free to take a better place
     const now = new Map([["t", [5, 5] as const], ["l", [40, 60] as const]]);

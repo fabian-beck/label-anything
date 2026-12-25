@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 /**
  * One labeled feature: an anchor (a point with a mark, or an area polygon), its label and
@@ -32,7 +33,7 @@ public final class Item extends Spec {
 
   /** A point anchor at {@code (x, y)} (input coordinates); {@code id} may be null. */
   public static Builder point(String id, double x, double y) {
-    return new Builder(id, obj("type", "point", "x", x, "y", y));
+    return new Builder(id, () -> obj("type", "point", "x", x, "y", y));
   }
 
   /** A point anchor without id (the engine uses the item's index). */
@@ -42,7 +43,7 @@ public final class Item extends Spec {
 
   /** An area anchor: a polygon {@code {{x, y}, ...}} labeled inside when the label fits. */
   public static Builder area(String id, double[][] polygon) {
-    return new Builder(id, obj("type", "area", "polygon", points(polygon, 3, "area polygon")));
+    return new Builder(id, () -> obj("type", "area", "polygon", points(polygon, 3, "area polygon")));
   }
 
   /**
@@ -50,7 +51,7 @@ public final class Item extends Spec {
    * whose label goes along it, on the line or beside it.
    */
   public static Builder line(String id, double[][] points) {
-    return new Builder(id, obj("type", "line", "points", points(points, 2, "line")));
+    return new Builder(id, () -> obj("type", "line", "points", points(points, 2, "line")));
   }
 
   Item withIndex(int i) {
@@ -151,14 +152,24 @@ public final class Item extends Spec {
     private Map<String, Object> anchor;
     private final Map<String, Object> attrs = new LinkedHashMap<>();
 
-    private Builder(String id, Map<String, Object> anchor) {
+    private Builder(String id, Supplier<Map<String, Object>> anchor) {
       if (id != null) {
         if (id.isEmpty()) {
           throw new IllegalArgumentException("item ids must not be empty");
         }
         m.put("id", id);
       }
-      this.anchor = anchor;
+      this.anchor = checked(anchor);
+    }
+
+    /** The value; the message on a bad one names the item. */
+    private <T> T checked(Supplier<T> value) {
+      try {
+        return value.get();
+      } catch (IllegalArgumentException e) {
+        Object id = m.get("id");
+        throw id == null ? e : new IllegalArgumentException("item " + id + ": " + e.getMessage(), e);
+      }
     }
 
     /** The label. */
@@ -209,7 +220,7 @@ public final class Item extends Spec {
 
     /** One attribute (number, string, boolean, list or map). */
     public Builder attr(String name, Object value) {
-      attrs.put(Objects.requireNonNull(name, "name"), plain(value));
+      attrs.put(Objects.requireNonNull(name, "name"), checked(() -> plain(name, value)));
       return this;
     }
 
@@ -221,7 +232,7 @@ public final class Item extends Spec {
 
     /** Explicit priority score; overrides priority terms and callbacks for this item. */
     public Builder priority(double score) {
-      m.put("priority", plain(score));
+      m.put("priority", checked(() -> plain("priority", score)));
       return this;
     }
 

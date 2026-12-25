@@ -122,7 +122,8 @@ pub fn place_validated(
         env,
         shaping: &m.shaping,
     };
-    let missing = labels::missing_glyphs(&measurer, &m.items);
+    let mut font_warnings = labels::unknown_fonts(&measurer, &m.items);
+    font_warnings.extend(labels::missing_glyphs(&measurer, &m.items));
     let mut variants: Vec<Vec<labels::Variant>> = m
         .items
         .iter()
@@ -131,7 +132,7 @@ pub fn place_validated(
     let pri = priority::compute(&m, &variants, env);
     // font classes (spec §9.4): the priorities stay those of the nominal sizes
     m.font_class = priority::font_classes(&m, &pri);
-    m.warnings.extend(missing);
+    m.warnings.extend(font_warnings);
     m.key_level = pri.prio.iter().map(|p| p.key).collect();
     for ((item, class), v) in m.items.iter_mut().zip(&m.font_class).zip(&mut variants) {
         if let Some(c) = class.map(|k| m.font_classes[k]) {
@@ -188,6 +189,7 @@ pub fn place_validated(
     let t2 = env.now_ms();
     env.progress("greedy", 0.0);
     solver::greedy::run(&mut s);
+    s.first.clone_from(&s.state.placed);
     let t3 = env.now_ms();
     use model::opts::Effort;
     // pinned labels (spec §10.1): the solve only adds labels around them, in the greedy pass
@@ -220,7 +222,7 @@ pub fn place_validated(
             solver::repair::boundary_fill(&mut s);
             built = Some(s.state.placed.clone());
         }
-        solver::repair::priority_repair(&mut s);
+        solver::repair::priority_repair(&mut s, (!search).then_some(deadline));
         if !search || s.state.placed == searched {
             break;
         }
@@ -229,6 +231,7 @@ pub fn place_validated(
     s.iterations = local.steps;
     if search {
         solver::align::align_pass(&mut s);
+        solver::repair::priority_repair(&mut s, Some(deadline));
     }
     let strategy = if search { "local" } else { "greedy" };
     let t4 = env.now_ms();

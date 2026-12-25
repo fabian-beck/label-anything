@@ -535,9 +535,9 @@ pub struct Spacing {
 
 /// Whether two leaders of different labels conflict when `avoid.leader.leaders` is hard
 /// (spec §7): a segment of one intersects a segment of the other, or the leaders come
-/// closer than `clr` anywhere except where both start (leaders of neighbouring marks
-/// start close together).
-pub fn leaders_conflict(a: &Leader, b: &Leader, clr: f64) -> bool {
+/// closer than `clr` anywhere except where both start, at most `near` apart (leaders of
+/// neighbouring marks start close together).
+pub fn leaders_conflict(a: &Leader, b: &Leader, clr: f64, near: f64) -> bool {
     if !a.bbox().inflate(clr).touches(&b.bbox()) {
         return false;
     }
@@ -548,7 +548,7 @@ pub fn leaders_conflict(a: &Leader, b: &Leader, clr: f64) -> bool {
             return true;
         }
     }
-    clr > 0.0 && (vertex_near(a, b, clr) || vertex_near(b, a, clr))
+    clr > 0.0 && (vertex_near(a, b, clr, near) || vertex_near(b, a, clr, near))
 }
 
 /// Whether two leaders start closer than `near` and leave in directions less than
@@ -571,9 +571,10 @@ pub fn leaders_parallel(a: &Leader, b: &Leader, near: f64, cos_min: f64) -> bool
 /// same direction.
 pub fn cand_leaders_conflict(a: &Cand, b: &Cand, sp: Spacing) -> bool {
     let angle = a.kind == Kind::Distant && b.kind == Kind::Distant;
+    let near = sp.clr * minf(a.kind.start_reach(), b.kind.start_reach());
     a.leaders.iter().any(|la| {
         b.leaders.iter().any(|lb| {
-            leaders_conflict(la, lb, sp.clr)
+            leaders_conflict(la, lb, sp.clr, near)
                 || (angle && leaders_parallel(la, lb, sp.near, sp.cos_min))
         })
     })
@@ -593,10 +594,10 @@ pub fn leaders_cross(a: &Cand, b: &Cand) -> bool {
 }
 
 /// A vertex of `a` closer than `clr` to `b`, except `a`'s start when `b` starts within
-/// `clr` of it (leaders of neighbouring marks start close together; if they stay close,
+/// `near` of it (leaders of neighbouring marks start close together; if they stay close,
 /// their other vertices come close too). Leaders that do not intersect are closest at a
 /// vertex of one of them.
-fn vertex_near(a: &Leader, b: &Leader, clr: f64) -> bool {
+fn vertex_near(a: &Leader, b: &Leader, clr: f64, near: f64) -> bool {
     let Some(&b0) = b.pts.first() else {
         return false;
     };
@@ -606,7 +607,7 @@ fn vertex_near(a: &Leader, b: &Leader, clr: f64) -> bool {
         for (r, t) in b.segments() {
             d = minf(d, crate::geom::dist_point_seg(p, r, t));
         }
-        if d < clr - crate::geom::EPS && !(k == 0 && p.dist(b0) <= clr) {
+        if d < clr - crate::geom::EPS && !(k == 0 && p.dist(b0) <= near) {
             return true;
         }
     }
@@ -624,23 +625,23 @@ mod tests {
         )
     }
 
+    fn conflict(a: &Leader, b: &Leader, clr: f64) -> bool {
+        leaders_conflict(a, b, clr, clr)
+    }
+
     #[test]
     fn crossing_and_near_leaders_conflict() {
         let a = leader(&[(0.0, 0.0), (100.0, 0.0)]);
         // crossing
-        assert!(leaders_conflict(
-            &a,
-            &leader(&[(50.0, -20.0), (50.0, 20.0)]),
-            0.0
-        ));
+        assert!(conflict(&a, &leader(&[(50.0, -20.0), (50.0, 20.0)]), 0.0));
         // a port 2 px from the other leader reads as a crossing (T-junction)
         let t = leader(&[(50.0, 40.0), (50.0, 2.0)]);
-        assert!(leaders_conflict(&a, &t, 4.8));
-        assert!(leaders_conflict(&t, &a, 4.8));
-        assert!(!leaders_conflict(&a, &t, 1.5));
+        assert!(conflict(&a, &t, 4.8));
+        assert!(conflict(&t, &a, 4.8));
+        assert!(!conflict(&a, &t, 1.5));
         // a bend near the other leader counts too
         let bend = leader(&[(30.0, 40.0), (30.0, 3.0), (-20.0, 3.0)]);
-        assert!(leaders_conflict(&a, &bend, 4.8));
+        assert!(conflict(&a, &bend, 4.8));
     }
 
     #[test]
@@ -648,13 +649,27 @@ mod tests {
         // starts 3 px apart, leaving in different directions: no conflict
         let a = leader(&[(0.0, 0.0), (0.0, -50.0)]);
         let b = leader(&[(3.0, 0.0), (40.0, -40.0)]);
-        assert!(!leaders_conflict(&a, &b, 4.8));
+        assert!(!conflict(&a, &b, 4.8));
         // parallel at 3 px: the far ends are close as well
         let c = leader(&[(3.0, 0.0), (3.0, -50.0)]);
-        assert!(leaders_conflict(&a, &c, 4.8));
+        assert!(conflict(&a, &c, 4.8));
         // a leader passing another leader's start is no start-start approach
         let d = leader(&[(-20.0, 2.0), (20.0, 2.0)]);
-        assert!(leaders_conflict(&a, &d, 4.8));
+        assert!(conflict(&a, &d, 4.8));
+    }
+
+    #[test]
+    fn steep_leaders_of_a_column_pass_the_starts_beside_them() {
+        // starts 5 px apart: at 45 degrees the first passes the second's at 3.5 px
+        let a = leader(&[(0.0, 0.0), (30.0, 30.0)]);
+        let b = leader(&[(0.0, 5.0), (30.0, 50.0)]);
+        assert!(conflict(&a, &b, 4.8));
+        assert!(!leaders_conflict(
+            &a,
+            &b,
+            4.8,
+            4.8 * Kind::Fan.start_reach()
+        ));
     }
 
     #[test]
@@ -662,8 +677,8 @@ mod tests {
         let a = leader(&[(0.0, 0.0), (100.0, 0.0)]);
         let mut u = leader(&[(60.0, 40.0), (60.0, 10.0)]);
         u.underline = Some((P::new(60.0, 10.0), P::new(80.0, 3.0)));
-        assert!(leaders_conflict(&a, &u, 4.8));
-        assert!(!leaders_conflict(&a, &u, 2.5));
+        assert!(conflict(&a, &u, 4.8));
+        assert!(!conflict(&a, &u, 2.5));
     }
 
     #[test]

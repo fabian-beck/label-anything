@@ -77,10 +77,18 @@ final class FfmBackend implements NativeBackend {
     }
   }
 
+  /**
+   * The text as a C string. A NUL would end it early; in its place goes another control character,
+   * which is as wrong in JSON.
+   */
+  private static MemorySegment text(Arena arena, String json) {
+    return arena.allocateFrom(json.replace('\0', '\1'));
+  }
+
   @Override
   public Reply place(String problem, Pixels px) {
     try (Arena arena = Arena.ofConfined()) {
-      MemorySegment p = arena.allocateFrom(problem);
+      MemorySegment p = text(arena, problem);
       MemorySegment rgba = MemorySegment.NULL;
       int w = 0;
       int h = 0;
@@ -106,7 +114,7 @@ final class FfmBackend implements NativeBackend {
   public Reply validate(String problem) {
     try (Arena arena = Arena.ofConfined()) {
       MemorySegment out = arena.allocate(ADDRESS);
-      int code = (int) validateJson.invokeExact(arena.allocateFrom(problem), out);
+      int code = (int) validateJson.invokeExact(text(arena, problem), out);
       return new Reply(code, take(out));
     } catch (Throwable t) {
       throw rethrow(t);
@@ -118,7 +126,7 @@ final class FfmBackend implements NativeBackend {
     try (Arena arena = Arena.ofConfined()) {
       MemorySegment out = arena.allocate(ADDRESS);
       int code = (int) renderSvg.invokeExact(
-          arena.allocateFrom(problem), arena.allocateFrom(result), out);
+          text(arena, problem), text(arena, result), out);
       return new Reply(code, take(out));
     } catch (Throwable t) {
       throw rethrow(t);

@@ -18,7 +18,7 @@ public class LabelAnythingException extends RuntimeException {
   public static final int ERROR = 2;
 
   private final int code;
-  private final transient List<Issue> issues;
+  private final List<Issue> issues;
 
   /** An exception with the given return code and issues. */
   public LabelAnythingException(int code, List<Issue> issues) {

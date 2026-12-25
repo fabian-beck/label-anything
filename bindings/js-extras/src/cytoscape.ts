@@ -1,5 +1,5 @@
 /**
- * Cytoscape.js: node and edge labels placed by Label Anything.
+ * Cytoscape.js since 3.12: node and edge labels placed by Label Anything.
  *
  * ```js
  * import { labelCytoscape } from "@label-anything/extras/cytoscape";
@@ -43,10 +43,12 @@ import { SVG_NS } from "./svg.js";
 
 type P = { x: number; y: number };
 
-/** The parts of a Cytoscape node or edge used here. */
+/** The parts of a Cytoscape node or edge used here, and by functions for `text` and `priority`. */
 export interface CyElement {
   id(): string;
   data(name?: string): any;
+  selected(): boolean;
+  hasClass(name: string): boolean;
   visible(): boolean;
   effectiveOpacity(): number;
   style(name: string): unknown;
@@ -55,7 +57,7 @@ export interface CyElement {
   boundingBox?(): unknown;
 }
 
-/** The parts of a Cytoscape node used here, and by functions for `text` and `priority`. */
+/** Those of a node alone. */
 export interface CyNode extends CyElement {
   position(): P;
   outerWidth(): number;
@@ -64,7 +66,7 @@ export interface CyNode extends CyElement {
   isParent?(): boolean;
 }
 
-/** The parts of a Cytoscape edge used here. */
+/** Those of an edge alone. */
 export interface CyEdge extends CyElement {
   /** Where Cytoscape draws the edge's label (needs a renderer). */
   midpoint?(): P | undefined;
@@ -166,17 +168,17 @@ const px = (v: unknown, fallback: number) => {
   return Number.isFinite(n) ? n : fallback;
 };
 
-type Bounds = Record<"w" | "h" | "topPad" | "botPad", number>;
-
 /**
- * The bounds that Cytoscape keeps of the label it draws for an element: wrapped, transformed,
- * with background and border, and 2 px on each side to be safe; `mainRot` is the upright box
- * around a turned one. They need a renderer.
+ * The size that Cytoscape keeps of the label it draws for an element: wrapped, transformed,
+ * with background and border, and 2 px on each side to be safe; `mainRot` is that of the
+ * upright box around a turned one, `lines` the height of its lines alone. It needs a renderer.
  */
-const boundsOf = (e: CyElement, which: "main" | "mainRot"): Bounds | undefined =>
+const sizeOf = (e: CyElement, which: "main" | "mainRot"): { w: number; h: number; lines: number } | undefined =>
   attempt(() => {
-    e.boundingBox!(); // brings them up to date
-    return (e as any)._private.labelBounds[which] as Bounds | undefined;
+    e.boundingBox!(); // brings it up to date
+    const { labelBounds, rstyle } = (e as any)._private;
+    const { w, h } = labelBounds[which];
+    return { w, h, lines: rstyle.labelHeight };
   });
 
 /** The styles by which a label is moved, turned and hidden. */
@@ -290,8 +292,8 @@ export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions
   /** A label in the size that Cytoscape draws it in; without a renderer, the engine measures it. */
   const drawn = (label: Label, e: CyElement, which: "main" | "mainRot"): Label => {
     if (label.type !== "text") return label;
-    const b = boundsOf(e, which);
-    return { ...(b ? { width: b.w - 4, height: b.h - 4 } : {}), ...label, font: fontOf(e) };
+    const size = sizeOf(e, which);
+    return { ...(size ? { width: size.w - 4, height: size.h - 4 } : {}), ...label, font: fontOf(e) };
   };
 
   const prepare = (): Solve => {
@@ -319,8 +321,7 @@ export function labelCytoscape(cy: CytoscapeLike, options: CytoscapeLabelOptions
         if (!label) return;
         const border = px(n.style("border-width"), 0);
         const top = () => n.position().y - (n.outerHeight() - border) / 2;
-        const b = boundsOf(n, "main");
-        const lines = b ? b.h - b.botPad + b.topPad : px(n.style("font-size"), 16);
+        const lines = sizeOf(n, "main")?.lines ?? px(n.style("font-size"), 16);
         track(n, () => ({ x: n.position().x, y: top() - lines / 2 }), "top");
         const edge = lineAnchor([[pos.x - w / 2, top()], [pos.x + w / 2, top()]], border);
         items.push({ id: n.id(), anchor: edge, label: drawn(label, n, "mainRot"), ...itemExtras(options, n, i) });

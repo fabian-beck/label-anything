@@ -44,6 +44,9 @@ const WORDS: [&str; 12] = [
     "A much longer label",
 ];
 
+/// `leaders.max_length` (px) of the problems that set it.
+const MAX_LENGTH: f64 = 40.0;
+
 /// The random problem of `seed` and the items of its `keep_with` sets.
 fn problem(seed: u64) -> (Value, Vec<Vec<usize>>) {
     let mut r = Rng(seed);
@@ -134,17 +137,52 @@ fn problem(seed: u64) -> (Value, Vec<Vec<usize>>) {
     if r.below(4) == 0 {
         priority["budget"] = json!({"max_labels": 3 + r.below(n as u64)});
     }
+    let mut leaders = json!({"style": style});
+    if r.below(4) == 0 {
+        // the limit holds from the mark's center, too
+        leaders["attach"] = json!("center");
+        leaders["max_length"] = json!(MAX_LENGTH);
+    }
     let p = json!({
         "canvas": {"width": w, "height": h, "padding": 2},
         "items": items,
         "obstacles": obstacles,
         "avoid": {"label": avoid},
         "placement": {"models": models, "stubs": stubs},
-        "leaders": {"style": style},
+        "leaders": leaders,
         "priority": priority,
         "solver": {"effort": effort, "time_budget_ms": 0.3}
     });
     (p, sets)
+}
+
+/// Whether the leader of placement `p` is longer than a problem that limits it allows (it
+/// does not limit those of a column and of a group).
+fn too_long(p: &Value) -> bool {
+    let points: Vec<[f64; 2]> =
+        serde_json::from_value(p["leader"]["points"].clone()).unwrap_or_default();
+    let length = |s: &[[f64; 2]]| (s[1][0] - s[0][0]).hypot(s[1][1] - s[0][1]);
+    p["model"] != "boundary"
+        && p["members"].is_null()
+        && points.windows(2).map(length).sum::<f64>() > MAX_LENGTH + 1e-6
+}
+
+/// Whether the label of placement `b` stands where that of `a` does, with the same leader.
+fn stays(a: &Value, b: &Value) -> bool {
+    let near = |x: &Value, y: &Value| (x.as_f64().unwrap() - y.as_f64().unwrap()).abs() < 1e-6;
+    let ends = |p: &Value| {
+        p["leader"]["points"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+    };
+    let (l, m) = (ends(a), ends(b));
+    b["placed"] == true
+        && ["x", "y", "w", "h"]
+            .iter()
+            .all(|k| near(&a["box"][k], &b["box"][k]))
+        && l.len() == m.len()
+        && (l.iter().zip(&m)).all(|(p, q)| near(&p[0], &q[0]) && near(&p[1], &q[1]))
 }
 
 #[test]
@@ -163,6 +201,13 @@ fn random_problems_keep_the_guarantees() {
                 failures.push(format!("seed {seed}: {k} = {}", st[k]));
             }
         }
+        if p["leaders"]["max_length"].is_number() {
+            for l in r["placements"].as_array().unwrap() {
+                if too_long(l) {
+                    failures.push(format!("seed {seed}: a leader is too long: {l}"));
+                }
+            }
+        }
         for set in sets {
             let placed = |&i: &usize| r["placements"][i]["placed"] == true;
             if set.iter().any(placed) != set.iter().all(placed) {
@@ -172,6 +217,16 @@ fn random_problems_keep_the_guarantees() {
         let r2 = place(&p, &BasicEnv).unwrap();
         if r["placements"] != r2["placements"] {
             failures.push(format!("seed {seed}: not deterministic"));
+        }
+        // with its own result pinned, every label stays where it is (spec §10.1)
+        let mut again = p.clone();
+        again["warm_start"] = json!({"pin": true, "placements": r["placements"]});
+        let r3 = place(&again, &BasicEnv).unwrap();
+        let both = r["placements"].as_array().unwrap().iter();
+        for (a, b) in both.zip(r3["placements"].as_array().unwrap()) {
+            if a["placed"] == true && !stays(a, b) {
+                failures.push(format!("seed {seed}: pinned {a} is now {b}"));
+            }
         }
     }
     assert!(

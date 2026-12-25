@@ -36,9 +36,10 @@ Warnings never stop a solve. The result repeats them in `result.warnings`.
 | `unknown_class` | an `avoid` key that is neither produced by an obstacle source nor a reserved class |
 | `unknown_attr` | a priority term on an attribute that no item has: the term is 0 for every item, so it ranks nothing. In an expression, such an attribute is `null` for every item |
 | `unknown_region` | an item's `region` that no [region](avoidance.md#regions) has: its home is the region under its anchor |
+| `unknown_font` | a font family the engine does not have, such as `Segoe UI`: its texts are measured with the bundled font, and their boxes are estimates. Set [`font.file`](problem.md#label-defaults-and-fonts), pass a `measure` callback, or give the texts' measured `width` and `height` |
 | `missing_glyphs` | labels with characters their font has no glyph for, such as Japanese in the bundled font: their boxes are estimates. Set [`font.file`](problem.md#label-defaults-and-fonts) or measure the text in the host |
 | `mark_off_anchor` | a polygon or path mark around the origin instead of its anchor: its points are absolute, and offsets from the anchor need [`relative: true`](../tutorials/shapes.md) |
-| `ignored` | an option without effect in its context, or SVG content that is skipped, such as a `<use>` of another file |
+| `ignored` | an option without effect in its context, such as `wrap` in a part of a composite, or SVG content that is skipped, such as a `<use>` of another file |
 | `limit` | SVG content too deep to render, skipped |
 
 ## Errors while preparing

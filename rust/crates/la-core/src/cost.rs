@@ -480,10 +480,9 @@ impl<'a> Evaluator<'a> {
             let Some(sat) = &cl.sat else { continue };
             match cl.label {
                 AvoidW::Hard => {
-                    let mut hit = false;
-                    if cl.has_raster {
-                        hit = c.boxes().iter().any(|b| sat.any(&obs.grid, b));
-                    } else if cl.has_prims {
+                    // (both sources of a class: the grid ends at the canvas, vectors do not)
+                    let mut hit = cl.has_raster && c.boxes().iter().any(|b| sat.any(&obs.grid, b));
+                    if !hit && cl.has_prims {
                         if !hard_prims_checked {
                             self.buf2.clear();
                             obs.prim_index.query(&r, &mut self.buf2);
@@ -554,13 +553,7 @@ impl<'a> Evaluator<'a> {
         }
         // 4. leaders
         for l in &c.leaders {
-            self.leader_terms(
-                i,
-                l,
-                &r,
-                matches!(c.kind, Kind::Fan | Kind::Boundary),
-                &mut acc,
-            );
+            self.leader_terms(i, l, &r, c.kind, &mut acc);
             if acc.unusable(quick) {
                 return finish(c, acc);
             }
@@ -683,7 +676,7 @@ impl<'a> Evaluator<'a> {
         }
     }
 
-    fn leader_terms(&mut self, i: usize, l: &Leader, own_rect: &Rect, column: bool, acc: &mut Acc) {
+    fn leader_terms(&mut self, i: usize, l: &Leader, own_rect: &Rect, kind: Kind, acc: &mut Acc) {
         let model = self.model;
         let obs = self.obs;
         let item = &model.items[i];
@@ -739,7 +732,7 @@ impl<'a> Evaluator<'a> {
         }
         // other items: clearance (not from the group's members, and not from a mark that
         // covers the leader's anchor, or a column leader's start: no leader avoids it). A
-        // leader must only not cross a mark closer than the clearance to its start when it
+        // leader must only not cross a mark near its start (`Kind::start_reach`) when it
         // is a fan or boundary label's (it leaves a crowd of touching marks, in the order of
         // its column) or when that mark touches the box of its own mark (it leaves a spot of
         // touching marks, which no leader could keep the clearance from)
@@ -747,6 +740,8 @@ impl<'a> Evaluator<'a> {
         self.buf.clear();
         obs.item_index.query(&bb, &mut self.buf);
         let clearance = item.len.clearance;
+        let near = clearance * kind.start_reach();
+        let column = kind.in_column();
         let own_box = mark.bbox();
         let start = l.pts[0];
         for &j in &self.buf {
@@ -769,7 +764,7 @@ impl<'a> Evaluator<'a> {
             };
             match pol {
                 AvoidW::Hard => {
-                    let lim = if sj.signed_distance(start) < clearance
+                    let lim = if sj.signed_distance(start) < near
                         && (column || sj.dist_rect(&own_box) <= EPS)
                     {
                         EPS
@@ -802,10 +797,9 @@ impl<'a> Evaluator<'a> {
             let Some(sat) = &cl.sat else { continue };
             match cl.leader {
                 AvoidW::Hard => {
-                    let mut hit = false;
-                    if cl.has_raster {
-                        hit = segs.iter().any(|&(a, b)| obs.covered_len(sat, a, b) > 0.0);
-                    } else if cl.has_prims {
+                    let mut hit = cl.has_raster
+                        && (segs.iter()).any(|&(a, b)| obs.covered_len(sat, a, b) > 0.0);
+                    if !hit && cl.has_prims {
                         if !prim_ids_loaded {
                             self.buf2.clear();
                             obs.prim_index

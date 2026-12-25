@@ -16,6 +16,8 @@ import {
   type Leader,
   SIDE_INTERNAL,
   WARM_MARGIN,
+  inColumn,
+  startReach,
 } from "./candidates.js";
 import type { Env } from "./env.js";
 import type { SplitScratch } from "./grid/regions.js";
@@ -388,9 +390,9 @@ export class Evaluator {
       if (sat === null) continue;
       const lk = cl.label.kind;
       if (lk === AvoidKind.Hard) {
-        let hit = false;
-        if (cl.hasRaster) hit = turned ? anyBox(c, (b) => sat.any(grid, b)) : sat.any(grid, r);
-        else if (cl.hasPrims) {
+        // (both sources of a class: the grid ends at the canvas, vectors do not)
+        let hit = cl.hasRaster && (turned ? anyBox(c, (b) => sat.any(grid, b)) : sat.any(grid, r));
+        if (!hit && cl.hasPrims) {
           const buf2 = this.buf2;
           if (!hardPrimsChecked) {
             obs.primIndex().query(r, buf2);
@@ -446,7 +448,7 @@ export class Evaluator {
     }
     // 4. leaders
     for (const l of c.leaders) {
-      this.leaderTerms(i, l, r, c.kind === Kind.Fan || c.kind === Kind.Boundary, acc);
+      this.leaderTerms(i, l, r, c.kind, acc);
       if (acc.unusable(quick)) return finish(c, acc);
     }
     if (!acc.feasible) return finish(c, acc);
@@ -537,7 +539,7 @@ export class Evaluator {
     return dOther < reach && dOther < own ? clampf(1 - dOther / reach, 0, 1) : 0;
   }
 
-  private leaderTerms(i: number, l: Leader, ownRect: Rect, column: boolean, acc: Acc): void {
+  private leaderTerms(i: number, l: Leader, ownRect: Rect, kind: Kind, acc: Acc): void {
     const model = this.model;
     const obs = this.obs;
     const item = model.items[i]!;
@@ -580,11 +582,13 @@ export class Evaluator {
     }
     // other items: clearance (not from the group's members, and not from a mark that
     // covers the leader's anchor, or a column leader's start: no leader avoids it). A
-    // leader must only not cross a mark closer than the clearance to its start when it
+    // leader must only not cross a mark near its start (`startReach`) when it
     // is a fan or boundary label's (it leaves a crowd of touching marks, in the order of
     // its column) or when that mark touches the box of its own mark (it leaves a spot of
     // touching marks, which no leader could keep the clearance from)
     const clearance = item.len.clearance;
+    const near = clearance * startReach(kind);
+    const column = inColumn(kind);
     const buf = this.buf;
     obs.itemIndex.query(l.bbox().inflate(clearance), buf);
     const lowerRule = !dy.leaderLower.equals(dy.leaderItems);
@@ -604,7 +608,7 @@ export class Evaluator {
         dmin = minf(dmin, sj.distSegmentXY(a.x, a.y, b.x, b.y));
       }
       if (li.kind === AvoidKind.Hard) {
-        const crossOnly = sj.signedDistance(start) < clearance && (column || sj.distRect(ownBox) <= EPS);
+        const crossOnly = sj.signedDistance(start) < near && (column || sj.distRect(ownBox) <= EPS);
         const lim = crossOnly ? EPS : clearance - EPS;
         if (dmin < lim) {
           acc.violate(BLOCK_ITEMS);
@@ -627,7 +631,8 @@ export class Evaluator {
         let hit = false;
         if (cl.hasRaster) {
           for (let k = 0; k < nseg && !hit; k++) hit = obs.coveredLen(sat, l.segA(k), l.segB(k)) > 0;
-        } else if (cl.hasPrims) {
+        }
+        if (!hit && cl.hasPrims) {
           const buf2 = this.buf2;
           if (!primIdsLoaded) {
             obs.primIndex().query(l.bbox().inflate(hw + 1), buf2);

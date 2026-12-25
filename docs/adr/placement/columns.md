@@ -12,7 +12,9 @@ a column: a candidate is one label, and a column is a joint decision.
 ## Decision
 - **Fans** (`placement.fan`, spec §6.8): an item left without a label seeds a crowd of
   the items near it, whose labels are stacked beside the crowd. A fan is applied only
-  when it places more labels.
+  when it places more labels. Its leaders are up to 45° steep, steeper where they would be
+  longer than `leaders.max_length`; where even that does not do, the least important labels
+  stay out until the column is short enough.
 - **Boundary columns** (spec §6.6): the labels on a canvas side are stacked again as one
   column aligned towards the picture, and items without a label join it in priority order.
 - **One by one where the whole column does not fit**: with 30 labels, one leader that would

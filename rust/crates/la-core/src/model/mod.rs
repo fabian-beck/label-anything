@@ -216,6 +216,11 @@ pub struct Area {
     /// The frame of labels turned along the polygon's main axis (`None`: horizontal
     /// labels only).
     pub turn: Option<AreaTurn>,
+    /// A label is turned at most this far (degrees).
+    pub max_rotation: f64,
+    /// The part in view of a polygon that runs out of it (spec §6.5): where the labels
+    /// are placed. `None`: in the whole polygon.
+    pub part: Option<Box<Area>>,
 }
 
 /// The frame of an area's turned labels (spec §6.5): the polygon turned back about the
@@ -235,23 +240,8 @@ pub const AREA_TURN_MIN: f64 = 10.0;
 impl Area {
     pub fn new(rings: Vec<Vec<P>>, max_rotation: f64) -> Area {
         let (pole, pole_dist) = polygon::polylabel(&rings, false, 0.5);
-        let turn = area_angle(polygon::main_axis(&rings, pole), max_rotation).map(|angle| {
-            let (sin, cos) = crate::math::sin_cos_deg(angle);
-            let turned = rings
-                .iter()
-                .map(|r| {
-                    r.iter()
-                        .map(|&q| pole + (q - pole).unrotate(cos, sin))
-                        .collect()
-                })
-                .collect();
-            AreaTurn {
-                angle,
-                cos,
-                sin,
-                shape: Shape::polygon(turned, false, pole),
-            }
-        });
+        let angle = area_angle(polygon::main_axis(&rings, pole), max_rotation);
+        let turn = angle.map(|angle| AreaTurn::new(&rings, pole, angle));
         let shape = Shape::polygon(rings, false, pole);
         let bb = shape.bbox();
         Area {
@@ -260,6 +250,61 @@ impl Area {
             pole,
             pole_dist,
             turn,
+            max_rotation,
+            part: None,
+        }
+    }
+
+    /// The part of the polygon inside `view` (spec §6.5), without rings where nothing of
+    /// it is; `None` for a polygon that lies in `view`.
+    fn part_in(&self, view: &Rect) -> Option<Box<Area>> {
+        let Shape::Polygon(p) = &self.shape else {
+            return None;
+        };
+        if view.contains_rect(&p.bbox) {
+            return None;
+        }
+        let rings: Vec<Vec<P>> = p
+            .rings
+            .iter()
+            .map(|r| polygon::clip_ring(r, view))
+            .filter(|r| r.len() >= 3)
+            .collect();
+        // the polygon's largest circle is the part's, too, while it lies in view: a label
+        // at the pole keeps its place while the view cuts the rest of the polygon
+        let pole = self.pole;
+        let circle = Rect::from_center(pole, self.pole_dist, self.pole_dist);
+        let part = if view.contains_rect(&circle) {
+            let turn = self.turn.as_ref();
+            Area {
+                turn: turn.map(|t| AreaTurn::new(&rings, pole, t.angle)),
+                shape: Shape::polygon(rings, false, pole),
+                part: None,
+                ..*self
+            }
+        } else {
+            Area::new(rings, self.max_rotation)
+        };
+        Some(Box::new(part))
+    }
+}
+
+impl AreaTurn {
+    fn new(rings: &[Vec<P>], pole: P, angle: f64) -> AreaTurn {
+        let (sin, cos) = crate::math::sin_cos_deg(angle);
+        let turned = rings
+            .iter()
+            .map(|r| {
+                r.iter()
+                    .map(|&q| pole + (q - pole).unrotate(cos, sin))
+                    .collect()
+            })
+            .collect();
+        AreaTurn {
+            angle,
+            cos,
+            sin,
+            shape: Shape::polygon(turned, false, pole),
         }
     }
 }
@@ -378,12 +423,9 @@ impl Line {
         (lo, hi)
     }
 
-    /// The arc lengths between which the labels' places are spread (spec §6.5a): the whole
-    /// line, or in a window (`view`) its longest piece inside the view (the first on
-    /// ties; the whole line when none is).
-    pub fn range(&self, view: Option<Rect>) -> (f64, f64) {
-        let whole = (0.0, self.len);
-        let Some(view) = view else { return whole };
+    /// The arc lengths of the longest piece of the line inside `view` (spec §6.5a; the first
+    /// on ties).
+    pub fn piece_in(&self, view: &Rect) -> Option<(f64, f64)> {
         let mut best: Option<(f64, f64)> = None;
         let mut cur: Option<(f64, f64)> = None;
         let longer = |c: Option<(f64, f64)>, best: Option<(f64, f64)>| match (c, best) {
@@ -393,7 +435,7 @@ impl Line {
         };
         for k in 0..self.pts.len().saturating_sub(1) {
             let l = self.cum[k + 1] - self.cum[k];
-            match crate::geom::clip_seg_rect(self.pts[k], self.pts[k + 1], &view) {
+            match crate::geom::clip_seg_rect(self.pts[k], self.pts[k + 1], view) {
                 Some((t0, t1)) => {
                     let (x0, x1) = (self.cum[k] + t0 * l, self.cum[k] + t1 * l);
                     cur = match cur {
@@ -410,7 +452,7 @@ impl Line {
                 }
             }
         }
-        longer(cur, best).unwrap_or(whole)
+        longer(cur, best)
     }
 
     /// Whether the label box of half size (`hw`, `hh`) around `c`, turned by (`cos`,
@@ -640,6 +682,8 @@ pub struct Item {
     pub shape: Shape,
     pub area: Option<Area>,
     pub line: Option<Line>,
+    /// The view that the area or the line runs out of (spec §2.3): the label goes in it.
+    pub view: Option<Rect>,
     /// Leaders attach at the tip (icon marks).
     pub tip: bool,
     /// The representative of a group: its own anchor, mark and `tip`. The three above are
@@ -776,6 +820,53 @@ pub struct RasterSrc {
     pub opts: RasterOpts,
 }
 
+/// The leader that a warm-start label came with (spec §6.7).
+#[derive(Clone, Debug)]
+pub enum WarmLeader {
+    Stub,
+    /// That of a boundary label, by the side of its column (`boundary::side_code`).
+    Column(u8),
+    /// One of the style in use, moved like the box.
+    Line {
+        pts: Vec<P>,
+        /// The control points of a curved leader.
+        curve: Option<[P; 3]>,
+        underline: bool,
+        fan: bool,
+    },
+}
+
+impl WarmLeader {
+    /// The leader of the warm-start placement `p` with the box `b`. The label of a group
+    /// has none (`leaders`): its members' leaders follow from the box.
+    fn of(p: &Value, b: &Rect, style: LeaderStyle) -> Option<WarmLeader> {
+        let leader = p.get("leader").filter(|_| p.get("leaders").is_none())?;
+        let points = |key: &str| leader.get(key).map(points_of).unwrap_or_default();
+        let pts = points("points");
+        if leader.get("stub").and_then(|v| v.as_bool()) == Some(true) {
+            return Some(WarmLeader::Stub);
+        }
+        let port = *pts.last().filter(|_| pts.len() >= 2)?;
+        let model = p.get("model").and_then(|v| v.as_str());
+        if model == Some("boundary") {
+            // (a leader ends on the side of the box that faces the picture)
+            let off = [b.x1 - port.x, port.x - b.x0, b.y1 - port.y, port.y - b.y0];
+            let least = off.iter().copied().fold(f64::INFINITY, crate::math::minf);
+            return off
+                .iter()
+                .position(|&d| d == least)
+                .map(|side| WarmLeader::Column(side as u8));
+        }
+        let same = leader.get("style").and_then(|v| v.as_str()) == Some(style.name());
+        same.then(|| WarmLeader::Line {
+            pts,
+            curve: points("curve").try_into().ok(),
+            underline: points("underline").len() == 2,
+            fan: model == Some("fan"),
+        })
+    }
+}
+
 /// The resolved problem.
 pub struct Model {
     pub canvas: Option<Rect>,
@@ -839,9 +930,8 @@ pub struct Model {
     pub warm_yield: bool,
     /// The items whose warm-start placement says `pin: false`: warm-started, not pinned.
     pub warm_free: std::collections::BTreeSet<String>,
-    /// The leader of each warm-start box, moved with it, for the `angles`, `elbow` and
-    /// `orthogonal` leader styles (the entry's `leader` of the same style; spec §6.7).
-    pub warm_leaders: BTreeMap<String, Vec<P>>,
+    /// The leader of each warm-start box (the entry's `leader`; spec §6.7).
+    pub warm_leaders: BTreeMap<String, WarmLeader>,
     /// The rotation of each turned warm-start box (degrees, not 0).
     pub warm_rotation: BTreeMap<String, f64>,
     pub warnings: Vec<Issue>,
@@ -877,12 +967,6 @@ impl Model {
     #[inline]
     pub fn frees(&self, i: usize) -> bool {
         self.warm_pin && self.warm_free.contains(&self.items[i].id)
-    }
-
-    /// In a window, the working extent: where the labels of areas are looked for (spec
-    /// §6.5). `None`: everywhere in the area.
-    pub fn area_view(&self) -> Option<Rect> {
-        self.window.then_some(self.extent)
     }
 
     /// Whether item `j` has a lower priority key than item `i` (spec §9.1): the
@@ -1392,7 +1476,7 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
         )?;
         items.push(item);
     }
-    let (items, unlabeled) = split_unlabeled(items);
+    let (mut items, unlabeled) = split_unlabeled(items);
 
     // --- vector obstacles ---
     let mut vector: Vec<(Arc<str>, Prim)> = Vec::new();
@@ -1806,6 +1890,27 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
     } else {
         canvas
     };
+    // the views that areas and lines run out of (spec §2.3)
+    let hard_edge = o.map("avoid.label").get("canvas_edge") == Some(&Value::from("hard"));
+    let bounds = label_area.filter(|_| hard_edge);
+    for it in &mut items {
+        let near = (it.area.as_ref()).is_some_and(|a| extent.contains_point(a.pole));
+        let shown = if near { Some(extent) } else { canvas };
+        let view = match (shown.filter(|_| window), bounds) {
+            (Some(s), Some(b)) => s.intersection(&b),
+            (Some(r), None) | (None, Some(r)) => r,
+            (None, None) => continue,
+        };
+        if let Some(a) = &mut it.area {
+            a.part = a.part_in(&view);
+        }
+        let runs_out = match (&it.area, &it.line) {
+            (Some(a), _) => a.part.is_some(),
+            (_, Some(l)) => !view.contains_rect(&l.bbox()),
+            _ => false,
+        };
+        it.view = runs_out.then_some(view);
+    }
 
     // --- priority options ---
     let omission = match o.string("priority.omission").as_str() {
@@ -1821,11 +1926,15 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
     };
 
     // --- ladder ---
-    let ladder: Vec<Step> = o
+    let mut ladder: Vec<Step> = o
         .strings("degrade")
         .iter()
         .filter_map(|s| Step::parse(s))
         .collect();
+    // (`omit` gives up: no step after it runs)
+    if let Some(end) = ladder.iter().position(|s| *s == Step::Omit) {
+        ladder.truncate(end + 1);
+    }
 
     // --- auto preset ---
     let auto_crowded = if o.preset_name == "auto" && !user_set_models {
@@ -1861,11 +1970,6 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
         refs.insert(&items[rep].id, centroid_of(&items, &members));
     }
     let leaders = LeaderOpts::from(&o);
-    let leader_style = matches!(
-        leaders.style,
-        LeaderStyle::Angles | LeaderStyle::Elbow | LeaderStyle::Orthogonal
-    )
-    .then(|| leaders.style.name());
     let mut warm = BTreeMap::new();
     let mut warm_leaders = BTreeMap::new();
     let mut warm_rotation = BTreeMap::new();
@@ -1885,34 +1989,30 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
                     b.get("h")?.as_f64()?,
                 ))
             });
+            let mut leader = b.and_then(|b| WarmLeader::of(p, &b, leaders.style));
             let shift = p
                 .get("anchor")
                 .and_then(points_of_single)
                 .zip(refs.get(id))
                 .map(|(a, r)| *r - a)
-                .filter(|d| d.x.is_finite() && d.y.is_finite());
+                .filter(|d| d.x.is_finite() && d.y.is_finite())
+                // (a column stays in its margin: its labels move along it)
+                .map(|d| match leader {
+                    Some(WarmLeader::Column(0 | 1)) => P::new(0.0, d.y),
+                    Some(WarmLeader::Column(_)) => P::new(d.x, 0.0),
+                    _ => d,
+                });
             let b = match (b, shift) {
                 (Some(b), Some(d)) => Some(b.translate(d)),
                 (b, _) => b,
             };
-            // a single leader (not a group's fan) of the style in use
-            let leader = p
-                .get("leader")
-                .filter(|l| {
-                    p.get("leaders").is_none()
-                        && leader_style.is_some()
-                        && l.get("style").and_then(|s| s.as_str()) == leader_style
-                })
-                .and_then(|l| l.get("points"))
-                .map(points_of)
-                .filter(|pts| pts.len() >= 2);
-            if let (true, Some(_), Some(mut pts)) = (placed, b, leader) {
-                if let Some(d) = shift {
-                    for q in &mut pts {
-                        *q = *q + d;
-                    }
+            if let (Some(WarmLeader::Line { pts, curve, .. }), Some(d)) = (&mut leader, shift) {
+                for q in pts.iter_mut().chain(curve.iter_mut().flatten()) {
+                    *q = *q + d;
                 }
-                warm_leaders.insert(id.to_string(), pts);
+            }
+            if let (true, Some(l)) = (placed, leader) {
+                warm_leaders.insert(id.to_string(), l);
             }
             if let (true, Some(_), Some(r)) =
                 (placed, b, p.get("rotation").and_then(|v| v.as_f64()))
@@ -2674,6 +2774,7 @@ fn build_item(
         shape,
         area,
         line,
+        view: None,
         tip,
         own: None,
         label,

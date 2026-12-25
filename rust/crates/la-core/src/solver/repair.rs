@@ -318,6 +318,7 @@ pub fn boundary_fill(s: &mut Solve) {
     let capable: Vec<bool> = (0..n)
         .map(|i| {
             s.models[i].has(Models::BOUNDARY)
+                && !model.items[i].own_only()
                 && !s.variants[i].is_empty()
                 && s.pri.set_of[i].is_none()
                 && model.group_rep(i).is_none()
@@ -406,11 +407,13 @@ pub fn boundary_fill(s: &mut Solve) {
 /// The search keeps the priority objective, but a move can free a position that a lower
 /// label then takes; after this pass the removal test of the verification finds no
 /// inversion.
-pub fn priority_repair(s: &mut Solve) {
+/// The last repair of a solve looks for places that are not among the candidates as well,
+/// until `look_until` (ms; 0: without a clock).
+pub fn priority_repair(s: &mut Solve, look_until: Option<f64>) {
     if s.model.omission == Omission::Prefix || s.cancelled {
         return;
     }
-    let pinned = s.pinned.iter().any(|&p| p);
+    let mut left = s.left();
     let mut holders = s.budget_holders();
     let mut way = Vec::new();
     let mut changed = false;
@@ -430,15 +433,23 @@ pub fn priority_repair(s: &mut Solve) {
             continue;
         }
         let mut best = repair_choice(s, unit, &holders);
-        if best.is_none() && (pinned || unit.len() > 1) {
-            // (no local search gave the items all their places)
+        if best.is_none() {
+            let before = s.cands.len();
             for &m in unit {
-                s.complete(m);
+                // (the search passes over the sets)
+                if unit.len() > 1 && !s.exhausted[m]
+                    || look_until.is_some_and(|t| looks_on(s, m, &left, t))
+                {
+                    s.complete(m);
+                }
             }
-            best = repair_choice(s, unit, &holders);
+            if s.cands.len() > before {
+                best = repair_choice(s, unit, &holders);
+            }
         }
         if let Some((taken, removed)) = best {
             for j in removed {
+                left.extend(s.state.placed[j as usize].map(|c| s.cands[c as usize].bbox()));
                 s.pinned[j as usize] = false;
                 s.state.unplace(j as usize, &s.cands);
                 s.reasons[j as usize] = None;
@@ -466,8 +477,18 @@ pub fn priority_repair(s: &mut Solve) {
     }
     // a set whose search stopped at its limit can have places now
     if changed && s.gave_up {
-        priority_repair(s);
+        priority_repair(s, look_until);
     }
+}
+
+/// Whether the last repair looks for more places of item `i` (`left`: [`Solve::left`]),
+/// unless it is past `deadline_ms` or cancelled.
+fn looks_on(s: &mut Solve, i: usize, left: &[Rect], deadline_ms: f64) -> bool {
+    if s.time_guard_hit || !s.lacks_places(i, left) || s.poll_cancel() {
+        return false;
+    }
+    s.time_guard_hit = deadline_ms > 0.0 && s.env.now_ms() > deadline_ms;
+    !s.time_guard_hit
 }
 
 /// The candidates that the members of the omitted `unit` take in the priority repair and the

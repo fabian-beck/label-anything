@@ -1,0 +1,415 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 300,
+      "height": 180
+    },
+    "placement": {
+      "position_order": [
+        "right"
+      ]
+    },
+    "items": [
+      {
+        "id": "Go",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 112
+        },
+        "label": {
+          "type": "text",
+          "text": "Go"
+        }
+      },
+      {
+        "id": "TypeScript",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 117
+        },
+        "label": {
+          "type": "text",
+          "text": "TypeScript"
+        }
+      },
+      {
+        "id": "Kotlin",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 70
+        },
+        "label": {
+          "type": "text",
+          "text": "Kotlin"
+        }
+      },
+      {
+        "id": "C++ (since 2011)",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 93
+        },
+        "label": {
+          "type": "text",
+          "text": "C++ (since 2011)"
+        }
+      },
+      {
+        "id": "Zig",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 72
+        },
+        "label": {
+          "type": "text",
+          "text": "Zig"
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "Go",
+        "placed": true,
+        "box": {
+          "x": 120.0,
+          "y": 105.39640000000001,
+          "w": 19.596000000000004,
+          "h": 12.407999999999987
+        },
+        "anchor": [
+          100.0,
+          112.0
+        ],
+        "anchor_side": "fan",
+        "model": "fan",
+        "text": {
+          "lines": [
+            "Go"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.488
+          ],
+          "line_widths": [
+            15.996
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              103.4993016083917,
+              111.93008395386434
+            ],
+            [
+              120.0,
+              111.60040000000001
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            120.0,
+            111.60040000000001
+          ]
+        },
+        "cost": 1.9438331584516062,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "TypeScript",
+        "placed": true,
+        "box": {
+          "x": 120.0,
+          "y": 122.6044,
+          "w": 62.412000000000006,
+          "h": 15.324000000000012
+        },
+        "anchor": [
+          100.0,
+          117.0
+        ],
+        "anchor_side": "fan",
+        "model": "fan",
+        "text": {
+          "lines": [
+            "TypeScript"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.643999999999998
+          ],
+          "line_widths": [
+            58.812
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              102.91667332803208,
+              118.93468775195025
+            ],
+            [
+              120.0,
+              130.2664
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            120.0,
+            130.2664
+          ]
+        },
+        "cost": 2.027082191387585,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        }
+      },
+      {
+        "id": "Kotlin",
+        "placed": true,
+        "box": {
+          "x": 120.0,
+          "y": 48.4924,
+          "w": 36.22800000000001,
+          "h": 12.840000000000003
+        },
+        "anchor": [
+          100.0,
+          70.0
+        ],
+        "anchor_side": "fan",
+        "model": "fan",
+        "text": {
+          "lines": [
+            "Kotlin"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            32.628
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              102.79411469833215,
+              67.8921757538722
+            ],
+            [
+              120.0,
+              54.912400000000005
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            120.0,
+            54.912400000000005
+          ]
+        },
+        "cost": 2.049013708705481,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 2
+        }
+      },
+      {
+        "id": "C++ (since 2011)",
+        "placed": true,
+        "box": {
+          "x": 120.0,
+          "y": 86.2564,
+          "w": 94.596,
+          "h": 14.340000000000003
+        },
+        "anchor": [
+          100.0,
+          93.0
+        ],
+        "anchor_side": "fan",
+        "model": "fan",
+        "text": {
+          "lines": [
+            "C++ (since 2011)"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.643999999999998
+          ],
+          "line_widths": [
+            90.996
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              103.49920482187137,
+              93.0746030468023
+            ],
+            [
+              120.0,
+              93.4264
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            120.0,
+            93.4264
+          ]
+        },
+        "cost": 1.9438446855749034,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 3
+        }
+      },
+      {
+        "id": "Zig",
+        "placed": true,
+        "box": {
+          "x": 120.0,
+          "y": 66.13239999999999,
+          "w": 20.939999999999998,
+          "h": 15.324000000000012
+        },
+        "anchor": [
+          100.0,
+          72.0
+        ],
+        "anchor_side": "fan",
+        "model": "fan",
+        "text": {
+          "lines": [
+            "Zig"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.643999999999998
+          ],
+          "line_widths": [
+            17.34
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              103.48599754277758,
+              72.312763699538
+            ],
+            [
+              120.0,
+              73.7944
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            120.0,
+            73.7944
+          ]
+        },
+        "cost": 1.9454236549881103,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 4
+        }
+      }
+    ],
+    "stats": {
+      "placed": 5,
+      "total": 5,
+      "placed_weighted": 1.0,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 0,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 40,
+      "omission_order": [],
+      "priority_inversions": 0,
+      "total_cost": 9.909197399107686,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 100,
+        "rows": 60,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

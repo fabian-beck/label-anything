@@ -6,6 +6,7 @@
 //! The TypeScript implementation is a line-by-line port.
 
 use crate::generated::spec_data::{PRESETS, PROBLEM_SCHEMA_JSON};
+use crate::math::{maxf, minf};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::cell::RefCell;
@@ -953,13 +954,7 @@ fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
                         .iter()
                         .filter_map(|q| Some((q.get(0)?.as_f64()?, q.get(1)?.as_f64()?)))
                         .collect();
-                    let mut a = 0.0;
-                    for k in 0..pts.len() {
-                        let (x0, y0) = pts[k];
-                        let (x1, y1) = pts[(k + 1) % pts.len()];
-                        a += x0 * y1 - x1 * y0;
-                    }
-                    if pts.len() >= 3 && a.abs() < 1e-12 {
+                    if pts.len() >= 3 && is_flat(&pts) {
                         errors.push(Issue::new(
                             format!("/items/{i}/anchor/polygon"),
                             "invalid_value",
@@ -987,6 +982,7 @@ fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
             }
         }
     }
+    ignored_in_parts(items.map_or(&[], |v| v), warnings);
     // expressions
     let check_expr = |ptr: String, v: Option<&Value>, errors: &mut Vec<Issue>| {
         if let Some(Value::String(src)) = v {
@@ -1150,6 +1146,53 @@ fn check_label(label: &Value, base: &str, errors: &mut Vec<Issue>) {
     if let Some(Value::Array(alternatives)) = label.get("alternatives") {
         for (k, text) in alternatives.iter().enumerate() {
             check_text(format!("{base}/alternatives/{k}"), text);
+        }
+    }
+}
+
+/// Whether a polygon has no area to speak of in the box around it (spec §6.5), in whatever
+/// units it is given.
+fn is_flat(pts: &[(f64, f64)]) -> bool {
+    let first = pts[0];
+    let (mut lo, mut hi) = ((0.0, 0.0), (0.0, 0.0));
+    let mut twice = 0.0;
+    for k in 0..pts.len() {
+        let at = |k: usize| (pts[k].0 - first.0, pts[k].1 - first.1);
+        let (p, q) = (at(k), at((k + 1) % pts.len()));
+        lo = (minf(lo.0, p.0), minf(lo.1, p.1));
+        hi = (maxf(hi.0, p.0), maxf(hi.1, p.1));
+        twice += p.0 * q.1 - q.0 * p.1;
+    }
+    twice == 0.0 || twice.abs() < 1e-12 * ((hi.0 - lo.0) * (hi.1 - lo.1))
+}
+
+/// One warning for each setting without effect in parts of composites (spec §5.1), at the
+/// first part that has it. `null`, 0 and an empty list ask for nothing.
+fn ignored_in_parts(items: &[Value], warnings: &mut Vec<Issue>) {
+    for key in ["wrap", "alternatives", "padding"] {
+        let mut set = Vec::new();
+        for (i, it) in items.iter().enumerate() {
+            let parts = it["label"]["parts"].as_array().into_iter().flatten();
+            for (j, part) in parts.enumerate() {
+                let v = &part[key];
+                let none = v.is_null()
+                    || v.as_f64() == Some(0.0)
+                    || v.as_array().is_some_and(Vec::is_empty);
+                if !none {
+                    set.push(format!("/items/{i}/label/parts/{j}/{key}"));
+                }
+            }
+        }
+        if let Some(first) = set.first() {
+            warnings.push(Issue::new(
+                first,
+                "ignored",
+                format!(
+                    "{key} has no effect in a part of a composite label ({} part{})",
+                    set.len(),
+                    if set.len() == 1 { "" } else { "s" }
+                ),
+            ));
         }
     }
 }
@@ -1343,6 +1386,48 @@ mod tests {
         assert_eq!(
             r.errors[0].message,
             "the text has 10001 characters (at most 10000)"
+        );
+    }
+
+    #[test]
+    fn settings_without_effect_in_parts_warn_once() {
+        let composite = |part: Value| {
+            json!({"anchor": {"type": "point", "x": 1, "y": 2}, "label": {"type": "composite",
+                "padding": 2, "parts": [{"type": "text", "text": "A"}, part]}})
+        };
+        let r = validate(
+            &json!({"defaults": {"wrap": {"max_width": 9}, "padding": 1}, "items": [
+                composite(json!({"type": "text", "text": "B", "wrap": null, "alternatives": [], "padding": 0})),
+                composite(json!({"type": "text", "text": "B", "wrap": {"max_lines": 2}, "alternatives": ["b"]})),
+                composite(json!({"type": "icon", "width": 9, "height": 9, "padding": "1em"})),
+                composite(json!({"type": "text", "text": "B", "padding": 1})),
+            ]}),
+        );
+        assert!(r.valid, "{:?}", r.errors);
+        let warnings: Vec<_> = r
+            .warnings
+            .iter()
+            .map(|w| (w.pointer.as_str(), w.code.as_str(), w.message.as_str()))
+            .collect();
+        assert_eq!(
+            warnings,
+            [
+                (
+                    "/items/1/label/parts/1/alternatives",
+                    "ignored",
+                    "alternatives has no effect in a part of a composite label (1 part)"
+                ),
+                (
+                    "/items/1/label/parts/1/wrap",
+                    "ignored",
+                    "wrap has no effect in a part of a composite label (1 part)"
+                ),
+                (
+                    "/items/2/label/parts/1/padding",
+                    "ignored",
+                    "padding has no effect in a part of a composite label (2 parts)"
+                ),
+            ]
         );
     }
 
