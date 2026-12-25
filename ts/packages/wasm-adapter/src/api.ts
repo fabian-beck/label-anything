@@ -193,7 +193,7 @@ export function validate(problem: unknown): ValidationReport {
   return JSON.parse(guarded(g, () => g.validate(text))) as ValidationReport;
 }
 
-/** Debug SVG overlay of a problem and a result (spec §11). */
+/** Debug SVG overlay of a problem and a result. Throws {@link PlaceError} as `place` does. */
 export function renderDebugSvg(problem: LabelProblem | string, result: LabelResult): string {
   const g = glue();
   const p = typeof problem === "string" ? problem : JSON.stringify(problem);

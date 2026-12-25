@@ -158,7 +158,8 @@ pub fn warm(
             rect,
         ));
     }
-    if model.leaders.style != LeaderStyle::Straight {
+    let members = crate::leaders::member_leaders(model, item, &rect);
+    if model.leaders.style != LeaderStyle::Straight && members.is_empty() {
         return warm_leader(model, item, vi, v, rect);
     }
     let port = rect.closest_point(refp);
@@ -177,7 +178,10 @@ pub fn warm(
         8.0,
         rect,
     );
-    c.leaders.push(l);
+    c.leaders = members;
+    if c.leaders.is_empty() {
+        c.leaders.push(l);
+    }
     Some(c)
 }
 
@@ -188,7 +192,7 @@ const COS_HALF_DEGREE: f64 = 0.999_961_923_064_171_4;
 /// with, moved with it (`angles`, `elbow` and `orthogonal` styles): when that leader
 /// still starts where the item's leaders start and ends on the box (both within 0.5 px),
 /// keeps within the length limits and, for `angles` and `elbow`, leaves the item along
-/// one of the allowed directions (within 0.5°). Items labeling a group take none.
+/// one of the allowed directions (within 0.5°).
 fn warm_leader(
     model: &crate::model::Model,
     item: &Item,
@@ -198,7 +202,7 @@ fn warm_leader(
 ) -> Option<Cand> {
     let style = model.leaders.style;
     let pts = model.warm_leaders.get(&item.id)?;
-    if pts.len() < 2 || model.group_members(item.index).len() >= 2 {
+    if pts.len() < 2 {
         return None;
     }
     let (s0, port) = (pts[0], pts[pts.len() - 1]);
@@ -943,7 +947,13 @@ impl AreaFrame<'_> {
         // an area far larger than any picture is sampled more coarsely, at about
         // `AREA_SAMPLES` places; in a window the grid keeps to the view instead
         let step = match &self.near {
-            None => maxf(maxf(2.0 * hh, 4.0), (bb.w() * bb.h() / AREA_SAMPLES).sqrt()),
+            None => maxf(
+                maxf(2.0 * hh, 4.0),
+                maxf(
+                    (bb.w() * bb.h() / AREA_SAMPLES).sqrt(),
+                    maxf(bb.w(), bb.h()) / AREA_SAMPLES,
+                ),
+            ),
             Some(_) => maxf(2.0 * hh, 4.0),
         };
         let first = pts.len();

@@ -113,16 +113,27 @@ The helpers of `@label-anything/extras` turn what a library knows (marks, scales
 projections, layouts) into a problem, solve it, and draw or apply the result. They solve
 with `@label-anything/core`, or with the `engine` you pass: the WebAssembly module, a
 [worker](#web-workers). They measure labels with the browser's canvas, in the CSS font the
-labels are drawn in. None of the libraries is a dependency.
+labels are drawn in. Where a helper draws the labels itself, style sheets can change their
+colours (classes `la-label` and `la-leader`), but not the font and spacing they were measured
+in. None of the libraries is a dependency.
 
 ### d3
 
 `labelSelection(selection, text, options)` labels the selected elements. Everything else
-drawn in the same `<svg>` is an obstacle.
+drawn in the same `<svg>` is an obstacle. The chart must be in the page and visible: its size,
+fonts and styles are read from there.
 
 ```js
 --8<-- "examples/tutorials/js/browser/d3.mjs:d3"
 ```
+
+Call it again after each redraw, also when no element is left. The new labels replace the old
+ones, above everything else in the `<svg>`; to draw them elsewhere, pass a group of your own
+as `container`.
+
+With a `priority`, a label may [cover the dots](../tutorials/priority.md#important-labels-over-minor-marks)
+of less important items, which then have none. `avoid: { label: { lower_items: "hard" } }`
+keeps the labels off them.
 
 With `along: true`, selected elements that draw a line, such as the `<line>`s of a graph's
 links, are labeled along it ([node-link diagrams](../tutorials/node-link.md)).
@@ -130,11 +141,16 @@ links, are labeled along it ([node-link diagrams](../tutorials/node-link.md)).
 ### Observable Plot
 
 `labelAnything(data, options)` is a text mark. Its labels avoid each other and the marks
-drawn before it, so add it last. They may cover the lines of Plot's grid.
+drawn before it, so add it last. They may cover the lines of Plot's grid. In a faceted plot,
+they stay in their facet. The mark takes the options of `Plot.text` (`fill`, `title`,
+`lineWidth`, …), but for those that place or turn the text (`dx`, `textAnchor`, `rotate`, …).
 
 ```js
 --8<-- "examples/tutorials/js/browser/plot.mjs:plot"
 ```
+
+As in d3, the labels may cover marks of less important data when there is a `priority`, unless
+`avoid: { label: { lower_items: "hard" } }` forbids it.
 
 ### Vega
 
@@ -188,31 +204,39 @@ Its parts can be used alone, for a canvas or WebGL renderer for instance:
 of your choice. Every helper accepts it except the Vega transform, which must return its
 result at once.
 
+The worker is a file of its own, which serves the engine:
+
 ```js
---8<-- "examples/tutorials/js/browser/worker.mjs:worker"
+--8<-- "examples/tutorials/js/browser/label-worker.js:worker"
 ```
+
+The page starts it with the first solve:
 
 ```js
 --8<-- "examples/tutorials/js/browser/worker.mjs:page"
 ```
 
-`priority` and `cost` callbacks cannot cross into the worker.
+`priority` and `cost` callbacks cannot cross into the worker. When the worker does not load, or
+throws, the solves reject; when it never calls `serveEngine`, they stay pending.
 
-The worker may prepare before it serves; solves asked for meanwhile wait. Two things need it:
-
-* **WebAssembly**: `await init()` first.
-* **Web fonts.** Text is measured in the worker, with `OffscreenCanvas` where available. A
-  worker does not see the page's `@font-face` rules and would measure a fallback font:
-  labels get the wrong size, without a warning. Load the font there too.
+An engine that has to be prepared, such as the WebAssembly module, is served as a promise.
+Solves asked for meanwhile wait, and reject when the preparation fails:
 
 ```js
 import * as wasm from "@label-anything/wasm";
 import { serveEngine } from "@label-anything/extras/worker";
 
+serveEngine(wasm.init().then(() => wasm));
+```
+
+**Web fonts** have to be loaded in the worker too. Text is measured there, with
+`OffscreenCanvas` where available. A worker does not see the page's `@font-face` rules and would
+measure a fallback font: labels get the wrong size, without a warning.
+
+```js
 const inter = new FontFace("Inter", "url(/fonts/inter.woff2)");
 self.fonts.add(inter);
-await Promise.all([wasm.init(), inter.load()]);
-serveEngine(wasm);
+serveEngine(inter.load().then(() => core));
 ```
 
 On the page, too, wait for the font before the first solve (`document.fonts.load("12px
@@ -231,7 +255,8 @@ the worker engine) with the condition `label-anything-external` in your bundler:
 Besides the functions above:
 
 * Both packages export `renderDebugSvg(problem, result)`, which draws
-  [the debug overlay](../tutorials/debugging.md) of a result as SVG text.
+  [the debug overlay](../tutorials/debugging.md) of a result as SVG text. It reads no files:
+  for an SVG background given by its `path`, set `output.debug_svg` in the solve instead.
 * `@label-anything/wasm` exports `isInitialized`.
 * `@label-anything/core` exports `placeWith(env, problem)` and
   `placeValidated(env, problem, report)` for custom environments: clock, files, callbacks

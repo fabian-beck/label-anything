@@ -123,7 +123,7 @@ Without `canvas`, the canvas is:
 | `label` | text, icon, box or composite ([labels](#labels)) |
 | `attrs` | free data for priority terms and expressions |
 | `priority`, `tier`, `required` | an explicit score; a tier; `required`: never omitted while a non-required label is placed |
-| `group` | items with the same group share one label with fan leaders, for example coincident points |
+| `group` | items with the same group share one label, for example coincident points. A distant label has a leader to each of them, a boundary label one for all, and a label beside or between them none: for points that lie apart, set `models: ["distant"]` |
 | `keep_with` | all or none: a set name shared by the members, or a list of item ids |
 | `svg_id` | the SVG element that draws the item (with `obstacles.svg.auto_mark_items`) |
 | `region` | the item's home on the [region map](avoidance.md#regions), when it is not the region under its anchor |
@@ -155,7 +155,7 @@ The label box is the text block plus `padding` on every side.
 
 | Key | |
 |---|---|
-| `text` | the text. A line feed (`"Paris\n2.1M"`) breaks the line, and such a label keeps its lines: it is never rewrapped or truncated. |
+| `text` | the text. A line feed (`"Paris\n2.1M"`) breaks the line, and such a label keeps its lines: it is never rewrapped or truncated. A blank text means no label: the mark counts as an unlabeled point (class `points`), so you can pass all your points and give a text to those that matter. |
 | `alternatives` | shorter fallbacks, tried in order by the `alternatives` ladder step. The first that needs no truncation takes the place of a text that `wrap.truncate` would cut. |
 | `wrap` | `max_width` (a length) and `max_lines` (default: as many as the width needs, or 1 with `truncate`); `balance` (default true) evens out the line lengths and offers up to two lines more than the width needs; with `false`, more lines come only with the `wrap` step of the [ladder](placement.md#the-degradation-ladder); `truncate` shortens text that needs more lines than that: `end` (`org.exa…`), `middle` (`org…Name`) or `none` (default: keep it all). Replaces `defaults.wrap` as a whole |
 | `width`, `height`, `lines` | the host's own measurement, for example in a browser; the engine then uses it instead of its own |

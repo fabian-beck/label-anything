@@ -1,0 +1,90 @@
+{
+  "kind": "place",
+  "name": "a boundary column with `spread` is evenly spread, whatever its leaders cost",
+  "$comment": "The rows are a third of the label area's height, 172 px, apart. Beside the points (y = 80, 90, 100) the leaders would be shorter.",
+  "problem": {
+    "canvas": {
+      "width": 300,
+      "height": 180
+    },
+    "placement": {
+      "models": [
+        "boundary"
+      ],
+      "boundary": {
+        "sides": [
+          "right"
+        ],
+        "align": "spread"
+      }
+    },
+    "items": [
+      {
+        "id": "v1",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 80
+        },
+        "label": {
+          "type": "text",
+          "text": "Valve 1"
+        }
+      },
+      {
+        "id": "v2",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 90
+        },
+        "label": {
+          "type": "text",
+          "text": "Valve 2"
+        }
+      },
+      {
+        "id": "v3",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 100
+        },
+        "label": {
+          "type": "text",
+          "text": "Valve 3"
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 3,
+    "box": {
+      "v1": {
+        "x": 248.764,
+        "y": 26.247,
+        "w": 43.236,
+        "h": 12.84,
+        "tol": 0.01
+      },
+      "v2": {
+        "x": 248.764,
+        "y": 83.58,
+        "w": 43.236,
+        "h": 12.84,
+        "tol": 0.01
+      },
+      "v3": {
+        "x": 248.764,
+        "y": 140.913,
+        "w": 43.236,
+        "h": 12.84,
+        "tol": 0.01
+      }
+    }
+  }
+}

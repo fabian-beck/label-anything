@@ -66,8 +66,7 @@ export class FontError extends Error {
 export function userFonts(model: Model, env: Env, backends: Backends): FontBook | null {
   let book: FontBook | null = null;
   const loaded: [file: string, family: string][] = [];
-  for (let i = 0; i < model.items.length; i++) {
-    const item = model.items[i]!;
+  for (const item of model.items) {
     // [composite part index, font]
     const fonts: [part: number | null, font: FontSel][] = [[null, item.font]];
     const label = item.label;
@@ -85,7 +84,7 @@ export function userFonts(model: Model, env: Env, backends: Backends): FontBook 
         f.family = known[1];
         continue;
       }
-      const ptr = fontFilePtr(item.raw, i, part, file);
+      const ptr = fontFilePtr(item.raw, item.input, part, file);
       let bytes: Uint8Array;
       if (file.startsWith("data:")) {
         const b = dataUrlBytes(file);
@@ -330,6 +329,24 @@ export class Variant {
 
   lines(): number {
     return this.text !== null ? this.text.lines.length : 1;
+  }
+
+  /**
+   * Whether the label with the box `r` hides what lies in `b` (spec §4.4): `b` is in the box,
+   * and under each line of a text whose row it touches. Beside a shorter line it stays in
+   * view.
+   */
+  hides(r: Rect, b: Rect): boolean {
+    if (!r.containsRect(b)) return false;
+    const t = this.text;
+    if (t === null || t.lines.length < 2) return true;
+    // where the row of line `k` ends: between its descenders and the next line's capitals
+    const end = (k: number): number => r.y0 + (0.7 * t.baselines[k]! + 0.3 * t.baselines[k + 1]!);
+    return t.lines.every((_, k) => {
+      const x0 = r.x0 + (t.xOffsets[k]! - t.xOffset);
+      const under = new Rect(x0, r.y0, x0 + (t.widths[k]! + 2 * t.xOffset), r.y1);
+      return (k > 0 && b.y1 <= end(k - 1)) || (k + 1 < t.lines.length && b.y0 >= end(k)) || under.containsRect(b);
+    });
   }
 }
 
@@ -850,7 +867,7 @@ export function missingGlyphs(m: Measurer, items: readonly Item[]): Issue | null
   if (m.fonts.isEmpty()) return null; // the lean entry: the host measures every text
   const chars = new Set<string>();
   const labels: number[] = [];
-  items.forEach((item, i) => {
+  for (const item of items) {
     let found = false;
     for (const t of texts(item.label)) {
       if (t.explicit !== null) continue;
@@ -862,8 +879,8 @@ export function missingGlyphs(m: Measurer, items: readonly Item[]): Issue | null
         for (const cp of absent) chars.add(String.fromCodePoint(cp));
       }
     }
-    if (found) labels.push(i);
-  });
+    if (found) labels.push(item.input);
+  }
   if (labels.length === 0) return null;
   const list = [...chars].slice(0, MAX_LISTED_CHARS).join("") + (chars.size > MAX_LISTED_CHARS ? "…" : "");
   return new Issue(

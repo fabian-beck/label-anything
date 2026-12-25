@@ -69,15 +69,19 @@ export function solveValidated(
   }
 }
 
-function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: BudgetProfile, backends: Backends, trace: Tracer | null): Placed {
-  const t0 = envNow(env);
-  let m: Model;
+/** {@link build}; what the problem lacks to be solved is a {@link PlaceError}. */
+function modelOf(...args: Parameters<typeof build>): Model {
   try {
-    m = build(problem, env, profile, backends);
+    return build(...args);
   } catch (e) {
     if (e instanceof BuildError) throw new PlaceError([new Issue(e.pointer, e.code, e.message)]);
     throw e;
   }
+}
+
+function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: BudgetProfile, backends: Backends, trace: Tracer | null): Placed {
+  const t0 = envNow(env);
+  const m = modelOf(problem, env, profile, backends);
   for (const w of warnings) m.warnings.push(w);
   const fonts = userFonts(m, env, backends) ?? backends.fontBook();
   const measurer = new Measurer(fonts, env, m.shaping);
@@ -143,7 +147,7 @@ function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: Budget
   const rate = profile === "rust" ? local.STEPS_PER_MS_RUST : local.STEPS_PER_MS;
   const steps = toIndex(m.solver.timeBudgetMs * rate);
   const search = !pinned && m.solver.effort !== Effort.Low && m.items.length > 1 && steps > 0;
-  const deadline = t0 > 0 || envNow(env) > 0 ? envNow(env) + 3 * m.solver.guardMs() : 0;
+  const deadline = t0 > 0 || envNow(env) > 0 ? envNow(env) + 10 * m.solver.guardMs() : 0;
   const phase = (name: TracePhase): void => {
     if (trace !== null) trace.phase(name);
   };
@@ -434,14 +438,10 @@ export function validate(problem: unknown): ValidationReport {
   return { valid: r.valid, errors: r.errors, warnings: r.warnings };
 }
 
-/** Debug SVG overlay of a problem and a result (spec §11). */
+/** Debug SVG overlay of a problem and a result. Throws {@link PlaceError} as `place` does. */
 export function debugSvgUsing(backends: Backends, problem: LabelProblem | string, result: LabelResult, env: Env): string {
-  let model: Model | null = null;
-  try {
-    const p = typeof problem === "string" ? JSON.parse(problem) : problem;
-    model = build(p, env, "ts", backends);
-  } catch {
-    model = null;
-  }
-  return debugSvg(model, result, null);
+  const p = typeof problem === "string" ? parseProblem(problem) : problem;
+  const report = validateProblem(p);
+  if (!report.valid) throw new PlaceError(report.errors);
+  return debugSvg(modelOf(p, env, "ts", backends, true), result, null);
 }

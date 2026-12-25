@@ -23,6 +23,22 @@ describe("place options", () => {
     expect(bad({ raster: { width: 1, height: 1, data: [0, 0, 0, 0] } })).toThrow("options.raster.data must be a Uint8Array");
   });
 
+  it("a raster source is a path unless it starts like an image", () => {
+    const asked: string[] = [];
+    const readFile = (path: string): never => {
+      asked.push(path);
+      throw new Error("no such file");
+    };
+    // (names as upload stores and temporary files have them)
+    const paths = ["/tmp/tmpt6u1xtgh", "uploads/078b8427-7930-4a4e-b6a5-1f0c", "map.png"];
+    const image = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+    for (const source of paths) {
+      expect(() => place({ ...problem, obstacles: { raster: { source } } }, { readFile })).toThrow("no such file");
+    }
+    expect(place({ ...problem, obstacles: { raster: { source: image } } }, { readFile }).stats.placed).toBe(2);
+    expect(asked).toEqual(paths);
+  });
+
   it("null counts as not set", () => {
     const options = { measure: null, cost: null, priority: null, signal: null, raster: null, readFile: null };
     expect(place(problem, options as unknown as PlaceOptions).stats.placed).toBe(2);

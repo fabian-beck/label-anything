@@ -40,6 +40,53 @@ describe("hostile inputs", { timeout: 20_000 }, () => {
     }
   });
 
+  // a band with one end far away ("open to the right", or the NODATA value of a raster)
+  it("an_area_with_a_far_end", () => {
+    for (const end of [1e14, 3.4e38, 1e200]) {
+      const r = solve({
+        items: [
+          {
+            id: "band",
+            anchor: { type: "area", polygon: [[40, 40], [end, 40], [end, 180], [40, 180]] },
+            label: { type: "text", text: "Band" },
+          },
+        ],
+      }) as Record<string, any>;
+      expect(r.placements.length).toBe(1);
+    }
+  });
+
+  // a line to a coordinate whose square is not a number any more: every cost overflows
+  it("a_line_with_a_far_end", () => {
+    const r = solve({
+      items: [point("a", 100, 100), point("b", 104, 102)],
+      obstacles: { vector: [{ class: "line", polylines: [[[0, 50], [1e200, 60]]] }] },
+    }) as Record<string, any>;
+    expect(r.placements.length).toBe(2);
+  });
+
+  // coordinates and sizes in metres: as many labels as in kilometres, without an index of
+  // millions of buckets
+  it("coordinates_in_metres", () => {
+    const placed = (unit: number): number => {
+      const at = (k: number, f: number): number => ((k * f) % 1) * 600 * unit;
+      const items = Array.from({ length: 200 }, (_, k) => point(`Town ${k}`, at(k, 0.618034), at(k, 0.414214)));
+      return (solve({ defaults: { font: { size: 10 * unit } }, items }) as Record<string, any>).stats.placed;
+    };
+    expect(placed(1000)).toBe(placed(1));
+  });
+
+  // a point far from the drawing, whose leaders would cross the region map
+  it("a_leader_from_far_away", () => {
+    const r = solve({
+      preset: "illustration",
+      canvas: { width: 400, height: 300 },
+      items: [point("a", 100, -1e10), point("b", 200, 100)],
+      obstacles: { vector: [{ region: "east", rects: [[150, 0, 250, 300]] }] },
+    }) as Record<string, any>;
+    expect(r.placements[1].placed).toBe(true);
+  });
+
   it("more_neighbours_than_points", () => {
     for (const k of [1e18, 2e18]) {
       const r = solve({

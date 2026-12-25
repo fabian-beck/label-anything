@@ -19,6 +19,8 @@ The rule and its limits are in spec §4.4.
 - **Not in a dense field**, with more than one point per em² within the reach of the
   item's leaders: a leader would end among as many points, so the item follows the rule
   for items' marks only.
+- **Items with a blank label** are unlabeled points (spec §5.1): a host passes all its
+  points with a text for those that matter, and a missing name leaves no empty box behind.
 
 ## Consequences
 Over the benchmark, the labels made unclear by an unlabeled point drop from 795 to 249,

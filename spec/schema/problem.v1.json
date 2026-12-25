@@ -185,7 +185,7 @@
     "className": {
       "type": "string",
       "pattern": "^[A-Za-z_][A-Za-z0-9_.:-]*$",
-      "description": "Obstacle class name. Reserved: items, labels, leaders, canvas_edge, ink, text."
+      "description": "Obstacle class name. Reserved: items, labels, leaders, canvas_edge, points, ink, text."
     },
     "avoidValue": {
       "description": "\"hard\" (never overlap), \"ignore\" (no cost), or a non-negative soft weight: per em² of covered area for labels, per em of covered length for leaders (em: the font size).",

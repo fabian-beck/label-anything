@@ -46,7 +46,7 @@ export interface Report {
 }
 
 /** Reserved obstacle classes. */
-export const RESERVED_CLASSES: readonly string[] = ["items", "labels", "leaders", "canvas_edge", "ink", "text"];
+export const RESERVED_CLASSES: readonly string[] = ["items", "labels", "leaders", "canvas_edge", "points", "ink", "text"];
 
 const hasOwnProperty = Object.prototype.hasOwnProperty;
 

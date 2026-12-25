@@ -900,6 +900,29 @@ fn section_polygon(g: &mut Gen) -> Vec<Value> {
     out
 }
 
+fn section_stroke(g: &mut Gen) -> Vec<Value> {
+    (0..12)
+        .map(|i| {
+            let n = g.int(1, 9);
+            let line: Vec<P> = (0..n).map(|_| g.point(0.0, 40.0)).collect();
+            let r = [0.5, 4.0, 15.0, 90.0][i % 4];
+            let closed = i % 3 == 1;
+            let rings = polygon::stroke_rings(&line, r, closed);
+            case(
+                obj(vec![
+                    ("line", pts(&line)),
+                    ("r", num(r)),
+                    ("closed", Value::from(closed)),
+                ]),
+                obj(vec![(
+                    "stroke_rings",
+                    Value::Array(rings.iter().map(|r| digest(r)).collect()),
+                )]),
+            )
+        })
+        .collect()
+}
+
 fn shape_case(g: &mut Gen, desc: &Desc) -> Value {
     let s = desc.build();
     let bb = s.bbox();
@@ -1920,6 +1943,7 @@ pub fn generate() -> String {
         ("affine", section_affine(&mut g)),
         ("segment", section_segment(&mut g)),
         ("polygon", section_polygon(&mut g)),
+        ("stroke", section_stroke(&mut Gen(Pcg32::new(SEED + 2)))),
         ("shape", shapes),
         ("shape_pairs", pairs),
         ("path", section_path(&mut g)),

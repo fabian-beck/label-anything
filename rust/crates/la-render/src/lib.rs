@@ -111,7 +111,7 @@ pub fn debug_svg(model: Option<&Model>, result: &Value, debug: Option<&DebugData
             }
         }
         if let Some(m) = model {
-            for it in &m.items {
+            for it in m.items.iter().chain(&m.unlabeled) {
                 r = r.union(&it.shape.bbox());
             }
         }
@@ -237,7 +237,7 @@ pub fn debug_svg(model: Option<&Model>, result: &Value, debug: Option<&DebugData
     // items
     if let Some(m) = model {
         s.push_str(r#"<g id="items">"#);
-        for it in &m.items {
+        for it in m.items.iter().chain(&m.unlabeled) {
             if let Some(a) = &it.area {
                 s.push_str(&shape_svg(
                     &a.shape,
@@ -420,8 +420,9 @@ pub fn debug_svg(model: Option<&Model>, result: &Value, debug: Option<&DebugData
             }
             labels.push_str("</g>");
         } else if let Some(m) = model {
-            if let Some(it) = m.items.get(k) {
-                let c = it.anchor;
+            // (an item without a label misses none)
+            if let Ok(i) = m.items.binary_search_by_key(&k, |it| it.input) {
+                let c = m.items[i].anchor;
                 let title = format!(
                     "{} unplaced: {} (blocking: {}; blocked by: {})",
                     id,

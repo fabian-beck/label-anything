@@ -15,6 +15,9 @@ a column: a candidate is one label, and a column is a joint decision.
   when it places more labels.
 - **Boundary columns** (spec §6.6): the labels on a canvas side are stacked again as one
   column aligned towards the picture, and items without a label join it in priority order.
+- **One by one where the whole column does not fit**: with 30 labels, one leader that would
+  pass too close to a mark was enough to refuse most columns. Their labels move onto the
+  column's line where they can; ragged ends show more than uneven gaps.
 - **Fans first**: a first pass of fans comes before the local search, which would look in
   vain for room there. With a warm start there is only the second one: the search first
   mends the columns there are, as a new column would move all its labels.

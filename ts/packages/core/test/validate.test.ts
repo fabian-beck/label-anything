@@ -165,7 +165,7 @@ describe("validate (TypeScript specifics)", () => {
   });
 
   it("knows the reserved and produced classes", () => {
-    expect(RESERVED_CLASSES).toEqual(["items", "labels", "leaders", "canvas_edge", "ink", "text"]);
+    expect(RESERVED_CLASSES).toEqual(["items", "labels", "leaders", "canvas_edge", "points", "ink", "text"]);
     const r = validate({
       items: [],
       preset: "map",

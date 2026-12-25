@@ -7,7 +7,7 @@
  */
 
 import { ceilFast, cmpF64, floorFast, maxf, minf, toIndex } from "../math.js";
-import { P, type Rect } from "../geom/index.js";
+import { P, Rect, sampleRangeInRect } from "../geom/index.js";
 import { GridSpec, Sat } from "./index.js";
 
 /** A fill of the region map: `region` 0 is open space, `k` the `k`-th region. */
@@ -184,20 +184,26 @@ export class RegionMap {
    */
   crossings(pts: readonly P[]): number {
     if (pts.length === 0) return 0;
+    const g = this.grid;
+    const map = new Rect(g.ox, g.oy, g.ox + g.cols * g.cell, g.oy + g.rows * g.cell);
     let prev = this.at(pts[0]!);
     let n = 0;
+    const enter = (r: number): void => {
+      if (r !== prev) {
+        n += 1;
+        prev = r;
+      }
+    };
     for (let i = 0; i + 1 < pts.length; i++) {
       const a = pts[i]!;
       const b = pts[i + 1]!;
-      const steps = maxf(ceilFast(a.dist(b) / this.grid.cell), 1);
+      const steps = maxf(ceilFast(a.dist(b) / g.cell), 1);
       const kMax = Number.isFinite(steps) ? toU32(steps) : 1;
-      for (let k = 1; k <= kMax; k++) {
-        const r = this.at(a.lerp(b, k / kMax));
-        if (r !== prev) {
-          n += 1;
-          prev = r;
-        }
-      }
+      // beyond the map all is open space: a long leader is only walked on the map
+      const [k0, k1] = sampleRangeInRect(a, b, kMax, map);
+      if (k0 > 1) enter(0);
+      for (let k = k0 > 1 ? k0 : 1; k <= k1; k++) enter(this.at(a.lerp(b, k / kMax)));
+      if (k1 < kMax) enter(0);
     }
     return n;
   }

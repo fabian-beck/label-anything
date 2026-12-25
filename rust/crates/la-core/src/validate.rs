@@ -39,8 +39,15 @@ pub struct Report {
 }
 
 /// Reserved obstacle classes.
-pub const RESERVED_CLASSES: [&str; 6] =
-    ["items", "labels", "leaders", "canvas_edge", "ink", "text"];
+pub const RESERVED_CLASSES: [&str; 7] = [
+    "items",
+    "labels",
+    "leaders",
+    "canvas_edge",
+    "points",
+    "ink",
+    "text",
+];
 
 fn schema() -> &'static Value {
     static S: OnceLock<Value> = OnceLock::new();

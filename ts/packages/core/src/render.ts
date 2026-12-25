@@ -1,5 +1,5 @@
 /**
- * Debug SVG overlay (spec §11): placed labels, leaders, candidates, a cost
+ * Debug SVG overlay: placed labels, leaders, candidates, a cost
  * heatmap per class, item shapes and unplaced labels with their reasons; port of
  * `rust/crates/la-render/src/lib.rs` (the same bytes for the same inputs).
  *
@@ -147,7 +147,7 @@ export function debugSvg(model: Model | null, result: unknown, debug: DebugData 
         r = r.union(Rect.xywh(num(get(b, "x"), 0), num(get(b, "y"), 0), num(get(b, "w"), 0), num(get(b, "h"), 0)));
       }
     }
-    if (model !== null) for (const it of model.items) r = r.union(it.shape.bbox());
+    if (model !== null) for (const it of [...model.items, ...model.unlabeled]) r = r.union(it.shape.bbox());
     canvas = r.isEmpty() ? null : r.inflate(20);
   }
   const vb = canvas ?? new Rect(0, 0, 100, 100);
@@ -217,7 +217,7 @@ export function debugSvg(model: Model | null, result: unknown, debug: DebugData 
   // items
   if (model !== null) {
     s += '<g id="items">';
-    for (const it of model.items) {
+    for (const it of [...model.items, ...model.unlabeled]) {
       if (it.area !== null) {
         s += shapeSvg(it.area.shape, 'fill="#bbdefb" fill-opacity="0.5" stroke="#1565c0" stroke-width="0.75"');
       }
@@ -233,6 +233,7 @@ export function debugSvg(model: Model | null, result: unknown, debug: DebugData 
   let leaders = "";
   let labels = "";
   let unplaced = "";
+  const byInput = new Map(model?.items.map((it) => [it.input, it]));
   const drawText = (t: unknown, ox: number, oy: number): string => {
     const size = num(get(t, "font_size"), 12);
     const fw = get(t, "font_weight");
@@ -293,7 +294,8 @@ export function debugSvg(model: Model | null, result: unknown, debug: DebugData 
       }
       labels += "</g>";
     } else if (model !== null) {
-      const it = model.items[k];
+      // (an item without a label misses none)
+      const it = byInput.get(k);
       if (it !== undefined) {
         const c = it.anchor;
         const join = (v: unknown): string => {

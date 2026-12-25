@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import cytoscape from "cytoscape";
+import { MultiGraph } from "graphology";
 import { place as corePlace, type LabelResult } from "@label-anything/core";
 import { describe, expect, it, vi } from "vitest";
 import { labelCytoscape } from "../src/cytoscape.js";
-import { labelSigma, type SigmaLike } from "../src/sigma.js";
+import { labelSigma } from "../src/sigma.js";
 import { cliEngine, fakeEngine, overlaps } from "./engines.js";
 
 function graph() {
@@ -69,41 +70,156 @@ describe("Cytoscape labels", () => {
   });
 });
 
-function fakeSigma() {
-  const nodes: Record<string, { x: number; y: number; size: number; label: string }> = {
-    a: { x: 10, y: 10, size: 5, label: "Alpha" },
-    b: { x: 100, y: 10, size: 5, label: "Beta" },
-    c: { x: 50, y: 80, size: 5, label: "Gamma" },
+function network() {
+  const g = new MultiGraph();
+  g.addNode("a", { x: 10, y: 10, size: 5, label: "Alpha" });
+  g.addNode("b", { x: 100, y: 10, size: 5, label: "Beta" });
+  g.addNode("c", { x: 50, y: 80, size: 5, label: "Gamma" });
+  g.addEdgeWithKey("ab", "a", "b");
+  return g;
+}
+
+function emitter() {
+  const all = new Map<string, Set<(payload: never) => void>>();
+  return {
+    on: (e: string, f: (payload: never) => void) => void all.set(e, (all.get(e) ?? new Set()).add(f)),
+    removeListener: (e: string, f: (payload: never) => void) => void all.get(e)?.delete(f),
+    emit: (e: string, payload?: unknown) => [...(all.get(e) ?? [])].forEach((f) => f(payload as never)),
   };
-  const settings: Record<string, unknown> = { labelFont: "Arial", labelSize: 14, labelWeight: "normal", defaultDrawNodeLabel: () => {}, nodeReducer: null };
-  const cam = new Map<string, () => void>();
-  const camera = {
-    x: 0,
-    ratio: 1,
-    on: (e: string, f: () => void) => cam.set(e, f),
-    removeListener: (e: string) => cam.delete(e),
-    getState: () => ({ ratio: camera.ratio, angle: 0 }),
+}
+
+/** A text as it was drawn. */
+interface Drawn {
+  text: string;
+  x: number;
+  y: number;
+  alpha: number;
+}
+
+/**
+ * A stand-in for sigma 3, which needs WebGL. Like sigma, it reads the graph through the reducers
+ * at a refresh and when a setting changes, from which on it has the graph's own coordinates until
+ * it renders; it draws the labels of nodes this small only with `forceLabel`, and the name of the
+ * node under the pointer on a layer of its own.
+ */
+function fakeSigma(graph = network()) {
+  type Data = { x: number; y: number; size: number; label?: string; hidden?: boolean; forceLabel?: boolean };
+  type Reducer = (key: string, data: object) => Data;
+  type Draw = (ctx: object, data: object, settings: object) => void;
+  const settings: Record<string, unknown> = {
+    labelFont: "Arial",
+    labelSize: 14,
+    labelWeight: "normal",
+    defaultDrawNodeLabel: () => {},
+    defaultDrawNodeHover: (ctx: { fillText: (...a: unknown[]) => void }, d: Data, _settings: object) => ctx.fillText(d.label, d.x + d.size + 3, d.y),
+    nodeReducer: null,
+    edgeReducer: null,
   };
-  let refreshes = 0;
-  const renderer: SigmaLike & { fire(): void; camera: typeof camera; refreshes(): number; settings: typeof settings } = {
+  const events = emitter();
+  const moves = emitter();
+  const camera = { x: 0, ratio: 1, ...moves, getState: () => ({ ratio: camera.ratio, angle: 0 }) };
+  let nodes = new Map<string, Data>();
+  let edges = new Map<string, Data>();
+  let rendered = false;
+  let reads = 0;
+  let frame = 0;
+  let hovered: string | undefined;
+  let layers: { labels: Drawn[]; hovers: Drawn[] } = { labels: [], hovers: [] };
+  const viewport = (p: { x: number; y: number }) => ({ x: (p.x * 100) / camera.ratio + camera.x, y: (p.y * 100) / camera.ratio });
+  const read = () => {
+    reads++;
+    const reduced = (reducer: unknown) => (k: string, a: object) => [k, reducer ? (reducer as Reducer)(k, { ...a }) : { ...a }] as [string, Data];
+    nodes = new Map(graph.mapNodes(reduced(settings.nodeReducer)));
+    edges = new Map(graph.mapEdges(reduced(settings.edgeReducer)));
+    rendered = false;
+  };
+  const layer = (keys: string[], draw: Draw) => {
+    const out: Drawn[] = [];
+    const ctx = { globalAlpha: 1, save() {}, restore() {}, fillText: (text: string, x: number, y: number) => void out.push({ text, x, y, alpha: ctx.globalAlpha }) };
+    for (const key of keys) {
+      const d = nodes.get(key)!;
+      draw(ctx, { key, ...d, ...viewport({ x: d.x / 100, y: d.y / 100 }) }, settings);
+    }
+    return out;
+  };
+  const drawHover = () => (layers.hovers = layer(hovered === undefined ? [] : [hovered], settings.defaultDrawNodeHover as Draw));
+  const render = () => {
+    events.emit("beforeRender");
+    cancelAnimationFrame(frame);
+    frame = 0;
+    rendered = true;
+    layers.labels = layer([...nodes.keys()].filter((k) => nodes.get(k)!.forceLabel && !nodes.get(k)!.hidden), settings.defaultDrawNodeLabel as Draw);
+    drawHover();
+    events.emit("afterRender");
+  };
+  const scheduleRender = () => void (frame ||= requestAnimationFrame(render));
+  const renderer = {
+    ...events,
     settings,
     camera,
-    getGraph: () => ({
-      forEachNode: (f) => Object.entries(nodes).forEach(([k, v]) => f(k, { ...v })),
-      forEachEdge: (f) => f("ab", {}, "a", "b"),
-    }),
-    getNodeDisplayData: (k) => nodes[k] && { ...nodes[k]! },
-    framedGraphToViewport: (p) => ({ x: p.x + camera.x, y: p.y }),
+    getGraph: () => graph,
+    getNodeDisplayData: (k: string) => {
+      const d = nodes.get(k);
+      return d && (rendered ? { ...d, x: d.x / 100, y: d.y / 100 } : { ...d });
+    },
+    getEdgeDisplayData: (k: string) => edges.get(k),
+    framedGraphToViewport: viewport,
     getDimensions: () => ({ width: 300, height: 200 }),
-    getSetting: (k) => settings[k],
-    setSetting: (k, v) => (settings[k] = v),
+    getSetting: (k: string) => settings[k],
+    setSetting: (k: string, v: unknown) => {
+      settings[k] = v;
+      read();
+      scheduleRender();
+    },
     getCamera: () => camera,
-    on: () => undefined,
-    refresh: () => void refreshes++,
-    fire: () => cam.get("updated")?.(),
-    refreshes: () => refreshes,
+    refresh: () => {
+      read();
+      render();
+    },
+    scheduleRender,
+    setGraph(g: MultiGraph) {
+      graph = g;
+      renderer.refresh();
+    },
+    /** Moves the camera, as the user does. */
+    move(to: { x?: number; ratio?: number }) {
+      Object.assign(camera, to);
+      moves.emit("updated");
+      render();
+    },
+    /** Puts the pointer over a node, or beside all. */
+    hover(key?: string) {
+      const last = hovered;
+      hovered = key;
+      if (last !== undefined) events.emit("leaveNode", { node: last });
+      if (key !== undefined) events.emit("enterNode", { node: key });
+      drawHover();
+    },
+    /** The labels on the screen. */
+    drawn: () => [...layers.labels, ...layers.hovers],
+    names: () => renderer.drawn().map((t) => t.text),
+    /** How often it has read the graph. */
+    reads: () => reads,
   };
+  graph.on("nodeDropped", ({ key }) => {
+    nodes.delete(key);
+    if (hovered === key) hovered = undefined;
+  });
+  read();
+  render();
   return renderer;
+}
+
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Runs `f` with a clock and animation frames that go on only with `vi.advanceTimersByTime`. */
+async function withClock(f: () => void | Promise<void>) {
+  vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance", "setTimeout", "clearTimeout"] });
+  try {
+    await f();
+  } finally {
+    vi.useRealTimers();
+  }
 }
 
 describe("sigma labels", () => {
@@ -116,39 +232,37 @@ describe("sigma labels", () => {
     expect(problem.canvas).toEqual({ width: 300, height: 200, overscan: 112 });
     expect(problem.items.map((i) => i.id)).toEqual(["a", "b", "c"]);
     expect(problem.obstacles!.vector![0]).toMatchObject({ class: "edges", polylines: [[[10, 10], [100, 10]]] });
-    expect(r.refreshes()).toBe(1);
-    const reducer = r.settings.nodeReducer as (k: string, d: object) => { forceLabel?: boolean; label?: string | null };
-    expect(reducer("a", { label: "Alpha" }).forceLabel).toBe(true);
-    // canvas drawing at the placed box, following the node
-    const calls: [string, number, number][] = [];
-    const ctx = { save() {}, restore() {}, fillText: (t: string, x: number, y: number) => calls.push([t, x, y]) } as unknown as CanvasRenderingContext2D;
-    const draw = r.settings.defaultDrawNodeLabel as (c: CanvasRenderingContext2D, d: object, s: object) => void;
-    const box = labels.result!.placements[0]!.box!;
-    draw(ctx, { key: "a", x: 10, y: 10, size: 5 }, {});
-    draw(ctx, { key: "a", x: 30, y: 10, size: 5 }, {});
-    expect(calls[0]![1]).toBeCloseTo(box.x, 6);
-    expect(calls[1]![1]).toBeCloseTo(box.x + 20, 6);
-    // camera moves re-solve (debounced) with a warm start
-    r.camera.x = 5;
-    r.fire();
-    await new Promise((res) => setTimeout(res, 20));
+    const { x } = labels.result!.placements[0]!.box!;
+    expect(r.drawn()[0]).toMatchObject({ text: "Alpha", x });
+    // camera moves re-solve (debounced) with a warm start; until then the labels follow
+    r.move({ x: 5 });
+    expect(r.drawn()[0]!.x).toBeCloseTo(x + 5, 6);
+    await pause(20);
     expect(engine.calls.length).toBe(2);
     expect(engine.last.problem.warm_start?.placements.length).toBe(3);
     // the camera only panned: the labels are pinned; after a zoom they give way to more
     // important ones
     expect(engine.last.problem.warm_start?.pin).toBe(true);
-    r.camera.ratio = 0.5;
-    r.fire();
-    await new Promise((res) => setTimeout(res, 20));
+    r.move({ ratio: 0.5 });
+    await pause(20);
     expect(engine.calls.length).toBe(3);
     expect(engine.last.problem.warm_start?.pin).toBe("yield");
     labels.remove();
     expect(r.settings.nodeReducer).toBeNull();
+    expect(r.names()).toEqual([]);
   });
 
-  it("moves labels smoothly into the places of a new solve once the camera rests", async () => {
-    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance", "setTimeout", "clearTimeout"] });
-    try {
+  it("labels the nodes in view after a setting has changed", () => {
+    const r = fakeSigma();
+    const engine = fakeEngine();
+    const labels = labelSigma(r, { engine, measure: false });
+    r.setSetting("zIndex", true);
+    labels.update();
+    expect(engine.last.problem.items.map((i) => i.anchor)).toMatchObject([{ x: 10, y: 10 }, { x: 100, y: 10 }, { x: 50, y: 80 }]);
+  });
+
+  it("moves labels smoothly into the places of a new solve once the camera rests", () =>
+    withClock(() => {
       const r = fakeSigma();
       const base = fakeEngine();
       let second = false;
@@ -160,31 +274,168 @@ describe("sigma labels", () => {
         },
       };
       const labels = labelSigma(r, { engine, debounce: 1, measure: false });
-      const draw = r.settings.defaultDrawNodeLabel as (c: CanvasRenderingContext2D, d: object, s: object) => void;
-      const yAt = () => {
-        let y = NaN;
-        const ctx = { save() {}, restore() {}, fillText: (_t: string, _x: number, yy: number) => (y = yy) } as unknown as CanvasRenderingContext2D;
-        draw(ctx, { key: "a", x: 10, y: 10, size: 5 }, {});
-        return y;
-      };
-      const y0 = yAt();
+      const y = () => r.drawn()[0]!.y;
+      const y0 = y();
       second = true;
-      r.fire();
+      r.move({});
       vi.advanceTimersByTime(5); // the debounced solve
       // with a short delay, the camera may still move: nothing changes yet
       vi.advanceTimersByTime(40);
-      expect(yAt()).toBeCloseTo(y0, 6);
-      const refreshes = r.refreshes();
+      expect(y()).toBeCloseTo(y0, 6);
       vi.advanceTimersByTime(120);
-      expect(r.refreshes()).toBeGreaterThan(refreshes + 3); // redrawn on animation frames
-      expect(yAt()).toBeGreaterThan(y0 + 1);
-      expect(yAt()).toBeLessThan(y0 + 20);
+      expect(y()).toBeGreaterThan(y0 + 1);
+      expect(y()).toBeLessThan(y0 + 20);
       vi.advanceTimersByTime(500);
-      expect(yAt()).toBeCloseTo(y0 + 20, 6);
+      expect(y()).toBeCloseTo(y0 + 20, 6);
       labels.remove();
-    } finally {
-      vi.useRealTimers();
-    }
+    }));
+
+  it("fades out labels that meet while the camera zooms out, without reading the graph again", () =>
+    withClock(() => {
+      const r = fakeSigma();
+      labelSigma(r, { engine: fakeEngine(), debounce: 5000, measure: false });
+      const reads = r.reads();
+      r.move({ ratio: 10 });
+      expect(r.names()).toEqual(["Alpha", "Beta", "Gamma"]);
+      vi.advanceTimersByTime(1000);
+      expect(r.names()).toEqual(["Alpha"]);
+      expect(r.reads()).toBe(reads);
+    }));
+
+  it("works with a reducer that the app sets later, and gives it back", () =>
+    withClock(() => {
+      const r = fakeSigma();
+      const engine = fakeEngine();
+      const labels = labelSigma(r, { engine, measure: false });
+      let near: string | undefined;
+      const reducer = (key: string, data: object) => ({ ...data, color: "red", ...(near && near !== key ? { label: "" } : {}) });
+      r.setSetting("nodeReducer", reducer);
+      vi.advanceTimersByTime(1000);
+      expect(r.names()).toEqual(["Alpha", "Beta", "Gamma"]);
+      expect(r.getNodeDisplayData("a")).toMatchObject({ color: "red" });
+      // it blanks names for a while, as at a hover: they go, and are back where they were
+      const before = r.drawn();
+      near = "b";
+      r.refresh();
+      expect(r.names()).toEqual(["Beta"]);
+      near = undefined;
+      r.refresh();
+      expect(r.drawn()).toEqual(before);
+      vi.advanceTimersByTime(1000);
+      expect(engine.calls.length).toBe(1);
+      labels.remove();
+      expect(r.settings.nodeReducer).toBe(reducer);
+    }));
+
+  it("places the names that a reducer shows", () =>
+    withClock(() => {
+      const r = fakeSigma();
+      const engine = fakeEngine();
+      labelSigma(r, { engine, measure: false });
+      const own = r.getSetting("nodeReducer") as (key: string, data: object) => object;
+      r.setSetting("nodeReducer", (key: string, data: object) => ({ ...own(key, data), label: `node ${key}`, hidden: key === "c" }));
+      vi.advanceTimersByTime(1000);
+      expect(r.names()).toEqual(["node a", "node b"]);
+      expect(engine.calls.length).toBe(2);
+    }));
+
+  it("solves once for a graph with hidden nodes and edges", () =>
+    withClock(() => {
+      const g = network();
+      g.addEdgeWithKey("bc", "b", "c", { label: "calls" });
+      g.addEdgeWithKey("ac", "a", "c", { label: "calls", hidden: true });
+      g.setNodeAttribute("b", "hidden", true);
+      const engine = fakeEngine();
+      labelSigma(fakeSigma(g), { engine, measure: false, edgeLabels: true });
+      vi.advanceTimersByTime(1000);
+      expect(engine.calls.map((c) => c.problem.items.map((i) => i.id))).toEqual([["a", "c"]]);
+      expect(engine.last.problem.obstacles).toBeUndefined();
+    }));
+
+  it("shows the name of the node under the pointer once, with a label or without", () =>
+    withClock(() => {
+      const r = fakeSigma();
+      labelSigma(r, { engine: fakeEngine(), measure: false, text: (key) => (key === "b" ? null : key) });
+      expect(r.names()).toEqual(["a", "c"]);
+      r.hover("a");
+      vi.advanceTimersByTime(50);
+      expect(r.names()).toEqual(["c", "Alpha"]);
+      r.hover("b");
+      vi.advanceTimersByTime(50);
+      expect(r.names()).toEqual(["a", "c", "Beta"]);
+      r.hover();
+      vi.advanceTimersByTime(50);
+      expect(r.names()).toEqual(["a", "c"]);
+      // an app without a hover: the label stays
+      r.setSetting("defaultDrawNodeHover", () => {});
+      r.hover("a");
+      vi.advanceTimersByTime(50);
+      expect(r.names()).toEqual(["a", "c"]);
+    }));
+
+  it.each<[string, (g: MultiGraph) => void]>([
+    ["a layout moves all nodes at once", (g) => g.updateEachNodeAttributes((_, a) => ({ ...a, y: a.y + 50 }))],
+    ["all edges change at once", (g) => g.updateEachEdgeAttributes((_, a) => ({ ...a, size: 2 }))],
+    ["an edge changes", (g) => g.setEdgeAttribute("ab", "size", 2)],
+    ["the edges are removed", (g) => g.clearEdges()],
+  ])("solves again when %s", (_, change) =>
+    withClock(() => {
+      const g = network();
+      const engine = fakeEngine();
+      labelSigma(fakeSigma(g), { engine, measure: false });
+      change(g);
+      vi.advanceTimersByTime(1000);
+      expect(engine.calls.length).toBe(2);
+    }));
+
+  it("labels another graph that the renderer is given", () =>
+    withClock(async () => {
+      const r = fakeSigma();
+      const base = fakeEngine();
+      let wait = 0;
+      const engine = { place: (...a: Parameters<typeof base.place>) => new Promise<LabelResult>((ok) => setTimeout(() => ok(base.place(...a)), wait)) };
+      labelSigma(r, { engine, measure: false });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(r.names()).toEqual(["Alpha", "Beta", "Gamma"]);
+      // while a solve for the old graph is under way
+      wait = 200;
+      r.move({ x: 1 });
+      await vi.advanceTimersByTimeAsync(200);
+      const next = new MultiGraph();
+      next.addNode("a", { x: 10, y: 10, size: 5, label: "Omega" });
+      r.setGraph(next);
+      expect(r.names()).toEqual([]);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(r.names()).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(r.names()).toEqual(["Omega"]);
+      next.setNodeAttribute("a", "label", "Psi");
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(r.names()).toEqual(["Psi"]);
+    }));
+
+  it("labels a node that comes back while the pointer is over its place", () =>
+    withClock(() => {
+      const g = network();
+      const r = fakeSigma(g);
+      labelSigma(r, { engine: fakeEngine(), measure: false });
+      r.hover("a");
+      const attributes = g.getNodeAttributes("a");
+      g.dropNode("a");
+      g.addNode("a", attributes);
+      vi.advanceTimersByTime(1000);
+      expect(r.names().sort()).toEqual(["Alpha", "Beta", "Gamma"]);
+    }));
+
+  it("gives a renderer one helper: a second one takes the place of the first", () => {
+    const r = fakeSigma();
+    labelSigma(r, { engine: fakeEngine(), measure: false });
+    const second = labelSigma(r, { engine: fakeEngine(), measure: false });
+    r.refresh();
+    r.refresh();
+    expect(r.names()).toEqual(["Alpha", "Beta", "Gamma"]);
+    second.remove();
+    expect(r.settings.nodeReducer).toBeNull();
   });
 });
 
@@ -256,7 +507,7 @@ describe("edge labels", () => {
     expect(p.anchor).toEqual([55, 10]);
     const reducer = r.settings.edgeReducer as (k: string, d: object) => { forceLabel?: boolean; label?: string | null };
     expect(reducer("ab", { label: "links" }).forceLabel).toBe(true);
-    expect(reducer("zz", { label: "x" }).label).toBeNull();
+    expect(reducer("zz", { label: "x" }).forceLabel).toBeUndefined();
     const calls: [string, number, number][] = [];
     const ctx = { save() {}, restore() {}, translate() {}, rotate() {}, fillText: (t: string, x: number, y: number) => calls.push([t, x, y]) } as unknown as CanvasRenderingContext2D;
     const draw = r.settings.defaultDrawEdgeLabel as (c: CanvasRenderingContext2D, e: object, s: object, t: object, st: object) => void;

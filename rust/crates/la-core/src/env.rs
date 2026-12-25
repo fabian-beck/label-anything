@@ -55,6 +55,10 @@ pub struct RegionGeom {
 
 /// A parsed SVG document.
 pub trait SvgDoc {
+    /// What it skipped, as warnings: their codes (`ignored`, `limit`) and messages.
+    fn warnings(&self) -> Vec<(String, String)> {
+        Vec::new()
+    }
     /// Viewport size in px (before mapping to the canvas).
     fn size(&self) -> (f64, f64);
     /// Classify drawn geometry by the first matching `(selector, class)` rule; class
@@ -65,9 +69,10 @@ pub trait SvgDoc {
         rules: &[(String, String)],
         exclude_ids: &[String],
     ) -> Result<Vec<(String, Geom)>, (usize, String)>;
-    /// Geometry of the element with this id (and its descendants).
+    /// Outline (spec §4.5) of the element with this id and its descendants; `None` when there
+    /// is no such element.
     fn geometry_by_id(&self, id: &str) -> Option<Vec<Geom>>;
-    /// Geometry of all elements matching `selector`.
+    /// Outline of all elements matching `selector`.
     fn geometry_by_selector(&self, selector: &str) -> Result<Vec<Geom>, String>;
     /// The fills of regions in paint order (spec §4.8): every fill polygon whose element or
     /// nearest ancestor matches one of `selectors`, with the first selector matching that
@@ -141,6 +146,10 @@ fn geom_of(g: &la_svg::Geometry) -> Geom {
 }
 
 impl SvgDoc for BuiltinDoc {
+    fn warnings(&self) -> Vec<(String, String)> {
+        let of = |w: &la_svg::SvgError| (w.code.as_str().to_string(), w.message.clone());
+        self.scene.warnings.iter().map(of).collect()
+    }
     fn size(&self) -> (f64, f64) {
         (self.scene.canvas_width, self.scene.canvas_height)
     }
@@ -179,11 +188,11 @@ impl SvgDoc for BuiltinDoc {
     }
     fn geometry_by_id(&self, id: &str) -> Option<Vec<Geom>> {
         la_svg::element_geometry(&self.scene, id)
-            .map(|ps| ps.iter().map(|p| geom_of(&p.geometry)).collect())
+            .map(|ps| la_svg::outline(ps).iter().map(geom_of).collect())
     }
     fn geometry_by_selector(&self, selector: &str) -> Result<Vec<Geom>, String> {
         la_svg::select(&self.scene, selector)
-            .map(|ps| ps.into_iter().map(|p| geom_of(&p.geometry)).collect())
+            .map(|ps| la_svg::outline(ps).iter().map(geom_of).collect())
             .map_err(|e| e.message)
     }
     fn regions(&self, selectors: &[String]) -> Result<Vec<RegionGeom>, (usize, String)> {

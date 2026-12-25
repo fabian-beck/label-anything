@@ -7,7 +7,7 @@ use super::{Reason, Solve};
 use crate::boundary::{column_candidate, column_port, slot_area};
 use crate::candidates::{Cand, Kind};
 use crate::cost::Evaluator;
-use crate::geom::Rect;
+use crate::geom::{Rect, EPS};
 use crate::math::maxf;
 use crate::model::opts::{LeaderStyle, Models, Omission, Step};
 
@@ -154,8 +154,9 @@ fn column_cands(
 }
 
 /// Re-stack the boundary labels of each side jointly; keep the result when every label
-/// stays feasible and the total cost drops. Labels the ladder shrank take their full size,
-/// or their placed size when only that column is kept.
+/// stays feasible and, unless they are to be spread evenly, the total cost drops. Labels the
+/// ladder shrank take their full size, or their placed size when only that column is kept.
+/// The labels of a column that is not kept move onto its line one by one.
 pub fn boundary_pass(s: &mut Solve) {
     let Some(area) = slot_area(s.model, s.obs) else {
         return;
@@ -176,15 +177,73 @@ pub fn boundary_pass(s: &mut Solve) {
         if members.len() < 2 {
             continue;
         }
-        if !restack(s, &area, side, &members, true, guard) && s.any_shrunk(&members) {
-            restack(s, &area, side, &members, false, guard);
+        let kept = restack(s, &area, side, &members, true, guard)
+            || s.any_shrunk(&members) && restack(s, &area, side, &members, false, guard);
+        if !kept {
+            straighten(s, &area, side, &members, guard);
+        }
+    }
+}
+
+/// Moves the labels of a boundary column onto its line facing the picture, one by one: each
+/// to its row there or to one up to a label height beside it, the first where it is feasible
+/// and free and costs no more (and, with `guard`, uncovers no mark before the prefix end).
+fn straighten(s: &mut Solve, area: &Rect, side: u8, members: &[usize], guard: Option<usize>) {
+    let model = s.model;
+    // the center along the side and the size along and across it
+    let row = |s: &Solve, i: usize| {
+        let r = s.cands[s.state.placed[i].unwrap() as usize].rect;
+        if side <= 1 {
+            (r.center().y, r.h(), r.w())
+        } else {
+            (r.center().x, r.w(), r.h())
+        }
+    };
+    let depth = members.iter().map(|&i| row(s, i).2).fold(0.0, maxf);
+    for &i in members {
+        let item = &model.items[i];
+        let id = s.state.placed[i].unwrap();
+        let old = s.cands[id as usize].clone();
+        let (at, size, _) = row(s, i);
+        let line = column_port(area, item, side, at, depth);
+        if old.leaders.first().is_some_and(|l| l.port.dist(line) < EPS) {
+            continue;
+        }
+        let v = s.variants[i][old.variant as usize].clone();
+        let most = old.cost + s.dynamic_cost(i, id) + 1e-9;
+        s.state.unplace(i, &s.cands);
+        for k in [0.0, -0.25, 0.25, -0.5, 0.5, -0.75, 0.75, -1.0, 1.0] {
+            let (vi, pos) = (old.variant as usize, at + k * size);
+            let mut c = column_candidate(model, area, item, vi, &v, side, pos, depth, old.rank);
+            c.level = old.level;
+            c.set_variant_shape(&v);
+            Evaluator::new(model, s.obs, s.env).eval_usable(&mut c, &v);
+            if !c.feasible
+                || !s.state.is_free(&c, &s.cands, s.obs, i)
+                || c.cost + s.state.dynamic_cost(&c, &s.cands, s.obs, i) > most
+            {
+                continue;
+            }
+            let new = s.cands.len() as u32;
+            s.cands.push(c);
+            s.by_item[i].push(new);
+            s.state.place(i, new, &s.cands);
+            if guard.is_some_and(|end| s.uncovers(&[id], end, &mut Vec::new())) {
+                s.state.unplace(i, &s.cands);
+                continue;
+            }
+            break;
+        }
+        if s.state.placed[i].is_none() {
+            s.state.place(i, id, &s.cands);
         }
     }
 }
 
 /// Lay out the boundary column of `members` on `side` (`full`: shrunk labels at full size)
-/// and keep it when every label stays feasible and free and the total cost drops (and, with
-/// `guard`, no mark before the prefix end is left uncovered, see [`Solve::uncovers`]).
+/// and keep it when every label stays feasible and free and, unless they are to be spread
+/// evenly, the total cost drops (and, with `guard`, no mark before the prefix end is left
+/// uncovered, see [`Solve::uncovers`]).
 fn restack(
     s: &mut Solve,
     area: &Rect,
@@ -226,7 +285,8 @@ fn restack(
             let olds: Vec<u32> = old.iter().map(|&(_, c)| c).collect();
             s.uncovers(&olds, end, &mut Vec::new())
         };
-        if after < before - 1e-9 && !guard.is_some_and(|end| uncovers(s, end)) {
+        let better = after < before - 1e-9 || s.model.placement.boundary.spread;
+        if better && !guard.is_some_and(|end| uncovers(s, end)) {
             return true;
         }
     }

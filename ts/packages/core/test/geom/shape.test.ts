@@ -78,6 +78,20 @@ describe("geom::shape", () => {
     const e = Shape.ellipse(new P(0, 0), 10, 5, 0);
     b = e.boundaryPoint(new P(0, 1));
     expect(Math.abs(b.y - 5)).toBeLessThan(1e-12);
+    // from the middle of a square ring: its outer side, also through the corners
+    const o = new P(0, 0);
+    const pts = (...v: [number, number][]): P[] => v.map(([x, y]) => new P(x, y));
+    const outer = pts([-9, -9], [9, -9], [9, 9], [-9, 9]);
+    const hole = pts([-5, -5], [-5, 5], [5, 5], [5, -5]);
+    const ring = Shape.polygon([outer, hole], false, o);
+    expect(ring.boundaryPoint(new P(1, 0)).eq(new P(9, 0))).toBe(true);
+    expect(ring.boundaryPoint(new P(-1, 1)).dist(new P(-9, 9))).toBeLessThan(1e-9);
+    // from the mouth of a clamp: the outside of its jaw, or, where the ray leaves through the
+    // mouth, the nearest point
+    const jaws = pts([-9, -9], [9, -9], [9, -6], [-5, -6], [-5, 6], [9, 6], [9, 9], [-9, 9]);
+    const clamp = Shape.polygon([jaws], false, o);
+    expect(clamp.boundaryPoint(new P(0, -1)).eq(new P(0, -9))).toBe(true);
+    expect(clamp.boundaryPoint(new P(1, 0)).eq(new P(-5, 0))).toBe(true);
   });
 
   it("outline_contains_shape", () => {

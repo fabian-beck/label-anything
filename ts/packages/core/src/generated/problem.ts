@@ -265,7 +265,7 @@ export type PositionOrder = ("perceptual" | "cartographic") | PositionName[];
 export type PositionName =
   "top" | "right" | "bottom" | "left" | "top-right" | "bottom-right" | "top-left" | "bottom-left";
 /**
- * Obstacle class name. Reserved: items, labels, leaders, canvas_edge, ink, text.
+ * Obstacle class name. Reserved: items, labels, leaders, canvas_edge, points, ink, text.
  */
 export type ClassName = string;
 /**
@@ -736,7 +736,7 @@ export interface RasterSource {
   };
   mode?: "ink" | "alpha" | "cost" | "classmap" | "saliency";
   /**
-   * Obstacle class name. Reserved: items, labels, leaders, canvas_edge, ink, text.
+   * Obstacle class name. Reserved: items, labels, leaders, canvas_edge, points, ink, text.
    */
   class?: string;
   ink?: {

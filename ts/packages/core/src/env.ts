@@ -54,6 +54,8 @@ export interface RegionGeom {
 
 /** A parsed SVG document. */
 export interface SvgDoc {
+  /** What it skipped, as warnings: their codes (`ignored`, `limit`) and messages. */
+  warnings?(): readonly { code: string; message: string }[];
   /** Viewport size in px (before mapping to the canvas). */
   size(): [number, number];
   /**
@@ -62,9 +64,12 @@ export interface SvgDoc {
    * Selector errors throw {@link SvgRuleError}.
    */
   classify(rules: readonly SvgRule[], excludeIds: readonly string[]): [string, Geom][];
-  /** Geometry of the element with this id (and its descendants), or null. */
+  /**
+   * Outline (spec §4.5) of the element with this id and its descendants, or null when there
+   * is no such element.
+   */
   geometryById(id: string): Geom[] | null;
-  /** Geometry of all elements matching `selector` (throws an `Error` with a message). */
+  /** Outline of all elements matching `selector` (throws an `Error` with a message). */
   geometryBySelector(selector: string): Geom[];
   /**
    * The fills of regions in paint order (spec §4.8): every fill polygon whose element or
