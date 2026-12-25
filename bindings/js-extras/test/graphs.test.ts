@@ -145,9 +145,19 @@ describe("Cytoscape labels", () => {
     expect(problem.obstacles).toBeUndefined(); // the frames are none
     // Cytoscape moves the name along with the edge, on which its text stands
     const g = cy.getElementById("g");
-    const box = labels.result!.placements[0]!.box!;
+    const expectMargin = (lines: number) => {
+      const box = labels.result!.placements[0]!.box!;
+      expect(Number.parseFloat(g.style("text-margin-y"))).toBeCloseTo(box.y + box.h / 2 - (top - lines / 2), 6);
+    };
     expect(g.style("text-valign")).toBe("top");
-    expect(Number.parseFloat(g.style("text-margin-y"))).toBeCloseTo(box.y + box.h / 2 - (top - 16 / 2), 6);
+    expectMargin(16);
+    // with a renderer it keeps the size of the drawn name: a background's, and the height of the lines
+    const size = { w: 70, h: 30 };
+    const kept = { labelBounds: { main: size, mainRot: size }, rstyle: { labelHeight: 14 } };
+    Object.assign(g, { boundingBox: () => Object.assign((g as any)._private, kept) });
+    labels.update();
+    expect(problem.items[0]!.label).toMatchObject({ width: 66, height: 26 });
+    expectMargin(14);
   });
 
   it.skipIf(!cliEngine)("solves with the Rust engine", () => {
