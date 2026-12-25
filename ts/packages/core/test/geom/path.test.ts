@@ -47,6 +47,19 @@ describe("geom::path", () => {
     expect(() => flatten("X 1 2", 0.25)).toThrow(PathError);
   });
 
+  it("the_points_of_curves_are_limited", () => {
+    const far = "c9e9 0 0 9e9 1 1";
+    expect(flatten(`M0 0${far}`, 0.25)[0]!.points.length).toBe(4097);
+    // straight lines do not count
+    const points = { left: 5000 };
+    const square = "M0 0H10V10H0Z";
+    flatten(`${square}M0 0${far}`, 0.25, points);
+    expect(points.left).toBe(5000 - 4096);
+    expect(() => flatten(`${square}M0 0${far}`, 0.25, points)).toThrow(
+      expect.objectContaining({ code: "limit", offset: 33, message: "the curves have more than 2000000 points" }),
+    );
+  });
+
   it("error_messages_and_offsets_match_rust", () => {
     expect(flattenError("M0 0 L 10").message).toBe("expected a number");
     expect(flattenError("M0 0 L 10").offset).toBe(9);

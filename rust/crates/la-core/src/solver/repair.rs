@@ -2,6 +2,7 @@
 
 use super::column::{fit, hungarian, sized, stack, WORK_MIN, WORK_PER_ITEM};
 use super::greedy::explain;
+use super::verify::{over_lower, set_places};
 use super::{Reason, Solve};
 use crate::boundary::{column_candidate, column_port, slot_area};
 use crate::candidates::{Cand, Kind};
@@ -316,10 +317,10 @@ pub fn boundary_fill(s: &mut Solve) {
     // items that may take a boundary label: the boundary model or the ladder's step
     let capable: Vec<bool> = (0..n)
         .map(|i| {
-            let it = &model.items[i];
             s.models[i].has(Models::BOUNDARY)
+                && !model.items[i].own_only()
                 && !s.variants[i].is_empty()
-                && it.keep_with.is_none()
+                && s.pri.set_of[i].is_none()
                 && model.group_rep(i).is_none()
         })
         .collect();
@@ -401,102 +402,130 @@ pub fn boundary_fill(s: &mut Solve) {
 
 /// Strict omission (spec §9.2, §10.3): an omitted item that has a usable
 /// candidate in conflict with no placed label or only with labels of strictly lower
-/// priority takes it, in priority order, and those labels are tried again in their turn.
+/// priority takes it, in priority order, and those labels are tried again in their turn;
+/// a `keep_with` set is placed, and leaves, as a whole.
 /// The search keeps the priority objective, but a move can free a position that a lower
 /// label then takes; after this pass the removal test of the verification finds no
 /// inversion.
-pub fn priority_repair(s: &mut Solve) {
+/// The last repair of a solve looks for places that are not among the candidates as well,
+/// until `look_until` (ms; 0: without a clock).
+pub fn priority_repair(s: &mut Solve, look_until: Option<f64>) {
     if s.model.omission == Omission::Prefix || s.cancelled {
         return;
     }
-    let pinned = s.pinned.iter().any(|&p| p);
-    let order = s.pri.order.clone();
+    let mut left = s.left();
     let mut holders = s.budget_holders();
-    for h in order {
-        if s.state.placed[h].is_some() || s.model.items[h].keep_with.is_some() {
-            continue;
-        }
+    let mut way = Vec::new();
+    let mut changed = false;
+    s.gave_up = false;
+    for &h in &s.pri.order {
+        let unit = s.pri.unit(h);
         // `None`: removed by this pass
-        if !matches!(
-            s.reasons[h],
-            None | Some(Reason::OmittedByPriority) | Some(Reason::NoFeasibleCandidate)
-        ) {
+        let open = |&m: &usize| {
+            matches!(
+                s.reasons[m],
+                None | Some(Reason::OmittedByPriority)
+                    | Some(Reason::NoFeasibleCandidate)
+                    | Some(Reason::KeepWith)
+            )
+        };
+        if unit[0] != h || s.state.placed[h].is_some() || !unit.iter().all(open) {
             continue;
         }
-        let mut best = repair_choice(s, h, &holders);
-        if best.is_none() && pinned {
-            // (no local search gave the item all its places)
-            s.complete(h);
-            best = repair_choice(s, h, &holders);
-        }
-        match best {
-            Some((c, removed)) => {
-                for j in removed {
-                    s.pinned[j as usize] = false;
-                    s.state.unplace(j as usize, &s.cands);
-                    s.reasons[j as usize] = None;
+        let mut best = repair_choice(s, unit, &holders);
+        if best.is_none() {
+            let before = s.cands.len();
+            for &m in unit {
+                // (the search passes over the sets)
+                if unit.len() > 1 && !s.exhausted[m]
+                    || look_until.is_some_and(|t| looks_on(s, m, &left, t))
+                {
+                    s.complete(m);
                 }
-                s.state.place(h, c, &s.cands);
-                s.reasons[h] = None;
-                holders = s.budget_holders();
             }
-            None if s.reasons[h].is_none() => s.reasons[h] = Some(explain(s, h)),
-            None => {}
+            if s.cands.len() > before {
+                best = repair_choice(s, unit, &holders);
+            }
         }
+        if let Some((taken, removed)) = best {
+            for j in removed {
+                left.extend(s.state.placed[j as usize].map(|c| s.cands[c as usize].bbox()));
+                s.pinned[j as usize] = false;
+                s.state.unplace(j as usize, &s.cands);
+                s.reasons[j as usize] = None;
+            }
+            for (&m, c) in unit.iter().zip(taken) {
+                s.state.place(m, c, &s.cands);
+                s.reasons[m] = None;
+            }
+            holders = s.budget_holders();
+            changed = true;
+        } else {
+            for &m in unit {
+                if s.reasons[m].is_none() {
+                    // (a member that has a place by itself is omitted for its partners' sake)
+                    let mut own = s.by_item[m].clone().into_iter();
+                    let free = |c| over_lower(s, m, c, &mut way) && way.is_empty();
+                    s.reasons[m] = Some(if unit.len() > 1 && own.any(free) {
+                        Reason::KeepWith
+                    } else {
+                        explain(s, m)
+                    });
+                }
+            }
+        }
+    }
+    // a set whose search stopped at its limit can have places now
+    if changed && s.gave_up {
+        priority_repair(s, look_until);
     }
 }
 
-/// The candidate that omitted item `h` takes in the priority repair and the labels it
-/// removes: those of lower priority, not required, not pinned; the fewest, then the
-/// smallest sum of their gains, then the lowest cost. Where the budget is used up, the least
+/// Whether the last repair looks for more places of item `i` (`left`: [`Solve::left`]),
+/// unless it is past `deadline_ms` or cancelled.
+fn looks_on(s: &mut Solve, i: usize, left: &[Rect], deadline_ms: f64) -> bool {
+    if s.time_guard_hit || !s.lacks_places(i, left) || s.poll_cancel() {
+        return false;
+    }
+    s.time_guard_hit = deadline_ms > 0.0 && s.env.now_ms() > deadline_ms;
+    !s.time_guard_hit
+}
+
+/// The candidates that the members of the omitted `unit` take in the priority repair and the
+/// labels they remove: those of lower priority, except pinned ones ([`Solve::holds`]), with
+/// their sets. For an item the fewest, then the smallest sum of their gains, then the lowest
+/// cost; for a `keep_with` set see [`set_places`]. Where the budget is used up, the least
 /// important labels give their share to it (`holders`: [`Solve::budget_holders`]).
-fn repair_choice(s: &mut Solve, h: usize, holders: &[u32]) -> Option<(u32, Vec<u32>)> {
-    let key_h = s.pri.prio[h].key;
+fn repair_choice(s: &mut Solve, unit: &[usize], holders: &[u32]) -> Option<(Vec<u32>, Vec<u32>)> {
+    if unit.len() > 1 {
+        return set_places(s, unit, holders, |s, j| !s.holds(j));
+    }
+    let h = unit[0];
     // ((removed labels, their gain, cost), candidate, removed)
     type Choice = ((usize, f64, f64), u32, Vec<u32>);
     let mut best: Option<Choice> = None;
     let mut confl = Vec::new();
     let mut below = s.budget_below(h, holders).to_vec();
-    below.retain(|&j| !s.model.items[j as usize].required && !s.holds(j as usize));
+    below.retain(|&j| !s.holds(j as usize));
     for c in s.by_item[h].clone() {
-        let cand = &s.cands[c as usize];
-        if cand.evaluated && !cand.feasible {
+        if !over_lower(s, h, c, &mut confl) || confl.iter().any(|&j| s.holds(j as usize)) {
             continue;
         }
-        let prio = &s.pri.prio;
-        if s.state
-            .first_conflict(cand, &s.cands, s.obs, h, |j| prio[j].key <= key_h)
-            .is_some()
-        {
-            continue;
-        }
-        s.ensure_eval(c);
-        let cand = &s.cands[c as usize];
-        if !cand.feasible {
-            continue;
-        }
-        s.state
-            .conflicts(cand, &s.cands, &s.obs.dynamic, h, &mut confl);
-        if !confl.iter().all(|&j| {
-            s.pri.prio[j as usize].key > key_h
-                && !s.model.items[j as usize].required
-                && !s.holds(j as usize)
-        }) {
-            continue;
-        }
+        s.add_partners(&mut confl);
         for &j in &below {
             if s.budget_allows(confl.len()) {
                 break;
             }
             if !confl.contains(&j) {
                 confl.push(j);
+                s.add_partners(&mut confl);
             }
         }
         if !s.budget_allows(confl.len()) {
             continue;
         }
         let gain: f64 = confl.iter().map(|&j| s.pri.prio[j as usize].gain).sum();
-        let score = (confl.len(), gain, cand.cost);
+        let score = (confl.len(), gain, s.cands[c as usize].cost);
         let better = match &best {
             None => true,
             Some((b, bc, _)) => {
@@ -510,5 +539,5 @@ fn repair_choice(s: &mut Solve, h: usize, holders: &[u32]) -> Option<(u32, Vec<u
             best = Some((score, c, confl.clone()));
         }
     }
-    best.map(|(_, c, removed)| (c, removed))
+    best.map(|(_, c, removed)| (vec![c], removed))
 }

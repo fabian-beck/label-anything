@@ -23,7 +23,8 @@
 //! append-only since JNI 1.1), so the feature adds no dependency.
 
 use crate::{
-    error_json, place_text, render_text, validate_text, validate_unreadable, LA_ERROR, LA_INVALID,
+    error_json, pixel_memory, place_text, render_text, validate_text, validate_unreadable,
+    LA_ERROR, LA_INVALID,
 };
 use label_anything::RgbaImage;
 use std::ffi::c_void;
@@ -79,16 +80,26 @@ impl Jni {
         f(self.0) != 0
     }
 
-    /// Copy `len` bytes of `array` starting at `start`; `None` if Java threw.
-    unsafe fn read_region(&self, array: JObject, start: JInt, len: JInt) -> Option<Vec<u8>> {
+    /// Copy `len` bytes of `array` starting at `start` into the empty `out`; `None` if Java
+    /// threw.
+    unsafe fn read_region(
+        &self,
+        array: JObject,
+        start: JInt,
+        len: JInt,
+        mut out: Vec<u8>,
+    ) -> Option<Vec<u8>> {
         let f: unsafe extern "system" fn(Env, JObject, JInt, JInt, *mut i8) =
             self.func(GET_BYTE_ARRAY_REGION);
-        let mut v = vec![0u8; len.max(0) as usize];
-        f(self.0, array, start, len, v.as_mut_ptr() as *mut i8);
+        let n = len.max(0) as usize;
+        out.reserve_exact(n);
+        f(self.0, array, start, len, out.as_mut_ptr() as *mut i8);
         if self.exception_pending() {
             None
         } else {
-            Some(v)
+            // SAFETY: there is room for `n` bytes, and the JVM wrote them all
+            out.set_len(n);
+            Some(out)
         }
     }
 
@@ -99,7 +110,7 @@ impl Jni {
         }
         let len: unsafe extern "system" fn(Env, JObject) -> JInt = self.func(GET_ARRAY_LENGTH);
         let n = len(self.0, array);
-        self.read_region(array, 0, n)
+        self.read_region(array, 0, n, Vec::new())
     }
 
     /// A new `byte[]` holding `parts` concatenated (null if Java threw, e.g. OOM).
@@ -210,17 +221,12 @@ pub unsafe extern "system" fn Java_io_github_fabianbeck_labelanything_JniNative_
         };
         let mut img = None;
         if width > 0 && height > 0 && !(rgba_direct.is_null() && rgba_array.is_null()) {
-            let len = width as u64 * height as u64 * 4;
-            let too_large = || {
-                Out::Reply(
-                    LA_ERROR,
-                    error_json(
-                        "invalid_value",
-                        &format!("raster of {width}x{height} pixels is too large"),
-                    ),
-                )
+            let (width, height) = (width as u32, height as u32);
+            let (mut data, len) = match pixel_memory(width, height) {
+                Ok(memory) => memory,
+                Err(e) => return Out::Reply(LA_ERROR, e),
             };
-            let data = if !rgba_direct.is_null() {
+            if !rgba_direct.is_null() {
                 let Some((addr, cap)) = jni.direct_buffer(rgba_direct) else {
                     return Out::Reply(
                         LA_ERROR,
@@ -230,7 +236,7 @@ pub unsafe extern "system" fn Java_io_github_fabianbeck_labelanything_JniNative_
                         ),
                     );
                 };
-                if (cap as u64) < len {
+                if (cap as u64) < len as u64 {
                     return Out::Reply(
                         LA_ERROR,
                         error_json(
@@ -239,24 +245,20 @@ pub unsafe extern "system" fn Java_io_github_fabianbeck_labelanything_JniNative_
                         ),
                     );
                 }
-                let Ok(n) = usize::try_from(len) else {
-                    return too_large();
-                };
                 // SAFETY: the JVM guarantees `cap` readable bytes at `addr` while the
-                // buffer is reachable (it is an argument of this call); `n <= cap`.
-                std::slice::from_raw_parts(addr, n).to_vec()
+                // buffer is reachable (it is an argument of this call); `len <= cap`.
+                data.extend_from_slice(std::slice::from_raw_parts(addr, len));
             } else {
-                let Ok(n) = JInt::try_from(len) else {
-                    return too_large();
-                };
-                match jni.read_region(rgba_array, rgba_offset, n) {
-                    Some(d) => d,
+                // (the JVM throws for a length that no array has)
+                let n = JInt::try_from(len).unwrap_or(JInt::MAX);
+                match jni.read_region(rgba_array, rgba_offset, n, data) {
+                    Some(d) => data = d,
                     None => return Out::Pending,
                 }
-            };
+            }
             img = Some(RgbaImage {
-                width: width as u32,
-                height: height as u32,
+                width,
+                height,
                 data,
             });
         }

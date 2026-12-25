@@ -5,7 +5,7 @@ use crate::env::Env;
 use crate::geom::{Rect, EPS, P};
 use crate::labels::Variant;
 use crate::math::{clampf, maxf, minf};
-use crate::model::opts::RegionMode;
+use crate::model::opts::{Attach, RegionMode};
 use crate::model::{Item, Model};
 use crate::obstacles::{AvoidW, Obstacles, OwnMark, PointsRule};
 
@@ -427,11 +427,14 @@ impl<'a> Evaluator<'a> {
             };
             let mut nearest = reach;
             let mut along = false;
-            for &(j, bb) in &obs.line_items {
-                if j as usize == i || bb.dist_rect(&r) >= reach {
+            let own = item.label.text();
+            for (j, bb, text) in &obs.line_items {
+                let j = *j as usize;
+                // (lines of one name are parts of one street)
+                if j == i || bb.dist_rect(&r) >= reach || !own.is_empty() && *text == own {
                     continue;
                 }
-                let Some(lj) = &model.items[j as usize].line else {
+                let Some(lj) = &model.items[j].line else {
                     continue;
                 };
                 let half = 0.5 * lj.width;
@@ -477,10 +480,9 @@ impl<'a> Evaluator<'a> {
             let Some(sat) = &cl.sat else { continue };
             match cl.label {
                 AvoidW::Hard => {
-                    let mut hit = false;
-                    if cl.has_raster {
-                        hit = c.boxes().iter().any(|b| sat.any(&obs.grid, b));
-                    } else if cl.has_prims {
+                    // (both sources of a class: the grid ends at the canvas, vectors do not)
+                    let mut hit = cl.has_raster && c.boxes().iter().any(|b| sat.any(&obs.grid, b));
+                    if !hit && cl.has_prims {
                         if !hard_prims_checked {
                             self.buf2.clear();
                             obs.prim_index.query(&r, &mut self.buf2);
@@ -551,13 +553,7 @@ impl<'a> Evaluator<'a> {
         }
         // 4. leaders
         for l in &c.leaders {
-            self.leader_terms(
-                i,
-                l,
-                &r,
-                matches!(c.kind, Kind::Fan | Kind::Boundary),
-                &mut acc,
-            );
+            self.leader_terms(i, l, &r, c.kind, &mut acc);
             if acc.unusable(quick) {
                 return finish(c, acc);
             }
@@ -680,7 +676,7 @@ impl<'a> Evaluator<'a> {
         }
     }
 
-    fn leader_terms(&mut self, i: usize, l: &Leader, own_rect: &Rect, column: bool, acc: &mut Acc) {
+    fn leader_terms(&mut self, i: usize, l: &Leader, own_rect: &Rect, kind: Kind, acc: &mut Acc) {
         let model = self.model;
         let obs = self.obs;
         let item = &model.items[i];
@@ -712,10 +708,10 @@ impl<'a> Evaluator<'a> {
         }
         let segs: Vec<(P, P)> = l.segments().collect();
         let n_main = l.pts.len().saturating_sub(1);
-        // a leader from the tip of an icon or from inside the mark leaves it on its first
-        // segment
-        let leaves =
-            item.tip || (model.starts_inside(item) && l.member.unwrap_or(i as u32) == i as u32);
+        // the mark it starts at: that of a group's member, or the item's. A leader from the tip
+        // of an icon or from inside the mark leaves it on its first segment
+        let (anchor, mark, tip) = model.leader_mark(i, l.member);
+        let leaves = tip || model.leaders.attach == Attach::Center;
         for (k, &(a, b)) in segs.iter().enumerate() {
             // not through the own shape (skip a tiny start piece for tips/boundary starts)
             let a2 = if k == 0 {
@@ -723,7 +719,7 @@ impl<'a> Evaluator<'a> {
             } else {
                 a
             };
-            if (!leaves || k > 0) && item.shape.dist_segment(a2, b) <= EPS {
+            if (!leaves || k > 0) && mark.dist_segment(a2, b) <= EPS {
                 acc.violate(Block::Items);
             }
             // not into the own label except at the port (underline is on the label edge)
@@ -736,7 +732,7 @@ impl<'a> Evaluator<'a> {
         }
         // other items: clearance (not from the group's members, and not from a mark that
         // covers the leader's anchor, or a column leader's start: no leader avoids it). A
-        // leader must only not cross a mark closer than the clearance to its start when it
+        // leader must only not cross a mark near its start (`Kind::start_reach`) when it
         // is a fan or boundary label's (it leaves a crowd of touching marks, in the order of
         // its column) or when that mark touches the box of its own mark (it leaves a spot of
         // touching marks, which no leader could keep the clearance from)
@@ -744,13 +740,9 @@ impl<'a> Evaluator<'a> {
         self.buf.clear();
         obs.item_index.query(&bb, &mut self.buf);
         let clearance = item.len.clearance;
-        let (anchor, own_box) = match l.member {
-            Some(m) => (
-                model.items[m as usize].anchor,
-                model.items[m as usize].shape.bbox(),
-            ),
-            None => (item.anchor, item.shape.bbox()),
-        };
+        let near = clearance * kind.start_reach();
+        let column = kind.in_column();
+        let own_box = mark.bbox();
         let start = l.pts[0];
         for &j in &self.buf {
             let j = j as usize;
@@ -772,7 +764,7 @@ impl<'a> Evaluator<'a> {
             };
             match pol {
                 AvoidW::Hard => {
-                    let lim = if sj.signed_distance(start) < clearance
+                    let lim = if sj.signed_distance(start) < near
                         && (column || sj.dist_rect(&own_box) <= EPS)
                     {
                         EPS
@@ -805,10 +797,9 @@ impl<'a> Evaluator<'a> {
             let Some(sat) = &cl.sat else { continue };
             match cl.leader {
                 AvoidW::Hard => {
-                    let mut hit = false;
-                    if cl.has_raster {
-                        hit = segs.iter().any(|&(a, b)| obs.covered_len(sat, a, b) > 0.0);
-                    } else if cl.has_prims {
+                    let mut hit = cl.has_raster
+                        && (segs.iter()).any(|&(a, b)| obs.covered_len(sat, a, b) > 0.0);
+                    if !hit && cl.has_prims {
                         if !prim_ids_loaded {
                             self.buf2.clear();
                             obs.prim_index

@@ -17,7 +17,7 @@
   },
   "files": ["dist", "src", "wasm", "OFL.txt"],
   "sideEffects": false,
-  "repository": { "type": "git", "url": "https://github.com/fabian-beck/label-anything", "directory": "ts/packages/wasm-adapter" },
+  "repository": { "type": "git", "url": "git+https://github.com/fabian-beck/label-anything.git", "directory": "ts/packages/wasm-adapter" },
   "bugs": "https://github.com/fabian-beck/label-anything/issues",
   "publishConfig": { "access": "public" },
   "homepage": "https://fabian-beck.github.io/label-anything/getting-started/javascript/#webassembly",

@@ -4,10 +4,12 @@ import static io.github.fabianbeck.labelanything.TestSupport.assertSameResult;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.ByteBuffer;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
@@ -127,5 +129,25 @@ class RasterPixelsIT {
     LabelResult r = LabelAnything.place(p);
     assertFalse(box(r).intersects(new Box(BX, BY, BW, BH)), box(r).toString());
     assertSameResult(LabelAnything.placeJson(p.toPortableJson()), r.json(), "two rasters");
+  }
+
+  @Test
+  void aRasterThatTheMemoryCannotHoldIsAnError() {
+    Pixels huge = new Pixels(Integer.MAX_VALUE, 1 << 29, ByteBuffer.allocateDirect(4), null, 0);
+    LabelProblem p = problem(new Raster(Map.of(), huge));
+    var e = assertThrows(LabelAnythingException.class, () -> LabelAnything.place(p));
+    assertEquals(LabelAnythingException.ERROR, e.code());
+    assertEquals("limit", e.issues().get(0).code(), e.getMessage());
+  }
+
+  /** The overlay shows no raster, but without a canvas it has the raster's size. */
+  @Test
+  void theOverlayNeedsNoPixels() {
+    Function<Raster, LabelProblem> onRaster = raster -> LabelProblem.builder()
+        .item("p", 60, 40, Label.text("Label")).background(raster.scale(0.5)).build();
+    LabelProblem p = onRaster.apply(Raster.pixels(W, H, RGBA));
+    LabelResult r = LabelAnything.place(p);
+    LabelProblem gone = onRaster.apply(new Raster(Map.of(), new Pixels(W, H, null, null, 0)));
+    assertEquals(LabelAnything.renderSvg(p.toPortableJson(), r.json()), LabelAnything.renderSvg(gone, r));
   }
 }

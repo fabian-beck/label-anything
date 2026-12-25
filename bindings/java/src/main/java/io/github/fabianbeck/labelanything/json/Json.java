@@ -510,4 +510,26 @@ public final class Json {
     }
     return Objects.equals(a, b);
   }
+
+  /** The hash code that goes with {@link #equalValues}. */
+  public static int hashValues(Object value) {
+    if (value instanceof Number n) {
+      return Double.hashCode(n.doubleValue() + 0.0); // -0.0 equals 0.0
+    }
+    if (value instanceof Map<?, ?> m) {
+      int h = 0;
+      for (Map.Entry<?, ?> e : m.entrySet()) {
+        h += Objects.hashCode(e.getKey()) ^ hashValues(e.getValue()); // in any order
+      }
+      return h;
+    }
+    if (value instanceof List<?> l) {
+      int h = 1;
+      for (Object v : l) {
+        h = 31 * h + hashValues(v);
+      }
+      return h;
+    }
+    return Objects.hashCode(value);
+  }
 }

@@ -23,7 +23,7 @@
   },
   "files": ["dist", "src", "README.md"],
   "sideEffects": false,
-  "repository": { "type": "git", "url": "https://github.com/fabian-beck/label-anything", "directory": "bindings/js-extras" },
+  "repository": { "type": "git", "url": "git+https://github.com/fabian-beck/label-anything.git", "directory": "bindings/js-extras" },
   "homepage": "https://fabian-beck.github.io/label-anything/",
   "bugs": "https://github.com/fabian-beck/label-anything/issues",
   "publishConfig": { "access": "public" },
@@ -34,10 +34,12 @@
     "@label-anything/svg": "0.1.0"
   },
   "peerDependencies": {
-    "@observablehq/plot": "^0.6.10"
+    "@observablehq/plot": "^0.6.10",
+    "sigma": "^2.3.0 || ^3.0.0"
   },
   "peerDependenciesMeta": {
-    "@observablehq/plot": { "optional": true }
+    "@observablehq/plot": { "optional": true },
+    "sigma": { "optional": true }
   },
   "devDependencies": {
     "@observablehq/plot": "^0.6.17",
@@ -45,8 +47,10 @@
     "@types/leaflet": "^1.9.20",
     "cytoscape": "^3.33.0",
     "d3-selection": "^3.0.0",
+    "graphology": "^0.26.0",
     "jsdom": "^26.1.0",
     "leaflet": "^1.9.4",
+    "sigma": "^3.0.3",
     "vega": "^6.3.0"
   }
 }

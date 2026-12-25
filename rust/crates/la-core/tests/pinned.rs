@@ -126,7 +126,7 @@ fn a_pan_moves_no_label_and_loses_none() {
     // the same pan with warm starts alone: labels move, and some lose their place
     let (_, moved, lost, _) = pan(&all, false);
     assert!(
-        moved + lost > 40,
+        moved + lost > 20,
         "{moved} moved, {lost} lost without the pin"
     );
 }

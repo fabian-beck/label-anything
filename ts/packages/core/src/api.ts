@@ -122,7 +122,7 @@ export interface LabelAnythingApi {
   place(problem: LabelProblem | string, options?: PlaceOptions): LabelResult;
   /** Validate a problem against the schema and the semantic rules. */
   validate(problem: unknown): ValidationReport;
-  /** Debug SVG overlay of a problem and a result (spec §11). */
+  /** Debug SVG overlay of a problem and a result. Throws {@link PlaceError} as `place` does. */
   renderDebugSvg(problem: LabelProblem | string, result: LabelResult): string;
   /** Implementation version. */
   readonly VERSION: string;

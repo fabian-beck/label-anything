@@ -19,7 +19,8 @@ possibly a capital flag. The Python code of this page starts with them, in
 ## Explicit priorities
 
 The simplest priority is a number per item, `item.priority` in JSON. Higher is more
-important, and a less important label never takes the place of a more important one.
+important. No label is left out because of less important ones: a label that is left out
+would find no free place without them either.
 
 ```python
 --8<-- "examples/tutorials/python/priority.py:explicit"
@@ -127,7 +128,7 @@ prefix   placed  2  inversions 0  placed_weighted 0.147
 === "All or none"
 
     Items with the same `keep_with` name are placed together or not at all: a value and
-    its unit, or the two ends of a route.
+    its unit, or the two ends of a route. The set counts as its most important item.
 
     ```python
     --8<-- "examples/tutorials/python/priority.py:keep-with"

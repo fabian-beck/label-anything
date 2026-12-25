@@ -1,9 +1,9 @@
 # Leaders
 
 When the space next to a feature is taken, a label can sit at a distance and point back
-with a **leader**. Leaders never cross each other or pass through labels, and keep clear of
-other marks. The engine counts a leader as 1 px wide, however you draw it: one drawn 3 px
-wide can touch an obstacle that `avoid.leader` keeps it off by 1 px.
+with a **leader**. Leaders never cross each other or the text of other labels, and keep
+clear of other marks. The engine counts a leader as 1 px wide, however you draw it: one
+drawn 3 px wide can touch an obstacle that `avoid.leader` keeps it off by 1 px.
 
 All examples label the same dense cluster of twelve asteroids among 60 unlabeled dots
 (`points`, soft obstacles). Only the `leaders` line differs between the problems:

@@ -9,10 +9,11 @@
  * allow (right, left), a column takes the crowd's members without a label (`always`: and
  * those labeled on that side): ordered by anchor height, stacked around it like boundary
  * labels, at a distance from the crowd that keeps the leaders at most 45° steep (as far
- * as the canvas allows). A placed member takes its label's text at full size when the
- * ladder shrank it, unless only the shrunk size fits. A placed label in its way whose item
- * stands in the crowd's strip joins the column; a placed member that cannot move into it
- * keeps its label; a member without a label that fails leaves it (lowest priority first).
+ * as the canvas and their greatest length allow). A placed member takes its label's text at
+ * full size when the ladder shrank it, unless only the shrunk size fits. A placed label in
+ * its way whose item stands in the crowd's strip joins the column; members that fail leave
+ * it, a placed one with its label, and so do the least important ones of a column that is
+ * too tall for its leaders.
  * The column is applied when it places more labels (`always`: at least as many, in a
  * column of two or more), within the label budget (`priority.budget`), and unless it
  * inverts priorities: an omitted item that would become placeable once less important
@@ -32,6 +33,7 @@ import { Cand, Kind, SIDE_FAN } from "../candidates.js";
 import { EPS, P, Rect } from "../geom/index.js";
 import { cmpF64, maxf, minf } from "../math.js";
 import { FanMode, LeaderStyle, Models, Omission, Pos, labelGap } from "../model/index.js";
+import { unit } from "../priority.js";
 import { type Laid, WORK_MIN, WORK_PER_ITEM, fit, sized, stack } from "./column.js";
 import { Reason, type Solve } from "./index.js";
 import { inverted } from "./verify.js";
@@ -85,7 +87,7 @@ export function fanPass(s: Solve): void {
     excluded.push(
       !leaders ||
         s.variants[i]!.length === 0 ||
-        it.keepWith !== null ||
+        s.pri.setOf[i]! >= 0 ||
         it.extended() ||
         model.groupRep(i) !== null,
     );
@@ -115,7 +117,8 @@ export function fanPass(s: Solve): void {
     if (pass.work === 0 || s.pollCancel()) return;
     const crowd = crowdOf(s, seed, byY, ys, height, maxH, pass.excluded);
     for (const j of crowd) seeded[j] = true;
-    if (crowd.length < 2) continue;
+    // (an item without a label alone can gather the labels in its way)
+    if (crowd.length < 2 && s.state.placed[seed]! >= 0) continue;
     const positions = model.items[seed]!.positions;
     const allows = (ps: readonly Pos[]): boolean => ps.some((p) => positions.includes(p));
     const sides: boolean[] = [];
@@ -240,7 +243,7 @@ function column(s: Solve, pass: Pass, area: Rect, crowd: readonly number[], righ
     }
     pass.work = Math.max(0, pass.work - 1);
     const r = layout(s, area, [j], right, true);
-    if (r.fails === null || r.fails[0]![1] >= 0) members.push(j);
+    if (r.fails === null || (r.fails.length > 0 && r.fails[0]![1] >= 0)) members.push(j);
   }
   // the crowd's strip: labels in the way join the column only for items standing in it
   let sx0 = Infinity;
@@ -267,10 +270,16 @@ function column(s: Solve, pass: Pass, area: Rect, crowd: readonly number[], righ
     const r = sized(s, pass, members, (full) => layout(s, area, members, right, full));
     const fails = r.fails;
     if (fails === null) {
+      if (crowd.length < 2 && r.cands.length < 2) return null;
       const added = members.filter((j) => s.state.placed[j]! < 0);
       let cost = 0;
       for (const [, c] of r.cands) cost += c.cost;
       return { cands: r.cands, added, cost };
+    }
+    // too tall: the lowest-priority member without a label leaves
+    if (fails.length === 0) {
+      if (!dropLowestUnlabeled(s, members)) return null;
+      continue;
     }
     // a placed label in the way joins the column
     let joins = -1;
@@ -294,18 +303,19 @@ function column(s: Solve, pass: Pass, area: Rect, crowd: readonly number[], righ
       members.push(joins);
       continue;
     }
-    // a placed member that cannot move into the column keeps its label
-    const kept = fails.find(([j]) => s.state.placed[j]! >= 0);
-    if (kept !== undefined) {
-      const k = kept[0];
-      members.splice(members.indexOf(k), 1);
-      fixed.push(k);
-      continue;
-    }
-    // the lowest-priority member without a label among those that fail leaves
+    // one leaves: a member without a label that fails for a reason of its own, else a placed
+    // one, which keeps its label; of these the lowest priority
     let k = -1;
-    for (const [j] of fails) if (k < 0 || s.pri.prio[j]!.rank >= s.pri.prio[k]!.rank) k = j;
+    let first = 0;
+    for (const [j, by] of fails) {
+      const f = s.state.placed[j]! >= 0 ? 1 : by < 0 ? 2 : 0;
+      if (k < 0 || f > first || (f === first && s.pri.prio[j]!.rank >= s.pri.prio[k]!.rank)) {
+        k = j;
+        first = f;
+      }
+    }
     members.splice(members.indexOf(k), 1);
+    if (s.state.placed[k]! >= 0) fixed.push(k);
   }
 }
 
@@ -322,7 +332,7 @@ function dropLowestUnlabeled(s: Solve, members: number[]): boolean {
 
 /**
  * Stack `members` in one column (`full`: shrunk labels at full size) and test it against
- * everything else placed.
+ * everything else placed. No member fails when the column is too tall for its leaders.
  */
 function layout(s: Solve, area: Rect, members: readonly number[], right: boolean, full: boolean): Laid {
   const model = s.model;
@@ -342,7 +352,8 @@ function layout(s: Solve, area: Rect, members: readonly number[], right: boolean
     gaps.push((hs[k - 1]! + hs[k]!) * 0.5 + m);
   }
   const ys = stack(desired, gaps, area.y0 + hs[0]! * 0.5, area.y1 - hs[hs.length - 1]! * 0.5);
-  // the column stands beyond the members' marks, as far as the steepest leader needs
+  // the column stands beyond the members' marks, as far as the steepest leader needs and
+  // the longest can go
   let edge = right ? -Infinity : Infinity;
   let wmax = 0;
   for (let k = 0; k < order.length; k++) {
@@ -351,9 +362,17 @@ function layout(s: Solve, area: Rect, members: readonly number[], right: boolean
     wmax = maxf(wmax, s.variants[order[k]!]![vis[k]!]!.w);
   }
   let rise = 0;
-  for (let k = 0; k < order.length; k++) rise = maxf(rise, Math.abs(desired[k]! - ys[k]!));
+  let reach = Infinity;
+  for (let k = 0; k < order.length; k++) {
+    const dy = Math.abs(desired[k]! - ys[k]!);
+    const longest = items[order[k]!]!.len.leaderMax;
+    rise = maxf(rise, dy);
+    reach = minf(reach, Math.sqrt(maxf(longest * longest - dy * dy, 0)));
+  }
+  const least = MIN_RUN_EM * items[order[0]!]!.em();
+  if (reach < least) return { cands: [], fails: [] };
   const room = right ? area.x1 - edge - wmax : edge - wmax - area.x0;
-  const run = maxf(minf(RUN_PER_RISE * rise, room), MIN_RUN_EM * items[order[0]!]!.em());
+  const run = maxf(minf(minf(RUN_PER_RISE * rise, room), reach), least);
   const x = right ? edge + run : edge - run;
   const fresh: [number, Cand][] = [];
   for (let k = 0; k < order.length; k++) {
@@ -409,11 +428,12 @@ export function applyUnlessInverting(s: Solve, plan: Plan, out: readonly [number
   const watch: number[] = [];
   for (const [h, around] of out) {
     if (!changed.some((r) => r.touches(around)) || plan.cands.some(([j]) => j === h)) continue;
+    const first = unit(s.pri, h)[0]!; // (a `keep_with` set once)
     const meets = s.byItem[h]!.some((c) => {
       const b = s.cands[c]!.bbox();
       return changed.some((r) => r.touches(b));
     });
-    if (meets) watch.push(h);
+    if (meets && !watch.includes(first)) watch.push(first);
   }
   const buf: number[] = [];
   let holders = s.budgetHolders();

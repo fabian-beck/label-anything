@@ -53,7 +53,7 @@ fn main() {
     // relative paths in the problem (backgrounds, fonts) resolve against a directory
     let env = NativeEnv::with_base_dir(std::env::temp_dir());
     let result = place_with(&problem, &env).unwrap();
-    let svg = render_svg(&problem, &result, &env);
+    let svg = render_svg(&problem, &result, &env).unwrap();
     assert!(svg.starts_with("<svg"));
     // --8<-- [end:render]
 

@@ -5,7 +5,7 @@
 //! important item for a more important one; every other change lowers the cost. No random
 //! numbers: the result depends on the problem and the step budget alone.
 
-use super::greedy::pair_conflict;
+use super::state::pair_conflict;
 use super::{Reason, Solve};
 use crate::candidates::Kind;
 use crate::geom::Rect;
@@ -110,8 +110,6 @@ struct Item {
     steps_left: u64,
     /// Its label stays: that of a fan, which one move would break up.
     fixed: bool,
-    /// In a `keep_with` set, which is placed or omitted as a whole.
-    kept: bool,
 }
 
 pub struct Search {
@@ -151,7 +149,7 @@ impl Search {
                 soft = true;
             }
         }
-        let mut items: Vec<Item> = s
+        let items: Vec<Item> = s
             .state
             .placed
             .iter()
@@ -163,15 +161,8 @@ impl Search {
                 tried: None,
                 steps_left: ITEM_STEPS,
                 fixed: c.is_some_and(|c| s.cands[c as usize].kind == Kind::Fan),
-                kept: false,
             })
             .collect();
-        for i in crate::priority::keep_with_sets(s.model)
-            .into_iter()
-            .flatten()
-        {
-            items[i].kept = true;
-        }
         Search {
             items,
             changes: Vec::new(),
@@ -209,7 +200,7 @@ impl Search {
                 let open = if placed {
                     !self.items[i].fixed
                 } else {
-                    !self.items[i].kept
+                    s.pri.set_of[i].is_none()
                         && matches!(
                             s.reasons[i],
                             None | Some(Reason::OmittedByPriority)
@@ -240,8 +231,7 @@ impl Search {
     pub fn follow(&mut self, s: &Solve, before: &[Option<u32>]) {
         for (i, &from) in before.iter().enumerate() {
             let now = s.state.placed[i];
-            self.items[i].fixed =
-                now.is_some_and(|c| matches!(s.cands[c as usize].kind, Kind::Fan | Kind::Boundary));
+            self.items[i].fixed = now.is_some_and(|c| s.cands[c as usize].kind.in_column());
             if now != from {
                 self.note(s, i, from);
             }
@@ -299,8 +289,7 @@ impl Search {
         s.model.max_labels?;
         let lower = |&&b: &&usize| s.pri.prio[b].key > s.pri.prio[i].key;
         let free = |&b: &usize| {
-            let it = &self.items[b];
-            s.state.placed[b].is_some() && !it.fixed && !it.kept && !s.model.items[b].required
+            s.state.placed[b].is_some() && !self.items[b].fixed && s.pri.set_of[b].is_none()
         };
         s.pri
             .order
@@ -448,8 +437,7 @@ impl Search {
             if !self.remove
                 || self.chain.iter().any(|m| m.to == To::Removed)
                 || p[b].key <= p[self.root].key
-                || s.model.items[b].required
-                || self.items[b].kept
+                || s.pri.set_of[b].is_some()
                 || sum >= limit
             {
                 return None;

@@ -171,6 +171,7 @@ export type TraceEvent = Base &
 
 /** The trace of one solve. */
 export interface SolveTrace {
+  /** The items to label: not those with a blank label (reason `no_label`). */
   items: TraceItem[];
   candidates: TraceCandidate[];
   events: TraceEvent[];
@@ -379,7 +380,7 @@ export class Tracer {
           steps: v.steps.slice(),
           w: v.w,
           h: v.h,
-          text: v.text === null ? null : (textJson(v.text, it.font.family, it.font.weight) as Record<string, unknown>),
+          text: v.text === null ? null : (textJson(v.text, it.font) as Record<string, unknown>),
         })),
         reason: r === null || r === undefined ? null : reasonName(r),
       };

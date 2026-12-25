@@ -1,10 +1,12 @@
 // Port of the unit tests of rust/crates/la-core/src/leaders.rs.
 import { describe, expect, it } from "vitest";
-import { Leader } from "../src/candidates.js";
+import { Kind, Leader, startReach } from "../src/candidates.js";
 import { cosDeg } from "../src/detmath.js";
+import { BasicEnv } from "../src/env.js";
 import { P } from "../src/geom/index.js";
 import { leadersConflict, leadersParallel } from "../src/leaders.js";
 import { LeaderStyle } from "../src/model/index.js";
+import { solveWith } from "../src/place.js";
 
 function leader(pts: [number, number][]): Leader {
   return new Leader(
@@ -12,6 +14,8 @@ function leader(pts: [number, number][]): Leader {
     LeaderStyle.Straight,
   );
 }
+
+const conflict = (a: Leader, b: Leader, clr: number): boolean => leadersConflict(a, b, clr, clr);
 
 describe("leaders", () => {
   it("crossing_and_near_leaders_conflict", () => {
@@ -21,7 +25,7 @@ describe("leaders", () => {
     ]);
     // crossing
     expect(
-      leadersConflict(
+      conflict(
         a,
         leader([
           [50, -20],
@@ -35,16 +39,16 @@ describe("leaders", () => {
       [50, 40],
       [50, 2],
     ]);
-    expect(leadersConflict(a, t, 4.8)).toBe(true);
-    expect(leadersConflict(t, a, 4.8)).toBe(true);
-    expect(leadersConflict(a, t, 1.5)).toBe(false);
+    expect(conflict(a, t, 4.8)).toBe(true);
+    expect(conflict(t, a, 4.8)).toBe(true);
+    expect(conflict(a, t, 1.5)).toBe(false);
     // a bend near the other leader counts too
     const bend = leader([
       [30, 40],
       [30, 3],
       [-20, 3],
     ]);
-    expect(leadersConflict(a, bend, 4.8)).toBe(true);
+    expect(conflict(a, bend, 4.8)).toBe(true);
   });
 
   it("neighbouring_starts_may_be_close", () => {
@@ -57,19 +61,33 @@ describe("leaders", () => {
       [3, 0],
       [40, -40],
     ]);
-    expect(leadersConflict(a, b, 4.8)).toBe(false);
+    expect(conflict(a, b, 4.8)).toBe(false);
     // parallel at 3 px: the far ends are close as well
     const c = leader([
       [3, 0],
       [3, -50],
     ]);
-    expect(leadersConflict(a, c, 4.8)).toBe(true);
+    expect(conflict(a, c, 4.8)).toBe(true);
     // a leader passing another leader's start is no start-start approach
     const d = leader([
       [-20, 2],
       [20, 2],
     ]);
-    expect(leadersConflict(a, d, 4.8)).toBe(true);
+    expect(conflict(a, d, 4.8)).toBe(true);
+  });
+
+  it("steep_leaders_of_a_column_pass_the_starts_beside_them", () => {
+    // starts 5 px apart: at 45 degrees the first passes the second's at 3.5 px
+    const a = leader([
+      [0, 0],
+      [30, 30],
+    ]);
+    const b = leader([
+      [0, 5],
+      [30, 50],
+    ]);
+    expect(conflict(a, b, 4.8)).toBe(true);
+    expect(leadersConflict(a, b, 4.8, 4.8 * startReach(Kind.Fan))).toBe(false);
   });
 
   it("underline_ends_count_as_vertices", () => {
@@ -82,8 +100,8 @@ describe("leaders", () => {
       [60, 10],
     ]);
     u.underline = [new P(60, 10), new P(80, 3)];
-    expect(leadersConflict(a, u, 4.8)).toBe(true);
-    expect(leadersConflict(a, u, 2.5)).toBe(false);
+    expect(conflict(a, u, 4.8)).toBe(true);
+    expect(conflict(a, u, 2.5)).toBe(false);
   });
 
   it("diverging_leaders", () => {
@@ -105,5 +123,33 @@ describe("leaders", () => {
     // starts farther apart than `near`, or the rule off
     expect(leadersParallel(a, nearly, 6, cos10)).toBe(false);
     expect(leadersParallel(a, nearly, 12, 1)).toBe(false);
+  });
+
+  it("a_group_label_has_a_leader_from_each_member", () => {
+    const at: [number, number][] = [
+      [180, 150],
+      [200, 120],
+      [220, 150],
+    ] as const;
+    const problem = {
+      canvas: { width: 400, height: 300 },
+      placement: { models: ["distant"] },
+      leaders: { anchor_gap: 2 },
+      items: at.map(([x, y]) => ({
+        anchor: { type: "point", x, y, mark: { shape: "circle", r: 4 } },
+        label: { type: "text", text: "Three" },
+        group: "g",
+      })),
+    };
+    const place = (p: object) => solveWith(p, new BasicEnv()) as { placements: { leaders: { points: [number, number][] }[] }[] };
+    const r = place(problem);
+    const { leaders } = r.placements[0]!;
+    expect(leaders).toHaveLength(3);
+    leaders.forEach((l, k) => {
+      const [x, y] = l.points[0]!;
+      expect(new P(x, y).dist(new P(...at[k]!))).toBeCloseTo(6, 6);
+    });
+    // passed back, the label keeps them
+    expect(place({ ...problem, warm_start: r }).placements[0]!.leaders).toEqual(leaders);
   });
 });

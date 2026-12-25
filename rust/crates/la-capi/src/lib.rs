@@ -10,6 +10,7 @@
 
 use label_anything::{Env, NativeEnv, RgbaImage};
 use serde_json::Value;
+use std::cell::Cell;
 use std::ffi::{c_char, CStr, CString};
 
 #[cfg(feature = "jni")]
@@ -21,12 +22,13 @@ pub const LA_ERROR: i32 = 2;
 
 struct CEnv {
     inner: NativeEnv,
-    rgba: Option<RgbaImage>,
+    /// The pixels of the caller, until the engine takes them.
+    rgba: Cell<Option<RgbaImage>>,
 }
 
 impl Env for CEnv {
     fn raster_override(&self) -> Option<RgbaImage> {
-        self.rgba.clone()
+        self.rgba.take()
     }
     fn read_file(&self, path: &str) -> Result<Vec<u8>, String> {
         self.inner.read_file(path)
@@ -64,6 +66,26 @@ unsafe fn read_str(ptr: *const c_char) -> Result<String, String> {
         .map_err(|e| format!("invalid UTF-8: {e}"))
 }
 
+/// Memory for a copy of the caller's pixels, and their number of bytes. The error (JSON) is
+/// for a size that cannot be right, which would end the caller's process: a side above
+/// `i32::MAX`, which is a negative number (the height of a top-down Windows bitmap), or more
+/// bytes than there is memory for.
+fn pixel_memory(width: u32, height: u32) -> Result<(Vec<u8>, usize), String> {
+    let reserve = || {
+        i32::try_from(width.max(height)).ok()?;
+        let len = (width as usize)
+            .checked_mul(height as usize)?
+            .checked_mul(4)?;
+        let mut data = Vec::new();
+        data.try_reserve_exact(len).ok()?;
+        Some((data, len))
+    };
+    reserve().ok_or_else(|| {
+        let message = format!("raster of {width}x{height} pixels is too large");
+        error_json("limit", &message)
+    })
+}
+
 /// Runs `f`. A panic becomes `LA_ERROR` with an `internal` error: unwinding out of an
 /// `extern "C"` function would abort the caller's process.
 fn guarded(what: &str, f: impl FnOnce() -> (i32, String)) -> (i32, String) {
@@ -85,7 +107,7 @@ pub(crate) fn place_text(text: &str, img: Option<RgbaImage>) -> (i32, String) {
 fn place_text_unguarded(text: &str, img: Option<RgbaImage>) -> (i32, String) {
     let env = CEnv {
         inner: NativeEnv::new(),
-        rgba: img,
+        rgba: Cell::new(img),
     };
     match label_anything::place_json_with(text, &env) {
         Ok(result) => (LA_OK, result),
@@ -115,15 +137,17 @@ pub(crate) fn render_text(problem: &str, result: &str) -> (i32, String) {
 }
 
 fn render_text_unguarded(problem: &str, result: &str) -> (i32, String) {
-    match (
-        serde_json::from_str::<Value>(problem),
-        serde_json::from_str::<Value>(result),
-    ) {
-        (Ok(pv), Ok(rv)) => (
-            LA_OK,
-            label_anything::render_svg(&pv, &rv, &NativeEnv::new()),
-        ),
-        _ => (LA_INVALID, error_json("parse", "invalid JSON")),
+    let parse = |what: &str, text: &str| {
+        serde_json::from_str::<Value>(text)
+            .map_err(|e| error_json("parse", &format!("invalid {what} JSON: {e}")))
+    };
+    let svg = parse("problem", problem).and_then(|p| {
+        label_anything::render_svg(&p, &parse("result", result)?, &NativeEnv::new())
+            .map_err(|e| serde_json::to_string(&e.errors).unwrap_or_default())
+    });
+    match svg {
+        Ok(svg) => (LA_OK, svg),
+        Err(errors) => (LA_INVALID, errors),
     }
 }
 
@@ -150,21 +174,18 @@ pub unsafe extern "C" fn la_place_json(
     let img = if rgba.is_null() || width == 0 || height == 0 {
         None
     } else {
-        // u32 × u32 × 4 does not fit a usize on every platform
-        let len = (width as usize)
-            .checked_mul(height as usize)
-            .and_then(|n| n.checked_mul(4));
-        let Some(len) = len else {
-            out_string(
-                result,
-                error_json("limit", "width * height * 4 is too large"),
-            );
-            return LA_ERROR;
+        let (mut data, len) = match pixel_memory(width, height) {
+            Ok(memory) => memory,
+            Err(e) => {
+                out_string(result, e);
+                return LA_ERROR;
+            }
         };
+        data.extend_from_slice(std::slice::from_raw_parts(rgba, len));
         Some(RgbaImage {
             width,
             height,
-            data: std::slice::from_raw_parts(rgba, len).to_vec(),
+            data,
         })
     };
     let (code, out) = place_text(&text, img);
@@ -248,6 +269,37 @@ mod tests {
     }
 
     #[test]
+    fn a_raster_size_that_cannot_be_right_is_an_error() {
+        let p = CString::new(r#"{"canvas":{"width":10,"height":10},"items":[]}"#).unwrap();
+        let mut out: *mut c_char = std::ptr::null_mut();
+        // a negative height passed as unsigned; more bytes than an address space holds
+        for (width, height) in [(1, -300i32 as u32), (i32::MAX as u32, 1 << 29)] {
+            let rc =
+                unsafe { la_place_json(p.as_ptr(), [0u8; 4].as_ptr(), width, height, &mut out) };
+            assert_eq!(rc, LA_ERROR);
+            let s = unsafe { CStr::from_ptr(out) }.to_str().unwrap().to_string();
+            unsafe { la_free(out) };
+            let v: Value = serde_json::from_str(&s).unwrap();
+            assert_eq!(v[0]["code"], "limit", "{s}");
+        }
+    }
+
+    #[test]
+    fn the_engine_takes_the_pixels_without_another_copy() {
+        let img = RgbaImage {
+            width: 1,
+            height: 1,
+            data: vec![0; 4],
+        };
+        let at = img.data.as_ptr();
+        let env = CEnv {
+            inner: NativeEnv::new(),
+            rgba: Cell::new(Some(img)),
+        };
+        assert_eq!(env.raster_override().unwrap().data.as_ptr(), at);
+    }
+
+    #[test]
     fn validate_and_render() {
         let mut out: *mut c_char = std::ptr::null_mut();
         let bad = CString::new(r#"{"items":[{"anchor":{"type":"point","x":1}}]}"#).unwrap();
@@ -263,5 +315,30 @@ mod tests {
         );
         assert_eq!(code, LA_OK);
         assert!(svg.contains("<svg"), "{svg}");
+    }
+
+    #[test]
+    fn an_overlay_that_cannot_be_drawn_has_errors() {
+        let problem = |obstacles: &str| {
+            format!(r#"{{"canvas":{{"width":10,"height":10}},"items":[],"obstacles":{obstacles}}}"#)
+        };
+        // the pixels of la_place_json are not needed
+        let pixels = problem(r#"{"raster":{"source":"host"}}"#);
+        assert_eq!(render_text(&pixels, "{}").0, LA_OK);
+        let gone = problem(r#"{"svg":{"path":"gone.svg"}}"#);
+        for (problem, result, pointer, message) in [
+            (gone.as_str(), "{}", "/obstacles/svg/path", "gone.svg"),
+            (pixels.as_str(), "{", "", "invalid result JSON"),
+            ("", "{}", "", "invalid problem JSON"),
+        ] {
+            let (code, errors) = render_text(problem, result);
+            assert_eq!(code, LA_INVALID);
+            let errors: Value = serde_json::from_str(&errors).unwrap();
+            assert_eq!(errors[0]["pointer"], pointer);
+            assert!(
+                errors[0]["message"].as_str().unwrap().contains(message),
+                "{errors}"
+            );
+        }
     }
 }

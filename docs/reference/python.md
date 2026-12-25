@@ -83,8 +83,8 @@ same names; `lines` and `baselines` come from its `text`. Its `box` is a `BBox` 
 `x, y, w, h` and `x1, y1, cx, cy`. `raw` is the whole JSON object.
 
 `Result` also has `placed`, `unplaced`, `omission_order`, `stats`, `warnings` and
-`to_dict()`. `to_svg(path=None)` draws the debug overlay, with heatmaps if solved with
-`debug_svg=True`.
+`to_dict()`. `to_svg(path=None)` draws the [debug overlay](../tutorials/debugging.md), with
+heatmaps if solved with `debug_svg=True`.
 
 ## Errors
 

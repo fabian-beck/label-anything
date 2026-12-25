@@ -93,7 +93,7 @@ pub fn align_pass(s: &mut Solve) {
         .map(|i| {
             let c = &s.cands[s.state.placed[i]? as usize];
             let plain = c.kind == Kind::Distant && c.leaders.len() == 1 && c.turn.is_none();
-            (plain && items[i].keep_with.is_none() && !items[i].extended())
+            (plain && s.pri.set_of[i].is_none() && !items[i].extended())
                 .then(|| Ray::of(&c.leaders[0], &c.rect))
         })
         .collect();
@@ -209,7 +209,8 @@ fn better_place<'a>(
             let l = Leader::new(vec![start, port], model.leaders.style);
             let extra = disorder(&Ray::of(&l, &rect));
             // (the least the leader costs, whatever is around)
-            if w.leader + w.leader_length * l.len / em + extra >= limit
+            if l.len > len.leader_max + 1e-9
+                || w.leader + w.leader_length * l.len / em + extra >= limit
                 || !area.contains_rect(&rect)
             {
                 continue;

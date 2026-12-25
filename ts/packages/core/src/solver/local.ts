@@ -10,15 +10,14 @@
  * @module
  */
 
-import { Kind } from "../candidates.js";
+import { Kind, inColumn } from "../candidates.js";
 import { envNow, envProgress } from "../env.js";
 import { EPS, Rect } from "../geom/index.js";
 import { cmpF64 } from "../math.js";
 import { Omission } from "../model/index.js";
 import { AvoidKind, AvoidW, type Dynamic } from "../obstacles.js";
-import { keepWithSets } from "../priority.js";
-import { pairConflict } from "./greedy.js";
 import { Reason, type Solve } from "./index.js";
+import { pairConflict } from "./state.js";
 
 /**
  * Steps (places looked at) per millisecond of `time_budget_ms` in TypeScript. Rust uses
@@ -92,8 +91,6 @@ interface Item {
   stepsLeft: number;
   /** Its label stays: that of a fan, which one move would break up. */
   fixed: boolean;
-  /** In a `keep_with` set, which is placed or omitted as a whole. */
-  kept: boolean;
 }
 
 export class Search {
@@ -142,9 +139,7 @@ export class Search {
       triedDepth: 0,
       stepsLeft: ITEM_STEPS,
       fixed: c >= 0 && s.cands[c]!.kind === Kind.Fan,
-      kept: false,
     }));
-    for (const set of keepWithSets(s.model)) for (const i of set) this.items[i]!.kept = true;
     this.reach = s.state.leaderReach(rules) + s.state.marginMax() + 2 * EPS;
   }
 
@@ -170,7 +165,7 @@ export class Search {
         const r = s.reasons[i]!;
         const open = placed
           ? !it.fixed
-          : !it.kept && (r === null || r === Reason.OmittedByPriority || r === Reason.NoFeasibleCandidate);
+          : s.pri.setOf[i]! < 0 && (r === null || r === Reason.OmittedByPriority || r === Reason.NoFeasibleCandidate);
         if (open && !this.settled(it, depth)) {
           if (deadlineMs > 0 && envNow(s.env) > deadlineMs) {
             s.timeGuardHit = true;
@@ -196,7 +191,7 @@ export class Search {
   follow(s: Solve, before: ArrayLike<number>): void {
     this.items.forEach((it, i) => {
       const now = s.state.placed[i]!;
-      it.fixed = now >= 0 && (s.cands[now]!.kind === Kind.Fan || s.cands[now]!.kind === Kind.Boundary);
+      it.fixed = now >= 0 && inColumn(s.cands[now]!.kind);
       if (now !== before[i]) this.note(s, i, before[i]!);
     });
   }
@@ -253,8 +248,7 @@ export class Search {
     for (let k = s.pri.order.length - 1; k >= 0; k--) {
       const b = s.pri.order[k]!;
       if (s.pri.prio[b]!.key <= s.pri.prio[i]!.key) break;
-      const it = this.items[b]!;
-      if (s.state.placed[b]! >= 0 && !it.fixed && !it.kept && !s.model.items[b]!.required) return b;
+      if (s.state.placed[b]! >= 0 && !this.items[b]!.fixed && s.pri.setOf[b]! < 0) return b;
     }
     return -1;
   }
@@ -368,8 +362,7 @@ export class Search {
         !this.remove ||
         this.chain.some((c) => c[1] === REMOVED) ||
         p[b]!.key <= p[this.root]!.key ||
-        s.model.items[b]!.required ||
-        this.items[b]!.kept ||
+        s.pri.setOf[b]! >= 0 ||
         sum >= limit
       ) {
         return null;

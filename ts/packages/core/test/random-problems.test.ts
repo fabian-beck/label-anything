@@ -1,8 +1,9 @@
 // Port of rust/crates/la-core/tests/random_problems.rs (property test): random problems
-// (several priority bands, obstacles, leaders, composite labels, groups) must always
-// solve with 0 hard violations, 0 priority inversions and 0 leader crossings,
-// deterministically. The solver's own verification would *repair* a violation (and
-// report it), so any non-zero count here is a solver bug.
+// (several priority bands, obstacles, leaders, composite labels, groups, `keep_with` sets,
+// label budgets) must always solve with 0 hard violations, 0 priority inversions and 0
+// leader crossings, with each set labeled as a whole or not at all, deterministically. The
+// solver's own verification would *repair* a violation (and report it), so any non-zero
+// count here is a solver bug.
 //
 // When the Rust CLI has been built (`cargo build --release -p label-anything-cli`), the
 // first seeds are also solved by it (without a clock) and the results must be identical.
@@ -28,8 +29,11 @@ const WORDS = [
   "A much longer label",
 ];
 
-/** The random problem of `seed` (the same JSON as the Rust test builds). */
-function problem(seed: number): Record<string, unknown> {
+/** `leaders.max_length` (px) of the problems that set it. */
+const MAX_LENGTH = 40;
+
+/** The random problem of `seed` (the same JSON as the Rust test builds) and the items of its sets. */
+function problem(seed: number): [Record<string, unknown>, number[][]] {
   const r = new Rng(seed);
   const w = r.range(200, 500);
   const h = r.range(150, 400);
@@ -123,40 +127,92 @@ function problem(seed: number): Record<string, unknown> {
   const avoid: Record<string, unknown> = { walls: "hard", points: 0.3, lines: 1.0 };
   // labels may cover the marks of less important items (spec §4.4)
   if (r.below(2) === 0) avoid.lower_items = 2.0;
-  return {
+  const sets: number[][] = [];
+  for (let first = 0; first < n - 2; first += 6) {
+    if (r.below(3) === 0) {
+      const set = [first, first + 1, first + 2].slice(0, 2 + r.below(2));
+      // by name, or by the ids of the other members
+      if (r.below(2) === 0) for (const i of set) items[i]!.keep_with = `set${first}`;
+      else items[first]!.keep_with = set.slice(1).map((i) => `i${i}`);
+      sets.push(set);
+    }
+    if (first + 4 < n && r.below(6) === 0) for (const i of [first + 3, first + 4]) items[i]!.group = `group${first}`;
+  }
+  const priority: Record<string, unknown> = { omission };
+  if (r.below(4) === 0) priority.budget = { max_labels: 3 + r.below(n) };
+  const leaders: Record<string, unknown> = { style };
+  // the limit holds from the mark's center, too
+  if (r.below(4) === 0) Object.assign(leaders, { attach: "center", max_length: MAX_LENGTH });
+  const p = {
     canvas: { width: w, height: h, padding: 2 },
     items,
     obstacles: { vector },
     avoid: { label: avoid },
     placement: { models, stubs },
-    leaders: { style },
-    priority: { omission },
+    leaders,
+    priority,
     solver: { effort, time_budget_ms: 0.75 },
   };
+  return [p, sets];
 }
 
 const CASES = envInt("LA_RANDOM_CASES", 150);
 const PARITY = envInt("LA_RANDOM_PARITY", 40);
 
+type Label = { placed: boolean; model?: string; members?: string[]; box?: Record<string, number>; leader?: { points: [number, number][] } };
+
+/** Whether the leader of a label is longer than a problem that limits it allows (it does not limit those of a column and of a group). */
+function tooLong(p: Label): boolean {
+  const points = p.leader?.points ?? [];
+  const length = points.slice(1).reduce((sum, b, k) => sum + Math.hypot(b[0] - points[k]![0], b[1] - points[k]![1]), 0);
+  return p.model !== "boundary" && !p.members && length > MAX_LENGTH + 1e-6;
+}
+
+/** Whether the label of placement `b` stands where that of `a` does, with the same leader. */
+function stays(a: Label, b: Label): boolean {
+  const near = (x: number | undefined, y: number | undefined) => Math.abs(x! - y!) < 1e-6;
+  const l = a.leader?.points ?? [];
+  const m = b.leader?.points ?? [];
+  return (
+    b.placed &&
+    ["x", "y", "w", "h"].every((k) => near(a.box?.[k], b.box?.[k])) &&
+    l.length === m.length &&
+    l.every((p, k) => near(p[0], m[k]![0]) && near(p[1], m[k]![1]))
+  );
+}
+
 describe("random_problems", () => {
   type Stats = Record<string, unknown>;
   for (let seed = 0; seed < CASES; seed++) {
     it(`random_problems_keep_the_guarantees: seed ${seed}`, () => {
-      const p = problem(seed);
-      const r = solveWith(p, new BasicEnv()) as unknown as { placements: unknown; stats: Stats };
+      const [p, sets] = problem(seed);
+      const r = solveWith(p, new BasicEnv()) as unknown as { placements: Label[]; stats: Stats };
       const failures: string[] = [];
       for (const k of ["hard_violations", "priority_inversions", "leader_crossings"]) {
         if (r.stats[k] !== 0) failures.push(`seed ${seed}: ${k} = ${String(r.stats[k])}`);
       }
+      if ((p.leaders as Record<string, unknown>).max_length !== undefined) {
+        for (const l of r.placements) if (tooLong(l)) failures.push(`seed ${seed}: a leader is too long: ${JSON.stringify(l)}`);
+      }
+      for (const set of sets) {
+        if (new Set(set.map((i) => r.placements[i]!.placed)).size > 1) failures.push(`seed ${seed}: the set ${set.join(", ")} is split`);
+      }
       const r2 = solveWith(p, new BasicEnv()) as unknown as { placements: unknown };
       if (jsonDiff(r.placements, r2.placements).length > 0) failures.push(`seed ${seed}: not deterministic`);
+      // with its own result pinned, every label stays where it is (spec §10.1)
+      const again = { ...p, warm_start: { pin: true, placements: r.placements } };
+      const r3 = solveWith(again, new BasicEnv()) as unknown as { placements: Label[] };
+      for (const [i, a] of r.placements.entries()) {
+        const b = r3.placements[i]!;
+        if (a.placed && !stays(a, b)) failures.push(`seed ${seed}: pinned ${JSON.stringify(a)} is now ${JSON.stringify(b)}`);
+      }
       expect(failures).toEqual([]);
     });
   }
 
   for (let seed = 0; seed < Math.min(PARITY, CASES); seed++) {
     it.skipIf(!HAS_RUST_CLI)(`same result as the Rust CLI: seed ${seed}`, () => {
-      const p = problem(seed);
+      const [p] = problem(seed);
       const rust = rustResult(p);
       if (rust === null) return; // an older CLI build without --no-clock
       const ts = withoutTiming(solveWith(p, new BasicEnv(), "rust"));

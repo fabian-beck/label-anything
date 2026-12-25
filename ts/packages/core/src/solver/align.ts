@@ -79,7 +79,7 @@ export function alignPass(s: Solve): void {
   const items = model.items;
   const rays = items.map((it, i): Ray | null => {
     const id = s.state.placed[i]!;
-    if (id < 0 || it.keepWith !== null || it.extended()) return null;
+    if (id < 0 || s.pri.setOf[i]! >= 0 || it.extended()) return null;
     const c = s.cands[id]!;
     return c.kind === Kind.Distant && c.leaders.length === 1 && c.turn === null ? rayOf(c.leaders[0]!, c.rect) : null;
   });
@@ -176,7 +176,8 @@ function betterPlace(s: Solve, i: number, near: readonly Ray[], dirs: readonly P
       const l = new Leader([start, port], model.leaders.style);
       const extra = disorderOf(rayOf(l, rect));
       // (the least the leader costs, whatever is around)
-      if (w.leader + (w.leaderLength * l.len) / em + extra >= limit || !area.containsRect(rect)) continue;
+      if (l.len > len.leaderMax + 1e-9 || w.leader + (w.leaderLength * l.len) / em + extra >= limit) continue;
+      if (!area.containsRect(rect)) continue;
       const c = new Cand(i, was.variant, was.level, Kind.Distant, SIDE_DISTANT, 8, rect);
       c.leaders.push(l);
       c.setVariantShape(v);

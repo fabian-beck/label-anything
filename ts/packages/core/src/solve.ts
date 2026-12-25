@@ -13,7 +13,7 @@ import type { Backends } from "./backends.js";
 import { type Env, envNow, envProgress } from "./env.js";
 import type { Rect } from "./geom/index.js";
 import { sliderBoxes } from "./generate.js";
-import { FontError, Measurer, baseVariants, missingGlyphs, userFonts } from "./labels.js";
+import { FontError, Measurer, baseVariants, missingGlyphs, unknownFonts, userFonts } from "./labels.js";
 import { minf, toIndex } from "./math.js";
 import { BuildError, Effort, type Model, build } from "./model/index.js";
 import { MAX_GRID_CELLS, gridCell, gridCells, prepare } from "./obstacles.js";
@@ -69,23 +69,29 @@ export function solveValidated(
   }
 }
 
-function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: BudgetProfile, backends: Backends, trace: Tracer | null): Placed {
-  const t0 = envNow(env);
-  let m: Model;
+/** {@link build}; what the problem lacks to be solved is a {@link PlaceError}. */
+function modelOf(...args: Parameters<typeof build>): Model {
   try {
-    m = build(problem, env, profile, backends);
+    return build(...args);
   } catch (e) {
     if (e instanceof BuildError) throw new PlaceError([new Issue(e.pointer, e.code, e.message)]);
     throw e;
   }
+}
+
+function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: BudgetProfile, backends: Backends, trace: Tracer | null): Placed {
+  const t0 = envNow(env);
+  const m = modelOf(problem, env, profile, backends);
   for (const w of warnings) m.warnings.push(w);
   const fonts = userFonts(m, env, backends) ?? backends.fontBook();
   const measurer = new Measurer(fonts, env, m.shaping);
+  const unknown = unknownFonts(measurer, m.items);
   const missing = missingGlyphs(measurer, m.items);
   const variants = m.items.map((it) => baseVariants(measurer, it));
   const pri = compute(m, variants, env);
   // font classes (spec §9.4): the priorities stay those of the nominal sizes
   m.fontClass = fontClasses(m, pri);
+  for (const w of unknown) m.warnings.push(w);
   if (missing !== null) m.warnings.push(missing);
   m.keyLevel = pri.prio.map((p) => p.key);
   for (let i = 0; i < m.items.length; i++) {
@@ -136,6 +142,7 @@ function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: Budget
   envProgress(env, "greedy", 0);
   if (trace !== null) trace.phase("greedy");
   greedy.run(s);
+  s.first = s.state.placed.slice();
   const t3 = envNow(env);
   // pinned labels (spec §10.1): the solve only adds labels around them, in the greedy pass
   // and the priority repair; what lies between would move labels
@@ -173,7 +180,7 @@ function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: Budget
       built = s.state.placed.slice();
     }
     phase("repair");
-    repair.priorityRepair(s);
+    repair.priorityRepair(s, search ? null : deadline);
     if (!search || same(searched)) break;
     ls.follow(s, searched);
   }
@@ -181,6 +188,8 @@ function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: Budget
   if (search) {
     phase("align");
     alignPass(s);
+    phase("repair");
+    repair.priorityRepair(s, deadline);
   }
   const strategy = search ? "local" : "greedy";
   const t4 = envNow(env);
@@ -434,14 +443,10 @@ export function validate(problem: unknown): ValidationReport {
   return { valid: r.valid, errors: r.errors, warnings: r.warnings };
 }
 
-/** Debug SVG overlay of a problem and a result (spec §11). */
+/** Debug SVG overlay of a problem and a result. Throws {@link PlaceError} as `place` does. */
 export function debugSvgUsing(backends: Backends, problem: LabelProblem | string, result: LabelResult, env: Env): string {
-  let model: Model | null = null;
-  try {
-    const p = typeof problem === "string" ? JSON.parse(problem) : problem;
-    model = build(p, env, "ts", backends);
-  } catch {
-    model = null;
-  }
-  return debugSvg(model, result, null);
+  const p = typeof problem === "string" ? parseProblem(problem) : problem;
+  const report = validateProblem(p);
+  if (!report.valid) throw new PlaceError(report.errors);
+  return debugSvg(modelOf(p, env, "ts", backends, true), result, null);
 }

@@ -5,10 +5,11 @@
  * @module
  */
 
-import { Cand, KEEP_BOX, type KeepFn, Kind, Leader, SIDE_DISTANT } from "./candidates.js";
+import { Cand, KEEP_BOX, type KeepFn, Kind, Leader, SIDE_DISTANT, startReach } from "./candidates.js";
 import { Evaluator, crowded } from "./cost.js";
 import { BasicEnv } from "./env.js";
 import { EPS, P, Rect, dirOf, distPointSeg, segIntersects, segSegDistXY } from "./geom/index.js";
+import type { Shape } from "./geom/shape.js";
 import type { Variant } from "./labels.js";
 import { clampf, cmpF64, len2d, maxf, minf, signEps } from "./math.js";
 import { Attach, Effort, type Item, LeaderStyle, type Model, Port, posDir } from "./model/index.js";
@@ -17,10 +18,31 @@ import { IdList } from "./spatial.js";
 
 /** Leader start on the item for a leader toward `toward` (boundary + gap, center or tip). */
 export function leaderStart(model: Model, item: Item, toward: P): P {
+  return startAt(model, item.shape, item.tip, item.len.anchorGap, toward);
+}
+
+/** {@link leaderStart} at a mark, `gap` outside it. */
+function startAt(model: Model, mark: Shape, tip: boolean, gap: number, toward: P): P {
   LS[0] = toward.x;
   LS[1] = toward.y;
-  if (leaderStartIn(model, item)) return item.shape.reference();
+  if (leaderStartIn(model, mark, tip, gap)) return mark.reference();
   return new P(LS[0]!, LS[1]!);
+}
+
+/**
+ * The leaders of a group's distant label at `rect`: one per member, from its mark straight to
+ * the nearest point of the label (spec §7). They follow from the box alone, so that a warm
+ * start gives the same.
+ */
+export function memberLeaders(model: Model, item: Item, rect: Rect): Leader[] {
+  return model.groupMembers(item.index).map((mi) => {
+    const [, mark, tip] = model.leaderMark(item.index, mi);
+    const toward = rect.closestPoint(mark.reference());
+    const s0 = startAt(model, mark, tip, model.items[mi]!.len.anchorGap, toward);
+    const l = new Leader([s0, rect.closestPoint(s0)], model.leaders.style);
+    l.member = mi;
+    return l;
+  });
 }
 
 /**
@@ -36,14 +58,14 @@ export function ringStart(model: Model, item: Item, d: P): P {
 const LS = new Float64Array(2);
 
 /**
- * {@link leaderStart} toward the point in {@link LS}, which it replaces by the start (the
+ * {@link startAt} toward the point in {@link LS}, which it replaces by the start (the
  * same operations, without allocating or passing coordinates as arguments). Returns true
- * when the start is the item's reference point.
+ * when the start is the mark's reference point.
  */
-function leaderStartIn(model: Model, item: Item): boolean {
+function leaderStartIn(model: Model, mark: Shape, tip: boolean, gap: number): boolean {
   const attach = model.leaders.attach;
-  const refp = item.shape.reference();
-  if (attach === Attach.Boundary || (attach === Attach.Auto && !item.tip)) {
+  const refp = mark.reference();
+  if (attach === Attach.Boundary || (attach === Attach.Auto && !tip)) {
     // d = (toward - refp).norm()
     const vx = LS[0]! - refp.x;
     const vy = LS[1]! - refp.y;
@@ -54,8 +76,7 @@ function leaderStartIn(model: Model, item: Item): boolean {
       // boundary_point(d) + d * anchor_gap
       LS[0] = dx;
       LS[1] = dy;
-      item.shape.boundaryPointIn(LS);
-      const gap = item.len.anchorGap;
+      mark.boundaryPointIn(LS);
       LS[0] = LS[0]! + dx * gap;
       LS[1] = LS[1]! + dy * gap;
       return false;
@@ -312,18 +333,8 @@ export function distant(
       l.underline = [p, new P(far, p.y)];
     }
     const c = new Cand(it, vi, v.level, Kind.Distant, SIDE_DISTANT, 8 + ring * 0.5, rect);
-    const members = model.groupMembers(item.index);
-    if (members.length >= 2) {
-      // fan leaders: one per member, all ending at the label's port
-      const portPt = l.port;
-      for (const mi of members) {
-        const mem = model.items[mi]!;
-        const s0 = leaderStart(model, mem, portPt);
-        const fl = new Leader([s0, rect.closestPoint(s0)], style);
-        fl.member = mi;
-        c.leaders.push(fl);
-      }
-    } else c.leaders = [l];
+    c.leaders = memberLeaders(model, item, rect);
+    if (c.leaders.length === 0) c.leaders = [l];
     out.push(c);
   };
   const ref = item.shape.reference();
@@ -336,7 +347,7 @@ export function distant(
     // only built for kept candidates
     LS[0] = ref.x + dx;
     LS[1] = ref.y + dy;
-    const startAtRef = leaderStartIn(model, item);
+    const startAtRef = leaderStartIn(model, item.shape, item.tip, len.anchorGap);
     const sx0 = LS[0]!;
     const sy0 = LS[1]!;
     const from = model.startsInside(item) ? ringStart(model, item, d) : null;
@@ -425,10 +436,11 @@ export function distant(
             const before = out.length;
             push(rect, pts, k, false);
             if (out.length > before) {
-              const l = out[out.length - 1]!.leaders[0];
-              if (l !== undefined) {
-                l.curve = [s0, ctrl, portPt];
-                l.bends = 0;
+              const ls = out[out.length - 1]!.leaders;
+              // (the leaders of a group's label are straight)
+              if (ls.length === 1) {
+                ls[0]!.curve = [s0, ctrl, portPt];
+                ls[0]!.bends = 0;
               }
             }
           }
@@ -465,7 +477,7 @@ export function distant(
             // port = rect.closest_point(s0)
             LS[0] = clampf(sx0, x0, x1);
             LS[1] = clampf(sy0, y0, y1);
-            const s0AtRef = leaderStartIn(model, item);
+            const s0AtRef = leaderStartIn(model, item.shape, item.tip, len.anchorGap);
             const s0x = LS[0]!;
             const s0y = LS[1]!;
             push(rect, [s0AtRef ? ref : new P(s0x, s0y), new P(clampf(s0x, x0, x1), clampf(s0y, y0, y1))], k, false);
@@ -645,10 +657,10 @@ export interface Spacing {
 /**
  * Whether two leaders of different labels conflict when `avoid.leader.leaders` is hard
  * (spec §7): a segment of one intersects a segment of the other, or the leaders come
- * closer than `clr` anywhere except where both start (leaders of neighbouring marks
- * start close together).
+ * closer than `clr` anywhere except where both start, at most `near` apart (leaders of
+ * neighbouring marks start close together).
  */
-export function leadersConflict(a: Leader, b: Leader, clr: number): boolean {
+export function leadersConflict(a: Leader, b: Leader, clr: number, near: number): boolean {
   if (!a.bbox().inflate(clr).touches(b.bbox())) return false;
   const na = a.segCount();
   const nb = b.segCount();
@@ -657,7 +669,7 @@ export function leadersConflict(a: Leader, b: Leader, clr: number): boolean {
     const q = a.segB(i);
     for (let k = 0; k < nb; k++) if (segIntersects(p, q, b.segA(k), b.segB(k))) return true;
   }
-  return clr > 0 && (vertexNear(a, b, clr) || vertexNear(b, a, clr));
+  return clr > 0 && (vertexNear(a, b, clr, near) || vertexNear(b, a, clr, near));
 }
 
 /**
@@ -684,12 +696,12 @@ export function leadersCross(a: Cand, b: Cand): boolean {
 }
 
 /**
- * A vertex of `a` closer than `clr` to `b`, except `a`'s start when `b` starts within `clr`
+ * A vertex of `a` closer than `clr` to `b`, except `a`'s start when `b` starts within `near`
  * of it (leaders of neighbouring marks start close together; if they stay close, their
  * other vertices come close too). Leaders that do not intersect are closest at a vertex of
  * one of them.
  */
-function vertexNear(a: Leader, b: Leader, clr: number): boolean {
+function vertexNear(a: Leader, b: Leader, clr: number, near: number): boolean {
   if (b.pts.length === 0) return false;
   const b0 = b.pts[0]!;
   const nb = b.segCount();
@@ -698,7 +710,7 @@ function vertexNear(a: Leader, b: Leader, clr: number): boolean {
     const p = k < a.pts.length ? a.pts[k]! : a.underline![k - a.pts.length]!;
     let d = Infinity;
     for (let s = 0; s < nb; s++) d = minf(d, distPointSeg(p, b.segA(s), b.segB(s)));
-    if (d < clr - EPS && !(k === 0 && p.dist(b0) <= clr)) return true;
+    if (d < clr - EPS && !(k === 0 && p.dist(b0) <= near)) return true;
   }
   return false;
 }
@@ -725,9 +737,10 @@ export function leadersParallel(a: Leader, b: Leader, near: number, cosMin: numb
  */
 export function candLeadersConflict(a: Cand, b: Cand, sp: Spacing): boolean {
   const angle = a.kind === Kind.Distant && b.kind === Kind.Distant;
+  const near = sp.clr * minf(startReach(a.kind), startReach(b.kind));
   for (const la of a.leaders) {
     for (const lb of b.leaders) {
-      if (leadersConflict(la, lb, sp.clr) || (angle && leadersParallel(la, lb, sp.near, sp.cosMin))) return true;
+      if (leadersConflict(la, lb, sp.clr, near) || (angle && leadersParallel(la, lb, sp.near, sp.cosMin))) return true;
     }
   }
   return false;

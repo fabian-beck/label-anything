@@ -16,13 +16,12 @@
  * @module
  */
 
-import { readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, extname, isAbsolute, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   type Env,
   type Issue,
-  PlaceError,
   type ValidationReport,
   VERSION,
   placeValidated,
@@ -37,17 +36,17 @@ Usage:
         [--time <ms>] [--effort low|medium|high] [--degrade <step,...>] [--pretty]
         [--preset <name>] [--aggressiveness low|medium|high] [--omission <mode>]
         [--max-labels <n>] [--font-size <px>] [--canvas <WxH>] [--background <file>]
-        [--engine core|wasm] [--warmup <n>]
+        [--no-clock] [--engine core|wasm] [--warmup <n>]
   label-anything-ts validate <problem.json|-> [--json]
   label-anything-ts render <problem.json> <result.json> [-o <out.svg|->]
   label-anything-ts --help | --version
 
 '-' reads stdin / writes stdout. The options of place set fields of the problem (--canvas
 sets its width and height, --background a file relative to the current directory);
-validation errors and warnings go to stderr. --engine wasm solves with
+validation errors and warnings go to stderr. --no-clock solves without the wall-clock
+guards: the same result on any machine, however busy it is. --engine wasm solves with
 @label-anything/wasm (the Rust core compiled to WebAssembly) instead of the TypeScript
-core; --warmup <n> solves n times before the reported solve (steady-state timing of a
-JIT-compiled engine).
+core. For benchmarks: --warmup <n> solves n times before the reported solve.
 
 Exit codes: 0 success, 1 invalid problem or input (errors on stderr), 2 any other error.`;
 
@@ -66,77 +65,138 @@ class InvalidInput extends Error {}
 
 /** The output streams and exit code of a run (testable without a process). */
 export interface Io {
-  stdin(): string;
+  stdin(): Uint8Array;
   stdout(s: string): void;
   stderr(s: string): void;
 }
 
 const processIo: Io = {
-  stdin: () => readFileSync(0, "utf8"),
+  stdin: () => readFileSync(0),
   stdout: (s) => process.stdout.write(s),
   stderr: (s) => process.stderr.write(s),
 };
 
-interface Parsed {
-  positional: string[];
-  flags: Map<string, string | true>;
+/** The value of an option: text, a number, a whole number from 0, one of these words, or none. */
+type Kind = "text" | "number" | "count" | "switch" | readonly string[];
+
+interface Command {
+  /** What its files hold, in order. */
+  files: readonly string[];
+  options: Readonly<Record<string, Kind>>;
+  run(p: Parsed, io: Io): number;
 }
 
-/** Options that take a value (all others are switches). */
-const VALUED = new Set([
-  "-o",
-  "--output",
-  "--debug-svg",
-  "--time",
-  "--effort",
-  "--degrade",
-  "--preset",
-  "--aggressiveness",
-  "--omission",
-  "--max-labels",
-  "--font-size",
-  "--canvas",
-  "--background",
-  "--engine",
-  "--warmup",
-]);
-const SWITCHES = new Set(["--pretty", "--json", "--no-clock", "--help", "-h", "--version", "-V"]);
+interface Parsed {
+  files: string[];
+  /** The value of each option given (`true` for a switch). */
+  options: Map<string, string | number | true>;
+}
 
-function parseArgs(args: readonly string[]): Parsed {
-  const positional: string[] = [];
-  const flags = new Map<string, string | true>();
+const LEVELS = ["low", "medium", "high"];
+
+const COMMANDS = new Map<string, Command>([
+  [
+    "place",
+    {
+      files: ["problem"],
+      options: {
+        "--output": "text",
+        "--debug-svg": "text",
+        "--pretty": "switch",
+        "--warmup": "count",
+        "--no-clock": "switch",
+        "--engine": ["core", "wasm"],
+        "--time": "number",
+        "--effort": LEVELS,
+        "--degrade": "text",
+        "--preset": ["auto", "scatter", "map", "graph", "illustration", "none"],
+        "--aggressiveness": LEVELS,
+        "--canvas": "text",
+        "--background": "text",
+        "--font-size": "number",
+        "--max-labels": "count",
+        "--omission": ["strict", "prefix"],
+      },
+      run: cmdPlace,
+    },
+  ],
+  ["validate", { files: ["problem"], options: { "--json": "switch" }, run: cmdValidate }],
+  ["render", { files: ["problem", "result"], options: { "--output": "text" }, run: cmdRender }],
+]);
+
+/** The files and options of a command; what the Rust CLI refuses is a usage error here, too. */
+function parseArgs(command: Command, args: readonly string[]): Parsed {
+  const files: string[] = [];
+  const options = new Map<string, string | number | true>();
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!;
+    if (a === "--") {
+      files.push(...args.slice(i + 1));
+      break;
+    }
     if (a === "-" || !a.startsWith("-")) {
-      positional.push(a);
+      files.push(a);
       continue;
     }
     const eq = a.indexOf("=");
-    const name = a.startsWith("--") && eq > 0 ? a.slice(0, eq) : a;
-    if (VALUED.has(name)) {
-      let v: string | undefined;
-      if (name !== a) v = a.slice(eq + 1);
-      else v = args[++i];
-      if (v === undefined) throw new CliError(`missing value for ${name}`);
-      flags.set(name === "--output" ? "-o" : name, v);
-    } else if (SWITCHES.has(name)) flags.set(name, true);
-    else throw new CliError(`unknown option ${a}`);
+    const given = eq > 0 ? a.slice(0, eq) : a;
+    const name = given === "-o" ? "--output" : given;
+    const kind = command.options[name];
+    if (kind === undefined) throw new CliError(`unknown option ${given}`);
+    if (options.has(name)) throw new CliError(`${name} is given twice`);
+    if (kind === "switch") {
+      if (eq > 0) throw new CliError(`${name} takes no value`);
+      options.set(name, true);
+      continue;
+    }
+    const value = eq > 0 ? a.slice(eq + 1) : args[++i];
+    // `--output --pretty` lacks the value; `-` is stdout, and `-5` a number
+    if (value === undefined || (eq < 0 && kind !== "number" && /^-./.test(value))) {
+      throw new CliError(`missing value for ${name}`);
+    }
+    options.set(name, optionValue(name, kind, value));
   }
-  return { positional, flags };
+  const missing = command.files[files.length];
+  if (missing !== undefined) throw new CliError(`missing ${missing} file`);
+  const extra = files[command.files.length];
+  if (extra !== undefined) throw new CliError(`unexpected argument ${extra}`);
+  return { files, options };
+}
+
+function optionValue(name: string, kind: Exclude<Kind, "switch">, value: string): string | number {
+  if (kind === "text") return value;
+  if (typeof kind !== "string") {
+    if (!kind.includes(value)) throw new CliError(`${name}: ${value} is not one of ${kind.join(", ")}`);
+    return value;
+  }
+  const x = decimal(value);
+  if (x === null) throw new CliError(`${name}: not a number: ${value}`);
+  if (kind === "count" && !(/^\+?\d+$/.test(value) && Number.isSafeInteger(x))) {
+    throw new CliError(`${name}: not a whole number: ${value}`);
+  }
+  return x;
+}
+
+/** A finite decimal number (`Number` also takes "", "0x10" and "Infinity"). */
+function decimal(text: string): number | null {
+  const x = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(text) ? Number(text) : NaN;
+  return Number.isFinite(x) ? x : null;
 }
 
 /** The text of a file (or stdin), without a UTF-8 byte order mark. */
 function readInput(path: string, io: Io): string {
-  let text: string;
-  if (path === "-") text = io.stdin();
-  else {
-    try {
-      text = readFileSync(path, "utf8");
-    } catch (e) {
-      throw new CliError(`${path}: ${errMsg(e)}`);
-    }
+  const name = path === "-" ? "stdin" : path;
+  let bytes: Uint8Array;
+  try {
+    bytes = path === "-" ? io.stdin() : readFileSync(path);
+  } catch (e) {
+    throw new CliError(`${name}: ${errMsg(e)}`);
   }
-  return text.startsWith("\uFEFF") ? text.slice(1) : text;
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new CliError(`${name}: not UTF-8 text`);
+  }
 }
 
 function writeOutput(path: string, data: string, io: Io): void {
@@ -144,10 +204,22 @@ function writeOutput(path: string, data: string, io: Io): void {
     io.stdout(data + "\n");
     return;
   }
+  let file: number | undefined;
   try {
-    writeFileSync(path, data);
+    file = openSync(path, "w");
+    writeFileSync(file, data);
   } catch (e) {
+    // the next program would take a part for the whole (a device or a pipe stays)
+    if (file !== undefined && fstatSync(file).isFile()) {
+      try {
+        rmSync(realpathSync(path));
+      } catch {
+        // the message is that of the write
+      }
+    }
     throw new CliError(`${path}: ${errMsg(e)}`);
+  } finally {
+    if (file !== undefined) closeSync(file);
   }
 }
 
@@ -185,7 +257,7 @@ function envFor(problemPath: string | null, clock: boolean): Env {
       try {
         return new Uint8Array(readFileSync(p));
       } catch (e) {
-        throw new Error(`cannot read ${p}: ${errMsg(e)}`);
+        throw new CliError(`cannot read ${p}: ${errMsg(e)}`);
       }
     },
     hasMeasureCallback(): boolean {
@@ -196,9 +268,13 @@ function envFor(problemPath: string | null, clock: boolean): Env {
   return env;
 }
 
+function printIssues(kind: string, issues: readonly Issue[], io: Io): void {
+  for (const e of issues) io.stderr(`${kind.padEnd(7)} ${e.pointer || "/"} [${e.code}] ${e.message}\n`);
+}
+
 function printReport(r: ValidationReport, io: Io): void {
-  for (const e of r.errors) io.stderr(`error   ${(e.pointer ?? "") === "" ? "/" : e.pointer} [${e.code}] ${e.message}\n`);
-  for (const w of r.warnings) io.stderr(`warning ${w.pointer ?? ""} [${w.code}] ${w.message}\n`);
+  printIssues("error", r.errors, io);
+  printIssues("warning", r.warnings, io);
 }
 
 type Obj = Record<string, unknown>;
@@ -213,25 +289,55 @@ function typeName(v: unknown): string {
  * Sets the field at `path` of the problem, creating missing sections; a section of another
  * type is an invalid problem (as in the Rust CLI).
  */
-function setOption(problem: unknown, path: readonly string[], value: unknown): void {
+function setOption(problem: unknown, path: readonly string[], value: unknown): Issue | null {
   let cur = problem;
   let pointer = "";
   for (let k = 0; k < path.length; k++) {
     if (typeof cur !== "object" || cur === null || Array.isArray(cur)) {
-      throw new InvalidProblem([
-        { pointer: pointer || "/", code: "type", message: `expected object, got ${typeName(cur)} (a command-line option sets a field in it)` },
-      ]);
+      const message = `expected object, got ${typeName(cur)} (a command-line option sets a field in it)`;
+      return { pointer: pointer || "/", code: "type", message };
     }
     const o = cur as Obj;
     const key = path[k]!;
     pointer += `/${key}`;
-    if (k + 1 === path.length) {
-      o[key] = value;
-      return;
-    }
-    if (!Object.prototype.hasOwnProperty.call(o, key) || o[key] === undefined) o[key] = {};
+    if (k + 1 === path.length) o[key] = value;
+    else if (!Object.prototype.hasOwnProperty.call(o, key) || o[key] === undefined) o[key] = {};
     cur = o[key];
   }
+  return null;
+}
+
+/** The fields of the problem that the options of `place` set: path and value. */
+function problemOptions(options: Parsed["options"]): [path: string[], value: unknown][] {
+  const fields: [path: string[], value: unknown][] = [];
+  const set = (option: string, path: string[], value = (v: string | number | true): unknown => v): void => {
+    const given = options.get(option);
+    if (given !== undefined) fields.push([path, value(given)]);
+  };
+  set("--time", ["solver", "time_budget_ms"]);
+  set("--effort", ["solver", "effort"]);
+  set("--degrade", ["degrade"], (steps) => String(steps).split(","));
+  set("--omission", ["priority", "omission"]);
+  set("--max-labels", ["priority", "budget", "max_labels"]);
+  set("--preset", ["preset"]);
+  set("--aggressiveness", ["placement", "aggressiveness"]);
+  set("--font-size", ["defaults", "font", "size"]);
+  const canvas = options.get("--canvas");
+  if (canvas !== undefined) {
+    const [width, height, ...rest] = String(canvas).split(/x/i).map((n) => decimal(n.trim()));
+    if (width == null || height == null || rest.length > 0) throw new CliError("--canvas: expected WxH, e.g. 800x600");
+    // the other canvas options (padding, region, background) stay
+    fields.push([["canvas", "width"], width], [["canvas", "height"], height]);
+  }
+  const background = options.get("--background");
+  if (background !== undefined) {
+    // relative to the current directory, not the problem file's
+    const file = resolve(String(background));
+    if (extname(file).toLowerCase() === ".svg") fields.push([["obstacles", "svg"], { path: file }]);
+    else fields.push([["obstacles", "raster"], { source: file }]);
+  }
+  set("--debug-svg", ["output", "debug_svg"], () => true);
+  return fields;
 }
 
 /** Whether `result` is a result of `problem`: one placement per item, with its id, in order. */
@@ -250,16 +356,8 @@ function checkResult(problem: unknown, result: unknown): string | null {
   return null;
 }
 
-function numberFlag(flags: Map<string, string | true>, name: string): number | undefined {
-  const v = flags.get(name);
-  if (v === undefined) return undefined;
-  const x = Number(v);
-  if (typeof v !== "string" || v.trim() === "" || !Number.isFinite(x)) throw new CliError(`${name}: not a number: ${String(v)}`);
-  return x;
-}
-
 /** The `place` function of @label-anything/wasm (loaded by {@link loadWasmEngine}). */
-type WasmPlace = (problem: unknown) => unknown;
+type WasmPlace = (problem: unknown, options: Pick<Env, "readFile">) => unknown;
 let wasmPlace: WasmPlace | null = null;
 
 /** Loads @label-anything/wasm for `--engine wasm` (before {@link run}). */
@@ -279,91 +377,45 @@ export function wantsWasm(args: readonly string[]): boolean {
   return args.some((a, i) => a === "--engine=wasm" || (a === "--engine" && args[i + 1] === "wasm"));
 }
 
-function cmdPlace(p: Parsed, io: Io): number {
-  const path = p.positional[0];
-  if (path === undefined) throw new CliError("missing problem file");
-  const flags = p.flags;
+function cmdPlace({ files, options }: Parsed, io: Io): number {
+  const path = files[0]!;
+  const output = String(options.get("--output") ?? "-");
+  const debugSvg = options.get("--debug-svg");
+  if (output === "-" && debugSvg === "-") throw new CliError("only one of --output and --debug-svg can go to stdout");
+  const fields = problemOptions(options);
   const problem = parseProblem(readInput(path, io));
-  const time = numberFlag(flags, "--time");
-  if (time !== undefined) setOption(problem, ["solver", "time_budget_ms"], time);
-  const effort = flags.get("--effort");
-  if (typeof effort === "string") setOption(problem, ["solver", "effort"], effort);
-  const degrade = flags.get("--degrade");
-  if (typeof degrade === "string") setOption(problem, ["degrade"], degrade.split(","));
-  const omission = flags.get("--omission");
-  if (typeof omission === "string") setOption(problem, ["priority", "omission"], omission);
-  const maxLabels = numberFlag(flags, "--max-labels");
-  if (maxLabels !== undefined) setOption(problem, ["priority", "budget", "max_labels"], maxLabels);
-  const preset = flags.get("--preset");
-  if (typeof preset === "string") setOption(problem, ["preset"], preset);
-  const aggressiveness = flags.get("--aggressiveness");
-  if (typeof aggressiveness === "string") setOption(problem, ["placement", "aggressiveness"], aggressiveness);
-  const fontSize = numberFlag(flags, "--font-size");
-  if (fontSize !== undefined) setOption(problem, ["defaults", "font", "size"], fontSize);
-  const canvas = flags.get("--canvas");
-  if (typeof canvas === "string") {
-    const m = /^([^xX]+)[xX](.+)$/.exec(canvas);
-    const w = m ? Number(m[1]) : NaN;
-    const h = m ? Number(m[2]) : NaN;
-    if (!Number.isFinite(w) || !Number.isFinite(h)) throw new CliError("--canvas: expected WxH, e.g. 800x600");
-    // the other canvas options (padding, region, background) stay
-    setOption(problem, ["canvas", "width"], w);
-    setOption(problem, ["canvas", "height"], h);
-  }
-  const bg = flags.get("--background");
-  if (typeof bg === "string") {
-    // relative to the current directory, not the problem file's
-    const file = resolve(bg);
-    if (extname(bg).toLowerCase() === ".svg") setOption(problem, ["obstacles", "svg"], { path: file });
-    else setOption(problem, ["obstacles", "raster"], { source: file });
-  }
-  const debugSvg = flags.get("--debug-svg");
-  if (typeof debugSvg === "string") setOption(problem, ["output", "debug_svg"], true);
+  const errors = fields.map(([field, value]) => setOption(problem, field, value)).filter((e) => e !== null);
+  if (errors.length > 0) throw new InvalidProblem(errors);
   const report = validateValue(problem);
-  if (!report.valid) throw new InvalidProblem(report.errors);
-  printReport({ ...report, errors: [] }, io);
-  const engine = flags.get("--engine") ?? "core";
-  if (engine !== "core" && engine !== "wasm") throw new CliError(`--engine: core or wasm, not ${String(engine)}`);
-  const warmup = numberFlag(flags, "--warmup") ?? 0;
-  if (!Number.isInteger(warmup) || warmup < 0) throw new CliError("--warmup must be a non-negative integer");
-  let solve: () => Obj;
-  if (engine === "wasm") {
-    if (wasmPlace === null) throw new CliError("--engine wasm: the WebAssembly engine is not loaded");
-    if (flags.get("--no-clock") === true) throw new CliError("--no-clock is not available with --engine wasm");
+  printReport(report, io);
+  if (!report.valid) return 1;
+  const noClock = options.has("--no-clock");
+  const env = envFor(path, !noClock);
+  let solve = (): Obj => placeValidated(env, problem, report) as unknown as Obj;
+  if (options.get("--engine") === "wasm") {
     const place = wasmPlace;
-    solve = () => place(problem) as Obj;
-  } else {
-    const env = envFor(path, flags.get("--no-clock") !== true);
-    solve = () => placeValidated(env, problem, report) as unknown as Obj;
+    if (place === null) throw new CliError("--engine wasm: the WebAssembly engine is not loaded");
+    if (noClock) throw new CliError("--no-clock is not available with --engine wasm");
+    solve = () => place(problem, { readFile: env.readFile }) as Obj;
   }
-  for (let k = 0; k < warmup; k++) solve();
+  for (let k = Number(options.get("--warmup") ?? 0); k > 0; k--) solve();
   const result = solve();
   // warnings found while preparing (validation warnings are printed above)
   const seen = new Set(report.warnings.map((w) => `${w.pointer}\u0000${w.code}\u0000${w.message}`));
   const later = ((result.warnings as Issue[] | undefined) ?? []).filter((w) => !seen.has(`${w.pointer}\u0000${w.code}\u0000${w.message}`));
-  printReport({ valid: true, errors: [], warnings: later }, io);
-  if (typeof debugSvg === "string") {
-    const svg = result.debug_svg;
-    if (typeof svg === "string") {
-      try {
-        writeFileSync(debugSvg, svg);
-      } catch (e) {
-        throw new CliError(`${debugSvg}: ${errMsg(e)}`);
-      }
-    }
+  printIssues("warning", later, io);
+  if (debugSvg !== undefined) {
+    if (typeof result.debug_svg === "string") writeOutput(String(debugSvg), result.debug_svg, io);
     result.debug_svg = null;
   }
-  const out = flags.get("-o");
-  writeOutput(typeof out === "string" ? out : "-", flags.get("--pretty") === true ? JSON.stringify(result, null, 2) : JSON.stringify(result), io);
+  writeOutput(output, options.has("--pretty") ? JSON.stringify(result, null, 2) : JSON.stringify(result), io);
   return 0;
 }
 
-function cmdValidate(p: Parsed, io: Io): number {
-  const path = p.positional[0];
-  if (path === undefined) throw new CliError("missing problem file");
+function cmdValidate({ files, options }: Parsed, io: Io): number {
   // the text itself: malformed JSON is a `parse` error of the report
-  const report = validate(readInput(path, io));
-  if (p.flags.get("--json") === true) io.stdout(JSON.stringify(report, null, 2) + "\n");
+  const report = validate(readInput(files[0]!, io));
+  if (options.has("--json")) io.stdout(JSON.stringify(report, null, 2) + "\n");
   else {
     printReport(report, io);
     if (report.valid) io.stderr("valid\n");
@@ -371,23 +423,27 @@ function cmdValidate(p: Parsed, io: Io): number {
   return report.valid ? 0 : 1;
 }
 
-function cmdRender(p: Parsed, io: Io): number {
-  const [problemPath, resultPath] = p.positional;
-  if (problemPath === undefined || resultPath === undefined) throw new CliError("render needs a problem and a result file");
+function cmdRender({ files, options }: Parsed, io: Io): number {
+  const [problemPath, resultPath] = files as [string, string];
   const problem = parseProblem(readInput(problemPath, io));
   const report = validateValue(problem);
-  if (!report.valid) throw new InvalidProblem(report.errors);
-  printReport({ ...report, errors: [] }, io);
+  if (!report.valid) {
+    printReport(report, io);
+    return 1;
+  }
+  const text = readInput(resultPath, io);
   let result: unknown;
   try {
-    result = JSON.parse(readInput(resultPath, io));
+    result = JSON.parse(text);
   } catch (e) {
     throw new InvalidInput(`${resultPath}: invalid JSON: ${errMsg(e)}`);
   }
   const mismatch = checkResult(problem, result);
   if (mismatch !== null) throw new InvalidInput(`${resultPath} is not a result of ${problemPath}: ${mismatch}`);
-  const out = p.flags.get("-o");
-  const output = typeof out === "string" ? out : "-";
+  // the solve's warnings: those of the validation, and what it found while preparing
+  const { warnings } = result as Obj;
+  if (Array.isArray(warnings)) printIssues("warning", warnings as Issue[], io);
+  const output = String(options.get("--output") ?? "-");
   if (output.toLowerCase().endsWith(".png")) throw new CliError("PNG output is not available in this build; write .svg instead");
   const svg = renderDebugSvg(problem as never, result as never, envFor(problemPath, false));
   writeOutput(output, svg, io);
@@ -406,33 +462,25 @@ export function run(args: readonly string[], io: Io = processIo): number {
       io.stdout(`label-anything-ts ${VERSION}\n`);
       return 0;
     }
-    const parsed = parseArgs(rest);
-    if (parsed.flags.get("--help") === true || parsed.flags.get("-h") === true) {
+    const command = COMMANDS.get(cmd);
+    if (command === undefined) throw new CliError(`unknown command ${cmd}\n\n${USAGE}`);
+    if (rest.includes("--help") || rest.includes("-h")) {
       io.stdout(USAGE + "\n");
       return 0;
     }
-    switch (cmd) {
-      case "place":
-        return cmdPlace(parsed, io);
-      case "validate":
-        return cmdValidate(parsed, io);
-      case "render":
-        return cmdRender(parsed, io);
-      default:
-        throw new CliError(`unknown command ${cmd}\n\n${USAGE}`);
-    }
+    return command.run(parseArgs(command, rest), io);
   } catch (e) {
     if (e instanceof InvalidProblem) {
-      printReport({ valid: false, errors: e.issues, warnings: [] }, io);
+      printIssues("error", e.issues, io);
       return 1;
     }
     if (e instanceof InvalidInput) {
       io.stderr(`label-anything-ts: ${e.message}\n`);
       return 1;
     }
-    if (e instanceof CliError) io.stderr(`label-anything-ts: ${e.message}\n`);
-    else if (e instanceof PlaceError) io.stderr(`label-anything-ts: ${e.message}\n`);
-    else io.stderr(`label-anything-ts: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`);
+    // (each engine has a `PlaceError` of its own)
+    const known = e instanceof CliError || (e instanceof Error && e.name === "PlaceError");
+    io.stderr(`label-anything-ts: ${known ? e.message : e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`);
     return 2;
   }
 }
@@ -449,6 +497,13 @@ function isMain(): boolean {
 }
 
 if (isMain()) {
+  process.stdout.on("error", (e: NodeJS.ErrnoException) => {
+    // a reader that has gone, as `| head`, needs no message
+    if (e.code !== "EPIPE") process.stderr.write(`label-anything-ts: stdout: ${e.message}\n`);
+    process.exit(2);
+  });
+  // messages that cannot be written are no reason to fail
+  process.stderr.on("error", () => {});
   const args = process.argv.slice(2);
   if (wantsWasm(args)) {
     try {

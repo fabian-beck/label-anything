@@ -28,7 +28,7 @@
         },
         "label": {
           "type": "text",
-          "text": "Line",
+          "text": "Lower",
           "width": 60,
           "height": 14,
           "padding": 0
@@ -51,7 +51,7 @@
         },
         "label": {
           "type": "text",
-          "text": "Line",
+          "text": "Upper",
           "width": 60,
           "height": 14,
           "padding": 0

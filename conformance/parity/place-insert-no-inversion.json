@@ -1626,14 +1626,11 @@
         "reason": "omitted_by_priority",
         "blocking": [
           "items",
-          "leaders",
-          "labels"
+          "labels",
+          "leaders"
         ],
         "blocked_by": [
-          "i26",
-          "i37",
-          "i6",
-          "i28"
+          "i15"
         ],
         "priority": {
           "tier": 0,
@@ -1789,7 +1786,7 @@
         "id": "i6",
         "placed": true,
         "box": {
-          "x": 411.49376222661056,
+          "x": 400.49376222661056,
           "y": 165.89299332198198,
           "w": 39.25200000000001,
           "h": 15.048000000000002
@@ -1829,17 +1826,17 @@
               173.41699332198198
             ],
             [
-              411.49376222661056,
+              400.49376222661056,
               173.41699332198198
             ]
           ],
           "style": "curved",
           "port": [
-            411.49376222661056,
+            400.49376222661056,
             173.41699332198198
           ]
         },
-        "cost": 4.520016533713387,
+        "cost": 4.154674743295738,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -2084,12 +2081,12 @@
         "reason": "omitted_by_priority",
         "blocking": [
           "items",
-          "leaders",
-          "labels"
+          "leaders"
         ],
         "blocked_by": [
           "i15",
           "i42",
+          "i3",
           "i8"
         ],
         "priority": {
@@ -2187,11 +2184,19 @@
       {
         "id": "i12",
         "placed": false,
-        "reason": "no_feasible_candidate",
+        "reason": "omitted_by_priority",
         "blocking": [
-          "items"
+          "items",
+          "leaders",
+          "labels"
         ],
-        "blocked_by": [],
+        "blocked_by": [
+          "i23",
+          "i7",
+          "i27",
+          "i38",
+          "i1"
+        ],
         "priority": {
           "tier": 0,
           "score": 1.0,
@@ -2464,15 +2469,12 @@
         "reason": "omitted_by_priority",
         "blocking": [
           "items",
-          "labels",
           "leaders",
+          "labels",
           "points"
         ],
         "blocked_by": [
-          "i9",
           "i23",
-          "i7",
-          "i27",
           "i33",
           "i38",
           "i1"
@@ -2495,8 +2497,8 @@
         "id": "i18",
         "placed": true,
         "box": {
-          "x": 143.41113844985,
-          "y": 235.17963022197142,
+          "x": 139.6115838722548,
+          "y": 235.17963022197037,
           "w": 33.28800000000001,
           "h": 12.839999999999975
         },
@@ -2529,7 +2531,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.41874999999992185,
+        "cost": 0.49374999999989555,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -2719,7 +2721,6 @@
         "blocked_by": [
           "i23",
           "i7",
-          "i27",
           "i38",
           "i1"
         ],
@@ -2970,14 +2971,15 @@
         "reason": "omitted_by_priority",
         "blocking": [
           "items",
-          "labels",
-          "leaders"
+          "leaders",
+          "labels"
         ],
         "blocked_by": [
           "i23",
-          "i7",
-          "i27",
+          "i25",
           "i33",
+          "i18",
+          "i38",
           "i1"
         ],
         "priority": {
@@ -3029,8 +3031,8 @@
         "reason": "omitted_by_priority",
         "blocking": [
           "items",
-          "points",
           "labels",
+          "points",
           "leaders"
         ],
         "blocked_by": [
@@ -3252,7 +3254,6 @@
         ],
         "blocked_by": [
           "i23",
-          "i7",
           "i33",
           "i38",
           "i1"
@@ -3520,6 +3521,7 @@
           "i41",
           "i26",
           "i37",
+          "i14",
           "i28"
         ],
         "priority": {
@@ -3540,7 +3542,7 @@
         "id": "i41",
         "placed": true,
         "box": {
-          "x": 402.50576222661056,
+          "x": 400.49376222661056,
           "y": 235.16147636988202,
           "w": 48.24000000000001,
           "h": 12.408000000000015
@@ -3576,21 +3578,21 @@
         "leader": {
           "points": [
             [
-              260.9490313776331,
-              229.2557993712424
+              260.94867254352766,
+              229.25996468733032
             ],
             [
-              402.50576222661056,
+              400.49376222661056,
               241.36547636988203
             ]
           ],
           "style": "curved",
           "port": [
-            402.50576222661056,
+            400.49376222661056,
             241.36547636988203
           ]
         },
-        "cost": 4.813940715331467,
+        "cost": 4.739411969849437,
         "degrade_steps": [],
         "priority": {
           "required": true,
@@ -3712,8 +3714,7 @@
         "blocking": [
           "items",
           "labels",
-          "walls",
-          "leaders"
+          "walls"
         ],
         "blocked_by": [
           "i39",
@@ -3746,7 +3747,7 @@
       "iterations": 7500,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 2113,
+      "candidates": 3142,
       "omission_order": [
         "i35",
         "i32",
@@ -3770,7 +3771,7 @@
         "i40"
       ],
       "priority_inversions": 0,
-      "total_cost": 80.08655579892839,
+      "total_cost": 79.72168526302869,
       "degraded": {
         "distant": 10,
         "shrunk": 1,

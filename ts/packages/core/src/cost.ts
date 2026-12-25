@@ -16,13 +16,15 @@ import {
   type Leader,
   SIDE_INTERNAL,
   WARM_MARGIN,
+  inColumn,
+  startReach,
 } from "./candidates.js";
 import type { Env } from "./env.js";
 import type { SplitScratch } from "./grid/regions.js";
 import { EPS, P, Rect, segOverlapsRectXY } from "./geom/index.js";
 import type { Variant } from "./labels.js";
 import { clampf, maxf, minf, sinCosDeg } from "./math.js";
-import { type Item, type Model, RegionMode } from "./model/index.js";
+import { Attach, type Item, type Model, RegionMode, labelText } from "./model/index.js";
 import { AvoidKind, type Obstacles, PointsRule, primDistSegment, primOverlapsRect } from "./obstacles.js";
 import { IdList } from "./spatial.js";
 
@@ -348,8 +350,10 @@ export class Evaluator {
       if (c.turn !== null) [sin, cos] = sinCosDeg(c.turn.angle);
       let nearest = reach;
       let along = false;
-      for (const [j, bb] of obs.lineItems) {
-        if (j === i || bb.distRect(r) >= reach) continue;
+      const own = labelText(item.label);
+      for (const [j, bb, text] of obs.lineItems) {
+        // (lines of one name are parts of one street)
+        if (j === i || bb.distRect(r) >= reach || (own !== "" && text === own)) continue;
         const lj = model.items[j]!.line;
         if (lj === null) continue;
         const half = 0.5 * lj.width;
@@ -386,9 +390,9 @@ export class Evaluator {
       if (sat === null) continue;
       const lk = cl.label.kind;
       if (lk === AvoidKind.Hard) {
-        let hit = false;
-        if (cl.hasRaster) hit = turned ? anyBox(c, (b) => sat.any(grid, b)) : sat.any(grid, r);
-        else if (cl.hasPrims) {
+        // (both sources of a class: the grid ends at the canvas, vectors do not)
+        let hit = cl.hasRaster && (turned ? anyBox(c, (b) => sat.any(grid, b)) : sat.any(grid, r));
+        if (!hit && cl.hasPrims) {
           const buf2 = this.buf2;
           if (!hardPrimsChecked) {
             obs.primIndex().query(r, buf2);
@@ -444,7 +448,7 @@ export class Evaluator {
     }
     // 4. leaders
     for (const l of c.leaders) {
-      this.leaderTerms(i, l, r, c.kind === Kind.Fan || c.kind === Kind.Boundary, acc);
+      this.leaderTerms(i, l, r, c.kind, acc);
       if (acc.unusable(quick)) return finish(c, acc);
     }
     if (!acc.feasible) return finish(c, acc);
@@ -535,7 +539,7 @@ export class Evaluator {
     return dOther < reach && dOther < own ? clampf(1 - dOther / reach, 0, 1) : 0;
   }
 
-  private leaderTerms(i: number, l: Leader, ownRect: Rect, column: boolean, acc: Acc): void {
+  private leaderTerms(i: number, l: Leader, ownRect: Rect, kind: Kind, acc: Acc): void {
     const model = this.model;
     const obs = this.obs;
     const item = model.items[i]!;
@@ -557,9 +561,10 @@ export class Evaluator {
     }
     const nseg = l.segCount();
     const nMain = l.pts.length > 0 ? l.pts.length - 1 : 0;
-    // a leader from the tip of an icon or from inside the mark leaves it on its first
-    // segment
-    const leaves = item.tip || (model.startsInside(item) && (l.member ?? i) === i);
+    // the mark it starts at: that of a group's member, or the item's. A leader from the tip
+    // of an icon or from inside the mark leaves it on its first segment
+    const [anchor, mark, tip] = model.leaderMark(i, l.member);
+    const leaves = tip || model.leaders.attach === Attach.Center;
     // ownRect.inflate(-0.5)
     const ox0 = ownRect.x0 + 0.5;
     const oy0 = ownRect.y0 + 0.5;
@@ -570,24 +575,24 @@ export class Evaluator {
       const b = l.segB(k);
       // not through the own shape (skip a tiny start piece for tips/boundary starts)
       const a2 = k === 0 ? a.lerp(b, minf(0.5 / maxf(a.dist(b), 1e-9), 0.5)) : a;
-      if ((!leaves || k > 0) && item.shape.distSegment(a2, b) <= EPS) acc.violate(BLOCK_ITEMS);
+      if ((!leaves || k > 0) && mark.distSegment(a2, b) <= EPS) acc.violate(BLOCK_ITEMS);
       // not into the own label except at the port (underline is on the label edge)
       if (k < nMain && segOverlapsRectXY(a.x, a.y, b.x, b.y, ox0, oy0, ox1, oy1)) acc.violate(BLOCK_LABELS);
       if (acc.unusable(this.quick)) return;
     }
     // other items: clearance (not from the group's members, and not from a mark that
     // covers the leader's anchor, or a column leader's start: no leader avoids it). A
-    // leader must only not cross a mark closer than the clearance to its start when it
+    // leader must only not cross a mark near its start (`startReach`) when it
     // is a fan or boundary label's (it leaves a crowd of touching marks, in the order of
     // its column) or when that mark touches the box of its own mark (it leaves a spot of
     // touching marks, which no leader could keep the clearance from)
     const clearance = item.len.clearance;
+    const near = clearance * startReach(kind);
+    const column = inColumn(kind);
     const buf = this.buf;
     obs.itemIndex.query(l.bbox().inflate(clearance), buf);
     const lowerRule = !dy.leaderLower.equals(dy.leaderItems);
-    const own = l.member !== null ? model.items[l.member]! : item;
-    const anchor = own.anchor;
-    const ownBox = own.shape.bbox();
+    const ownBox = mark.bbox();
     const start = l.pts[0]!;
     for (let q = 0; q < buf.len; q++) {
       const j = buf.get(q);
@@ -603,7 +608,7 @@ export class Evaluator {
         dmin = minf(dmin, sj.distSegmentXY(a.x, a.y, b.x, b.y));
       }
       if (li.kind === AvoidKind.Hard) {
-        const crossOnly = sj.signedDistance(start) < clearance && (column || sj.distRect(ownBox) <= EPS);
+        const crossOnly = sj.signedDistance(start) < near && (column || sj.distRect(ownBox) <= EPS);
         const lim = crossOnly ? EPS : clearance - EPS;
         if (dmin < lim) {
           acc.violate(BLOCK_ITEMS);
@@ -626,7 +631,8 @@ export class Evaluator {
         let hit = false;
         if (cl.hasRaster) {
           for (let k = 0; k < nseg && !hit; k++) hit = obs.coveredLen(sat, l.segA(k), l.segB(k)) > 0;
-        } else if (cl.hasPrims) {
+        }
+        if (!hit && cl.hasPrims) {
           const buf2 = this.buf2;
           if (!primIdsLoaded) {
             obs.primIndex().query(l.bbox().inflate(hw + 1), buf2);

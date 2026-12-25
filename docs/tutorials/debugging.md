@@ -54,7 +54,7 @@ example. What to try depends on what blocks a label you need:
 |---|---|
 | `items` (an important item in a crowd of minor ones) | let it cover their marks: `avoid.label.lower_items` ([priority](priority.md#important-labels-over-minor-marks)); or a smaller `defaults.margin` |
 | `labels`, `leaders` | raise its priority, or `required: true`; allow leaders (`placement.models` with `distant`, or the `boundary` model for margin labels) |
-| `canvas_edge` | `canvas.padding: 0`, a larger canvas, or `canvas.allow_outside: true` |
+| `canvas_edge` | `canvas.padding: 0`, a larger canvas, or `canvas.allow_outside: true`; for an area or a line that the edge cuts, a label that fits in the part inside |
 | an obstacle class (`ink`, `lines`, `text`, …) | make it soft: a weight instead of `"hard"` in `avoid.label` |
 
 ## The debug overlay
@@ -72,7 +72,9 @@ marks blue. A red cross marks an omitted item; in a browser, hover it to see why
 a label to see its cost.
 
 Ask for it during the solve, or draw it afterwards from a problem and its result. Drawn
-afterwards, it has no heatmaps, candidates or raster backgrounds.
+afterwards, it has no heatmaps, candidates or raster backgrounds. It needs no images then,
+except that a problem without a `canvas` takes the size of its first one. An SVG background
+that cannot be read is an error, as in a solve.
 
 | | During the solve | Afterwards |
 |---|---|---|
@@ -84,6 +86,7 @@ afterwards, it has no heatmaps, candidates or raster backgrounds.
 | C | `output.debug_svg` in the problem | `la_render_svg(problem, result, &svg)` |
 
 Each kind of content is an SVG group that a viewer can hide, such as `heatmap-<class>`,
-`candidates` or `unplaced`. For the numbers behind a choice, set
+`candidates` or `unplaced`. The group `stats` contains the run time, so leave it out when a
+test compares two overlays. For the numbers behind a choice, set
 `"output": {"include": ["cost_breakdown"]}` for each label's cost per term, or
 `["candidates"]` for every candidate with its cost.
