@@ -221,6 +221,24 @@ impl MaskRaster {
         }
     }
 
+    /// [`MaskRaster::span`] for a range given in samples: `(x - ox) / step - 0.5` of its
+    /// two ends.
+    #[inline]
+    fn span_at(&mut self, j: usize, sa: f64, sb: f64) {
+        let sc = self.sample_cols() as f64;
+        let mut k0 = crate::math::ceil_fast(sa);
+        let mut k1 = crate::math::ceil_fast(sb); // exclusive
+        if k0 < 0.0 {
+            k0 = 0.0;
+        }
+        if k1 > sc {
+            k1 = sc;
+        }
+        if k1 > k0 {
+            self.fill(j, k0 as usize, k1 as usize);
+        }
+    }
+
     /// Mark the cell containing `p` as touched.
     #[inline]
     fn touch_point(&mut self, p: P) {
@@ -388,8 +406,32 @@ impl MaskRaster {
             }
             _ => None,
         };
+        // a slanted capsule: in the rows between those that its end discs reach, its two
+        // edges are `half` beside the middle line, which moves by `run` samples a row.
+        // Where the edges are in samples, in row 0: what `capsule_row` and `span` divide
+        // by for every row is divided once (the rows next to the discs go their way too)
+        let steady = match u {
+            Some(u) if u.x != 0.0 && u.y != 0.0 => {
+                let (ja, jb) = self.sample_row_range(minf(a.y, b.y) + hw, maxf(a.y, b.y) - hw);
+                (jb > ja + 1).then(|| {
+                    let run = u.x / u.y;
+                    let half = hw / u.y.abs() / self.step;
+                    let mid = (a.x - self.spec.ox + (self.sample_y(0) - a.y) * run) / self.step;
+                    (ja + 1, jb - 1, run, mid - 0.5 - half, mid - 0.5 + half)
+                })
+            }
+            _ => None,
+        };
         let mut j = j0;
         while j <= j1 {
+            if let Some((ja, jb, run, lo, hi)) = steady {
+                if j >= ja && j <= jb {
+                    let by = j as f64 * run;
+                    self.span_at(j, lo + by, hi + by);
+                    j += 1;
+                    continue;
+                }
+            }
             let y = self.sample_y(j);
             if let Some((uy, samples)) = upright {
                 let along = (y - a.y) * uy;
@@ -612,18 +654,42 @@ mod tests {
         assert!((a - exact).abs() / exact < 0.05, "{a} vs {exact}");
     }
 
+    /// The capsule around `ab` with every row the general way.
+    fn plain_capsule(spec: GridSpec, a: P, b: P, hw: f64) -> MaskRaster {
+        let mut plain = MaskRaster::new(spec);
+        plain.touch_segment(a, b);
+        let (j0, j1) = plain.sample_row_range(a.y.min(b.y) - hw, a.y.max(b.y) + hw);
+        let (d, h2) = (b - a, hw * hw);
+        let l = d.len();
+        let u = (l > 0.0).then(|| P::new(d.x / l, d.y / l));
+        let mut j = j0;
+        while j <= j1 {
+            let (lo, hi) = capsule_row(a, b, hw, h2, u, l, plain.sample_y(j));
+            if hi > lo {
+                plain.span(j, lo, hi);
+            }
+            j += 1;
+        }
+        plain
+    }
+
+    /// Numbers in `[0, 1)`, the same in every run.
+    fn numbers() -> impl FnMut() -> f64 {
+        let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+        move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 11) as f64 / (1u64 << 53) as f64
+        }
+    }
+
     /// A vertical capsule takes a shortcut between its ends: it sets the samples that the
     /// rows of any capsule get.
     #[test]
     fn vertical_capsule_as_any_other() {
         let grids = [g(40, 50, 1.0), g(37, 41, 2.25), g(64, 64, 0.5)];
-        let mut seed = 0x2545_f491_4f6c_dd1d_u64;
-        let mut next = move || {
-            seed ^= seed << 13;
-            seed ^= seed >> 7;
-            seed ^= seed << 17;
-            (seed >> 11) as f64 / (1u64 << 53) as f64
-        };
+        let mut next = numbers();
         for k in 0..600 {
             let spec = grids[k % grids.len()];
             let (w, h) = (spec.cols as f64 * spec.cell, spec.rows as f64 * spec.cell);
@@ -643,23 +709,44 @@ mod tests {
             let (a, b) = (P::new(x, ya), P::new(x, yb));
             let mut fast = MaskRaster::new(spec);
             fast.capsule(a, b, hw);
-            let mut plain = MaskRaster::new(spec);
-            plain.touch_segment(a, b);
-            let (j0, j1) = plain.sample_row_range(ya.min(yb) - hw, ya.max(yb) + hw);
-            let (d, h2) = (b - a, hw * hw);
-            let l = d.len();
-            let u = (l > 0.0).then(|| P::new(d.x / l, d.y / l));
-            let mut j = j0;
-            while j <= j1 {
-                let (lo, hi) = capsule_row(a, b, hw, h2, u, l, plain.sample_y(j));
-                if hi > lo {
-                    plain.span(j, lo, hi);
-                }
-                j += 1;
-            }
             assert_eq!(
-                fast.mask, plain.mask,
+                fast.mask,
+                plain_capsule(spec, a, b, hw).mask,
                 "capsule {k}: x {x}, y {ya}..{yb}, hw {hw}"
+            );
+        }
+    }
+
+    /// So does a slanted capsule between the rows of its end discs, where its edges move
+    /// by the same number of samples from row to row.
+    #[test]
+    fn slanted_capsule_as_any_other() {
+        let grids = [
+            g(40, 50, 1.0),
+            g(37, 41, 2.25),
+            g(64, 64, 0.5),
+            g(90, 70, 2.5),
+        ];
+        let mut next = numbers();
+        for k in 0..2000 {
+            let spec = grids[k % grids.len()];
+            let (w, h) = (spec.cols as f64 * spec.cell, spec.rows as f64 * spec.cell);
+            // on and off the grid, any direction, steep and nearly flat, thin and thick
+            let a = P::new((next() * 1.4 - 0.2) * w, (next() * 1.4 - 0.2) * h);
+            let mut b = P::new((next() * 1.4 - 0.2) * w, (next() * 1.4 - 0.2) * h);
+            match k % 6 {
+                0 => b.x = a.x + (next() - 0.5) * 1e-3 * w,
+                1 => b.y = a.y + (next() - 0.5) * 0.2 * h,
+                2 => b.y = a.y + (b.x - a.x),
+                _ => {}
+            }
+            let hw = [0.5, 0.3, 1.0, 2.5, 7.0, 1e-9, 0.125][k % 7] * (0.5 + next());
+            let mut fast = MaskRaster::new(spec);
+            fast.capsule(a, b, hw);
+            assert_eq!(
+                fast.mask,
+                plain_capsule(spec, a, b, hw).mask,
+                "capsule {k}: {a:?}..{b:?}, hw {hw}"
             );
         }
     }
