@@ -23,7 +23,7 @@ import {
 } from "../env.js";
 import { Affine, P, Rect, bboxOf, clipSegRect, closestOnSeg, distSegRect } from "../geom/index.js";
 import { type CurvePoints, MAX_CURVE_POINTS, PathError, flatten } from "../geom/path.js";
-import { convexHull, mainAxis, orientHoles, orientRings, polylabel, strokeRings } from "../geom/polygon.js";
+import { clipRing, convexHull, mainAxis, orientHoles, orientRings, polylabel, strokeRings } from "../geom/polygon.js";
 import { Shape } from "../geom/shape.js";
 import type { RegionFill } from "../grid/regions.js";
 import { asArray, asBool, asF64, asI64, asStr, asU64, at, errorMessage, get, isObject, items as itemsOf, parseRustF64 } from "../json.js";
@@ -184,6 +184,13 @@ export interface Area {
   radius: number;
   /** The frame of labels turned along the polygon's main axis (null: horizontal labels only). */
   turn: AreaTurn | null;
+  /** A label is turned at most this far (degrees). */
+  maxRotation: number;
+  /**
+   * The part in view of a polygon that runs out of it (spec §6.5): where the labels are
+   * placed. Null: in the whole polygon.
+   */
+  part: Area | null;
 }
 
 /**
@@ -205,15 +212,31 @@ export const AREA_TURN_MIN = 10.0;
 export function newArea(rings: P[][], maxRotation: number): Area {
   const [pole, poleDist] = polylabel(rings, false, 0.5);
   const angle = areaAngle(mainAxis(rings, pole), maxRotation);
-  let turn: AreaTurn | null = null;
-  if (angle !== null) {
-    const [sin, cos] = sinCosDeg(angle);
-    const turned = rings.map((r) => r.map((q) => pole.add(q.sub(pole).unrotate(cos, sin))));
-    turn = { angle, cos, sin, shape: Shape.polygon(turned, false, pole) };
-  }
+  const turn = angle !== null ? newAreaTurn(rings, pole, angle) : null;
   const shape = Shape.polygon(rings, false, pole);
   const bb = shape.bbox();
-  return { radius: 0.5 * len2d(bb.w(), bb.h()), shape, pole, poleDist, turn };
+  return { radius: 0.5 * len2d(bb.w(), bb.h()), shape, pole, poleDist, turn, maxRotation, part: null };
+}
+
+/** `AreaTurn::new`. */
+function newAreaTurn(rings: P[][], pole: P, angle: number): AreaTurn {
+  const [sin, cos] = sinCosDeg(angle);
+  const turned = rings.map((r) => r.map((q) => pole.add(q.sub(pole).unrotate(cos, sin))));
+  return { angle, cos, sin, shape: Shape.polygon(turned, false, pole) };
+}
+
+/**
+ * `Area::part_in`: the part of the polygon of `a` inside `view` (spec §6.5), without rings
+ * where nothing of it is; null for a polygon that lies in `view`.
+ */
+function partIn(a: Area, view: Rect): Area | null {
+  if (a.shape.kind !== "polygon" || view.containsRect(a.shape.bbox())) return null;
+  const rings = a.shape.poly.rings.map((r) => clipRing(r, view)).filter((r) => r.length >= 3);
+  // the polygon's largest circle is the part's, too, while it lies in view: a label at the
+  // pole keeps its place while the view cuts the rest of the polygon
+  if (!view.containsRect(Rect.fromCenter(a.pole, a.poleDist, a.poleDist))) return newArea(rings, a.maxRotation);
+  const turn = a.turn !== null ? newAreaTurn(rings, a.pole, a.turn.angle) : null;
+  return { ...a, turn, shape: Shape.polygon(rings, false, a.pole) };
 }
 
 /**
@@ -308,12 +331,10 @@ export class Line {
   }
 
   /**
-   * The arc lengths between which the labels' places are spread (spec §6.5a): the whole
-   * line, or in a window (`view`) its longest piece inside the view (the first on ties;
-   * the whole line when none is).
+   * The arc lengths of the longest piece of the line inside `view` (spec §6.5a; the first on
+   * ties).
    */
-  range(view: Rect | null): [number, number] {
-    if (view === null) return [0.0, this.len];
+  pieceIn(view: Rect): [number, number] | null {
     let best: [number, number] | null = null;
     let cur: [number, number] | null = null;
     const longer = (c: [number, number] | null, b: [number, number] | null): [number, number] | null =>
@@ -334,7 +355,7 @@ export class Line {
         cur = null;
       }
     }
-    return longer(cur, best) ?? [0.0, this.len];
+    return longer(cur, best);
   }
 
   /**
@@ -581,6 +602,9 @@ export class Item {
    */
   own: readonly [P, Shape, boolean] | null = null;
 
+  /** The view that the area or the line runs out of (spec §2.3): the label goes in it. */
+  view: Rect | null = null;
+
   /** The scale of the item's font class (1 without one). */
   classScale = 1;
 
@@ -817,14 +841,6 @@ export class Model {
    */
   frees(i: number): boolean {
     return this.warmPin && this.warmFree.has(this.items[i]!.id);
-  }
-
-  /**
-   * In a window, the working extent: where the labels of areas are looked for (spec §6.5).
-   * `null`: everywhere in the area.
-   */
-  areaView(): Rect | null {
-    return this.window ? this.extent : null;
   }
 
   /**
@@ -1482,6 +1498,17 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
     else labelArea = (region ?? canvas).inflate(-pad);
   }
   const leaderArea = allowOutside || window ? null : canvas;
+  // the views that areas and lines run out of (spec §2.3)
+  const bounds = get(o.map("avoid.label"), "canvas_edge") === "hard" ? labelArea : null;
+  for (const it of items) {
+    const near = it.area !== null && extent.containsPoint(it.area.pole);
+    const shown = !window ? null : near ? extent : canvas;
+    const view = shown !== null && bounds !== null ? shown.intersection(bounds) : (shown ?? bounds);
+    if (view === null) continue;
+    if (it.area !== null) it.area.part = partIn(it.area, view);
+    const runsOut = it.area !== null ? it.area.part !== null : it.line !== null && !view.containsRect(it.line.bbox());
+    if (runsOut) it.view = view;
+  }
 
   // --- priority options ---
   const omission = o.string("priority.omission") === "prefix" ? Omission.Prefix : Omission.Strict;

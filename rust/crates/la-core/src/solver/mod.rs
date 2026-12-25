@@ -560,11 +560,9 @@ impl<'a> Solve<'a> {
                 None,
             );
             let kept = evaluate_and_prune(model, obs, env, &variants[i], fresh);
-            (
-                kept,
-                dropped,
-                warm_candidate(model, obs, env, item, &variants[i]),
-            )
+            let warm = warm_candidate(model, obs, env, item, &variants[i])
+                .filter(|c| !out_of_sight(item, c, kept.0.iter()));
+            (kept, dropped, warm)
         };
         let generated: Vec<Generated> = if self.env.has_cost_callback() {
             let env = self.env;
@@ -834,7 +832,8 @@ impl<'a> Solve<'a> {
             c.level = level;
             c.set_variant_shape(v);
             Evaluator::new(self.model, self.obs, self.env).eval(&mut c, v, None);
-            if !c.feasible {
+            let others = self.by_item[i].iter().map(|&k| &self.cands[k as usize]);
+            if !c.feasible || out_of_sight(item, &c, others) {
                 return None;
             }
             let id = self.cands.len() as u32;
@@ -1006,7 +1005,7 @@ fn raw_candidates(
             // (the ladder's `distant` and `boundary` steps) makes none of them again.
             let mut inside: Vec<Cand> = Vec::new();
             if let Some(rank) = generate::area_rank(item) {
-                generate::area(item, vi, v, rank, model.area_view(), &mut inside);
+                generate::area(item, vi, v, rank, &mut inside);
             }
             if inside.is_empty() && item.own_only() {
                 // no place inside the area: no label
@@ -1022,7 +1021,7 @@ fn raw_candidates(
             // line anchors: places along the line; beside the dot halfway along it only
             // when the label has none (spec §6.5a)
             let mut along: Vec<Cand> = Vec::new();
-            generate::line(item, vi, v, model.area_view(), &mut along);
+            generate::line(item, vi, v, &mut along);
             if along.is_empty() && item.own_only() {
                 // no place along the line: no label
             } else if along.is_empty() {
@@ -1130,6 +1129,18 @@ fn warm_variant(
         return None;
     };
     Some((sized_like(variants, 0, b)?, *b))
+}
+
+/// Whether the warm-start box `c` of an area or a line has gone out of view while one of the
+/// item's `others` lies in view (spec §6.7).
+fn out_of_sight<'a>(
+    item: &crate::model::Item,
+    c: &Cand,
+    mut others: impl Iterator<Item = &'a Cand>,
+) -> bool {
+    item.view.is_some_and(|view| {
+        !view.touches(&c.rect) && others.any(|o| o.feasible && view.contains_rect(&o.rect))
+    })
 }
 
 /// The warm-start box of an item as an extra level-0 candidate (when statically

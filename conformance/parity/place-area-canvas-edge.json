@@ -1,0 +1,166 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 300,
+      "height": 200,
+      "padding": 4
+    },
+    "items": [
+      {
+        "id": "land",
+        "anchor": {
+          "type": "area",
+          "polygon": [
+            [
+              180,
+              20
+            ],
+            [
+              2000,
+              -400
+            ],
+            [
+              2000,
+              900
+            ],
+            [
+              180,
+              120
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "Hinterland"
+        }
+      },
+      {
+        "id": "cape",
+        "anchor": {
+          "type": "area",
+          "polygon": [
+            [
+              -2000,
+              130
+            ],
+            [
+              40,
+              130
+            ],
+            [
+              40,
+              170
+            ],
+            [
+              -2000,
+              170
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "Promontory"
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "land",
+        "placed": true,
+        "box": {
+          "x": 205.9314375,
+          "y": 59.8846875,
+          "w": 63.684,
+          "h": 12.840000000000003
+        },
+        "anchor": [
+          1531.0986328125,
+          189.3798828125
+        ],
+        "anchor_side": "internal",
+        "model": "internal",
+        "text": {
+          "lines": [
+            "Hinterland"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            60.084
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": -0.075,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "cape",
+        "placed": false,
+        "reason": "no_feasible_candidate",
+        "blocking": [
+          "canvas_edge"
+        ],
+        "blocked_by": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        },
+        "degrade_steps": [
+          "alternatives",
+          "wrap",
+          "distant",
+          "distant:2",
+          "omit"
+        ]
+      }
+    ],
+    "stats": {
+      "placed": 1,
+      "total": 2,
+      "placed_weighted": 0.6131471927654585,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 1000,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 107,
+      "omission_order": [
+        "cape"
+      ],
+      "priority_inversions": 0,
+      "total_cost": -0.075,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 100,
+        "rows": 67,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

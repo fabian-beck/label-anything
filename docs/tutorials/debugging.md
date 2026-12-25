@@ -54,7 +54,7 @@ example. What to try depends on what blocks a label you need:
 |---|---|
 | `items` (an important item in a crowd of minor ones) | let it cover their marks: `avoid.label.lower_items` ([priority](priority.md#important-labels-over-minor-marks)); or a smaller `defaults.margin` |
 | `labels`, `leaders` | raise its priority, or `required: true`; allow leaders (`placement.models` with `distant`, or the `boundary` model for margin labels) |
-| `canvas_edge` | `canvas.padding: 0`, a larger canvas, or `canvas.allow_outside: true` |
+| `canvas_edge` | `canvas.padding: 0`, a larger canvas, or `canvas.allow_outside: true`; for an area or a line that the edge cuts, a label that fits in the part inside |
 | an obstacle class (`ink`, `lines`, `text`, …) | make it soft: a weight instead of `"hard"` in `avoid.label` |
 
 ## The debug overlay

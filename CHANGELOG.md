@@ -95,9 +95,13 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 - Windows for views that pan and zoom: with `canvas.overscan` the canvas shows part of a
   larger drawing. What lies up to that far beyond the canvas is labeled as well, labels
   cross its edges and are cut there by the host, and `canvas.region` gives the bounds of
-  the whole drawing. A label at the border keeps its place while the view moves; areas are
-  passed whole and keep their names where they are. A point beyond the overscan is a mark
+  the whole drawing. A label at the border keeps its place while the view moves. Areas and
+  lines are passed whole: a street has its name on its longest piece in view, and the name of
+  a country comes in with its middle, or goes in the part in view while the middle is far
+  outside. A point beyond the overscan is a mark
   only (reason `outside`): labels keep off it before it comes in.
+- An area or a line that runs out of the canvas or `canvas.region` is labeled on its part
+  inside. Its label was looked for in the whole of it, and was often left out.
 - Pinned labels for a view that is only panned: with `warm_start.pin` every label keeps
   its box exactly where the hard rules still allow it, whatever its priority, and the
   solve only adds labels around them (`stats.pinned`). No label moves while a map is

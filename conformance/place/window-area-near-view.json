@@ -1,7 +1,7 @@
 {
   "kind": "place",
-  "name": "window: where the pole of a large area is taken, its label goes to a place near the view",
-  "$comment": "The canvas is a window on a larger drawing: with canvas.overscan, labels are placed as if the drawing went on beyond its edges. The pole is in the middle of the view, under the wall; the label takes the place of the grid nearest to it, in the overscan above the view. That place is tested against the polygon cut to the view's surroundings.",
+  "name": "window: where the middle of the view is taken, the label of a large area goes beside it",
+  "$comment": "The canvas is a window on a larger drawing: with canvas.overscan, labels are placed as if the drawing went on beyond its edges. The middle of the area is the middle of the view, under the wall; the label takes the place of the grid nearest to it, above the wall.",
   "problem": {
     "canvas": {
       "width": 160,
@@ -70,8 +70,8 @@
     },
     "box": {
       "a": {
-        "x": 61.272,
-        "y": -22.18,
+        "x": 70.916,
+        "y": -3.028,
         "w": 29.484,
         "h": 12.324,
         "tol": 0.01
