@@ -77,9 +77,9 @@ export class CodeView {
     this.#tabs.forEach((b, i) => b.setAttribute("aria-pressed", String(LANGS[i]!.id === this.#lang)));
     this.#note.textContent =
       this.#lang === "options"
-        ? "The options of this solve, without items, obstacles and warm start: what to pass besides your own data."
-        : `The problem of the latest solve: ${items} items${full.obstacles ? ", obstacles" : ""}. ${
-            problem.warm_start ? "Its warm start is left out, so solved elsewhere, some labels may get other places." : "Solved anywhere, it gives this layout."
+        ? "The options of this solve, to pass along with your own data."
+        : `The problem of the latest solve: ${items} items${full.obstacles ? ", obstacles" : ""}.${
+            problem.warm_start ? " Without its warm start, some labels may get other places." : ""
           }`;
     if (!this.#view.isConnected) this.#root.replaceChildren(this.#view);
   }
@@ -132,5 +132,5 @@ function cleanProblem(p: Obj): Obj {
 }
 
 function truncate(text: string, max: number): string {
-  return text.length <= max ? text : `${text.slice(0, max)}\n… (${(text.length - max).toLocaleString("en-US")} more characters: Copy or Download gives everything)`;
+  return text.length <= max ? text : `${text.slice(0, max)}\n… (${(text.length - max).toLocaleString("en-US")} more characters; Copy and Download give everything)`;
 }

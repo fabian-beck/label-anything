@@ -3,6 +3,9 @@
 import { place } from "@label-anything/core/lean";
 import { canvasMeasure } from "@label-anything/extras";
 
-const measure = canvasMeasure();   // the page's fonts, measured with a canvas
-export const placeLean = (problem, options) => place(problem, { measure, ...options });
+const measure = canvasMeasure();    // measures text with the page's fonts
+
+export function placeLean(problem, options) {
+  return place(problem, { measure, ...options });
+}
 // --8<-- [end:lean]

@@ -6,10 +6,34 @@
   height: auto;
 }
 
-/* names in tables break only where the hook lets them (docs/_hooks/la_docs.py), but on a phone */
-@media (min-width: 60em) {
-  .md-typeset td code {
-    word-break: normal;
+/* room between the end of a page and the footer */
+.md-content__inner {
+  margin-bottom: 2.4rem;
+}
+
+/* tables: as wide as the text; inline code breaks between words only, so that a column is
+   at least as wide as its longest name, and a table too wide for the screen scrolls */
+.md-typeset__table {
+  min-width: 100%;
+}
+
+.md-typeset__table > table:not([class]) {
+  display: table;
+}
+
+.md-typeset table:not([class]) th,
+.md-typeset table:not([class]) td {
+  padding: 0.6em 1em;
+}
+
+.md-typeset table:not([class]) code {
+  word-break: normal;
+}
+
+/* on a phone, tables of four columns scroll: the text in the last one gets room */
+@media screen and (max-width: 44.9375em) {
+  .md-typeset table:not([class]) :is(th, td):nth-child(n + 4):last-child {
+    min-width: 12rem;
   }
 }
 

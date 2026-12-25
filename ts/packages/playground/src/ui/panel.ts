@@ -80,12 +80,13 @@ export class Panel {
     }
   }
 
-  #head(c: Control, val?: HTMLElement): HTMLElement {
+  /** The first row of a control: its name (with `box`, a checkbox, before it), its field, its value. */
+  #head(c: Control, val?: HTMLElement | null, box?: HTMLElement): HTMLElement {
     const reset = h("button", { class: "reset", type: "button", title: "Back to the scene's value", onclick: () => this.#model.reset(c.key) }, "reset");
     return h(
       "div",
       { class: "head" },
-      h("span", { class: "name" }, c.label),
+      box ? h("label", { class: "name toggle" }, box, c.label) : h("span", { class: "name" }, c.label),
       this.#model.isProblemKey(c.key) ? h("span", { class: "key", title: c.key }, c.key) : null,
       val ?? null,
       reset,
@@ -147,8 +148,7 @@ export class Panel {
         const off = "off" in c ? c.off : false;
         const box = h("input", { type: "checkbox" }) as HTMLInputElement;
         box.addEventListener("change", () => m.set(c.key, box.checked ? on : off));
-        const label = h("label", { class: "toggle" }, h("span", {}, c.hint ?? ""), box);
-        const el = h("div", { class: "ctl" }, this.#head(c), label);
+        const el = h("div", { class: "ctl" }, this.#head(c, null, box), c.hint ? h("div", { class: "hint" }, c.hint) : null);
         return {
           control: c,
           el,

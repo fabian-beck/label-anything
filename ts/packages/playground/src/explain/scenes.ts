@@ -70,11 +70,11 @@ export class EuropeScene implements ExplainScene {
   readonly id = "europe";
   readonly title = "Europe";
   readonly about =
-    "The countries of Europe at their label points, in three priority bands by population (more than 30 M, more than 5 M, the rest). Small states crowd the middle: two of them take their abbreviations. Turn the abbreviations off, and the ladder goes on to line breaks and a leader.";
+    "The countries of Europe as points, in three priority bands by population (over 30 million, over 5 million, the rest). In the crowded middle, two small countries take their abbreviations. Turn the abbreviations off, and the ladder goes on to line breaks and a leader.";
   readonly credits = 'Countries <a href="https://www.naturalearthdata.com/">made with Natural Earth</a> (public domain).';
   readonly controls: SceneControl[] = [
-    { key: "bands", label: "Priority bands by population", kind: "toggle", hint: "Off: every country has the same priority (one band)" },
-    { key: "abbrev", label: "Abbreviations as alternatives", kind: "toggle", hint: "The ladder's first step tries Natural Earth's abbreviations" },
+    { key: "bands", label: "Priority bands by population", kind: "toggle", hint: "Off: all countries have the same priority" },
+    { key: "abbrev", label: "Abbreviations as alternatives", kind: "toggle", hint: "The first step of the ladder" },
   ];
   readonly params: Record<string, number | boolean> = { bands: true, abbrev: true };
   #countries: Country[] = [];
@@ -149,7 +149,7 @@ export class ScatterScene implements ExplainScene {
   readonly id = "scatter";
   readonly title = "Scatterplot";
   readonly about =
-    "Points in two clusters and a scattering of outliers, all of the same priority: one band, so the greedy pass is free to place the most constrained point first. Add points or tighten the clusters and watch the local search fix what the greedy pass got wrong.";
+    "Two clusters and a few outliers, all of the same priority. The more points, and the tighter the clusters, the more the local search has to improve.";
   readonly credits = "Generated data and names.";
   readonly controls: SceneControl[] = [
     { key: "count", label: "Points", kind: "range", min: 6, max: 60, step: 1 },
@@ -249,7 +249,7 @@ export class LinesScene implements ExplainScene {
   readonly id = "lines";
   readonly title = "Line ends";
   readonly about =
-    "The end of each line is an item; the lines are soft obstacles. Ends that crowd leave items without a label after the greedy pass — until the fan pass stacks the crowd's labels in a column with fanning leaders.";
+    "Each label belongs to the end of a line, and the lines are soft obstacles. Where the ends crowd, the greedy pass leaves some without a label. Then the fan pass stacks the labels in a column, on leaders that fan out.";
   readonly credits = "Generated data (random walks).";
   readonly controls: SceneControl[] = [
     { key: "count", label: "Lines", kind: "range", min: 3, max: 14, step: 1 },
@@ -388,8 +388,8 @@ export class AreasScene implements ExplainScene {
   readonly id = "areas";
   readonly title = "Areas & obstacles";
   readonly about =
-    "Areas get candidates inside them where the label fits, turned along a slanted area (Long Heath); villages get theirs around the point. The river is a soft obstacle (covering it costs), the legend box a hard one (no label may cover it): hover a candidate to see what each term of its cost adds.";
-  readonly credits = "Invented geography.";
+    "The names of areas go inside, turned along a slanted one (Long Heath); those of villages go beside their points. A label may cover the river at a cost, but never the legend. Hover over a candidate to see its cost.";
+  readonly credits = "Invented map.";
   readonly controls: SceneControl[] = [
     { key: "riverCost", label: "Cost of covering the river", kind: "range", min: 0, max: 8, step: 0.5, hint: "avoid.label.river (per em² covered)" },
     { key: "legendHard", label: "Legend is a hard obstacle", kind: "toggle", hint: "avoid.label.legend: hard, or a cost of 4" },

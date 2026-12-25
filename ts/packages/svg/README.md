@@ -1,19 +1,17 @@
 # @label-anything/svg
 
-> **Experimental:** Label Anything is still experimental and under active development.
-> The API, the problem format and the placements can change without deprecation, but not in
-> a patch version (0.1.1).
+> **Experimental:** Label Anything is under active development. The problem format, the
+> APIs and the placements can change without deprecation, but not in a patch version (0.1.1).
 
-SVG backgrounds as obstacle geometry for the [Label Anything](https://fabian-beck.github.io/label-anything/) label placement
-engine, in pure TypeScript with zero dependencies: the package parses an SVG document
-with its own XML parser (no `DOMParser`, so it runs in Node, Deno, Bun, workers and
-browsers), resolves styles and transforms, and returns what the document draws as
-polygons, polylines and text boxes in canvas pixels, classified by CSS-like selectors. It
-mirrors the Rust crate `label-anything-svg`; both pass `conformance/svg`.
+SVG backgrounds for [Label Anything](https://fabian-beck.github.io/label-anything/), a
+label placement engine for charts, maps and diagrams, in TypeScript without
+dependencies. The package parses an SVG document, resolves styles and transforms, and
+returns what the document draws as polygons, polylines and text boxes in canvas pixels,
+classified by CSS-like selectors. It has its own XML parser, so it also runs where there
+is no `DOMParser`. The Rust crate `label-anything-svg` does the same.
 
-To place labels over an SVG, use
-[`@label-anything/core`](https://www.npmjs.com/package/@label-anything/core), which builds
-on this package; use this one for the geometry alone.
+To place labels, use [`@label-anything/core`](https://www.npmjs.com/package/@label-anything/core),
+which builds on this package.
 
 ```ts
 import { classify, parseSvg } from "@label-anything/svg";
@@ -33,7 +31,7 @@ const classified = classify(scene.value, [
 if (classified.ok) classified.value.map((c) => c.class); // ["points", "text"]
 ```
 
-What the parser models, and what it does not (clipping, masks, filters, markers, …):
-[spec §4.5](https://github.com/fabian-beck/label-anything/blob/main/spec/spec.md#45-svg-backgrounds).
+What the parser supports, and what it does not (clipping, masks, filters, markers, …):
+[specification, section 4.5](https://github.com/fabian-beck/label-anything/blob/main/spec/spec.md#45-svg-backgrounds).
 
 MIT License.

@@ -12,10 +12,10 @@ import { h, svgEl } from "./dom.js";
 
 const REASONS: Record<string, string> = {
   no_feasible_candidate: "no position is free of hard obstacles",
-  omitted_by_priority: "every free position collides with more important labels",
+  omitted_by_priority: "more important labels take its places",
   budget_exhausted: "the label budget or the time guard ran out",
   keep_with: "a member of its keep_with set has no label",
-  outside: "it lies beyond the part of the map that is labeled (the view and its overscan): its mark counts, it gets no label",
+  outside: "it lies too far outside the view",
   grouped: "the label of its group covers it",
   no_label: "its text is blank: it is a point other labels avoid",
 };
@@ -56,7 +56,7 @@ export class Inspector {
     const id = app.selected ?? app.hover;
     const box = h("section", {}, h("h3", {}, app.selected ? "Selected label" : "Label under the pointer"));
     if (!id) {
-      box.appendChild(h("p", { class: "empty" }, "Hover over a label or a mark to see what the engine reports about it; click to keep it selected."));
+      box.appendChild(h("p", { class: "empty" }, "Hover over a label or mark to see what the engine reports about it. Click to select it."));
       return box;
     }
     const p = app.placementOf(id);
@@ -75,7 +75,7 @@ export class Inspector {
       if (p.text) {
         const t = p.text;
         rows.push(["Text", t.lines.join(" ⏎ ") + (t.used && t.used !== "original" ? `  (${t.used})` : "")]);
-        rows.push(["Font", `${fmt(t.font_size)} px${t.font_weight !== 400 ? `, weight ${t.font_weight}` : ""}${t.scale < 1 ? `, shrunk to ${Math.round(t.scale * 100)} %` : ""}`]);
+        rows.push(["Font", `${fmt(t.font_size)} px${t.font_weight !== 400 ? `, weight ${t.font_weight}` : ""}${t.scale < 1 ? `, shrunk to ${Math.round(t.scale * 100)}%` : ""}`]);
       }
       rows.push(["Box", `${fmt(p.box!.x)}, ${fmt(p.box!.y)}  ·  ${fmt(p.box!.w)} × ${fmt(p.box!.h)} px`]);
       if (p.rotation) rows.push(["Rotation", `${fmt(p.rotation)}° (along the area)`]);
@@ -113,13 +113,13 @@ export class Inspector {
     const flicker = st.flicker;
     const degraded = st.degraded as Record<string, number> | undefined;
     const rows: [string, Node | string][] = [
-      ["Labels", `${st.placed} of ${st.total} placed (weighted ${fmt((st.placed_weighted ?? 0) * 100, 0)} %)`],
+      ["Labels", `${st.placed} of ${st.total} placed (weighted ${fmt((st.placed_weighted ?? 0) * 100, 0)}%)`],
       ["Verification", h("span", {}, pill(st.hard_violations === 0, `${st.hard_violations} overlaps`), " ", pill(st.leader_crossings === 0, `${st.leader_crossings} crossings`), " ", pill(st.priority_inversions === 0, `${st.priority_inversions} inversions`))],
       ["Solver", `${st.strategy_used}, ${fmt(st.iterations ?? 0)} steps, ${fmt(st.candidates ?? 0)} candidates`],
       ["Time", `${fmt(st.runtime_ms)} ms in the engine (${st.implementation})`],
     ];
     if (st.time_guard_hit) {
-      rows.push(["Guard", h("span", { class: "pill err", title: "Raise the budget (Solver) for a complete search" }, "the wall-clock guard stopped the search: this result depends on the machine's speed")]);
+      rows.push(["Guard", h("span", { class: "pill err", title: "A higher budget (Solver) completes the search" }, "the clock stopped the search, so the result depends on the machine's speed")]);
     }
     if (degraded && Object.keys(degraded).length) rows.push(["Degraded", Object.entries(degraded).map(([k, v]) => `${v} ${k}`).join(", ")]);
     if (flicker) rows.push(["Since last", `${flicker.moved ?? 0} moved, ${flicker.added ?? 0} added, ${flicker.removed ?? 0} removed; ${fmt(flicker.mean_displacement ?? 0)} px on average`]);
@@ -134,7 +134,7 @@ export class Inspector {
     const hist = this.#app.history;
     const sec = h("section", {}, h("h3", {}, `Recent solves (${hist.length})`));
     if (hist.length < 2) {
-      sec.appendChild(h("p", { class: "empty" }, "Play an animation or drag a mark to see time and movement per solve."));
+      sec.appendChild(h("p", { class: "empty" }, "Play an animation or drag a mark to see the time and movement per solve."));
       return sec;
     }
     const recent = hist.slice(-120);
@@ -164,7 +164,7 @@ export class Inspector {
           const tw = res.wasm.result.stats.runtime_ms;
           const tt = res.ts.result.stats.runtime_ms;
           this.#parity.replaceChildren(
-            h("div", {}, h("span", { class: ok ? "ok" : "err" }, ok ? "Identical layouts" : `${cmp.total - cmp.same} placements differ`), ` — ${cmp.same} of ${cmp.total} placements equal`, ok ? "" : ` (first: ${cmp.firstDiff})`, "."),
+            h("div", {}, h("span", { class: ok ? "ok" : "err" }, ok ? "Identical layouts" : `${cmp.total - cmp.same} placements differ`), `: ${cmp.same} of ${cmp.total} placements equal`, ok ? "" : ` (first: ${cmp.firstDiff})`, "."),
             h("div", { class: "empty" }, `${ENGINE_NAMES.wasm}: ${fmt(tw)} ms · ${ENGINE_NAMES.ts}: ${fmt(tt)} ms (${fmt(tt / Math.max(tw, 0.01))}× the time).`),
           );
         } catch (e) {
@@ -178,7 +178,7 @@ export class Inspector {
       "section",
       {},
       h("h3", {}, "Engines"),
-      h("p", { class: "empty", style: { margin: "0 0 8px" } }, "The Rust core compiled to WebAssembly and its TypeScript port make the same decisions for the same number of search moves: the layouts are identical, only the time differs."),
+      h("p", { class: "empty", style: { margin: "0 0 8px" } }, "The Rust engine (WebAssembly) and the TypeScript engine give the same layout. Only the time differs."),
       h("div", { style: { display: "flex", flexDirection: "column", gap: "8px", alignItems: "flex-start" } }, run, this.#parity),
     );
   }

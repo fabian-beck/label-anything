@@ -202,7 +202,7 @@
     img.style.width = fw * cs + "px";
     img.style.height = fh * cs + "px";
     img.style.transform = "translate(" + (X + nudge) + "px, " + Y + "px) scale(" + s / cs + ")";
-    pct.textContent = Math.round((100 * w) / baseW) + " %";
+    pct.textContent = Math.round((100 * w) / baseW) + "%";
     stage.classList.toggle("zoomed", s > 1.001);
     if (vector && Math.abs(s - cs) > 1e-3) {
       clearTimeout(timer);

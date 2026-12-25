@@ -72,8 +72,8 @@ SECTIONS: tuple[tuple[str, tuple[Fig, ...]], ...] = (  # charts first, the kinds
     )),
     ("Maps", (
         Fig("europe", "Airports of Europe: busy cities first and in bold", wide=True, data=("cities",)),
-        Fig("monaco", "Monaco: places, streets and the harbour", wide=True,
-            data=("places", "wrapped", "harbours", "streets")),
+        Fig("monaco", "Monaco: places, streets and the harbor", wide=True,
+            data=("places", "wrapped", "harbors", "streets")),
         Fig("world", "Airports of the world: names move out of dense regions", wide=True, look="ranking",
             data=("cities",)),
         Fig("stars", "Star chart: bright stars and their constellations on a dark sky", wide=True, look="night",

@@ -91,7 +91,7 @@ const transitions = (g: (key: string) => unknown) => Number(g("view.transition")
 /** Font classes by priority (spec §9.4), as named choices. */
 export const FONT_CLASSES: Choice[] = [
   { value: [], label: "Uniform" },
-  { value: [{ first: "8%", scale: 1.35, weight: 700 }], label: "Top 8 % larger" },
+  { value: [{ first: "8%", scale: 1.35, weight: 700 }], label: "Top 8% larger" },
   { value: [{ first: "4%", scale: 1.6, weight: 700 }, { first: "20%", scale: 1.25 }], label: "Three sizes" },
   { value: [{ first: "10%", scale: 1.3, weight: 700 }, { first: "45%", scale: 1 }, { scale: 0.85 }], label: "Large to small" },
 ];
@@ -118,7 +118,7 @@ export const DEGRADE_STEPS: Choice[] = [
   { value: "distant", label: "Leader", title: "Move away with a leader" },
   { value: "distant:2", label: "Long leader", title: "Up to twice as far away" },
   { value: "boundary", label: "Margin", title: "Move to the canvas edge with a leader" },
-  { value: "shrink:0.85", label: "Shrink", title: "Smaller font, down to 70 %" },
+  { value: "shrink:0.85", label: "Shrink", title: "Smaller font, down to 70%" },
   { value: "omit", label: "Omit", title: "Leave the label out (always the last step)" },
 ];
 
@@ -130,9 +130,9 @@ export const SECTIONS: Section[] = [
     open: true,
     controls: [
       { key: "defaults.font.size", label: "Font size", kind: "range", min: 8, max: 22, step: 0.5, format: px },
-      { key: "priority.font_classes", label: "Size by importance", kind: "select", options: FONT_CLASSES, hint: "Font classes over the priority order" },
-      { key: "defaults.margin", label: "Margin", kind: "range", min: 0, max: 1, step: 0.05, ...em(0.2), hint: "Space kept from other marks; twice that from labels" },
-      { key: "placement.offset", label: "Offset", kind: "range", min: 0, max: 12, step: 0.5, format: px, hint: "Gap between a mark and its adjacent label" },
+      { key: "priority.font_classes", label: "Size by importance", kind: "select", options: FONT_CLASSES, hint: "Larger text for the most important items" },
+      { key: "defaults.margin", label: "Margin", kind: "range", min: 0, max: 1, step: 0.05, ...em(0.2), hint: "Space to other marks, and twice as much to other labels" },
+      { key: "placement.offset", label: "Offset", kind: "range", min: 0, max: 12, step: 0.5, format: px, hint: "Gap between a mark and the label beside it" },
       { key: "defaults.padding", label: "Padding", kind: "range", min: 0, max: 0.6, step: 0.05, ...em(0.15) },
       { key: "defaults.wrap", label: "Wrap long labels", kind: "toggle", on: { max_width: "9em", max_lines: 2 }, off: null },
     ],
@@ -153,25 +153,25 @@ export const SECTIONS: Section[] = [
           { value: "medium", label: "medium", title: "Leaders up to 4 em, 8 em where none is free nearer" },
           { value: "high", label: "high", title: "As medium, with less room around labels and a finer search for leaders" },
         ],
-        hint: "How hard to try to place every label",
+        hint: "How hard the engine tries to place every label",
       },
       { key: "placement.models", label: "Candidate models", kind: "checks", options: MODELS },
       { key: "placement.position_order", label: "Position order", kind: "select", options: POSITION_ORDERS },
       {
         key: "placement.fan", label: "Fan labels", kind: "segmented",
         options: [{ value: "auto", label: "auto" }, { value: "always", label: "always" }, { value: "off", label: "off" }],
-        hint: "Crowds get a column of labels with fanning leaders",
+        hint: "The labels of a crowd in a column, on leaders that fan out",
       },
       {
         key: "placement.stubs", label: "Stubs", kind: "segmented",
         options: [{ value: "auto", label: "auto" }, { value: "off", label: "off" }],
-        hint: "A label next to its point among others stands off a little, joined by a short stub",
+        hint: "Short leaders for labels among other marks",
       },
       {
         key: "placement.internal", label: "Inside areas", kind: "segmented",
         options: ["auto", "prefer", "allow", "never"].map((v) => ({ value: v, label: v })),
       },
-      { key: "placement.max_distance", label: "Max. distance", kind: "range", min: 2, max: 24, step: 0.5, ...em(8), hint: "Of distant labels", when: (g) => hasModel(g, "distant") },
+      { key: "placement.max_distance", label: "Max. distance", kind: "range", min: 2, max: 24, step: 0.5, ...em(8), hint: "For labels on leaders", when: (g) => hasModel(g, "distant") },
       {
         key: "placement.boundary.sides", label: "Margin sides", kind: "checks",
         options: ["left", "right", "top", "bottom"].map((v) => ({ value: v, label: v })),
@@ -202,7 +202,7 @@ export const SECTIONS: Section[] = [
   {
     id: "avoid",
     title: "Avoidance",
-    note: "Hard: never covered. A number: cost per em² covered (1 = as much as a leader).",
+    note: "Hard: never covered. Soft: a cost per em² covered, where 1 is as much as a leader.",
     controls: [
       { key: "avoid.label.items", label: "Labels over marks", kind: "avoid" },
       { key: "avoid.label.points", label: "Labels over unlabeled points", kind: "avoid", when: (g) => g("scene.hasPoints") === true },
@@ -219,8 +219,8 @@ export const SECTIONS: Section[] = [
       {
         key: "priority.omission", label: "Omission", kind: "segmented",
         options: [
-          { value: "strict", label: "strict", title: "A label is left out only if every more important one is placed" },
-          { value: "prefix", label: "prefix", title: "Placed labels are a prefix of the priority order" },
+          { value: "strict", label: "strict", title: "A label is omitted only if labels at least as important leave it no place" },
+          { value: "prefix", label: "prefix", title: "The placed labels are the top of the priority order, without gaps" },
         ],
       },
       {
@@ -230,7 +230,7 @@ export const SECTIONS: Section[] = [
       },
       {
         key: "degrade", label: "Degradation ladder", kind: "checks", options: DEGRADE_STEPS,
-        hint: "Tried in this order for labels that do not fit",
+        hint: "What to try, in this order, for a label that does not fit",
       },
     ],
   },
@@ -242,8 +242,8 @@ export const SECTIONS: Section[] = [
         key: "solver.effort", label: "Effort", kind: "segmented",
         options: ["low", "medium", "high"].map((v) => ({ value: v, label: v })),
       },
-      { key: "view.budgetRest", label: "Budget at rest", kind: "range", min: 5, max: 1000, step: 1, log: true, format: ms, hint: "solver.time_budget_ms of static views" },
-      { key: "view.budgetMoving", label: "Budget while moving", kind: "range", min: 2, max: 200, step: 1, log: true, format: ms, hint: "solver.time_budget_ms of the frames of an animation" },
+      { key: "view.budgetRest", label: "Budget at rest", kind: "range", min: 5, max: 1000, step: 1, log: true, format: ms, hint: "The time budget when nothing moves" },
+      { key: "view.budgetMoving", label: "Budget while moving", kind: "range", min: 2, max: 200, step: 1, log: true, format: ms, hint: "The time budget per frame" },
     ],
   },
   {
@@ -253,12 +253,12 @@ export const SECTIONS: Section[] = [
     controls: [
       { key: "view.warmStart", label: "Warm start", kind: "toggle", hint: "Each solve starts from the previous labels (warm_start)" },
       { key: "weights.stability", label: "Stability", kind: "range", min: 0, max: 4, step: 0.1, format: (n) => n.toFixed(1), hint: "Cost of moving away from the previous place", when: (g) => g("view.warmStart") === true },
-      { key: "view.pin", label: "Pin labels while panning and zooming", kind: "toggle", hint: "Labels keep their places (warm_start.pin). While the map is panned, none moves: each solve only adds labels where the map moves on. While it is zoomed, it is labeled at fixed zoom levels only: zooming in adds labels and moves few but those on leaders, zooming out goes back to the labels of before", when: (g) => g("view.warmStart") === true },
-      { key: "view.settle", label: "Settle at rest", kind: "toggle", hint: "One more solve, freer to improve, once things stop (not with pinned labels)", when: (g) => g("view.warmStart") === true },
+      { key: "view.pin", label: "Pin labels while panning and zooming", kind: "toggle", hint: "Labels keep their places (warm_start.pin). Panning only adds labels, zooming in moves few, and zooming out brings back the earlier ones", when: (g) => g("view.warmStart") === true },
+      { key: "view.settle", label: "Settle at rest", kind: "toggle", hint: "One more solve when things stop, with more freedom to move labels (not if they are pinned)", when: (g) => g("view.warmStart") === true },
       { key: "view.transition", label: "Smooth transitions", kind: "range", min: 0, max: 1000, step: 10, format: (n) => (n === 0 ? "off" : ms(n)), hint: "Labels glide and fade (LabelMotion)" },
-      { key: "view.moveDelay", label: "Move delay", kind: "range", min: 0, max: 2000, step: 10, format: ms, hint: "While things move: a label the solver moved stays until its new place has held this long", when: transitions },
-      { key: "view.appearDelay", label: "Appear delay", kind: "range", min: 0, max: 1000, step: 10, format: ms, hint: "While things move: a new label shows only if it is still placed after this time", when: transitions },
-      { key: "view.holdTime", label: "Hold time", kind: "range", min: 0, max: 2000, step: 10, format: ms, hint: "While things move: a label that is left out stays this long, in case it is back in the next solves", when: transitions },
+      { key: "view.moveDelay", label: "Move delay", kind: "range", min: 0, max: 2000, step: 10, format: ms, hint: "While things move, a label takes a new place only after it has held this long", when: transitions },
+      { key: "view.appearDelay", label: "Appear delay", kind: "range", min: 0, max: 1000, step: 10, format: ms, hint: "While things move, a new label shows only if it is still placed after this time", when: transitions },
+      { key: "view.holdTime", label: "Hold time", kind: "range", min: 0, max: 2000, step: 10, format: ms, hint: "While things move, an omitted label stays this long, in case it comes back", when: transitions },
       { key: "view.collisions", label: "Labels make way", kind: "toggle", hint: "Of two labels that meet between solves, the less important one fades out", when: transitions },
       { key: "view.fadeJumps", label: "Fade long moves", kind: "toggle", hint: "A label that moves further than two lines fades out and in instead of gliding", when: transitions },
       { key: "view.maxRate", label: "Solves per second", kind: "range", min: 2, max: 60, step: 1, format: (n) => (n >= 60 ? "as fast as possible" : `at most ${n}`) },
@@ -272,18 +272,18 @@ export const SECTIONS: Section[] = [
         key: "view.labelStyle", label: "Label style", kind: "segmented",
         options: [{ value: "box", label: "box" }, { value: "halo", label: "halo" }, { value: "plain", label: "plain" }],
       },
-      { key: "view.showBoxes", label: "Label boxes", kind: "toggle", hint: "The collision boxes the engine placed" },
-      { key: "view.showOmitted", label: "Omitted labels", kind: "toggle", hint: "Rings at the items without a label" },
+      { key: "view.showBoxes", label: "Label boxes", kind: "toggle", hint: "The boxes that the engine placed" },
+      { key: "view.showOmitted", label: "Omitted labels", kind: "toggle", hint: "Rings around the items without a label" },
       { key: "view.showCandidates", label: "Candidates of the selection", kind: "toggle", hint: "Every position tried (output.include)" },
       { key: "view.showObstacles", label: "Obstacles", kind: "toggle", hint: "The vector obstacles sent to the engine" },
-      { key: "view.compare", label: "Compare with naive labels", kind: "toggle", hint: "Left of the divider: every label at its top-right" },
+      { key: "view.compare", label: "Compare with naive labels", kind: "toggle", hint: "Left of the divider, every label at the top right of its mark" },
       { key: "view.avoidHud", label: "Keep labels off the controls", kind: "toggle", hint: "The buttons on the drawing are obstacles (class overlay)" },
     ],
   },
   {
     id: "json",
     title: "Problem JSON",
-    note: "Any other field of the problem format, merged last. Errors of the engine's validator show here.",
+    note: "Any other field of the problem format. It overrides the options above.",
     controls: [{ key: "view.customJson", label: "Extra fields", kind: "json" }],
   },
 ];

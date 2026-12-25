@@ -1,6 +1,10 @@
 {
   "obstacles": {
-    "raster": { "source": "../data/overlay.png", "mode": "alpha", "class": "route", "alpha": { "threshold": 0.1 } }
+    "raster": {
+      "source": "../data/overlay.png",
+      "mode": "alpha",
+      "class": "route"
+    }
   },
   "avoid": { "label": { "route": 5 } },
   "items": [

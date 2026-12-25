@@ -22,7 +22,6 @@ fn main() {
     for p in result["placements"].as_array().unwrap() {
         let id = p["id"].as_str().unwrap();
         if p["placed"] == true {
-            // box: {x, y, w, h} in canvas pixels, origin top-left, y down
             println!("{id} at {}", p["box"]);
         } else {
             println!("{id} omitted: {}", p["reason"]);
@@ -33,29 +32,25 @@ fn main() {
     assert_eq!(result["stats"]["hard_violations"], 0);
 
     // --8<-- [start:invalid]
-    let invalid = json!({"items": [{"id": "a", "anchor": {"type": "point", "x": 100}}]});
+    let invalid = json!({"items": [{"anchor": {"type": "point", "x": 100}}]});
     let error = place(&invalid).unwrap_err();
     for e in &error.errors {
         println!("{} [{}] {}", e.pointer, e.code, e.message);
     }
     assert_eq!(error.errors[0].pointer, "/items/0/anchor/y");
-    assert_eq!(error.errors[0].code, "required");
-
-    // the same list without solving, with the warnings
+    // --8<-- [end:invalid]
     let report = label_anything::validate(&invalid);
     assert!(!report.valid);
     assert_eq!(report.errors.len(), error.errors.len());
-    // --8<-- [end:invalid]
 
     // --8<-- [start:render]
     use label_anything::{place_with, render_svg, NativeEnv};
 
-    // relative paths in the problem (backgrounds, fonts) resolve against a directory
-    let env = NativeEnv::with_base_dir(std::env::temp_dir());
+    let env = NativeEnv::with_base_dir("path/to/the/backgrounds");
     let result = place_with(&problem, &env).unwrap();
     let svg = render_svg(&problem, &result, &env).unwrap();
-    assert!(svg.starts_with("<svg"));
     // --8<-- [end:render]
+    assert!(svg.starts_with("<svg"));
 
     // --8<-- [start:env]
     use label_anything::{Env, FontSpec, TextMetrics};
@@ -78,8 +73,8 @@ fn main() {
     }
 
     let result = place_with(&problem, &Monospace(NativeEnv::new())).unwrap();
+    // --8<-- [end:env]
     let width = result["placements"][0]["box"]["w"].as_f64().unwrap();
     // "Alpha" at the default 12 px, plus the padding
     assert!(width >= 0.6 * 12.0 * 5.0);
-    // --8<-- [end:env]
 }

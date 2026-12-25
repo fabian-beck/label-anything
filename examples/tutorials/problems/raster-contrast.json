@@ -1,9 +1,8 @@
 {
-  "canvas": { "width": 680, "height": 400, "background": "#ffffff" },
+  "canvas": { "width": 680, "height": 400 },
   "obstacles": {
-    "raster": { "source": "../data/night.png", "offset": [100, 40], "mode": "ink" }
+    "raster": { "source": "../data/night.png", "offset": [100, 40] }
   },
-  "weights": { "contrast": 0.5 },
   "items": [
     { "id": "vega", "anchor": { "type": "point", "x": 104, "y": 128 }, "label": { "type": "text", "text": "Vega" } },
     { "id": "deneb", "anchor": { "type": "point", "x": 574, "y": 180 }, "label": { "type": "text", "text": "Deneb" } },

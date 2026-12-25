@@ -1,42 +1,64 @@
 # Command line and HTTP
 
-The commands of `label-anything`, its HTTP server, and `label-anything-ts`. To install it
-and run a first command, see [Get started: Command line and HTTP](../getting-started/cli.md).
+The commands of `label-anything` and `label-anything-ts`, and the HTTP server. To install them
+and run a first command, see [Get started](../getting-started/cli.md).
 
-`label-anything` has the commands `place`, `render`, `validate` and `serve`. For
-every command, `-` means stdin or stdout.
+For all commands, `-` stands for stdin or stdout. Errors and warnings go to stderr.
 
 ## place
 
-`place problem.json -o result.json` solves a problem. It prints validation errors and
-warnings to stderr. Relative paths in the problem resolve against the problem file's
-directory. Paths on the command line (`--background`) resolve against the current
-directory.
+`place problem.json -o result.json` solves a problem.
 
-Its options apply to a JSON problem and to one built [from a CSV file](#anchors-from-a-csv-file):
-
-| Option | |
+| Option | Meaning |
 |---|---|
-| `--debug-svg out.svg` | also writes the [debug overlay](../tutorials/debugging.md), with cost heatmaps (`-`: to stdout, with the result in a file) |
-| `--time`, `--effort` | set `solver.time_budget_ms` and `solver.effort` (`low` skips the local search) |
-| `--degrade` | sets the degradation ladder as comma-separated steps (`wrap,distant,omit`; `omit` alone turns it off) |
-| `--aggressiveness LEVEL` | sets how hard the engine tries to place every label: `low`, `medium` (default) or `high` (`placement.aggressiveness`; [placement](placement.md)) |
-| `--preset`, `--canvas WxH`, `--font-size`, `--omission`, `--max-labels` | set those options; `--canvas` keeps the other canvas options |
+| `-o`, `--output` | the file for the result (default: stdout) |
 | `--pretty` | indents the JSON |
-| `--no-clock` | solves without the [wall-clock guards](placement.md#the-time-budget-is-a-budget-of-steps): the same result on any machine, however busy it is (its run times are 0) |
+| `--debug-svg out.svg` | also draws the [debug overlay](../tutorials/debugging.md#the-debug-overlay), with heatmaps |
+| `--no-clock` | solves without the [time limits](placement.md#the-time-budget), for the same result on any machine, however busy it is |
+| `--warmup N` | solves the problem N times before, for measuring the time |
+
+Some options set fields of the problem:
+
+| Option | Field |
+|---|---|
+| `--background file` | `obstacles.svg` or `obstacles.raster` |
+| `--canvas 800x600` | `canvas.width` and `canvas.height` |
+| `--preset`, `--aggressiveness` | `preset`, `placement.aggressiveness` |
+| `--font-size` | `defaults.font.size` |
+| `--max-labels`, `--omission` | `priority.budget.max_labels`, `priority.omission` |
+| `--degrade wrap,distant,omit` | `degrade` |
+| `--effort`, `--time` | `solver.effort`, `solver.time_budget_ms` |
+
+Relative paths on the command line start at the current directory, those in a problem at the
+directory of its file.
+
+### Anchors from a CSV file
+
+`place --anchors file.csv` makes the problem from a CSV file with the columns `x`, `y` and
+`label`:
+
+```sh
+--8<-- "examples/tutorials/cli/basics.sh:csv"
+```
+
+* `--x-col`, `--y-col` and `--labels-col` name other columns, `--id-col` and `--priority-col`
+  those with ids and priorities.
+* All other columns become [attributes](problem.md#items).
+* Rows with an empty label become obstacles of the class `points`.
+* The file is UTF-8 text. Commas separate its fields, or semicolons or tabs if the header has
+  no comma. Numbers have a decimal point.
+* A row with more fields than the header, a quote that is not closed, and an id that is empty
+  or given twice are errors.
 
 ## render
 
-`render problem.json result.json -o overlay.svg` draws the overlay of an existing result.
-It writes a PNG if the output name ends in `.png`, with the labels in the problem's own fonts
-(`font.file`) and at most 400 million pixels. The problem must be valid, its SVG backgrounds
-readable, and the result must belong to it: one placement per item, in order.
+`render problem.json result.json -o overlay.svg` draws the debug overlay of a result. If the
+name ends in `.png`, it writes a PNG, of at most 400 million pixels.
 
 ## validate
 
-`validate problem.json` prints errors and warnings. It exits with 1 if the problem is
-invalid. `--json` prints the report instead. It does not read the files a problem names
-(backgrounds, fonts).
+`validate problem.json` prints the errors and warnings of a problem. `--json` prints the
+[report](errors.md) instead.
 
 ```sh
 --8<-- "examples/tutorials/cli/basics.sh:invalid"
@@ -48,98 +70,67 @@ error   /items/0/label [required] missing required property 'label'
 exit code 1
 ```
 
+It does not read the files that a problem names; only `place` does.
+
 ## Exit codes
 
-| Code | |
+| Code | Meaning |
 |---|---|
 | 0 | success |
-| 1 | invalid input: a problem that fails validation or is not JSON, an invalid CSV, the result of another problem |
-| 2 | any other error: unreadable files, backgrounds or fonts that cannot be loaded, wrong options, output that cannot be written |
+| 1 | an invalid problem, CSV file or result |
+| 2 | another error, such as a file that cannot be read |
 
-After a failed write, as on a full disk, no part of the file is left.
-
-A label that finds no place is not an error. A job that needs every label looks into the
+A label without a place is not an error. If you need every label, check the
 [statistics](result.md#statistics) of the result, here with [jq](https://jqlang.org/):
 
 ```sh
 --8<-- "examples/tutorials/cli/basics.sh:check"
 ```
 
-## Anchors from a CSV file
-
-`place --anchors file.csv` builds the problem from a CSV file with `x`, `y` and label
-columns; `-` reads stdin.
-
-* The file is UTF-8 text with a header line. Commas separate the fields, or semicolons or
-  tabs if the header line has no comma. A field that contains the separator needs double
-  quotes.
-* `--x-col`, `--y-col`, `--labels-col`, `--id-col` and `--priority-col` name the columns.
-* Other columns become `attrs`, as numbers where they parse as numbers.
-* Rows with an empty label become obstacles of class `points`. Fields that a row lacks at
-  its end are empty: Excel leaves them out.
-* Coordinates and priorities must be finite numbers, with a decimal point. An empty
-  priority cell leaves the item without one.
-* `--background` adds an SVG or raster file.
-
-A row with more fields than the header, a quote that is not closed, and an id that is empty
-or given twice are errors. Errors name the row and column.
-
-```sh
---8<-- "examples/tutorials/cli/basics.sh:csv"
-```
-
 ## HTTP server
 
-`label-anything serve` answers HTTP requests with a problem as the request body:
+`serve` answers HTTP requests with a problem as the body:
 
-| Request | Response |
+| Request | Answer |
 |---|---|
-| `POST /place` | the result, or HTTP 422 with the errors of the problem (also for malformed JSON) |
-| `POST /validate` | the report (malformed JSON is a `parse` error in it) |
-| `GET /health` | `{"name": "label-anything", "version": …}`, also while every worker is busy |
+| `POST /place` | the result |
+| `POST /validate` | the report `{valid, errors, warnings}` |
+| `GET /health` | `{"name": "label-anything", "version": …}` |
 
-* It listens on 127.0.0.1:7077 (`--host`, `--port`; port 0 takes a free one). Its first
-  line on stderr names the address. It allows any origin (CORS), so a web page can use it.
-* Problems may read files (backgrounds, fonts) only with `--allow-files`. Anyone who can
-  reach the server can then see the images, drawings and fonts of the machine. Relative
-  paths resolve against the server's working directory.
-* A request from a web page (one with an `Origin` header) never reads files: any page in
-  your browser can reach the server.
-* `--workers` problems are solved at the same time (default: the number of CPUs). Further
-  requests wait for their turn. One whose client has given up is not solved.
-* A client has three minutes to send a request, and three to take the answer and send the
-  next request. Then the server closes the connection.
+| Option | Meaning |
+|---|---|
+| `--host`, `--port` | where it listens (default: `127.0.0.1` and 7077; port 0 takes a free one, which stderr names) |
+| `--workers` | requests solved at the same time (default: the number of CPUs); others wait |
+| `--max-body` | the largest body in MiB (default 64) |
+| `--allow-files` | lets problems read files, such as backgrounds and fonts |
+
+With `--allow-files`, anyone who can reach the server can see images, drawings and fonts of the
+machine. Relative paths start at the working directory of the server. Requests from web pages
+are allowed (CORS), but can never read files.
 
 Every error has the form `{"errors": [{"pointer", "code", "message"}]}`:
 
-| HTTP | `code` | |
-|---|---|---|
-| 400 | `parse` | the request body is not UTF-8 text |
-| 404 | `not_found` | no such path |
-| 405 | `not_allowed` | a method the path does not take; the header `Allow` names those it does |
-| 408 | `timeout` | the request body did not arrive in time |
-| 413 | `limit` | the request body is larger than 64 MiB (`--max-body`) |
-| 422 | [those of `/place`](errors.md) | an invalid problem, or a file that cannot be read |
-| 500 | `internal` | an error in the engine: please [report it](https://github.com/fabian-beck/label-anything/issues) |
+| Status | Meaning |
+|---|---|
+| 422 | an invalid problem ([codes](errors.md)), or a file that cannot be read |
+| 413 | the body is larger than `--max-body` |
+| 408 | the body did not arrive within three minutes |
+| 400, 404, 405 | the body is not UTF-8 text, or the path or the method is wrong |
+| 500 | an error in the engine: please [report it](https://github.com/fabian-beck/label-anything/issues) |
 
 ### As a service
 
-* The server has no TLS, no access control and no log of the requests: a reverse proxy adds
-  them. Let the proxy wait as long as your longest solve and take bodies as large as your
-  largest problem (nginx: `proxy_read_timeout` and `client_max_body_size`, by default 60 s
-  and 1 MB).
-* SIGTERM and Ctrl-C end it with exit code 0. It first answers the requests in progress, for
-  8 seconds at most; a second signal ends it at once. It exits with 2 if it cannot start,
-  such as when the port is in use.
-* It writes only to stderr: the first line, and errors.
-* Reading a problem takes up to 100 times its size in memory. Allow the service
-  `--workers` × `--max-body` × 100: 3.2 GB in the unit below. The pixels of an image can take
-  far more, up to 2.5 GB for a PNG of 90 kB: check the images of strangers before you pass
-  them on.
-* It keeps the memory of the largest problems for later ones. With `MIMALLOC_PURGE_DELAY=10`
-  in its environment, it returns memory to the system 10 ms after use.
+The server has no TLS, no access control and no log of the requests; a reverse proxy adds
+them. Let the proxy wait as long as your longest solve and take bodies as large as your
+largest problem (in nginx: `proxy_read_timeout`, by default 60 s, and `client_max_body_size`,
+by default 1 MB).
 
-A unit for systemd that runs it as a user of its own:
+SIGTERM and Ctrl-C end the server after the requests in progress, at most 8 seconds later.
+
+Reading a problem takes up to 100 times its size in memory. Allow the service `--workers` ×
+`--max-body` × 100, which is 3.2 GB in this unit for systemd. An image can take far more, up to
+2.5 GB for a PNG of 90 kB: check the images of strangers first. `MIMALLOC_PURGE_DELAY=10`
+returns memory to the system 10 ms after its use.
 
 ```ini
 [Service]
@@ -156,21 +147,15 @@ WantedBy=multi-user.target
 
 ## The TypeScript CLI
 
-`label-anything-ts` (npm `@label-anything/cli`) runs `place`, `validate` and `render` on the
-TypeScript engine. It takes the same options as `label-anything` and returns the same exit
-codes. What differs:
-
-* It has no CSV input, PNG output or server.
-* `--engine wasm` solves with the Rust engine as WebAssembly (`@label-anything/wasm`, if it
-  is installed). JPEG and WebP images need it; the TypeScript engine reads PNG here.
-  `--no-clock` does not work with it.
-* `--time` needs a number 2.5 times as large for the same result
-  ([the time budget](placement.md#the-time-budget-is-a-budget-of-steps)).
+`label-anything-ts`, in the npm package `@label-anything/cli`, has the commands `place`,
+`validate` and `render` with the same options and exit codes. It runs in Node, without CSV
+input, PNG output or a server. `--engine wasm` solves with `@label-anything/wasm`, which also
+reads JPEG and WebP images. Without it, `--time` needs a number 2.5 times as large for the same
+result ([the time budget](placement.md#the-time-budget)).
 
 ```sh
 --8<-- "examples/tutorials/cli/ts-cli.sh:ts"
 ```
 
-Until the npm package is published, pack it with its siblings as for
-[JavaScript](../getting-started/javascript.md#install), adding `-w @label-anything/cli`,
-and `npm install -g` the tarballs.
+Until it is on npm, pack it with the other [packages](../getting-started/javascript.md#install),
+adding `-w @label-anything/cli`, and install the tarballs with `npm install -g`.

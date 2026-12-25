@@ -5,22 +5,20 @@ import * as core from "@label-anything/core";
 
 // --8<-- [start:wasm]
 import { readFileSync } from "node:fs";
-import { init, place, features, VERSION } from "@label-anything/wasm";
+import { init, place } from "@label-anything/wasm";
 
-await init();                // browsers: fetches label_anything_bg.wasm once; Node: optional
+await init();
 const problem = JSON.parse(readFileSync("outliers.json", "utf8"));
 const result = place(problem, { readFile: (path) => readFileSync(path) });
-console.log(VERSION, features(), result.stats.implementation, `${result.stats.placed}/${result.stats.total}`);
+console.log(result.stats.placed, "of", result.stats.total);
 // --8<-- [end:wasm]
 assert.equal(result.stats.hard_violations, 0);
 assert.ok(result.stats.placed >= 18);
 assert.doesNotMatch(result.stats.implementation, /^ts\//);   // the Rust core inside (reports "rust/…")
 
-// --8<-- [start:switch]
+// the Rust core and the TypeScript port give the same boxes
 const options = { readFile: (path) => readFileSync(path) };
-const viaWasm = place(problem, options);        // the Rust core
-const viaTs = core.place(problem, options);     // the TypeScript port
-console.log(viaWasm.placements.every((p, i) => JSON.stringify(p.box) === JSON.stringify(viaTs.placements[i].box)));
-// --8<-- [end:switch]
+const viaWasm = place(problem, options);
+const viaTs = core.place(problem, options);
 assert.ok(viaWasm.placements.every((p, i) => JSON.stringify(p.box) === JSON.stringify(viaTs.placements[i].box)), "same boxes");
 console.log("ok");

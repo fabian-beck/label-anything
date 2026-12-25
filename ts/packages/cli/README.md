@@ -1,11 +1,11 @@
 # @label-anything/cli
 
-> **Experimental:** Label Anything is still experimental and under active development.
-> The API, the problem format and the placements can change without deprecation, but not in
-> a patch version (0.1.1).
+> **Experimental:** Label Anything is under active development. The problem format, the
+> APIs and the placements can change without deprecation, but not in a patch version (0.1.1).
 
-`label-anything-ts`: the command line of the [Label Anything](https://fabian-beck.github.io/label-anything/) label placement
-engine on its pure TypeScript implementation (`@label-anything/core`), for Node ≥ 18.
+The command line of [Label Anything](https://fabian-beck.github.io/label-anything/), a
+label placement engine for charts, maps and diagrams, on its TypeScript engine. It needs
+Node.js 18 or later. The binary is `label-anything-ts`:
 
 ```sh
 npm install -g @label-anything/cli
@@ -15,9 +15,10 @@ label-anything-ts validate problem.json
 label-anything-ts render problem.json result.json -o overlay.svg
 ```
 
-It has the options and exit codes of the Rust command line `label-anything`, without its
-CSV input, PNG output and HTTP server. `--engine wasm` solves with `@label-anything/wasm`
-when that package is installed. The commands and their options:
-[Command line and HTTP](https://fabian-beck.github.io/label-anything/reference/cli/#the-typescript-cli).
+It has the options and exit codes of the Rust command line `label-anything`, without the
+CSV input, PNG output and HTTP server. `--engine wasm` solves with
+`@label-anything/wasm`, if that package is installed. All commands and options: [Command
+line and
+HTTP](https://fabian-beck.github.io/label-anything/reference/cli/#the-typescript-cli).
 
 MIT License.

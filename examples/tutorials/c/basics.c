@@ -16,19 +16,24 @@
 int main(void) {
     const char *problem =
         "{\"canvas\": {\"width\": 400, \"height\": 300}, \"items\": ["
-        "{\"id\": \"a\", \"anchor\": {\"type\": \"point\", \"x\": 120, \"y\": 80}, \"label\": {\"type\": \"text\", \"text\": \"Alpha\"}},"
-        "{\"id\": \"b\", \"anchor\": {\"type\": \"point\", \"x\": 126, \"y\": 84}, \"label\": {\"type\": \"text\", \"text\": \"Beta\"}}]}";
+        "{\"id\": \"a\","
+        " \"anchor\": {\"type\": \"point\", \"x\": 120, \"y\": 80},"
+        " \"label\": {\"type\": \"text\", \"text\": \"Alpha\"}},"
+        "{\"id\": \"b\","
+        " \"anchor\": {\"type\": \"point\", \"x\": 126, \"y\": 84},"
+        " \"label\": {\"type\": \"text\", \"text\": \"Beta\"}}]}";
     char *result = NULL;
     int rc = la_place_json(problem, NULL, 0, 0, &result);
     if (rc == LA_OK) {
-        printf("%s\n", result);                 /* result.v1 JSON */
+        printf("%s\n", result);
     } else {
-        fprintf(stderr, "rc=%d: %s\n", rc, result);   /* JSON array of {pointer, code, message} */
+        fprintf(stderr, "rc=%d: %s\n", rc, result);    /* the errors */
     }
-    la_free(result);                            /* every returned string, exactly once */
+    la_free(result);
     /* --8<-- [end:program] */
     CHECK(rc == LA_OK);
-    CHECK(la_place_json(problem, NULL, 0, 0, &result) == LA_OK && strstr(result, "\"hard_violations\":0") != NULL);
+    CHECK(la_place_json(problem, NULL, 0, 0, &result) == LA_OK);
+    CHECK(strstr(result, "\"hard_violations\":0") != NULL);
 
     /* --8<-- [start:render] */
     char *svg = NULL;
@@ -36,32 +41,32 @@ int main(void) {
         puts(svg);
     }
     la_free(svg);
-    /* --8<-- [end:render] */
     la_free(result);
+    /* --8<-- [end:render] */
 
     /* --8<-- [start:validate] */
     char *report = NULL;
-    rc = la_validate_json("{\"items\": [{\"anchor\": {\"type\": \"point\", \"x\": 1}, "
-                          "\"label\": {\"type\": \"text\", \"text\": \"A\"}}]}", &report);
-    printf("rc=%d %s\n", rc, report);           /* rc=1 {"valid":false,"errors":[{"pointer":"/items/0/anchor/y",... */
+    rc = la_validate_json(
+        "{\"items\": [{\"anchor\": {\"type\": \"point\", \"x\": 1}}]}", &report);
+    printf("rc=%d %s\n", rc, report);    /* rc=1 {"valid":false,"errors":[...]} */
     la_free(report);
     /* --8<-- [end:validate] */
     CHECK(rc == LA_INVALID);
 
     /* --8<-- [start:pixels] */
     enum { W = 400, H = 300 };
-    static uint8_t rgba[W * H * 4];             /* row-major RGBA8, straight alpha */
-    for (int i = 0; i < W * H; i++) {
-        int x = i % W;
-        uint8_t v = (x >= 180 && x < 220) ? 30 : 250;   /* a dark vertical band */
+    static uint8_t rgba[W * H * 4];
+    for (int i = 0; i < W * H; i++) {    /* a dark vertical band */
+        uint8_t v = (i % W >= 180 && i % W < 220) ? 30 : 250;
         rgba[4 * i] = rgba[4 * i + 1] = rgba[4 * i + 2] = v;
         rgba[4 * i + 3] = 255;
     }
     const char *over_pixels =
-        "{\"obstacles\": {\"raster\": {\"source\": \"host\", \"mode\": \"ink\"}},"   /* options for the pixels; source not read */
+        "{\"obstacles\": {\"raster\": {\"source\": \"host\", \"mode\": \"ink\"}},"
         " \"avoid\": {\"label\": {\"ink\": \"hard\"}}, \"items\": [{\"id\": \"p\","
-        " \"anchor\": {\"type\": \"point\", \"x\": 200, \"y\": 150}, \"label\": {\"type\": \"text\", \"text\": \"Next to the band\"}}]}";
-    rc = la_place_json(over_pixels, rgba, W, H, &result);   /* by pointer: no PNG, no base64 */
+        " \"anchor\": {\"type\": \"point\", \"x\": 200, \"y\": 150},"
+        " \"label\": {\"type\": \"text\", \"text\": \"Next to the band\"}}]}";
+    rc = la_place_json(over_pixels, rgba, W, H, &result);
     /* --8<-- [end:pixels] */
     CHECK(rc == LA_OK && strstr(result, "\"placed\":true") != NULL);
     printf("%s\nlabel-anything %s: ok\n", result, la_version());

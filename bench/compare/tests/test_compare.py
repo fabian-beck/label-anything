@@ -274,7 +274,7 @@ def test_summary_averages_problem_medians():
         row["time_ms"] = {"median": ms, "runs": [ms, ms, ms, ms, 1000], "warmup": True}
     summary = page.Run(report)
     assert summary.aggregate("rust")["time_ms"] == 10
-    assert "arithmetic mean" in page.summary_html(summary)
+    assert "Means over the 3 problems" in page.summary_html(summary)
 
 
 def test_long_warmup_is_excluded(tmp_path):
@@ -367,7 +367,7 @@ def test_summary_says_where_another_tool_is_ahead():
     assert agg["readable_rate"] == pytest.approx(0.8) and agg["in_conflict"] == pytest.approx(0.2)
     assert r.aggregate("ggrepel")["in_conflict"] == pytest.approx(0.2)  # the mean of the shares, not a sum
     text = page.summary_html(r)
-    assert "On 1 of the 2 problems another tool has more" in text and "#bench-b" in text and "#bench-a'" not in text
+    assert "On 1 of the 2 problems, another tool has more" in text and "#bench-b" in text and "#bench-a'" not in text
     ahead = page.summary_html(page.Run(_report({"rust": {"a": 0.9, "b": 0.9}, "ggrepel": {"a": 0.8, "b": 0.9}})))
     assert "No tool has more on any of the 2 problems" in ahead
     # no tally of best values: it counts ties for every method and ignores by how much a method is ahead
@@ -384,16 +384,16 @@ def test_results_by_measure_have_a_row_per_method_as_the_tables_of_the_problems(
     assert re.findall(r"<td class='l solver'>(.*?)</td>", table) == [page.name(m) for m in r.ranked]
     assert re.findall(r"<th class='pr[^']*' title='([^']+)'", rows[1]) == [p["title"] for p in r.problems]
     assert all(row.count("<td") == 1 + len(r.problems) for row in rows[2:])
-    # each column is coloured on its own: the methods on the same problem
-    assert "each column: the methods on the same problem" in html and "each row" not in html
+    # each column is colored on its own: the methods on the same problem
+    assert "per column" in html and "per row" not in html
 
 
 def test_tables_show_the_readable_share_and_explain_the_rest():
     r = page.Run(_report({"rust": {"a": 0.9, "b": 0.7}, "ggrepel": {"a": 0.8, "b": 0.8}}))
     text = page.summary_html(r)
     # one whole: the labels to be placed; the readable share, then the rest by reason
-    assert "Labels to be placed = 100%" in text and "not readable, because" in text
-    assert "The other 20% of Label Anything's labels are not readable" in text
+    assert "Labels to be placed = 100%" in text and "Not readable, because" in text
+    assert "Label Anything does not draw 0% of the labels; 0% are nearer" in text and "and 20% are in conflict" in text
     vals = {"readable_rate": 0.8, "ambiguous": 0.0, "in_conflict": 0.15, "unlabeled": 0.05}
     b = page.bar(vals)
     assert "aria-label='80% readable, 0% ambiguous, 15% in conflict, 5% not labeled'" in b
@@ -427,7 +427,7 @@ def test_a_problem_shows_the_first_drawing_with_the_measures_of_its_table():
     head, folded = html.split("<details class='others'>")
     assert head.count("<figure") == 1 and "<figure class='card la first'>" in head and ">Label Anything (Rust)<" in head
     at = [folded.find(f">{page.name(m)}<") for m in ("ts", "ggrepel", "d3fc")]
-    assert -1 not in at and at == sorted(at) and "The drawings of the other 3 methods" in folded
+    assert -1 not in at and at == sorted(at) and "The drawings of the other 3 tools" in folded
     assert "data-group='cmp-a' data-all='1'" in html and "Not applicable: cannot" in folded
     assert head.index("<figure") < html.index("<table") < html.index("<details class='others'>")
     # below every drawing, the columns of the table in its order, with its values and colours

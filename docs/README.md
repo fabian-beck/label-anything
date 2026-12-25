@@ -67,8 +67,8 @@ python3 examples/showcase/make_showcase.py --cli rust/target/release/label-anyth
   `label_anything_extras` with matplotlib.
 * `examples/tutorials/data/make_data.py` writes the tutorial data; CI checks that the
   committed files are current (`--check`).
-* The defaults, presets, expression grammar and API definitions are included from their
-  source files: change them there.
+* The defaults and presets are included from their source files: change them there. The
+  presets page includes them by line numbers, which must follow a change.
 * The home page's header and the figures marked `data-la-example` are live only with the
   playground next to the site, as on GitHub Pages; `mkdocs serve` shows their static
   pictures. [The playground's README](../ts/packages/playground/README.md) says how they

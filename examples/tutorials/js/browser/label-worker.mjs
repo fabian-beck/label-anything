@@ -1,6 +1,6 @@
-// The worker that worker.mjs starts (docs/reference/javascript.md).
+// The worker of worker.mjs (docs/reference/javascript.md). Checked by ../browser-checks.mjs.
 // --8<-- [start:worker]
-// label-worker.js
+// label-worker.mjs
 import * as core from "@label-anything/core";
 import { serveEngine } from "@label-anything/extras/worker";
 

@@ -1,71 +1,74 @@
 # Python
 
-The API of `label_anything` and `label_anything_extras`. To install them and make a first
-call, see [Get started: Python](../getting-started/python.md). The examples of this page start
-with `import label_anything as la`.
+The API of `label_anything` and of the plotting helpers in `label_anything_extras`. To
+install them and make a first call, see [Get started](../getting-started/python.md). The
+examples start with `import label_anything as la`.
 
 ## `la.place`
 
-`la.place` takes the anchors and labels, and every option as a keyword. It returns a
-[`Result`](#results).
+`la.place(anchors, labels, **options)` places the labels and returns a [`Result`](#results).
 
-**Anchors** are `(x, y)` pairs, an `(N, 2)` array or a two-column DataFrame. They may be
-mixed with `la.Area(polygon)`, labeled inside the area, and `la.Line(points, width=...)`,
-labeled along the line ([shapes](../tutorials/shapes.md),
-[node-link diagrams](../tutorials/node-link.md)). Both also take a geometry of shapely,
-GeoPandas or GeoJSON, in canvas pixels or with a `transform`. Of a multi-part one or a
-collection they take the largest polygon, with its holes, or the longest line.
+* **Anchors** are `(x, y)` pairs, an `(N, 2)` array or a DataFrame with two columns.
+  `la.Area(polygon)` puts the label inside an area, `la.Line(points, width=...)` along a line
+  ([shapes](../tutorials/shapes.md)). Both also take a geometry of shapely, GeoPandas or
+  GeoJSON; of one with several parts, the largest polygon or the longest line counts.
+* **Labels** are strings, or `la.Text`, `la.Icon`, `la.Box` and `la.Composite` objects. A
+  missing one (`None`, `NaN`, `NA`) makes its anchor an unlabeled point.
 
-**Labels** are strings or `la.Text`, `la.Icon`, `la.Box` and `la.Composite` objects. A
-missing one (`None`, NaN, `NA`) counts as blank: its anchor is an unlabeled point.
+Some options have one entry per anchor:
 
-**Per-item keywords** take one entry per anchor: `ids`, `attrs`, `marks`, `required`,
-`groups`, `keep_with`, `svg_ids`, `item_placement`, `regions` as a list of
-[home regions](avoidance.md#regions), and `priority` or `tiers` as lists of numbers. `attrs`
-is a list of dicts, a dict of columns or a DataFrame.
-
-Attribute values may be NumPy scalars, dates and durations:
-
-* Dates (`datetime`, `Timestamp`, `datetime64`) are passed as ISO 8601 strings. They
-  compare chronologically in [expressions](expressions.md).
-* Durations are passed as seconds.
-* NaN, `NA` and `NaT` are dropped.
-
-**Every other keyword** sets a field of the [problem](problem.md). `None` means "not set",
-so the [default](defaults.md) applies.
-
-| Keywords | Problem field |
+| Option | Entries |
 |---|---|
-| `canvas=(w, h)` or a dict; `canvas_padding`, `allow_outside`, `overscan`, `region`, `canvas_background` | `canvas` |
-| `y_axis`, `transform`, `preset`, `weights`, `degrade`, `warm_start` (a `Result` works; `pin=True` pins its labels, `pin="yield"` after a zoom) | the field of that name; `warm_start.pin` |
+| `ids` | the ids; default: the index |
+| `attrs` | dicts of attributes. A dict of columns or a DataFrame works, too. |
+| `marks` | the marks: radii, or `la.Mark.circle(4)`, `la.Mark.rect(8, 6)` and so on. One mark stands for all. |
+| `priority`, `tiers` | numbers |
+| `required` | booleans. A set of ids works, too. |
+| `groups`, `keep_with`, `svg_ids`, `regions`, `item_placement` | `group`, `keep_with`, `svg_id`, `region` and `placement` of the [items](problem.md#items) |
+
+In `attrs`, dates become ISO 8601 strings, which [expressions](expressions.md) sort by time,
+and durations become seconds. Missing values (`NaN`, `NA`, `NaT`) are left out.
+
+The others are fields of the [problem](problem.md). `None` stands for the
+[default](defaults.md).
+
+| Options | Field |
+|---|---|
+| `canvas=(800, 600)` or a dict, `canvas_padding`, `allow_outside`, `overscan`, `region`, `canvas_background` | `canvas` |
+| `y_axis`, `transform`, `preset`, `weights`, `degrade` | the same name |
 | `font` (`la.Font`), `font_family`, `font_size`, `font_weight`, `font_style`, `line_height`, `font_file` | `defaults.font` |
-| `padding`, `margin`, `mark`, `wrap`, `align`; `shaping` | `defaults`; `text.shaping` |
-| every field of `placement` (`aggressiveness`, `models`, `position_order`, `offset`, `max_distance`, `internal`, `boundary`, `fan`, …) | `placement` |
-| `leaders`: a style name or `la.Leaders(style="angles", angles=range(0, 360, 45))` | `leaders` |
-| `avoid` (labels, or a dict with `label`, `leader`), `avoid_leader` | `avoid` |
-| `priority`, `tiers`, `omission`, `coverage`, `ties`, `font_classes`; `max_labels` | `priority`; `priority.budget` |
+| `padding`, `margin`, `mark`, `wrap`, `align` | `defaults` |
+| `shaping` | `text.shaping` |
+| `background` ([below](#backgrounds)), `vector=[{"class": …, "points": …}]` with coordinates, not geometries | `obstacles` |
+| `avoid` (for labels, or a dict with `label` and `leader`), `avoid_leader` | `avoid` |
+| `aggressiveness`, `models`, `position_order` and every other field of `placement` | `placement` |
+| `leaders`: a style, or `la.Leaders(style="angles", angles=range(0, 360, 45))` | `leaders` |
+| `priority` (a `la.Priority`, the name of an attribute, or [a function](#callbacks)), `tiers`, `omission`, `coverage`, `ties`, `font_classes` | `priority` |
+| `max_labels` | `priority.budget` |
 | `effort`, `time_budget_ms`, `grid_cell` | `solver` |
 | `min_font_size` | `degrade_options` |
-| `debug_svg`, `include` (such as `["explanations"]`) | `output` |
-| `background` and its options ([below](#backgrounds)), `vector=[{"class": …, "points": …}]` (coordinates, no geometries), `obstacles` | `obstacles` |
-| `defaults`, `text`, `placement`, `solver`, `degrade_options`, `output` | the whole section, merged; the keywords above win |
+| `warm_start` (a `Result`), `pin` | `warm_start` |
+| `include=["explanations"]`, `debug_svg` | `output` |
+
+`defaults`, `text`, `obstacles`, `placement`, `solver`, `degrade_options` and `output` take a
+whole section as a dict. The options above win over them.
 
 ## The builder
 
-`la.Problem` collects items, backgrounds, obstacles and options step by step. Its
-constructor and `set()` take the keywords of `la.place`. `build()` returns the problem as
-a dict, `solve()` the result.
+`la.Problem` builds a problem step by step. Its constructor and `set()` take the options of
+`la.place`, `solve()` returns the result.
 
 ```python
 --8<-- "examples/tutorials/python/basics.py:builder"
 ```
 
-`build(embed_background=True)` and `to_json()` embed a NumPy background as base64, so that
-the JSON works on its own, e.g. with the CLI.
+`to_json()` gives JSON that works on its own, for example on the command line: a background
+from NumPy is embedded in it.
 
-## Raw JSON
+## Problems as JSON
 
-`la.place_problem` solves a problem in the [problem format](problem.md):
+`la.place_problem` solves a problem in the [problem format](problem.md): a dict, JSON text or
+the path of a JSON file.
 
 ```python
 --8<-- "examples/tutorials/python/basics.py:raw"
@@ -73,27 +76,27 @@ the JSON works on its own, e.g. with the CLI.
 
 ## Results
 
-`Result.placements` holds one frozen `Placement` per item, in input order. `res["id"]`
-looks one up. Ids are strings: `res[101]` looks up `"101"`. The result of the problem above:
+`Result.placements` has one `Placement` per item, in input order, and `res["id"]` looks one
+up. Ids are strings: `res[101]` looks up `"101"`.
 
 ```python
 --8<-- "examples/tutorials/python/basics.py:result"
 ```
 
-A `Placement` has the main fields of the [result format](result.md) as attributes, by the
-same names; `lines` and `baselines` come from its `text`. Its `box` is a `BBox` with
-`x, y, w, h` and `x1, y1, cx, cy`. `raw` is the whole JSON object.
+A `Placement` has the main fields of the [result format](result.md#placements) as attributes;
+`lines` and `baselines` come from its `text`, and `raw` is the whole JSON object. Its `box`
+has `x`, `y`, `w`, `h`, and `x1`, `y1`, `cx`, `cy` for the far corner and the center.
 
-`Result` also has `placed`, `unplaced`, `omission_order`, `stats`, `warnings` and
-`to_dict()`. `to_svg(path=None)` draws the [debug overlay](../tutorials/debugging.md), with
-heatmaps if solved with `debug_svg=True`.
+`Result` also has `placed`, `unplaced`, `omission_order`, `stats`, `warnings`, `to_dict()`
+and `to_svg(path)`, which draws the
+[debug overlay](../tutorials/debugging.md#the-debug-overlay).
 
 ## Errors
 
-`la.validate(problem)` checks a problem without solving it. It returns a
-`Report(valid, errors, warnings)` and does not raise for an invalid problem;
-`Problem.validate()` does the same for a builder. Solving an invalid problem raises
-`la.ValidationError`, a `ValueError` that lists every error ([codes](errors.md)):
+`la.validate(problem)` checks a problem without solving it and returns a
+`Report(valid, errors, warnings)`; `Problem.validate()` does so for a builder. Solving an
+invalid problem raises `la.ValidationError`, a `ValueError` that lists every error
+([codes](errors.md)):
 
 ```python
 --8<-- "examples/tutorials/python/basics.py:errors"
@@ -101,27 +104,22 @@ heatmaps if solved with `debug_svg=True`.
 
 ## Backgrounds
 
-`background=` takes one background or a list:
+`background` takes one of these, or a list of them:
 
-| Input | Becomes |
+* the path of a PNG, JPEG, WebP or SVG file, or its content as `bytes`;
+* SVG markup;
+* a PIL image;
+* a NumPy array of height × width, with 3 or 4 channels or in gray: `uint8`, or floats from
+  0 to 1.
+
+| Option | Meaning |
 |---|---|
-| a `str` or `Path` of a PNG, JPEG or WebP file | a raster source (by its absolute path) |
-| a `str` or `Path` of an SVG file | an SVG source |
-| `bytes` of an encoded image | a raster source (as a `data:` URL) |
-| `str` or `bytes` of SVG markup | an SVG source |
-| a NumPy `uint8` array (H × W × 4, × 3 or grey; floats in [0, 1] and bools are converted), a PIL image | pixels, passed to the engine in one copy |
-
-Its options:
-
-* `background_mode`: `ink`, `alpha`, `cost`, `classmap` or `saliency`;
-* `background_class`, `background_scale`, `background_offset`;
-* `background_options`, merged into the source, e.g. `{"ink": {"threshold": 0.2}}`;
-* `svg_classes`: `(selector, class)` pairs, a `{selector: class}` dict or rule objects;
-* `auto_mark_items`.
-
-`la.capabilities()` lists the image formats this build decodes. The tutorials cover
-[raster](../tutorials/raster-backgrounds.md) and [SVG](../tutorials/svg-background.md)
-backgrounds.
+| `background_mode` | how to read an image: `ink`, `alpha`, `cost`, `classmap` or `saliency` ([images](../tutorials/raster-backgrounds.md)) |
+| `background_class` | the class of its ink |
+| `background_scale`, `background_offset` | image pixels per canvas pixel, and where the top left corner of the image lies on the canvas |
+| `background_options` | other fields of the source, such as `{"ink": {"threshold": 0.2}}` |
+| `svg_classes` | the [class rules](../tutorials/svg-background.md#class-rules) of an SVG: a dict `{selector: class}`, or a list of pairs or rules |
+| `auto_mark_items` | `True` takes the marks from the elements of the SVG that `svg_ids` name |
 
 ## Callbacks
 
@@ -131,71 +129,66 @@ backgrounds.
 --8<-- "examples/tutorials/python/basics.py:callbacks"
 ```
 
-* `measure(text, font)` measures text with your own fonts; `font.size` is in px. It
-  returns a `la.TextMetrics`, `{width, ascent, descent}`, `(w, a, d)`, or `None` to use
-  the bundled font. `measure("", font)` asks for the vertical metrics, which label boxes
-  then span. With the bundled font, boxes fit the ink of the text.
-* `cost(candidate)` adds a cost ≥ 0 per candidate (`candidate.id`, `.box`, `.leader`).
-* `progress(phase, fraction)` reports `"greedy"` and `"local"` as they start, then
-  `("done", 1.0)`.
-* `cancelled` stops the solve early. It takes a `la.CancelToken` (`token.cancel()` from
-  any thread), a callable returning `True`, a `threading.Event`, or an object with a
-  `cancelled` attribute. A cancelled solve raises `la.Cancelled`.
-* `priority=callable(item)` returns a score or `(tier, score)` per item, before the solve
-  ([priority](../tutorials/priority.md)).
+* `measure(text, font)` measures text with your own fonts. `font.size` is in px. Return a
+  `la.TextMetrics`, or `None` for the bundled font. An empty `text` asks for the ascent and
+  descent of the font, which make the height of the label boxes.
+* `cost(candidate)` adds a cost ≥ 0 to a candidate, given its `id`, its `box`, and `leader`,
+  which is `True` for a label on a leader.
+* `progress(phase, fraction)` reports the phases `"greedy"` and `"local"` as they start, and
+  `"done"` at the end.
+* `cancelled` stops the solve, which then raises `la.Cancelled`: a `la.CancelToken`, a
+  `threading.Event` or a function that returns `True`.
+* `priority(item)` returns a score or `(tier, score)`, before the solve
+  ([priority](../tutorials/priority.md)). For a `la.Problem`, it is an option like the others.
 
-The solve releases the GIL; callbacks reacquire it. An exception in a callback stops the
-solve and is re-raised with its traceback. So is Ctrl-C on the main thread.
+Other threads run on during a solve, because it releases the GIL. An exception in a callback,
+or Ctrl-C on the main thread, stops the solve.
 
 ## Plotting helpers
 
-With a `priority`, an important label may
-[cover the points](../tutorials/priority.md#important-labels-over-minor-marks) of less
-important ones, which then have no label. `avoid={"lower_items": "hard"}` keeps every point
-in view.
+The helpers place labels on a finished figure and draw them. They take the options of
+`la.place` besides their own. With a `priority`, an important label may cover the dots of less
+important points, which then stay unlabeled; `avoid={"lower_items": "hard"}` keeps every dot
+visible.
 
-Of thousands of points, pass only the candidates for a label. The others are obstacles as
-part of the chart, and the call takes a fraction of the time.
-
-The helpers give the `warnings` of the result as Python warnings.
-
-The examples read `points.csv` from [`examples/tutorials/data`](gh:examples/tutorials/data).
+Of thousands of points, pass only those that may get a label. The others are obstacles as part
+of the chart, and the call takes a fraction of the time. The helpers give the
+[warnings](errors.md#warning-codes) of a result as Python warnings. The examples read
+`points.csv` from [`examples/tutorials/data`](gh:examples/tutorials/data).
 
 ### matplotlib
 
-`label_anything_extras.matplotlib.label_points(ax, x, y, labels, **opts)` labels points of
-an axes; the [quick start](../getting-started/python.md#matplotlib) shows it. `x` and `y`
-are in the units of the plotted data, dates and categories included.
+`label_points(ax, x, y, labels, **options)` labels points of an axes
+([example](../getting-started/python.md#matplotlib)). `x` and `y` are in the units of the
+data, dates and categories included.
 
-Its own options (all others go to `la.place`):
+| Option | Meaning |
+|---|---|
+| `region` | where labels may go: `"axes"` (default), or `"figure"` to use its margins, too |
+| `background` | what the labels avoid: the figure as an image (`"raster"`, default), as `"svg"`, `None`, or a [background](#backgrounds) |
+| `avoid_texts` | whether the texts of the figure are hard obstacles (default `True`) |
+| `fontsize`, `fontfamily`, `fontweight`, `fontstyle` | the label font, as in matplotlib |
+| `measure` | `False` measures with the bundled font, not with matplotlib |
+| `marker_size` | the size of the markers in points², as in `scatter(s=…)`: one number, or one per point |
+| `text_kw`, `leader_kw` | properties of the `Text` and `Line2D` artists, such as `color`. The pad of a `bbox` counts as part of the label. |
+| `draw` | `False` only solves |
+| `preset` | the [preset](presets.md) (default `"scatter"`) |
 
-* `region`: `"axes"` (default), or `"figure"` to let labels use the figure's margins;
-* `background`: `"raster"` (default), `"svg"`, `None`, or any `background=` input of
-  `la.place`;
-* `fontsize` (points or a size name), `fontfamily`, `fontweight`, `fontstyle`: the label
-  font, measured with the figure's renderer (`measure=False`: the bundled font);
-* `marker_size` (points², as in `scatter(s=)`; one number or one per point): the markers
-  the labels avoid;
-* `avoid_texts` (default `True`): make the figure's visible texts hard obstacles;
-* `draw` (default `True`): add the artists, or only solve;
-* `text_kw`, `leader_kw`: extra properties of the `Text` and `Line2D` artists; the pad of a
-  `bbox` counts as part of the label;
-* `preset` (default `"scatter"`).
+Legends, insets, colorbars and other axes in the region are always hard obstacles. A label with
+a formula, such as `"$R_0 = 2.5$"`, is measured as matplotlib draws it and never wrapped.
 
-Legends and other axes in the region, such as insets and colorbars, are always hard
-obstacles, of the classes `legend` and `axes`. A label with a formula (`"$R_0 = 2.5$"`) is
-measured as matplotlib sets it, and never wrapped.
+The call returns the `result`, in pixels from the top left corner of the `region`, the artists
+as `texts` and `leaders`, and `by_id`, the artists of each item:
 
-It returns the `result`, in pixels from the top left corner of the `region`, and the artists
-it added: `texts`, `leaders`, and `by_id`, which lists those of each item, e.g. to colour a
-label: `for a in out.by_id["Cuba"]: a.set_color("red")`. The artists are in data coordinates,
-so any savefig dpi works, but changing the axes' size or scale afterwards moves the points
-away from their labels. A second call adds a second set of labels; remove
-the first with the `remove()` of what the call returned.
+```python
+for artist in out.by_id["Cuba"]:
+    artist.set_color("red")
+```
 
-In a figure with a layout engine (`layout="constrained"`), the labels are not part of the
-layout. To save such a figure with `bbox_inches="tight"` and labels in the margins, add
-`bbox_extra_artists=out.artists`.
+The labels stay right at any `dpi` of `savefig`. After a change of size, limits or scale,
+call `out.remove()` and place them again. The helper draws text only; draw icons and boxes
+from the result. A figure with `layout="constrained"` does not count the labels in its layout:
+to save it with `bbox_inches="tight"`, add `bbox_extra_artists=out.artists`.
 
 The call fixes the limits of the axes, and so those of all panels that share them. Plot into
 every panel before you label the first:
@@ -204,9 +197,7 @@ every panel before you label the first:
 --8<-- "examples/tutorials/python/helpers_panels.py:panels"
 ```
 
-`label_lines(ax, **opts)` labels the lines of an axes along them, instead of a legend. Each
-label is in its line's colour, turned to the line's direction, where the line is straight
-enough and nothing is in the way.
+`label_lines(ax, **options)` labels lines along them, in their colors, instead of a legend:
 
 ```python
 --8<-- "examples/tutorials/python/helpers_lines.py:lines"
@@ -214,75 +205,62 @@ enough and nothing is in the way.
 
 ![Three lines labeled along them by the matplotlib helper](../assets/figures/matplotlib-lines.png){ width="560" }
 
-By default it labels the lines and error bars that a legend would list, and keeps off the
-other lines. Of a line with gaps (NaN), the longest run is labeled. Its options:
+It takes the options above, but `linewidth` in points in place of `marker_size`. By default,
+it labels the lines and error bars that a legend would list, and the labels keep off the other
+lines; `lines` and `labels` choose others, as artists or as arrays of data coordinates.
+`rotation=0` keeps the labels upright. `internal="prefer"` puts them on their lines; give them
+a background with `text_kw={"bbox": …}`.
 
-* `lines=` takes the lines to label as artists, or as `(N, 2)` arrays of data coordinates
-  with `labels=`;
-* `linewidth` (points) overrides the stroke the labels keep clear of;
-* `avoid` starts with little weight on ink (0.1), so that a confidence band does not push
-  the labels off their lines;
-* the options of `label_points` and the keywords of `la.place` apply: `rotation=0`
-  keeps the labels upright, and `internal="prefer"` puts them on their
-  lines (give them a background with `text_kw={"bbox": ...}`).
-
-To write the names at the common end of the lines instead, label their last points:
+To write the names at the right end of the lines instead, label the last points: call
 `label_points` with `region="figure"`, `position_order=["right"]`, `fan="always"` and
 `leaders={"max_length": "20em"}`.
 
 ### Plotly
 
-`label_anything_extras.plotly.label_points(fig, x, y, labels, **opts)` adds layout
-annotations and leader shapes. It computes them from the figure's size, margins, axis
-domains and ranges, and fixes those in the layout. The axes are linear, log or date axes,
-and `x` and `y` are in their units.
+`label_points(fig, x, y, labels, **options)` adds annotations and leader shapes:
 
 ```python
 --8<-- "examples/tutorials/python/helpers_plotly.py:plotly"
 ```
 
-* An axis without a range gets one that shows its scatter traces. For bars, heatmaps and
-  other traces, stacked traces and error bars, set the ranges first: the helper does not know
-  how far they reach, and raises an error.
-* The scatter traces of these axes and the lines of shapes, such as `add_hline`, are
-  obstacles unless `avoid_traces=False`. So are the figure's annotations, also those of
-  earlier calls; `avoid={"text": "ignore"}` lets labels cover them.
-* Markup such as `<i>` and `<sub>` is measured as Plotly shows it. A label with markup is
-  never wrapped.
+| Option | Meaning |
+|---|---|
+| `xref` and `yref`, or `row` and `col` | the axes |
+| `font_size` | in px |
+| `marker_size` | the diameter of the markers in px; by default that of the marker at the point |
+| `avoid_traces` | whether the other scatter traces on these axes, and lines such as those of `add_hline`, are obstacles (default `True`) |
+| `annotation_kw`, `line_kw` | properties of the annotations, and the line style of the leaders |
+| `add` | `False` returns `annotations` and `shapes` without adding them |
+| `preset` | the [preset](presets.md) (default `"scatter"`) |
 
-Its own options are `xref`/`yref` or `row`/`col`, `font_size` (px), `marker_size` (marker
-diameter in px; by default that of the marker at the point), `avoid_traces`, `add`,
-`annotation_kw`, `line_kw` and `preset` (default `"scatter"`).
+`label_lines(fig, **options)` labels the line traces that have a name along their lines;
+`traces` and `labels` choose others. `fig.update_layout(showlegend=False)` hides the legend
+that they replace.
 
-`label_anything_extras.plotly.label_lines(fig, **opts)` labels the named line traces of
-these axes along their lines: one annotation per trace, with `textangle`, in the trace's
-line colour. `fig.update_layout(showlegend=False)` hides the legend that they replace.
-`traces=` (traces or their indices) and `labels=` choose them. The other options are those of
-`label_points`, without `marker_size`.
+The places are right for one size only, so the helper fixes the size, margins and axis ranges
+of the figure:
+
+* The axes may be linear, logarithmic or for dates. One without a range gets one that shows its
+  scatter traces. Set the range yourself if the axis has bars, heatmaps, stacked traces or error
+  bars: the helper does not know how far these reach, and raises an error.
+* In the browser, Plotly narrows the plot for a legend, a color bar or long tick labels that do
+  not fit into the margins, and labels may then overlap. Set wide enough margins first, such as
+  `fig.update_layout(margin_r=200)`.
+
+Labels keep off the annotations of the figure; `avoid={"text": "ignore"}` lets them cover these.
+Text is measured with the bundled font, which can differ a little from that of the browser. A
+label with markup such as `<i>` is measured as Plotly shows it and never wrapped.
 
 ### seaborn
 
-`label_anything_extras.seaborn.label_points(ax, data=df, x=..., y=..., label=...)` takes
-column names, like seaborn's axes-level functions. `priority="pop"` ranks the points by
-that column. Where `stripplot` and `swarmplot` spread the dots of a category, the labels go
-to the dots as drawn. `grid.map_dataframe(label_points, x=..., y=..., label=...)` labels every
-facet of a grid, such as that of `relplot`.
+`label_points(ax, data=df, x=…, y=…, label=…)` takes column names, as the functions of
+seaborn do. `priority="pop"` ranks the points by the column `pop`. The labels of a `stripplot`
+or `swarmplot` go to the dots as drawn. For a grid, such as that of `relplot`,
+`grid.map_dataframe(label_points, x=…, y=…, label=…)` labels every facet.
 
 ```python
 --8<-- "examples/tutorials/python/helpers_seaborn.py:seaborn"
 ```
 
-`label_anything_extras.seaborn.label_lines(ax)` labels the lines of a `lineplot` with the
-names of their `hue`, `style` or `size` levels, and removes the legend they came from. With
-`lines=` and `labels=`, it is the matplotlib helper.
-
-### Limitations
-
-* The Plotly helper measures text with the bundled font, not the browser's. It assumes the
-  figure is shown at the size it sets.
-* In the browser, Plotly narrows the plot area for a legend, a colour bar or long tick labels
-  that do not fit into the margins, and labels may then overlap. Set wide enough margins
-  before you label, such as `fig.update_layout(margin_r=200)`. The helper warns of a legend
-  on the right only.
-* The matplotlib helper draws text labels and the text parts of composites. You draw icons
-  and boxes from the result.
+`label_lines(ax)` labels the lines of a `lineplot` with the names of their `hue`, `style` or
+`size` levels and removes the legend. All other options are those of the matplotlib helper.

@@ -61,9 +61,9 @@ const CONTINENT_COLORS: Record<string, string> = {
 export class ScatterScene implements Scene {
   readonly id = "scatter";
   readonly title = "Scatterplot";
-  readonly hint = "Play moves every point to new axes; the labels travel along. Drag a point.";
+  readonly hint = "Play moves the points to new axes, and the labels travel along. Drag a point.";
   readonly about =
-    "Labels avoid every bubble and stay inside the plot (canvas.region). Where it is crowded the engine tries abbreviations, two lines and leaders; the more important countries keep their labels first (strict priority).";
+    "Labels keep off the bubbles and stay inside the plot (canvas.region). Where it is crowded, the engine tries abbreviations, two lines and leaders. More important countries are labeled first.";
   readonly credits = 'Country data: <a href="https://www.naturalearthdata.com/">Made with Natural Earth</a> (public domain).';
   readonly classes: readonly string[] = ["points"];
   readonly animated = true;

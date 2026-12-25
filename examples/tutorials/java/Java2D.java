@@ -44,11 +44,13 @@ public class Java2D {
     Font font = new Font("SansSerif", Font.PLAIN, 12);
     FontMetrics metrics = g.getFontMetrics(font);
     LabelProblem.Builder problem = LabelProblem.builder()
-        .canvas(480, 320).fontSize(font.getSize()).leaders(Leaders.straight()).defaultMark(Mark.circle(3));
+        .canvas(480, 320).fontSize(font.getSize())
+        .leaders(Leaders.straight()).defaultMark(Mark.circle(3));
     for (Town town : towns) {
       g.fill(new Ellipse2D.Double(town.x() - 3, town.y() - 3, 6, 6));
-      problem.item(town.name(), town.x(), town.y(),
-          Label.text(town.name()).size(metrics.stringWidth(town.name()), metrics.getHeight()));
+      Label label = Label.text(town.name())
+          .size(metrics.stringWidth(town.name()), metrics.getHeight());
+      problem.item(town.name(), town.x(), town.y(), label);
     }
     // --8<-- [end:measure]
 
@@ -66,7 +68,8 @@ public class Java2D {
       LabelText text = p.textLayout();
       g.setFont(font.deriveFont((float) text.fontSize()));
       for (int i = 0; i < text.lines().size(); i++) {
-        g.drawString(text.lines().get(i), (float) (p.box().x() + text.xOffsets().get(i)),
+        g.drawString(text.lines().get(i),
+            (float) (p.box().x() + text.xOffsets().get(i)),
             (float) (p.box().y() + text.baselineOffsets().get(i)));
       }
     }

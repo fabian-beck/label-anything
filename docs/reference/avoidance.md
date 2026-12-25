@@ -1,108 +1,95 @@
 # Avoidance and regions
 
-Everything a label or a leader could cover belongs to an **obstacle class**. The `avoid`
-option sets, per class, how much covering it matters. Labels and leaders each have their
-own setting:
+Everything a label or a leader could cover belongs to an **obstacle class**. `avoid` sets,
+for each class, how strongly labels and leaders avoid it:
 
 ```json
 {
   "obstacles": {
     "vector": [
       { "class": "outliers", "points": [[120, 80], [410, 95]], "r": 4 },
-      { "class": "points", "points": [[200, 150], [210, 160], [190, 155]], "r": 2 }
+      { "class": "points", "points": [[200, 150], [210, 160]], "r": 2 }
     ]
   },
   "avoid": {
     "label": { "outliers": "hard", "points": 0.3 },
-    "leader": { "outliers": "hard", "leaders": "hard" }
+    "leader": { "outliers": "hard" }
   }
 }
 ```
 
-This reads: "Never cover an outlier. Covering other points costs a little. Never cross a
-leader."
+Here nothing may cover an outlier, and a label pays a little for covering another point.
 
 ## Obstacle classes
 
 | Class | Contents |
 |---|---|
-| `items` | the marks of all items, in their true shapes; area and line anchors add only their dot |
-| `labels`, `leaders` | the labels and leaders placed so far |
-| `canvas_edge` | everything outside the label area: the canvas or `canvas.region`, minus `canvas.padding` |
-| `points` | the marks of items with a [blank label](problem.md#text), and the unlabeled points you give |
-| `ink`, `text` | what SVG and raster backgrounds draw; `text` is SVG text |
-| any other name | your own classes, from vector layers, SVG class rules, raster sources and class maps |
+| `items` | the marks of all items; areas and lines are not in it |
+| `labels`, `leaders` | the labels and leaders already placed |
+| `canvas_edge` | everything outside the canvas or `canvas.region`, and the `canvas.padding` |
+| `points` | the unlabeled points you give, and the marks of items with a [blank label](problem.md#text) |
+| `ink`, `text` | what SVG and images show; `text` is the text of an SVG, and all of an image is `ink` |
+| any other name | your own classes, from vector layers, SVG rules and images |
 
-A class in `avoid` that no source produces is probably a typo, and gets the warning
-`unknown_class`. So does `points` or `text` over an image alone: whatever an image shows is
-`ink`.
+## Values
 
-## How much covering costs
+* **`"hard"`**: must not be covered. For shapes and SVG the test is exact. For images it
+  uses a fine grid: a label may not touch a cell with any of the class in it.
+* **A number**: the cost of covering the class, per em² for labels and per em of length for
+  leaders, where 1 em is the label's font size. Covering 1 em² of a class of weight 1 costs
+  as much as having a leader ([costs](placement.md#costs)).
+* **`"ignore"`**: no effect.
 
-Each class gets one of three values:
+`"*"` stands for all classes that are not listed. The [defaults](defaults.md#avoidance), the
+[preset](presets.md) and your values are merged class by class: `{"avoid": {"label":
+{"ink": 2}}}` changes only `ink`.
 
-* **`"hard"`**: a candidate that touches the class is discarded. Against vector geometry
-  the test is exact. Against an image it is conservative: any covered grid cell counts.
-* **A weight `w ≥ 0`**: a cost per amount covered, measured in the label's font size: `w`
-  per em² of a label, `w` per em of a leader. Hiding one em² of a class of weight 1 costs
-  as much as one leader ([costs](placement.md#costs)).
-* **`"ignore"`**: no interaction.
+By default, a label may not cover other labels, the marks of items or the text of an SVG,
+nor leave the canvas. A leader may not cross leaders, labels or marks. All other classes
+have a cost, `ink` the lowest.
 
-The key `"*"` sets every class the map does not list. The maps merge key by key: the
-defaults, then the [preset](presets.md), then yours. So
-`{"avoid": {"label": {"ink": 2}}}` changes only `ink`. Each preset sets weights for the
-classes of its kind of graphic, such as `points` and `lines` for `scatter`.
-
-By [default](defaults.md), a label may not cover another label, an item's
-mark or SVG text, nor leave the label area. Ink costs it 0.1 per em², everything else 1.
-A leader may not cross another leader, a label or a mark. Ink costs it 0.05 per em,
-everything else 0.2. Hard classes also keep their distance: labels keep the margin
-(`defaults.margin`) from other items' marks and twice that from each other, and leaders keep
-0.4 em from both marks and leaders. A label never covers its own mark unless
-`avoid.label.own_mark` allows it ([shapes](../tutorials/shapes.md#covering-ones-own-mark)).
+Labels also keep a distance from each other and from other items' marks
+([`defaults.margin`](problem.md#label-defaults-and-fonts)), and leaders keep 0.4 em from
+marks and other leaders. A leader counts as 1 px wide however you draw it, so a thicker one
+can touch an obstacle at its side.
 
 ## Choosing values
 
-* Make a class **hard** when covering it is wrong, not just ugly: other labels, map text,
-  a legend, data the reader must see. Hard classes leave less room, so more labels need
-  leaders or are omitted.
-* Use **weights** for what labels may cover when that helps: dense unlabeled points, grid
-  lines, background shading. Typical weights are 0.1 to 2 per em²; the other costs, such
-  as a leader or a worse position, are of order 1. Ink is everywhere in images and maps,
-  so its weights are small.
-* **Ignore** what does not affect legibility: plot backgrounds, area fills under labels,
-  faint grid lines.
-* Leaders are thin and may cross much that labels must not. Give them lower weights than
-  labels, as the defaults do ([leaders](../tutorials/leaders.md)).
-* In a crowd, the marks of minor items can leave an important item no place. Give
-  `avoid.label.lower_items` a weight, as the `map` preset does, and a label may cover the
-  marks of less important items. Those items are then omitted, never mislabeled
-  ([priority](../tutorials/priority.md#important-labels-over-minor-marks)).
+* **Hard** is for what readers must see: other labels, text, a legend, highlighted data.
+  Each hard class takes space away, so more labels need leaders or are omitted.
+* **A weight** is for what labels may cover if that helps, such as dense unlabeled points or
+  lines. Typical weights are 0.1 to 2. Ink is everywhere in an image, so its weight is
+  small.
+* **Ignore** is for what does not make text harder to read: the background of a plot, pale
+  areas, faint grid lines.
+* Give leaders lower weights than labels: they are thin and hide little.
+* `lower_items` is not a class but stands for the marks of less important items. With a
+  weight, an important label may cover them
+  ([example](../tutorials/priority.md#important-labels-over-minor-marks)).
+* `own_mark` in `avoid.label` says whether a label may cover its
+  [own mark](../tutorials/shapes.md#covering-ones-own-mark).
 
-## Nearer its own mark
+## Closer to its own mark
 
-A reader takes a label for the label of the nearest point. So a label next to its mark is
-never nearer to another item's mark than to its own. The same holds for the unlabeled
-points of a chart, the discs of vector layers and the SVG shapes in class `points`, unless
-the label hides the point entirely; a point beside the shorter line of a wrapped label
-stays in view. Where no place beside the mark keeps clear, as among touching dots, the
-label gets a [stub](../tutorials/leaders.md#stubs-for-labels-in-a-crowd) or a leader, or is
-omitted. Labels inside their mark and labels on leaders are exempt. So is an important item
-among the marks of less important ones that its label may cover, when no place beside it
-keeps clear of them. For a printed map that shows every dot, set
-`avoid.label.lower_items: "hard"`.
+Readers take a label to belong to the nearest mark. A label beside its mark is therefore
+never closer to another item's mark than to its own, nor to an unlabeled point, unless it
+hides that point. An item without such a place gets a
+[stub](../tutorials/leaders.md#stubs-for-labels-in-a-crowd) or a leader, or is omitted.
 
-`placement.own_nearest` (default `true`) sets the rule. `"items"` keeps it to items'
-marks, for charts whose labeled marks look unlike the other points; `false` turns it off.
-In a very dense field of points it does not apply ([spec §4.4](gh:spec/spec.md#44-classes)).
+An important item among less important ones may still get a label that covers or touches their
+marks. If every mark has to be seen, as on a printed map, set `avoid.label.lower_items` to
+`"hard"`.
+
+`placement.own_nearest: "items"` applies this to the marks of items only, for charts whose
+labeled marks look different from the other points. `false` turns it off. In a very dense
+field of points, unlabeled points do not count.
 
 ## Regions
 
-A label reads as naming the region it lies in: a country's name inside the country, a
-bar's value on the bar. **Regions** tell the engine which parts of the picture these are:
-the countries of a map, the bars of a chart, the compartments of a diagram. Each label then
-stays inside its own region or in **open space**, such as the sea or the plot's
-background, and its leaders cross few borders.
+A name inside a country seems to name that country, and a number on a bar the value of that
+bar. **Regions** tell the engine about such parts of a picture. A label then stays in its
+own region or in **open space**, such as the sea or the background of a chart, and its
+leader crosses few borders.
 
 ```json
 {
@@ -112,38 +99,24 @@ background, and its leaders cross few borders.
 }
 ```
 
-Here every country of the map (`<g class="land"><path id="FRA" …/>…</g>`) is a region.
-The sea, which the selector does not match, is open space. On the
-[map of Europe](../gallery.md), each country's name stays at home or goes out on a leader
-into the sea.
+Here each `path` in the group `land` is a region, a country, and the sea is open space. On
+the [map of Europe](../gallery.md), a name that does not fit into its country goes on a
+leader into the sea. Shapes of vector layers can be regions, too
+([problem format](problem.md#regions)).
 
-Regions are not obstacles: a label may lie anywhere in its own region, and the picture's
-fills can stay `ignore`. Nor are they `canvas.region`, the rectangle labels must stay in.
+An item belongs to the region under its anchor, or to the one named in `item.region`. A dot
+in open space, such as a town on the coast, belongs to the region next to it. Then:
 
-### Where regions come from
+* A label costs more if it lies across a border or in another region, and a leader costs
+  more for every border it crosses.
+* A label on a leader may have at most a quarter of its box in other regions, and so may the
+  label of an area that lies outside the area. Otherwise it would seem to name the wrong
+  one.
 
-An SVG source's `regions` is a selector: every element it matches is a region of its own.
-A list of rules says more, such as
-`[{"selector": ".lake", "region": "open"}, {"selector": ".land path"}]`: a lake is open
-space inside a country. A vector layer's `region` puts its geometry on the region map
-([all values](problem.md#regions)).
+The label of a point beside its mark has only the costs: the name of a capital near the
+border stays next to its dot.
 
-### What regions change
-
-Each item has a **home** region: the one named by `item.region`, else the one under its
-anchor, or for an area under its pole. A dot in open space, such as a coastal city,
-belongs to the region beside it.
-
-A label costs more where it straddles a region border or lies outside its home and open
-space. A leader costs more for each border it crosses.
-
-One rule is hard. A label on a leader, or an area's label outside the area, names a
-region by where it lies. So at most a quarter of it may lie in other regions. A country's
-name lies at home or in open space; without such a place, it goes on a leader into the sea
-or is omitted. A point's label without a leader pays only the costs: a capital near a border
-has its name next to its dot. `placement.regions` sets how much of this holds: `"strict"`
-(default) all of it, `"soft"` only the costs, so that a name without a better place may lie
-in a neighbour, `"off"` nothing. When no name may cross a border, add the borders as lines
-([maps of countries](../tutorials/shapes.md#maps-of-countries)).
-
-The exact rules are in [spec §4.8](gh:spec/spec.md#48-regions).
+`placement.regions` is `"strict"` (default, both rules), `"soft"` (only the costs) or
+`"off"`. If no name may cross a border, add the borders as lines
+([maps of countries](../tutorials/shapes.md#maps-of-countries)). Regions are not obstacles, and
+they have nothing to do with `canvas.region`, the rectangle that labels must stay in.

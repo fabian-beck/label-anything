@@ -15,7 +15,7 @@ The slots (``SLOTS``):
   Switches above the problems (and in the viewer) take the marks of issues off the drawings, each on its own or all.
 * ``measures``: per measure a table of problems against methods.
 * ``methods``: the methods, their versions and how each was run.
-* ``limits``: what each tool was not told or cannot do, and which results are missing.
+* ``limits``: what some tools cannot do, what no tool was told, and which results are missing.
 * ``teaser``: the home page's summary, one sentence inside one of its cards: the share of readable labels
   against that of the best other tool.
 
@@ -41,81 +41,76 @@ NAMES = {"rust": "Label Anything (Rust)", "ts": "Label Anything (TypeScript)",
          "d3fc": "d3fc", "qgis": "QGIS", "maplibre": "MapLibre GL JS"}
 ENGINES = ("rust", "ts")
 """Label Anything in the run: its two implementations."""
-PLATFORM = {"rust": "Rust", "ts": "TypeScript (Node.js)"}
+PLATFORM = {"rust": "Rust", "ts": "TypeScript in Node.js"}
 ABOUT = {  # method: (where to find it, what it is, how it was configured)
     "rust": (None,
-             "The library of this documentation, as its native Rust engine. It rates candidate positions by cost, "
-             "places labels in priority order and improves the result by local search; a label without a "
-             "conflict-free position is omitted.",
-             "The engine's defaults, no preset. The problems only fix the label box: no wrapping, no "
-             "label inside its mark."),
+             "Label Anything's Rust engine. It rates candidate positions by cost, places labels in the order of their "
+             "priority and improves the result by local search. A label without a free position is omitted.",
+             "The defaults, no preset. As the label box is given, wrapping and labels inside marks are off."),
     "ts": (None,
-           "The same engine as its TypeScript implementation, run on Node.js.",
-           "As the Rust engine: the defaults, no preset."),
+           "The same engine in TypeScript, run on Node.js.",
+           "As the Rust engine."),
     "ggrepel": ("https://ggrepel.slowkow.com/",
-                "R package for ggplot2, widely used to label points in R charts. Labels repel each other and the "
-                "data points by simulated forces; a line connects a moved label with its point.",
+                "R package for ggplot2. Labels repel each other and the data points by simulated forces; a line "
+                "connects a moved label with its point.",
                 "<code>geom_text_repel</code> at its defaults (<code>max.overlaps = 10</code>, 10,000 iterations), "
-                "seed 1, the padding around a point set to the problem's distance between mark and label and the "
-                "padding around a label as small as holds the label box (1.6–3.2 px; default 0.25 lines, 3.6 px "
-                "here). The 0.5 s time limit is lifted, so the iterations end the solve, not the machine."),
+                "seed 1. The padding around a point is the problem's distance between mark and label, that around a "
+                "label as small as the label box allows (1.6–3.2 px instead of 3.6 px). The time limit of 0.5 s is "
+                "lifted, so that the result does not depend on the machine."),
     "adjusttext": ("https://github.com/Phlya/adjustText",
                    "Python library for matplotlib, inspired by ggrepel. It moves labels step by step away from each "
                    "other and from the points and never omits a label.",
-                   "<code>adjust_text</code> at its defaults, with connector lines drawn as in its documentation; 100 "
-                   "iterations in place of the 1 s time limit, for the same reason. adjustText has no iteration limit "
-                   "of its own; beyond 100, its results change by at most one readable label on these problems."),
+                   "<code>adjust_text</code> at its defaults, with connector lines as in its documentation, and 100 "
+                   "iterations instead of the time limit of 1 s, so that the result does not depend on the machine. "
+                   "More iterations change at most one readable label per problem."),
     "textalloc": ("https://github.com/ckjellson/textalloc",
                   "Python library for matplotlib. It tries candidate positions around each point and takes the "
                   "first free one, with a line to the point.",
                   "<code>allocate</code> at its defaults, except: <code>draw_all=False</code> (a label without a "
-                  "free position is omitted instead of drawn over others), <code>avoid_label_lines_overlap</code> and "
-                  "<code>avoid_crossing_label_lines</code> on (its lines keep off labels and each other), "
-                  "<code>min_distance=0</code> with the mark's radius and the problem's distance as the point's size, "
-                  "and <code>margin</code> 0.5 px instead of 0.8% of the plot's width, which would keep every label "
-                  "off the places next to its own point."),
+                  "free position is omitted instead of drawn over others); <code>avoid_label_lines_overlap</code> and "
+                  "<code>avoid_crossing_label_lines</code> on (its lines keep off labels and each other); "
+                  "<code>min_distance=0</code>, with the mark's radius and the problem's distance as the size of a "
+                  "point; <code>margin</code> 0.5 px instead of 0.8% of the plot's width, which would keep labels "
+                  "away from their own points."),
     "vega-label": ("https://vega.github.io/vega/docs/transforms/label/",
-                   "The label transform of Vega, the JavaScript visualization grammar. It tests eight positions per "
-                   "point on an occupancy bitmap and omits a label without room.",
+                   "The label transform of Vega, a visualization grammar for JavaScript. It tests eight positions "
+                   "per point on a bitmap of the taken space and omits a label without room.",
                    "The <code>label</code> transform at its defaults (eight anchors, offset 1 px, "
-                   "<code>avoidBaseMark</code>), the anchors in the problem's order of positions instead of its own, "
-                   "sorted by priority."),
+                   "<code>avoidBaseMark</code>), sorted by priority, with the anchors in the problem's order."),
     "echarts": ("https://echarts.apache.org/",
-                "Apache ECharts, a JavaScript charting library. Its label layout draws every label at one position "
-                "and can hide those that overlap.",
-                "A scatter series with labels at the top at the problem's distance (defaults: inside the symbol, "
-                "5 px) and <code>labelLayout: {hideOverlap: true}</code>."),
+                "Apache ECharts, a charting library for JavaScript. It draws every label at one position and can "
+                "hide those that overlap.",
+                "A scatter series with labels above the points, at the problem's distance (defaults: inside the "
+                "symbol, 5 px), and <code>labelLayout: {hideOverlap: true}</code>."),
     "d3fc": ("https://github.com/d3fc/d3fc/tree/master/packages/d3fc-label-layout",
-             "d3fc-label-layout, a label layout component for D3 (JavaScript). It chooses greedily among eight "
-             "positions per point, then removes labels that still overlap.",
+             "d3fc-label-layout, a label layout component for D3 (JavaScript). It picks one of eight positions per "
+             "point in turn, then removes labels that still overlap.",
              "<code>layoutRemoveOverlaps(layoutGreedy())</code>, the strategy of its documentation."),
     "qgis": ("https://qgis.org/",
-             "QGIS, the open-source desktop GIS, with its labeling engine PAL (C++, run headless through PyQGIS). "
-             "It generates candidate positions per point, weighs them with costs, label priorities and obstacle "
-             "weights, and solves for all labels at once; a label without room is omitted.",
-             "Point labels in the cartographic mode at a distance from the symbol's bounds (QGIS's defaults for "
-             "points) with the problem's order of positions instead of its own, placement engine version "
-             "2, the priorities by rank, the marks as obstacles of the highest weight. "
-             "Each label's distance is chosen so that labels above and below a point keep the problem's distance "
-             "despite QGIS's visual margins."),
+             "The open-source desktop GIS with its labeling engine PAL (C++, run through PyQGIS). It weighs candidate "
+             "positions by costs, label priorities and obstacle weights and solves for all labels at once. A label "
+             "without room is omitted.",
+             "The cartographic mode, measured from the symbol's bounds (the defaults for points), with the problem's "
+             "order of positions; placement engine version 2; priorities by rank; marks as obstacles of the highest "
+             "weight. Each label's distance is set so that labels above and below a point keep the problem's "
+             "distance despite QGIS's own margins."),
     "maplibre": ("https://maplibre.org/maplibre-gl-js/docs/",
-                 "MapLibre GL JS, the open-source web map library (JavaScript, WebGL), run in headless Chromium. Its "
-                 "symbol placement puts each label at the first of its anchors whose box is free, in priority "
-                 "order, and hides the rest.",
+                 "The open-source web map library (JavaScript, WebGL), run in Chromium. In the order of priority, it "
+                 "puts each label at the first of its anchors whose box is free, and hides the others.",
                  "A symbol layer with <code>text-variable-anchor-offset</code> in the problem's order of positions "
-                 "and <code>symbol-sort-key</code> = priority; the label boxes as inline images, "
-                 "<code>text-padding</code> and <code>icon-padding</code> 0 (default 2 px, which would keep every "
-                 "label off the places next to its own point). MapLibre collides only labels and icons, so the marks "
-                 "and the outside of the label area are blocking icons."),
+                 "and the priority as <code>symbol-sort-key</code>. The label boxes are inline images, with "
+                 "<code>text-padding</code> and <code>icon-padding</code> 0 (default 2 px, which would keep labels "
+                 "away from their own points). As MapLibre checks only labels and icons for collisions, icons stand "
+                 "for the marks and for the space outside the label area."),
 }
 LABEL_ONLY = ("echarts", "d3fc")
 """Tools that compare labels only with each other: marks are not part of their model."""
 
 MARKS = (
-    ("lost", "in conflict, the label is lost (outlined): it lies over a labeled point's mark (ring) or off the label "
-             "area, or it is the less important of two labels that overlap (filled), whose leaders cross (dot) or one "
-             "of which has a leader through the other's text. The other label stays readable: not outlined"),
-    ("ambiguous", "ambiguous label (outlined), with a line to the labeled point that is nearer than its own"),
+    ("lost", "in conflict (outlined): over a labeled point's mark (ring) or outside the label area, or the less "
+             "important of two labels that overlap (filled), whose leaders cross (dot) or of which one has a leader "
+             "through the other's text"),
+    ("ambiguous", "ambiguous (outlined), with a line to the labeled point that is nearer than its own"),
 )
 """What the images mark (``run.shown``): what the measures count, each label as its outcome counts it, nothing
 else."""
@@ -130,25 +125,23 @@ OUTCOMES = (("readable_rate", "u", "readable"), ("ambiguous", "m", "ambiguous"),
             ("in_conflict", "c", "in conflict"), ("unlabeled", "n", "not labeled"))
 REASONS = tuple(k for k, _c, _w in OUTCOMES[1:])
 HEAT = ("readable_rate", *REASONS, "time_ms")
-"""The columns of a table of results with a colour scale: all of them, each on its own."""
+"""The columns of a table of results with a color scale: all of them, each on its own."""
 
 # key of ``measures``, heading, format, direction (+1: more is better), colours on a log scale, definition
 MEASURES = (
     ("readable_rate", "Readable", "{:.0%}", +1, False,
-     "Share of the labels to be placed that a reader can read and assign to its point: drawn, nearer to its own point than to any "
-     "other labeled point, and not lost to a conflict."),
+     "Share of the labels that are drawn, nearer to their own point than to any other labeled point, and not in "
+     "conflict."),
     ("ambiguous", "Ambiguous", "{:.0%}", -1, False,
-     "Not readable: the label stands nearer to another labeled point than to its own, so that it reads as that "
-     "point's. A leader attributes its label. An unlabeled point has no label to be mistaken for."),
+     "Share of the labels that are nearer to another labeled point than to their own and have no leader."),
     ("in_conflict", "In conflict", "{:.0%}", -1, False,
-     "Not readable: the label lies over a labeled point's mark or off the label area, or it is the less important "
-     "of two labels that overlap, whose leaders cross or one of which has a leader through the other's text. A "
-     "leader may pass through a point or the empty corner of a label's box."),
+     "Share of the labels that lie over a labeled point's mark or outside the label area, or are the less "
+     "important of two labels that overlap, whose leaders cross or of which one has a leader through the other's "
+     "text."),
     ("unlabeled", "Not labeled", "{:.0%}", -1, False,
-     "Not readable: the method draws no label for the point."),
+     "Share of the labels that are not drawn."),
     ("time_ms", "Time", None, -1, True,
-     "Median time of the method's own solve call after a warm-up solve, on one thread; without process start, "
-     "input and output. The summary averages these medians across problems."),
+     "Median time of a solve on one thread."),
 )
 META = {k: (label, f, d, lg, text) for k, label, f, d, lg, text in MEASURES}
 
@@ -224,10 +217,9 @@ def scale_attrs(rows: list[dict], keys) -> list[dict[str, str]]:
 
 
 def scale_key(where: str) -> str:
-    """The legend of the table colours."""
-    return (f"<div class='key heat'><span class='lead'><b>Colour scale</b>&nbsp;from the worst to the best value of "
-            f"{esc(where)}:</span><span>worst<i class='sw ramp'></i>best</span>"
-            "<span><b>bold</b>&nbsp;best value</span></div>")
+    """The legend of the table colors (``where``: what one scale covers)."""
+    return (f"<div class='key heat'><span class='lead'><b>Colors</b>&nbsp;per {esc(where)}:</span>"
+            "<span>worst<i class='sw ramp'></i><b>best</b></span></div>")
 
 
 def swatch(key: str) -> str:
@@ -262,10 +254,10 @@ def measures_table(rows: list[tuple], summary: bool = False) -> str:
         return (f"<th{span} title='{esc(META[k][4])}'>{swatch(k)}{esc(META[k][0])}"
                 + (f"<br><small>{sub}</small>" if sub else "") + "</th>")
 
-    head = ("<tr><th class='l' rowspan='3'>method</th><th class='grp' colspan='5'>Labels to be placed = 100%</th>"
+    head = ("<tr><th class='l' rowspan='3'>Tool</th><th class='grp' colspan='5'>Labels to be placed = 100%</th>"
             + th("time_ms", " rowspan='3'", "mean" if summary else "") + "</tr>"
-            "<tr>" + th("readable_rate", " rowspan='2'") + "<th class='l' rowspan='2'>all labels</th>"
-            "<th class='grp' colspan='3'>not readable, because</th></tr>"
+            "<tr>" + th("readable_rate", " rowspan='2'") + "<th class='l' rowspan='2'>All labels</th>"
+            "<th class='grp' colspan='3'>Not readable, because</th></tr>"
             "<tr>" + "".join(th(k) for k in REASONS) + "</tr>")
     body = []
     for (heading, cls, vals, why), a in zip(rows, attrs):
@@ -326,16 +318,14 @@ def run_html(run: Run) -> str:
     tools = len(run.others)
     old = reused(run)
     dates = sorted({str(r["measured"].get("generated_at", ""))[:10] for r in old})
-    return (f"<p class='run'>The results below are those of {'a' if old else 'one'} run: "
-            f"{count(len(run.problems), 'problem')}, solved by Label Anything and {count(tools, 'other tool')} on "
-            f"{esc(str(rep['generated_at'])[:10])}"
+    return (f"<p class='run'>This page shows a run of {count(len(run.problems), 'problem')}, solved by Label Anything "
+            f"and {count(tools, 'other tool')} on {esc(str(rep['generated_at'])[:10])}"
             + (f" at commit <code>{esc(rep['commit'])}</code>" if rep.get("commit") else "")
             + (f" ({esc(machine)}, one thread)" if machine else "")
-            + (f". It took over {count(len(old), 'result')} of the other tools, with "
-               f"{'its' if len(old) == 1 else 'their'} times, from earlier runs "
-               f"({esc(dates[0] if len(dates) == 1 else dates[0] + ' to ' + dates[-1])}) with the same problem, "
-               "the same tool and the same way of solving and timing; a release solves every one again"
-               if old else "")
+            + (f". {count(len(old), 'result')} of the other tools, with "
+               f"{'its times, is' if len(old) == 1 else 'their times, are'} from earlier runs "
+               f"({esc(dates[0] if len(dates) == 1 else dates[0] + ' to ' + dates[-1])}), since neither problem nor "
+               "tool has changed" if old else "")
             + ".</p>")
 
 
@@ -361,13 +351,13 @@ def findings(run: Run) -> list[str]:
     who, v = best("readable_rate", +1)
     lost = [p for p in run.common if value(run.by[(engine, p)], "readable_rate") < max(
         value(run.by[(m, p)], "readable_rate") for m in run.others) - 1e-9]
-    s = (f"<b>Readable labels.</b> Of the labels to be placed, a reader can read and assign "
-         f"{show(me['readable_rate'], 'readable_rate')} of Label Anything's, on average over the problems, and "
-         f"{_range([agg[m]['readable_rate'] for m in run.others], 'readable_rate')} of the other tools' "
-         f"(best: {esc(name(who))}, {show(v, 'readable_rate')}).")
+    s = (f"<b>Readable labels.</b> On average, {show(me['readable_rate'], 'readable_rate')} of the labels can be read "
+         f"and assigned to their points with Label Anything, and "
+         f"{_range([agg[m]['readable_rate'] for m in run.others], 'readable_rate')} with the other tools "
+         f"(best: {esc(name(who))}).")
     if lost:
         titles = {p["name"]: p["title"] for p in run.problems}
-        s += (f" On {len(lost)} of the {n} problems another tool has more: "
+        s += (f" On {len(lost)} of the {n} problems, another tool has more: "
               + "; ".join(f"<a href='#bench-{esc(p)}'>{esc(titles[p])}</a>" for p in lost) + ".")
     else:
         s += f" No tool has more on any of the {n} problems."
@@ -376,18 +366,13 @@ def findings(run: Run) -> list[str]:
     def others(key: str) -> str:
         return _range([agg[m][key] for m in run.others], key)
 
-    def rest(a: dict) -> float:
-        return 1.0 - a["readable_rate"]
-
-    out.append(f"<b>The rest.</b> The other {show(rest(me), 'readable_rate')} of Label Anything's labels are not "
-               f"readable: {show(me['unlabeled'], 'unlabeled')} are not drawn, "
-               f"{show(me['ambiguous'], 'ambiguous')} are ambiguous (nearer to another labeled point than to their own), and "
-               f"{show(me['in_conflict'], 'in_conflict')} are lost to a conflict. Of the other tools' labels "
-               f"{_range([rest(agg[m]) for m in run.others], 'readable_rate')} are not readable: {others('unlabeled')} "
-               f"not drawn, {others('ambiguous')} ambiguous, {others('in_conflict')} in conflict.")
+    out.append(f"<b>The rest.</b> Label Anything does not draw {show(me['unlabeled'], 'unlabeled')} of the labels; "
+               f"{show(me['ambiguous'], 'ambiguous')} are nearer to another labeled point than to their own (ambiguous), "
+               f"and {show(me['in_conflict'], 'in_conflict')} are in conflict. With the other tools, these are "
+               f"{others('unlabeled')}, {others('ambiguous')} and {others('in_conflict')}.")
     who, v = best("time_ms", -1)
-    times = ", ".join(f"{millis(agg[m]['time_ms'])} ({PLATFORM[m]})" for m in run.engines)
-    out.append(f"<b>Time.</b> Label Anything took {times} per problem on average. The other tools take "
+    times = " or ".join(f"{millis(agg[m]['time_ms'])} ({PLATFORM[m]})" for m in run.engines)
+    out.append(f"<b>Time.</b> On average, Label Anything takes {times} per problem, the other tools "
                f"{_range([agg[m]['time_ms'] for m in run.others], 'time_ms')} (fastest: {esc(name(who))}).")
     return out
 
@@ -403,14 +388,9 @@ def summary_html(run: Run) -> str:
             else f"over the {n} of {total} problems that every method solved")
     fd = findings(run)
     return (("<ul class='findings'>" + "".join(f"<li>{s}</li>" for s in fd) + "</ul>" if fd else "")
-            + f"<p class='cap'>Every method {over}: mean shares and the arithmetic mean of per-problem median times. <b>Readable</b> is "
-              "the share of the labels to be placed that a reader can read and assign to its point; the three columns after "
-              "the bar say why the rest is not readable, and the four add up to 100% (but for rounding). "
-              "<b>Time</b> is measured beside that. Label Anything comes first, then the other tools, each by its "
-              "share of readable labels; every table and grid of the page keeps this order. Hover over a heading for its "
-              "definition.</p>"
+            + f"<p class='cap'>Means {over}. The columns are explained <a href='#the-measures'>below</a>.</p>"
             + measures_table(rows, summary=True) + outcome_key()
-            + scale_key("each column"))
+            + scale_key("column"))
 
 
 def compact(r: dict, attrs: dict[str, str]) -> str:
@@ -484,7 +464,7 @@ def problem_html(run: Run, p: dict, out: Path) -> str:
     first = lead(run)
     rest = [m for m in run.ranked if m != first]
     others = ("<details class='others'><summary><b>The drawings of the other "
-              f"{count(len(rest), 'method')}</b><span>in the order of the table</span></summary><div class='cards'>"
+              f"{count(len(rest), 'tool')}</b><span>in the order of the table</span></summary><div class='cards'>"
               + "".join(card(run, p, m, crop, canvas, attrs[m]) for m in rest) + "</div></details>" if rest else "")
     key = esc(p["name"])
     return (f"<article class='case open duo' id='bench-{key}' data-group='cmp-{key}' data-all='1'><div class='about'>"
@@ -531,15 +511,12 @@ def problems_html(run: Run, out: Path) -> str:
         groups.setdefault(p["group_title"], []).append(p)
     nav = "".join(f"<a href='#bench-group-{esc(g.lower())}'>{esc(g)}<span>{len(ps)}</span></a>"
                   for g, ps in groups.items())
-    o = ["<p class='lede'>Every problem with Label Anything's drawing at its defaults and the measures of every "
-         "method, in the order of the summary; the other methods' drawings unfold below the table. Below each drawing "
-         "are its measures as the table states them. Select a drawing to enlarge it: it is a vector drawing that "
-         "stays sharp, and the arrow keys step through every method's drawing of the problem at the same view. The "
-         "switches take the marks of issues off the drawings, each on its own or all at once.</p>",
+    o = ["<p class='lede'>Every problem with Label Anything's drawing and the measures of all tools. The drawings of "
+         "the other tools unfold below the table. Select a drawing to enlarge it; the arrow keys then step through "
+         "the tools.</p>",
          f"<nav class='groups' aria-label='Kinds of data'>{nav}</nav>",
-         "<details class='more legend'><summary><b>Reading the images</b><span>labels, marks, leaders, omitted "
-         "labels, and what the measures count</span></summary><div class='in'>" + marks_key(MARKS)
-         + outcome_key() + scale_key("each column: the methods on the same problem")
+         "<details class='more legend'><summary><b>Legend</b><span>of the drawings and tables</span></summary>"
+         "<div class='in'>" + marks_key(MARKS) + outcome_key() + scale_key("column")
          + "</div></details>",
          "<div class='ptools'>" + issues_html() + "<button type='button' class='lnk others-all' "
          "aria-pressed='false'>unfold all drawings</button></div>"]
@@ -571,7 +548,7 @@ def measures_html(run: Run) -> str:
         cols = {p["name"]: cell([run.by.get((m, p["name"])) for m in run.ranked]) for p in run.problems}
         head = ("<tr><th class='l'></th>"
                 + "".join(f"<th class='kind g0' colspan='{len(ps)}'>{esc(g)}</th>" for g, ps in groups.items())
-                + "</tr><tr><th class='l'>method</th>"
+                + "</tr><tr><th class='l'>Tool</th>"
                 + "".join(f"<th class='pr{' g0' if p['name'] in first else ''}' title='{esc(p['title'])}'>"
                           f"<a href='#bench-{esc(p['name'])}'>{esc(short[p['name']])}</a></th>"
                           for p in run.problems)
@@ -598,11 +575,10 @@ def measures_html(run: Run) -> str:
     def bars(rs: list) -> list[tuple[str, str]]:
         return [(" class='l'", bar((r or {}).get("measures"))) for r in rs]
 
-    views = [("readable_rate", META["readable_rate"][0], META["readable_rate"][4], numbers("readable_rate"), ""),
-             ("rest", "Readable and the rest",
-              "All labels to be placed of a problem as one bar: the readable ones, and why the rest is not readable. "
-              "Hover over a bar for the shares; the tables of the problems above state them.", bars, outcome_key()),
-             ("time_ms", META["time_ms"][0], META["time_ms"][4], numbers("time_ms"), "")]
+    views = [("readable_rate", "Readable", "Share of readable labels.", numbers("readable_rate"), ""),
+             ("rest", "Readable and the rest", "All labels as one bar. Hover over a bar for the shares.", bars,
+              outcome_key()),
+             ("time_ms", "Time", META["time_ms"][4], numbers("time_ms"), "")]
     panes, tabs = [], []
     for k, (key, heading, text, cell, key_html) in enumerate(views):
         pid = f"bench-m-{key}"
@@ -611,7 +587,7 @@ def measures_html(run: Run) -> str:
         tabs.append(f"<button type='button' class='tab' role='tab' aria-controls='{pid}' "
                     f"aria-selected='{'true' if k == 0 else 'false'}'>{esc(heading)}</button>")
     return (f"<div class='tabs' role='tablist' aria-label='Measures'>{''.join(tabs)}</div>" + "".join(panes)
-            + scale_key("each column: the methods on the same problem"))
+            + scale_key("column"))
 
 
 def methods_html(run: Run) -> str:
@@ -627,8 +603,8 @@ def methods_html(run: Run) -> str:
         rows.append(f"<tr{' class=la' if m in ENGINES else ''}><td class='l solver'>{link}</td>"
                     f"<td class='l wrap'>{esc(what)}</td><td class='l wrap'>{how}</td>"
                     f"<td class='l wrap ver'>{esc(ver)}</td></tr>")
-    return ("<div class='scroll'><table class='metrics'><tr><th class='l'>tool</th><th class='l'>what it is</th>"
-            "<th class='l'>how it was configured</th><th class='l'>version</th></tr>"
+    return ("<div class='scroll'><table class='metrics'><tr><th class='l'>Tool</th><th class='l'>What it is</th>"
+            "<th class='l'>How it was configured</th><th class='l'>Version</th></tr>"
             + "".join(rows) + "</table></div>")
 
 
@@ -637,34 +613,18 @@ def limits_html(run: Run) -> str:
     label_only = [m for m in run.methods if m in LABEL_ONLY]
     if label_only:
         o.append("<li>" + " and ".join(esc(name(m)) for m in label_only)
-                 + " compare labels only with each other: marks are not part of their model, "
-                   "so a label over another point's mark is a conflict they cannot avoid. They draw no leaders, "
-                   "as vega-label draws none.</li>")
+                 + " only keep labels off each other. They do not know the marks, so they cannot avoid a label over the "
+                   "mark of another point.</li>")
     if run.others and any(p.get("points") or p.get("lines") for p in run.problems):
-        o.append("<li>Obstacles are not compared. No method is told the unlabeled points and edges, Label Anything "
-                 "included, so "
-                 "their labels may cover them freely, and no measure counts it. Keeping labels off them is a feature "
-                 "of Label Anything that this page does not show.</li>")
-    emul: dict[str, set] = {}
-    for r in run.report["results"]:
-        for e in (r.get("tool") or {}).get("emulations", []):
-            key = e.split(":", 1)[0]
-            if not key.startswith(("ggrepel-box", "ggrepel-version", "d3fc-margin")):
-                emul.setdefault(r["method"], set()).add(e.split(": ", 1)[-1])
-    for m, es in emul.items():
-        o.append(f"<li>{esc(name(m))}: " + "; ".join(esc(e) for e in sorted(es)) + ".</li>")
+        o.append("<li>Obstacles are not compared. No tool is told the unlabeled points and the lines, so labels may "
+                 "cover them, and no measure counts it. Label Anything can keep labels off them.</li>")
     na = [r for r in run.report["results"] if "measures" not in r]
     for r in na:
         o.append(f"<li>{esc(name(r['method']))} has no result for {esc(r['problem'])}: "
                  f"{esc(r.get('skipped') or r.get('error') or '')}</li>")
     for m, why in (run.report.get("missing") or {}).items():
         o.append(f"<li>{esc(name(m))} is not in this run: {esc(why)}</li>")
-    o.append(("<li>Each result comes from one run on one machine (some of the other tools' from an earlier run than "
-              "Label Anything's, see above)" if reused(run) else "<li>One run on one machine")
-             + f"; {count(len(run.problems), 'problem')}. Label Anything's time includes "
-             "measuring the label texts; the other tools are handed the measured boxes. The time of ECharts is "
-             "that of laying out its chart, of which the labels are a part.</li>")
-    return "<ul class='findings'>" + "".join(o) + "</ul>"
+    return "<ul class='findings'>" + "".join(o) + "</ul>" if o else ""
 
 
 def teaser_html(run: Run) -> str:

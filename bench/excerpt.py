@@ -15,7 +15,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-WIDTH = 72  # characters of a line: what a card of half the width shows
+WIDTH = 69  # characters of a line: what a card of half the width shows
 DATA = {"id", "x", "y", "text", "polygon", "points", "polylines", "circles", "rects", "polygons"}
 """Members that are data, even where all records (or the only one) have the same."""
 NAMES = {"point": "points", "area": "areas", "line": "lines"}
@@ -167,14 +167,22 @@ def _write(v, js: bool, indent: int = 0, room: int = 0) -> str:
     return f"{brackets[0]}\n{''.join(rows)}{end}{brackets[1]}"
 
 
-def _record(r: dict, js: bool) -> str:
-    """A record for a comment, long lists cut short."""
+def _record(r: dict, js: bool, width: int) -> list[str]:
+    """A record for a comment, long lists cut short, in lines of ``width`` characters broken between its fields."""
     def cut(v):
         if isinstance(v, list):
             return f"[{cut(v[0])}, …]" if v and isinstance(v[0], list) and len(v) > 1 else _write(v, js)
         return _write(v, js)
     o, c = ("{ ", " }") if js else ("{", "}")
-    return o + ", ".join((k if js else json.dumps(k)) + ": " + cut(v) for k, v in r.items()) + c
+    fields = [(k if js else json.dumps(k)) + ": " + cut(v) for k, v in r.items()]
+    parts = [f + ("," if k < len(fields) - 1 else c) for k, f in enumerate(fields)]
+    lines = [o + parts[0]]
+    for part in parts[1:]:
+        if len(lines[-1]) + 1 + len(part) <= width:
+            lines[-1] += " " + part
+        else:
+            lines.append(" " * len(o) + part)
+    return lines
 
 
 def _comments(data: dict[str, Any], js: bool) -> list[str]:
@@ -184,10 +192,10 @@ def _comments(data: dict[str, Any], js: bool) -> list[str]:
             out.append(f"{mark} {name}: what is drawn behind the labels, as " + ("SVG" if name == "background" else
                                                                                  "a data URL"))
         elif isinstance(v[0], dict):
-            out += [f"{mark} {name}: " + (f"{len(v)} records, the first" if len(v) > 1 else "one record"),
-                    f"{mark}   {_record(v[0], js)}"]
+            out.append(f"{mark} {name}: " + (f"{len(v)} records, the first" if len(v) > 1 else "one record"))
+            out += [f"{mark}   {line}" for line in _record(v[0], js, WIDTH - len(mark) - 3)]
         else:
-            out.append(f"{mark} {name}: {len(v)} shapes, the first {_write(v[0], js)}")
+            out += [f"{mark} {name}: {len(v)} shapes, the first", f"{mark}   {_write(v[0], js)}"]
     return out
 
 
@@ -216,7 +224,8 @@ def motion_excerpt(problem: dict, names: tuple[str, ...] = ()) -> str:
         "function solve() {  // about ten times per second, while things move", f"  result = place({solve});",
         "  motion.target(result);", "}", "",
         "function draw(svgGroup) {  // on every animation frame",
-        f"  const frame = motion.frame(new Map({first}.map((d) => [d.id, [d.x, d.y]])));",
+        f"  const points = new Map({first}.map((d) => [d.id, [d.x, d.y]]));",
+        "  const frame = motion.frame(points);",
         "  renderLabels(svgGroup, frame.result, {",
         f'    font: {{ family: "Noto Sans, sans-serif", size: {_write(size, True)}, weight: 400 }},',
         "    opacity: frame.opacity,", "    leaderOpacity: frame.leaderOpacity,", "  });", "}"]) + "\n"

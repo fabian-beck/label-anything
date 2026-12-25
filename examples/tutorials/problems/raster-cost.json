@@ -1,6 +1,10 @@
 {
   "obstacles": {
-    "raster": { "source": "../data/density.png", "mode": "cost", "class": "density" }
+    "raster": {
+      "source": "../data/density.png",
+      "mode": "cost",
+      "class": "density"
+    }
   },
   "avoid": { "label": { "density": 4 }, "leader": { "density": 1 } },
   "placement": { "models": ["adjacent", "slider", "distant"] },

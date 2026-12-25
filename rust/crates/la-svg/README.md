@@ -1,19 +1,16 @@
 # label-anything-svg
 
-> **Experimental:** Label Anything is still experimental and under active development.
-> The API, the problem format and the placements can change without deprecation, but not in
-> a patch version (0.1.1).
+> **Experimental:** Label Anything is under active development. The problem format, the
+> APIs and the placements can change without deprecation, but not in a patch version (0.1.1).
 
-SVG backgrounds as obstacle geometry: the crate parses an SVG document with its own small
-XML parser, resolves styles and transforms, and turns what the document draws into
-polygons, polylines and text boxes in canvas pixels, classified by CSS-like selectors.
-No dependencies outside the project. The TypeScript package `@label-anything/svg` implements the same
-algorithms.
+SVG backgrounds for [Label Anything](https://fabian-beck.github.io/label-anything/), a
+label placement engine for charts, maps and diagrams. The crate parses an SVG document,
+resolves styles and transforms, and returns what the document draws as polygons,
+polylines and text boxes in canvas pixels, classified by CSS-like selectors. It has no
+dependencies outside the project. The npm package `@label-anything/svg` does the same in TypeScript.
 
-Part of [Label Anything](https://fabian-beck.github.io/label-anything/), a label placement engine for charts, maps and
-diagrams. To place labels from Rust, use the crate
-[`label-anything`](https://crates.io/crates/label-anything), which wires the parts
-together; this crate is for programs that need this part alone.
+To place labels, use the crate [`label-anything`](https://crates.io/crates/label-anything),
+which builds on this one.
 
 ```rust
 use label_anything_svg::{classify, parse, ClassRule, ParseOptions};
@@ -34,8 +31,8 @@ assert_eq!(classified.len(), 2);
 assert_eq!(classified[0].class, "points");
 ```
 
-What the parser models, and what it does not (clipping, masks, filters, markers, …):
-[spec §4.5](https://github.com/fabian-beck/label-anything/blob/main/spec/spec.md#45-svg-backgrounds).
-Feature `serde` derives `Serialize` for the data types.
+What the parser supports, and what it does not (clipping, masks, filters, markers, …):
+[specification, section 4.5](https://github.com/fabian-beck/label-anything/blob/main/spec/spec.md#45-svg-backgrounds).
+The feature `serde` derives `Serialize` for the data types.
 
 MIT License.

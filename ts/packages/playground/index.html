@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Label Anything Playground</title>
-<meta name="description" content="Try the Label Anything engine live in the browser: maps, networks, charts, moving objects and pictures, with every labeling option in reach.">
+<meta name="description" content="Try Label Anything in the browser: maps, networks, charts, moving objects and pictures, with every labeling option.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M5 9H21A2 2 0 0 1 23 11V17.2Q23 18.44 23.88 19.32L26.96 22.4A2.8 2.8 0 1 1 25.4 23.96L22.32 20.88Q21.44 20 20.2 20H5A2 2 0 0 1 3 18V11A2 2 0 0 1 5 9Z' fill='%233949ab'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 <script type="module" src="app.js"></script>
@@ -18,14 +18,14 @@
   <span class="product">Playground</span>
   <nav class="scenes" id="scenes" aria-label="Scenes"></nav>
   <div class="top-end">
-    <label class="engine" title="Which implementation solves: the Rust core compiled to WebAssembly, or the TypeScript port. Both give identical layouts.">
+    <label class="engine" title="The engine that solves: Rust as WebAssembly, or TypeScript. Both give the same layouts.">
       <span class="sr">Engine</span>
       <select id="engine">
         <option value="wasm">WebAssembly</option>
         <option value="ts">TypeScript</option>
       </select>
     </label>
-    <a class="toplink" href="explain.html" title="Step through a solve: candidates, the greedy pass, local search">How it works</a>
+    <a class="toplink" href="explain.html" title="Step through a solve">How it works</a>
     <a class="toplink" href="../">Docs</a>
     <a class="toplink" href="https://github.com/fabian-beck/label-anything">GitHub</a>
   </div>

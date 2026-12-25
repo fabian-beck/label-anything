@@ -88,7 +88,7 @@ test("the engine's warnings about extra JSON fields are shown", async ({ page })
   await field.fill('{ "avoid": { "label": { "pionts": "hard" } } }');
   await expect(page.locator(".json-edit .status")).toContainText("class 'pionts' is not produced");
   await field.fill('{ "placement": { "offset": 3 } }');
-  await expect(page.locator(".json-edit .status")).toHaveText("Merged into the problem.");
+  await expect(page.locator(".json-edit .status")).toHaveText("Added to the problem.");
 });
 
 test("the arrow keys move between the tabs", async ({ page }) => {
@@ -142,7 +142,7 @@ test("the Code tab follows a moving scene, and keeps its buttons and a selection
   await expect(page.locator("#panel-code .row")).toContainText(/Copied|Selected/);
   await page.evaluate(() => getSelection().removeAllRanges());
   await expect.poll(() => pre.textContent()).not.toBe(before);
-  await expect(page.locator("#panel-code p")).toContainText("Its warm start is left out");
+  await expect(page.locator("#panel-code p")).toContainText("Without its warm start");
   // a selection stays, and the text goes on when it is gone
   const selected = await pre.evaluate((el) => {
     getSelection().selectAllChildren(el);

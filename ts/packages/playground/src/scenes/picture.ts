@@ -38,16 +38,16 @@ interface Pin {
 export class PictureScene implements Scene {
   readonly id = "picture";
   readonly title = "Picture";
-  readonly hint = "Click the photo to add a label, drag it; drop an image of your own onto the drawing.";
+  readonly hint = "Click the photo to add a label, and drag it. Or drop an image of your own onto the drawing.";
   readonly about =
-    "The photo is a raster obstacle: the engine reads its pixels. The labels name annotated parts (area items) from the margins with elbow leaders: the illustration preset, in which covering the picture costs as much as a leader.";
+    "The photo is a raster obstacle: the engine reads its pixels. The labels name parts of the picture from the margins, on elbow leaders (preset illustration).";
   readonly classes: readonly string[] = ["ink"];
   readonly animated = false;
   readonly cursor = "crosshair" as const;
   playing = false;
   readonly controls: Control[] = [
     { key: "picture", label: "Picture", kind: "segmented", options: [] },
-    { key: "regions", label: "Show the annotated parts", kind: "toggle", hint: "Outlines of the areas the labels name" },
+    { key: "regions", label: "Show the labeled parts", kind: "toggle", hint: "Outlines of the areas that the labels name" },
     { key: "labelText", label: "Text of the next label", kind: "text", placeholder: "New label", hint: "Click the photo to place it" },
   ];
   readonly params: Obj = { picture: "astronaut", regions: false, labelText: "New label" };

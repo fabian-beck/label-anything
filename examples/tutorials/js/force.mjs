@@ -3,8 +3,9 @@
 // and measure how much the labels move compared with solving every frame from scratch.
 import assert from "node:assert/strict";
 
-// --8<-- [start:force]
-import { forceSimulation, forceLink, forceManyBody, forceCenter } from "d3-force";
+import {
+  forceCenter, forceLink, forceManyBody, forceSimulation,
+} from "d3-force";
 import { place } from "@label-anything/core";
 
 const names = ["core", "api", "db", "cache", "auth", "web", "mobile", "admin", "queue", "worker",
@@ -15,40 +16,50 @@ const edges = [["core", "api"], ["core", "db"], ["core", "cache"], ["core", "aut
   ["core", "logs"], ["api", "logs"], ["billing", "core"], ["billing", "mail"], ["web", "cdn"], ["cdn", "dns"]];
 const nodes = names.map((id) => ({ id }));
 const links = edges.map(([source, target]) => ({ source, target }));
-const W = 640, H = 420;
+const width = 640, height = 420;
 
-function problem(warm) {
+const simulation = forceSimulation(nodes)
+  .force("link", forceLink(links).id((d) => d.id).distance(50))
+  .force("charge", forceManyBody().strength(-150))
+  .force("center", forceCenter(width / 2, height / 2))
+  .stop();                               // ticked by hand below
+
+// --8<-- [start:force]
+// nodes, links: as d3-force updates them
+function problem(warmStart) {
   return {
-    canvas: { width: W, height: H },
+    canvas: { width, height },
     preset: "graph",
+    defaults: { mark: { shape: "circle", r: 6 } },
     items: nodes.map((n) => ({
       id: n.id,
-      anchor: { type: "point", x: n.x, y: n.y, mark: { shape: "circle", r: 6 } },
+      anchor: { type: "point", x: n.x, y: n.y },
       label: { type: "text", text: n.id },
     })),
-    // the edges as soft obstacles of class `lines` (the graph preset's)
-    obstacles: { vector: [{ class: "lines", width: 1, polylines: links.map((l) => [[l.source.x, l.source.y], [l.target.x, l.target.y]]) }] },
-    solver: { time_budget_ms: 10 },     // for animation: a short budget
-    warm_start: warm,                    // the previous result: each box moves with its node
+    obstacles: {
+      vector: [{ class: "lines", width: 1, polylines: links.map((l) => [
+        [l.source.x, l.source.y], [l.target.x, l.target.y],
+      ]) }],
+    },
+    solver: { time_budget_ms: 10 },    // keeps each solve short
+    warm_start: warmStart,
   };
 }
 
-const sim = forceSimulation(nodes)
-  .force("link", forceLink(links).id((d) => d.id).distance(50))
-  .force("charge", forceManyBody().strength(-150))
-  .force("center", forceCenter(W / 2, H / 2))
-  .stop();                               // ticked by hand here; in a page: sim.on("tick", ...)
-
-const frames = [];
-let result = null;
-for (let tick = 0; tick < 120; tick++) {
-  sim.tick();
-  if (tick % 4 === 0) {                  // re-solve every 4th tick; in between labels follow their nodes
-    result = place(problem(result ?? undefined));
-    frames.push({ pos: new Map(nodes.map((n) => [n.id, [n.x, n.y]])), result });
-  }
-}
+let result, ticks = 0;
+simulation.on("tick", () => {
+  if (ticks++ % 4 === 0) result = place(problem(result));
+  // draw the nodes, the links and result.placements
+});
 // --8<-- [end:force]
+
+// the simulation, ticked by hand (d3 calls "tick" listeners only when its timer runs)
+const frames = [];
+for (let tick = 0; tick < 120; tick++) {
+  simulation.tick();
+  simulation.on("tick")();
+  if (tick % 4 === 0) frames.push({ pos: new Map(nodes.map((n) => [n.id, [n.x, n.y]])), result });
+}
 
 // the same frames solved from scratch
 const cold = frames.map((f) => {

@@ -1,14 +1,16 @@
 # @label-anything/raster
 
-> **Experimental:** Label Anything is still experimental and under active development.
-> The API, the problem format and the placements can change without deprecation, but not in
-> a patch version (0.1.1).
+> **Experimental:** Label Anything is under active development. The problem format, the
+> APIs and the placements can change without deprecation, but not in a patch version (0.1.1).
 
-Raster backgrounds for the [Label Anything](https://fabian-beck.github.io/label-anything/)
-label placement engine, in pure TypeScript with zero dependencies: decode an image, turn
-every pixel into an obstacle value with one of five modes and area-average the values
-into per-class coverage grids (spec §4.6). The results are **bit-identical** to the Rust
-crate `label-anything-raster` (checked by `conformance/raster`).
+Raster backgrounds for [Label Anything](https://fabian-beck.github.io/label-anything/),
+a label placement engine for charts, maps and diagrams, in TypeScript without
+dependencies. The package decodes an image, turns every pixel into a value between 0 and
+1 in one of five modes, and averages the values into one coverage grid per class. The
+Rust crate `label-anything-raster` returns the same grids.
+
+To place labels, use [`@label-anything/core`](https://www.npmjs.com/package/@label-anything/core),
+which builds on this package.
 
 ```ts
 import { decode, process } from "@label-anything/raster";
@@ -24,21 +26,18 @@ const [ink] = process(
 ink.coverage; // Uint8Array(400 * 300), 0..255 = covered fraction of each cell
 ```
 
-`process` returns one entry for `ink`, `alpha`, `cost` and `saliency` and, for
-`classmap`, one entry per class with coverage. It never throws; decoding errors are
-`RasterError`s whose `code` is shared with Rust. The modes and their rules:
-[spec §4.6](https://github.com/fabian-beck/label-anything/blob/main/spec/spec.md#46-raster-backgrounds).
+`process` returns one grid for the modes `ink`, `alpha`, `cost` and `saliency`, and one
+per class for `classmap`. It never throws. Decoding throws a `RasterError` with a
+`code`. The modes: [specification, section
+4.6](https://github.com/fabian-beck/label-anything/blob/main/spec/spec.md#46-raster-backgrounds).
 
 ## Decoding
 
-* **PNG** is decoded by the built-in decoder, synchronously and identically to the Rust
-  crate.
-* **JPEG and WebP** are decoded only by `decodeAsync()`, with the platform decoder
-  (`createImageBitmap` and `OffscreenCanvas`: browsers, web workers, Deno), which turns a
-  photo upright by its EXIF orientation. In Node.js, decode them with a library of your
-  choice, let it apply the orientation too, and pass the pixels to `rgbaFromBytes`.
-  Platform decoders differ slightly, so coverage from JPEG and WebP is not guaranteed to
-  be bit-identical across implementations.
-* Raw RGBA (`rgbaFromBase64`, `rgbaFromBytes`) is always exact.
+* **PNG**: `decode`, with a decoder of its own.
+* **JPEG and WebP**: only `decodeAsync`, with the decoder of the platform (browsers, web
+  workers, Deno), which also turns a photo upright by its EXIF orientation. These decoders
+  differ slightly, and so can the grids. In Node.js, decode the image with a library of
+  your choice, let it apply the orientation, and pass the pixels to `rgbaFromBytes`.
+* **Raw RGBA**: `rgbaFromBytes` and `rgbaFromBase64`.
 
 MIT License.

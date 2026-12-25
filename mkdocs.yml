@@ -10,9 +10,7 @@ repo_name: fabian-beck/label-anything
 edit_uri: edit/main/docs/
 copyright: >-
   Label Anything contributors · MIT License · bundled font Noto Sans (SIL OFL 1.1) ·
-  <a href="https://github.com/fabian-beck/label-anything/blob/main/CONTRIBUTING.md">Contributing</a> ·
-  <a href="https://github.com/fabian-beck/label-anything/blob/main/docs/adr/README.md">Design decisions</a> ·
-  <a href="https://github.com/fabian-beck/label-anything/blob/main/bench/README.md">Test suite</a>
+  <a href="https://github.com/fabian-beck/label-anything/blob/main/CONTRIBUTING.md">Contributing</a>
 
 docs_dir: docs
 strict: true
@@ -140,7 +138,7 @@ markdown_extensions:
   - pymdownx.snippets:
       base_path: ["."]
       check_paths: true
-      dedent_subsections: true
+      dedent_subsections: true # a section of an indented block starts at the left
 
 nav:
   - Home: index.md
@@ -155,7 +153,7 @@ nav:
       - Command line and HTTP: getting-started/cli.md
   - Tutorials:
       - tutorials/index.md
-      - Label your outliers in 5 lines: tutorials/outliers.md
+      - Label the outliers of a chart: tutorials/outliers.md
       - Labels over an SVG chart: tutorials/svg-background.md
       - Labels over an image: tutorials/raster-backgrounds.md
       - Leaders: tutorials/leaders.md
@@ -176,12 +174,12 @@ nav:
       - Options:
           - Avoidance and regions: reference/avoidance.md
           - Candidates and the solver: reference/placement.md
+          - Defaults: reference/defaults.md
+          - Presets: reference/presets.md
       - Formats:
           - Problem format: reference/problem.md
           - Result format: reference/result.md
           - Errors and warnings: reference/errors.md
-          - Defaults: reference/defaults.md
-          - Presets: reference/presets.md
           - Expression language: reference/expressions.md
           - JSON Schemas: reference/schemas.md
   - Comparison: comparison.md

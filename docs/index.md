@@ -104,37 +104,37 @@ points to label ([the tutorial](tutorials/outliers.md)).
 === "Python"
 
     ```python
-    --8<-- "examples/tutorials/python/outliers.py:five"
+    --8<-- "examples/tutorials/python/outliers.py:place"
     ```
 
 === "JavaScript"
 
     ```js
-    --8<-- "examples/tutorials/js/outliers.mjs:five"
+    --8<-- "examples/tutorials/js/outliers.mjs:place"
     ```
 
 === "Java"
 
     ```java
-    --8<-- "examples/tutorials/java/Outliers.java:five"
+    --8<-- "examples/tutorials/java/Outliers.java:place"
     ```
 
 === "C"
 
     ```c
-    --8<-- "examples/tutorials/c/outliers.c:five"
+    --8<-- "examples/tutorials/c/outliers.c:place"
     ```
 
 === "Go"
 
     ```go
-    --8<-- "examples/tutorials/go/outliers/main.go:five"
+    --8<-- "examples/tutorials/go/outliers/main.go:place"
     ```
 
 === "CLI"
 
     ```sh
-    --8<-- "examples/tutorials/cli/outliers.sh:five"
+    --8<-- "examples/tutorials/cli/outliers.sh:place"
     ```
 
 ## Where next

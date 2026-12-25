@@ -1,11 +1,10 @@
 # label-anything-cli
 
-> **Experimental:** Label Anything is still experimental and under active development.
-> The API, the problem format and the placements can change without deprecation, but not in
-> a patch version (0.1.1).
+> **Experimental:** Label Anything is under active development. The problem format, the
+> APIs and the placements can change without deprecation, but not in a patch version (0.1.1).
 
-The command line of [Label Anything](https://fabian-beck.github.io/label-anything/), a label placement engine for charts, maps
-and diagrams. The binary is `label-anything`:
+The command line of [Label Anything](https://fabian-beck.github.io/label-anything/), a
+label placement engine for charts, maps and diagrams. The binary is `label-anything`:
 
 ```sh
 cargo install label-anything-cli
@@ -17,10 +16,10 @@ label-anything render problem.json result.json -o overlay.png
 label-anything serve --port 7077      # POST /place, POST /validate, GET /health
 ```
 
-The commands, their options, the exit codes and the HTTP server:
-[Command line and HTTP](https://fabian-beck.github.io/label-anything/reference/cli/).
+All commands and options: [Command line and
+HTTP](https://fabian-beck.github.io/label-anything/reference/cli/).
 
-Features (both default): `png` (PNG output of `render`, with resvg) and `mimalloc` (the
+Features, both on by default: `png` (PNG output of `render`) and `mimalloc` (the memory
 allocator).
 
 MIT License. The binary embeds a subset of Noto Sans, Copyright 2022 The Noto Project

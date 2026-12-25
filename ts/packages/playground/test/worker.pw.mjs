@@ -24,7 +24,7 @@ const PAGE = `
   });
   globalThis.t = { canvasMeasure, engine, LatestRunner, problem };`;
 const WORKERS = {
-  core: `import "../../../../examples/tutorials/js/browser/label-worker.js";`, // the one in the documentation
+  core: `import "../../../../examples/tutorials/js/browser/label-worker.mjs";`, // the one in the documentation
   late: `import * as core from "@label-anything/core"; import { serveEngine } from "@label-anything/extras/worker";
     const font = ${FONT}; self.fonts.add(font); await font.load(); await new Promise((r) => setTimeout(r, 200));
     serveEngine(core);`,

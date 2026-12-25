@@ -1,13 +1,12 @@
 # @label-anything/core
 
-> **Experimental:** Label Anything is still experimental and under active development.
-> The API, the problem format and the placements can change without deprecation, but not in
-> a patch version (0.1.1).
+> **Experimental:** Label Anything is under active development. The problem format, the
+> APIs and the placements can change without deprecation, but not in a patch version (0.1.1).
 
-The [Label Anything](https://fabian-beck.github.io/label-anything/) label placement
-engine in pure TypeScript: no native code, no WebAssembly. It runs in browsers, workers,
-Node, Deno and Bun. For the same iteration counts, its results are those of the Rust core,
-bit for bit.
+[Label Anything](https://fabian-beck.github.io/label-anything/) places labels on charts,
+maps and diagrams so that they stay readable and cover nothing important. This is its
+engine in TypeScript, without native code or WebAssembly, for browsers, workers, Node.js,
+Deno and Bun.
 
 ```ts
 import { place } from "@label-anything/core";
@@ -22,16 +21,16 @@ const result = place({
 for (const p of result.placements) if (p.placed) console.log(p.id, p.box);
 ```
 
-On the documentation site: how to install it and make a first call
-([Get started](https://fabian-beck.github.io/label-anything/getting-started/javascript/))
-and the API with its options, types and errors
-([JavaScript reference](https://fabian-beck.github.io/label-anything/reference/javascript/)).
+How to use it: [Get started with
+JavaScript](https://fabian-beck.github.io/label-anything/getting-started/javascript/).
+All functions, options and errors:
+[reference](https://fabian-beck.github.io/label-anything/reference/javascript/).
 
 ## Custom environments
 
-`placeWith(env, problem)` solves with an `Env` object, every member of which is optional
-(clock `nowMs`, `readFile`, `measure`, `priority`, `extraCost`, `progress`, `cancelled`,
-an SVG backend). `new BasicEnv()` has none: no clock, so no deadline at all and results
-that depend on the iteration budgets alone.
+`placeWith(env, problem)` solves with your own `Env` object. All its members are optional:
+`nowMs` (the clock), `readFile`, `measure`, `priority`, `extraCost`, `progress`,
+`cancelled` and an SVG backend. `new BasicEnv()` has none of them. Without a clock there
+is no time limit, so the result never depends on the speed of the machine.
 
 MIT License.
