@@ -1117,8 +1117,8 @@ fn area_warm(
 /// have along the line (spec §6.5a).
 const LINE_PAIRS: f64 = 4.0;
 
-/// The chord of a stretch under a label is at least this share of the stretch's length
-/// (spec §6.5a).
+/// The chord of a stretch under a label is at least this share of the label's width, or of
+/// a shorter line's length (spec §6.5a).
 const LINE_CHORD: f64 = 0.9;
 
 /// A stretch steeper than this reads upwards (degrees from the horizontal, spec §6.5a).
@@ -1179,31 +1179,55 @@ struct Stretch {
     /// (−sin, cos): below the line as the label reads.
     lo: f64,
     hi: f64,
-    /// The length of the stretch.
-    span: f64,
+    /// The arc lengths of its ends.
+    s0: f64,
+    s1: f64,
+    /// 1 where the line runs as the label reads, −1 where it runs the other way.
+    along: f64,
     /// The length of the chord.
     chord: f64,
 }
 
 /// The stretch of `line` under a label of width `w` centered at arc length `s` (`None`:
-/// its ends coincide).
+/// its ends coincide): longer than the label where the line winds, so that its ends are
+/// the label's width apart (spec §6.5a).
 fn line_stretch(line: &crate::model::Line, s: f64, w: f64) -> Option<Stretch> {
-    let s0 = maxf(s - 0.5 * w, 0.0);
-    let s1 = minf(s + 0.5 * w, line.len);
+    let ends = |t: f64| (maxf(s - t, 0.0), minf(s + t, line.len));
+    let chord = |t: f64| {
+        let (s0, s1) = ends(t);
+        (line.at(s1).1 - line.at(s0).1).len()
+    };
+    let mut t = 0.5 * w;
+    if chord(t) < 0.999 * w && chord(w) >= w {
+        let mut lo = t;
+        t = w;
+        for _ in 0..12 {
+            let mid = 0.5 * (lo + t);
+            if chord(mid) < w {
+                lo = mid;
+            } else {
+                t = mid;
+            }
+        }
+    }
+    let (s0, s1) = ends(t);
     let (a, b) = (line.at(s0).1, line.at(s1).1);
     let d = b - a;
     if d.len() <= 1e-9 {
         return None;
     }
     let mut u = d.norm();
+    let mut along = 1.0;
     // text reads from left to right, and upwards on a vertical stretch
     if u.x < 0.0 || (u.x == 0.0 && u.y > 0.0) {
         u = -u;
+        along = -along;
     }
     let mut angle = la_expr::det_math::atan2_deg(u.y, u.x);
     // and upwards on every steep stretch, whichever way it leans
     if angle > LINE_UP {
         angle -= 180.0;
+        along = -along;
     }
     let (sin, cos) = sin_cos_deg(angle);
     let (lo, hi) = line.deviation(s0, s1, a, P::new(-sin, cos));
@@ -1214,9 +1238,29 @@ fn line_stretch(line: &crate::model::Line, s: f64, w: f64) -> Option<Stretch> {
         sin,
         lo,
         hi,
-        span: s1 - s0,
+        s0,
+        s1,
+        along,
         chord: d.len(),
     })
+}
+
+/// The stretch of `line` that a label of width `w` with its center at `c` lies on or
+/// beside, and the arc length it is centered at (spec §6.5a, "Warm start").
+fn line_stretch_at(line: &crate::model::Line, c: P, w: f64) -> Option<(f64, Stretch)> {
+    let place = |s: f64| {
+        if line.len >= w {
+            crate::math::clampf(s, 0.5 * w, line.len - 0.5 * w)
+        } else {
+            0.5 * line.len
+        }
+    };
+    let s = place(line.project(c));
+    let st = line_stretch(line, s, w)?;
+    // where the line bends, the middle of the chord is not beside the line's nearest point
+    let off = (c - st.m).dot(P::new(st.cos, st.sin));
+    let s = place(s + st.along * off);
+    Some((s, line_stretch(line, s, w)?))
 }
 
 /// What a label of size `w` × `h` lacks at arc length `s` of a line whose places lie
@@ -1295,7 +1339,7 @@ pub fn line(item: &Item, vi: usize, v: &Variant, out: &mut Vec<Cand>) {
         };
         let bend = st.hi - st.lo;
         // a label is straight: not where the line leaves it or folds under it
-        if bend > v.h + 1e-9 || st.chord < LINE_CHORD * st.span {
+        if bend > v.h + 1e-9 || st.chord < LINE_CHORD * minf(v.w, st.s1 - st.s0) {
             continue;
         }
         let turned = turnable && st.angle != 0.0 && steepness(st.angle) <= line.max_rotation;
@@ -1307,7 +1351,7 @@ pub fn line(item: &Item, vi: usize, v: &Variant, out: &mut Vec<Cand>) {
             hw * n.x.abs() + hh * n.y.abs()
         };
         let (cos, sin) = if turned { (st.cos, st.sin) } else { (1.0, 0.0) };
-        let lack = line_lack(s, range, bend, st.span, v.w, v.h);
+        let lack = line_lack(s, range, bend, st.s1 - st.s0, v.w, v.h);
         let cand = |c: P, side: Side, rank: f64| {
             let mut cd = Cand::new(
                 it,
@@ -1370,18 +1414,7 @@ fn line_warm(
     if turned && !can_turn(v) {
         return None;
     }
-    let s = line.project(c);
-    let s = if line.len >= v.w {
-        crate::math::clampf(s, hw, line.len - hw)
-    } else {
-        0.5 * line.len
-    };
-    let st = line_stretch(line, s, v.w)?;
-    // a turned label still goes along the line (within 5°, the same at ±90°)
-    let off = (angle - st.angle).abs();
-    if turned && minf(off, 180.0 - off) > 5.0 {
-        return None;
-    }
+    let (s, st) = line_stretch_at(line, c, v.w)?;
     let (sin, cos) = if turned {
         sin_cos_deg(angle)
     } else {
@@ -1397,10 +1430,14 @@ fn line_warm(
     } else {
         hw * n.x.abs() + hh * n.y.abs()
     };
-    let (lo, hi) = line.deviation(maxf(s - hw, 0.0), minf(s + hw, line.len), c, n);
+    let (lo, hi) = line.deviation(st.s0, st.s1, c, n);
     let tol = 1.0 + 0.25 * v.h;
     let bend = hi - lo;
-    if bend > v.h + tol {
+    // a turned label still goes along the line: within 5° (the same at ±90°), or where the
+    // line bends, lying at it almost as well as the label turned by the chord's angle
+    let off = (angle - st.angle).abs();
+    let askew = turned && minf(off, 180.0 - off) > 5.0 && bend > st.hi - st.lo + tol;
+    if askew || bend > v.h + tol {
         return None;
     }
     let need = 0.5 * line.width + item.len.offset;
@@ -1428,7 +1465,7 @@ fn line_warm(
         Rect::from_center(c, hw, hh),
     );
     let range = line_range(item, line, v);
-    cd.inside = line_lack(s, range, bend, st.span, v.w, v.h);
+    cd.inside = line_lack(s, range, bend, st.s1 - st.s0, v.w, v.h);
     if turned {
         let (bbox, turn, shape) = Turn::of(c, hw, hh, angle, cos, sin);
         cd.rect = bbox;
@@ -1440,9 +1477,9 @@ fn line_warm(
 
 /// With `warm_start.pin: "yield"` (spec §10.1), the warm-start box of a line item that no
 /// longer lies along the line as [`line_warm`] wants it (the view was zoomed: the stretch
-/// under the label runs and bends otherwise): the label of [`line`] at the point of the
-/// line nearest to the box's center, on the line, above or below it, whichever of these
-/// places has its center nearest across the line to the box's (the first on ties).
+/// under the label runs and bends otherwise): the label of [`line`] on the stretch that the
+/// box lies at, on the line, above or below it, whichever of these places has its center
+/// nearest across the line to the box's (the first on ties).
 fn line_reseat(
     item: &Item,
     line: &crate::model::Line,
@@ -1457,15 +1494,9 @@ fn line_reseat(
     }
     let (hw, hh) = (v.w * 0.5, v.h * 0.5);
     let c0 = rect.center();
-    let s = line.project(c0);
-    let s = if line.len >= v.w {
-        crate::math::clampf(s, hw, line.len - hw)
-    } else {
-        0.5 * line.len
-    };
-    let st = line_stretch(line, s, v.w)?;
+    let (s, st) = line_stretch_at(line, c0, v.w)?;
     let bend = st.hi - st.lo;
-    if bend > v.h + 1e-9 || st.chord < LINE_CHORD * st.span {
+    if bend > v.h + 1e-9 || st.chord < LINE_CHORD * minf(v.w, st.s1 - st.s0) {
         return None;
     }
     let turned = can_turn(v) && st.angle != 0.0 && steepness(st.angle) <= line.max_rotation;
@@ -1511,7 +1542,7 @@ fn line_reseat(
         Rect::from_center(c, hw, hh),
     );
     let range = line_range(item, line, v);
-    cd.inside = line_lack(s, range, bend, st.span, v.w, v.h);
+    cd.inside = line_lack(s, range, bend, st.s1 - st.s0, v.w, v.h);
     if turned {
         let (bbox, turn, shape) = Turn::of(c, hw, hh, st.angle, cos, sin);
         cd.rect = bbox;

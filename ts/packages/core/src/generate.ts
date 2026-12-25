@@ -939,7 +939,10 @@ function areaWarm(model: Model, item: Item, ar: Area, vi: number, v: Variant, re
  */
 const LINE_PAIRS = 4.0;
 
-/** The chord of a stretch under a label is at least this share of the stretch's length (spec §6.5a). */
+/**
+ * The chord of a stretch under a label is at least this share of the label's width, or of a
+ * shorter line's length (spec §6.5a).
+ */
 const LINE_CHORD = 0.9;
 
 /** A stretch steeper than this reads upwards (degrees from the horizontal, spec §6.5a). */
@@ -1000,32 +1003,73 @@ interface Stretch {
    */
   lo: number;
   hi: number;
-  /** The length of the stretch. */
-  span: number;
+  /** The arc lengths of its ends. */
+  s0: number;
+  s1: number;
+  /** 1 where the line runs as the label reads, −1 where it runs the other way. */
+  along: number;
   /** The length of the chord. */
   chord: number;
 }
 
 /**
- * The stretch of `ln` under a label of width `w` centered at arc length `s` (null: its
- * ends coincide).
+ * The stretch of `ln` under a label of width `w` centered at arc length `s` (null: its ends
+ * coincide): longer than the label where the line winds, so that its ends are the label's
+ * width apart (spec §6.5a).
  */
 function lineStretch(ln: Line, s: number, w: number): Stretch | null {
-  const s0 = maxf(s - 0.5 * w, 0.0);
-  const s1 = minf(s + 0.5 * w, ln.len);
+  const ends = (t: number): [number, number] => [maxf(s - t, 0.0), minf(s + t, ln.len)];
+  const chord = (t: number): number => {
+    const [s0, s1] = ends(t);
+    return ln.at(s1)[1].sub(ln.at(s0)[1]).len();
+  };
+  let t = 0.5 * w;
+  if (chord(t) < 0.999 * w && chord(w) >= w) {
+    let lo = t;
+    t = w;
+    for (let i = 0; i < 12; i++) {
+      const mid = 0.5 * (lo + t);
+      if (chord(mid) < w) lo = mid;
+      else t = mid;
+    }
+  }
+  const [s0, s1] = ends(t);
   const a = ln.at(s0)[1];
   const b = ln.at(s1)[1];
   const d = b.sub(a);
   if (d.len() <= 1e-9) return null;
   let u = d.norm();
+  let along = 1.0;
   // text reads from left to right, and upwards on a vertical stretch
-  if (u.x < 0.0 || (u.x === 0.0 && u.y > 0.0)) u = u.neg();
+  if (u.x < 0.0 || (u.x === 0.0 && u.y > 0.0)) {
+    u = u.neg();
+    along = -along;
+  }
   let angle = atan2Deg(u.y, u.x);
   // and upwards on every steep stretch, whichever way it leans
-  if (angle > LINE_UP) angle -= 180.0;
+  if (angle > LINE_UP) {
+    angle -= 180.0;
+    along = -along;
+  }
   const [sin, cos] = sinCosDeg(angle);
   const [lo, hi] = ln.deviation(s0, s1, a, new P(-sin, cos));
-  return { m: a.lerp(b, 0.5), angle, cos, sin, lo, hi, span: s1 - s0, chord: d.len() };
+  return { m: a.lerp(b, 0.5), angle, cos, sin, lo, hi, s0, s1, along, chord: d.len() };
+}
+
+/**
+ * The stretch of `ln` that a label of width `w` with its center at `c` lies on or beside,
+ * and the arc length it is centered at (spec §6.5a, "Warm start").
+ */
+function lineStretchAt(ln: Line, c: P, w: number): [number, Stretch] | null {
+  const place = (s: number): number => (ln.len >= w ? clampf(s, 0.5 * w, ln.len - 0.5 * w) : 0.5 * ln.len);
+  const near = place(ln.project(c));
+  const st = lineStretch(ln, near, w);
+  if (st === null) return null;
+  // where the line bends, the middle of the chord is not beside the line's nearest point
+  const off = c.sub(st.m).dot(new P(st.cos, st.sin));
+  const s = place(near + st.along * off);
+  const under = lineStretch(ln, s, w);
+  return under === null ? null : [s, under];
 }
 
 /**
@@ -1101,14 +1145,14 @@ export function line(item: Item, vi: number, v: Variant, out: Cand[]): void {
     if (st === null) continue;
     const bend = st.hi - st.lo;
     // a label is straight: not where the line leaves it or folds under it
-    if (bend > v.h + 1e-9 || st.chord < LINE_CHORD * st.span) continue;
+    if (bend > v.h + 1e-9 || st.chord < LINE_CHORD * minf(v.w, st.s1 - st.s0)) continue;
     const turned = turnable && st.angle !== 0.0 && steepness(st.angle) <= ln.maxRotation;
     const n = new P(-st.sin, st.cos);
     // how far the label reaches from its center towards the line
     const e = turned ? hh : hw * Math.abs(n.x) + hh * Math.abs(n.y);
     const cos = turned ? st.cos : 1.0;
     const sin = turned ? st.sin : 0.0;
-    const lack = lineLack(s, ra, rb, bend, st.span, v.w, v.h);
+    const lack = lineLack(s, ra, rb, bend, st.s1 - st.s0, v.w, v.h);
     const cand = (c: P, side: Side, rank: number): Cand => {
       const cd = new Cand(it, vi, v.level, Kind.Internal, side, rank, Rect.fromCenter(c, hw, hh));
       cd.inside = lack;
@@ -1143,22 +1187,22 @@ function lineWarm(model: Model, item: Item, ln: Line, vi: number, v: Variant, re
   const angle = model.warmRotation.get(item.id) ?? 0.0;
   const turned = angle !== 0.0;
   if (turned && !canTurn(v)) return null;
-  const sp = ln.project(c);
-  const s = ln.len >= v.w ? clampf(sp, hw, ln.len - hw) : 0.5 * ln.len;
-  const st = lineStretch(ln, s, v.w);
-  if (st === null) return null;
-  // a turned label still goes along the line (within 5°, the same at ±90°)
-  const off = Math.abs(angle - st.angle);
-  if (turned && minf(off, 180.0 - off) > 5.0) return null;
+  const under = lineStretchAt(ln, c, v.w);
+  if (under === null) return null;
+  const [s, st] = under;
   let sin = 0.0;
   let cos = 1.0;
   if (turned) [sin, cos] = sinCosDeg(angle);
   const n = turned ? new P(-sin, cos) : new P(-st.sin, st.cos);
   const e = turned ? hh : hw * Math.abs(n.x) + hh * Math.abs(n.y);
-  const [lo, hi] = ln.deviation(maxf(s - hw, 0.0), minf(s + hw, ln.len), c, n);
+  const [lo, hi] = ln.deviation(st.s0, st.s1, c, n);
   const tol = 1.0 + 0.25 * v.h;
   const bend = hi - lo;
-  if (bend > v.h + tol) return null;
+  // a turned label still goes along the line: within 5° (the same at ±90°), or where the
+  // line bends, lying at it almost as well as the label turned by the chord's angle
+  const off = Math.abs(angle - st.angle);
+  const askew = turned && minf(off, 180.0 - off) > 5.0 && bend > st.hi - st.lo + tol;
+  if (askew || bend > v.h + tol) return null;
   const need = 0.5 * ln.width + item.len.offset;
   const sides = lineSides(item);
   let side: Side;
@@ -1177,7 +1221,7 @@ function lineWarm(model: Model, item: Item, ln: Line, vi: number, v: Variant, re
   if (side !== SIDE_INTERNAL && !ln.clear(c, hw, hh, cos, sin, maxf(need - tol, 0.0))) return null;
   const cd = new Cand(item.index, vi, v.level, Kind.Internal, side, rank, Rect.fromCenter(c, hw, hh));
   const [ra, rb] = lineRange(item, ln, v);
-  cd.inside = lineLack(s, ra, rb, bend, st.span, v.w, v.h);
+  cd.inside = lineLack(s, ra, rb, bend, st.s1 - st.s0, v.w, v.h);
   if (turned) {
     const [bbox, turn, shape] = turnOf(c, hw, hh, angle, cos, sin);
     cd.rect = bbox;
@@ -1190,9 +1234,9 @@ function lineWarm(model: Model, item: Item, ln: Line, vi: number, v: Variant, re
 /**
  * With `warm_start.pin: "yield"` (spec §10.1), the warm-start box of a line item that no
  * longer lies along the line as {@link lineWarm} wants it (the view was zoomed: the stretch
- * under the label runs and bends otherwise): the label of {@link line} at the point of the
- * line nearest to the box's center, on the line, above or below it, whichever of these
- * places has its center nearest across the line to the box's (the first on ties).
+ * under the label runs and bends otherwise): the label of {@link line} on the stretch that
+ * the box lies at, on the line, above or below it, whichever of these places has its center
+ * nearest across the line to the box's (the first on ties).
  */
 function lineReseat(item: Item, ln: Line, vi: number, v: Variant, rect: Rect): Cand | null {
   const on = lineOnRank(item, ln, v);
@@ -1201,12 +1245,11 @@ function lineReseat(item: Item, ln: Line, vi: number, v: Variant, rect: Rect): C
   const hw = v.w * 0.5;
   const hh = v.h * 0.5;
   const c0 = rect.center();
-  const sp = ln.project(c0);
-  const s = ln.len >= v.w ? clampf(sp, hw, ln.len - hw) : 0.5 * ln.len;
-  const st = lineStretch(ln, s, v.w);
-  if (st === null) return null;
+  const under = lineStretchAt(ln, c0, v.w);
+  if (under === null) return null;
+  const [s, st] = under;
   const bend = st.hi - st.lo;
-  if (bend > v.h + 1e-9 || st.chord < LINE_CHORD * st.span) return null;
+  if (bend > v.h + 1e-9 || st.chord < LINE_CHORD * minf(v.w, st.s1 - st.s0)) return null;
   const turned = canTurn(v) && st.angle !== 0.0 && steepness(st.angle) <= ln.maxRotation;
   const n = new P(-st.sin, st.cos);
   const e = turned ? hh : hw * Math.abs(n.x) + hh * Math.abs(n.y);
@@ -1230,7 +1273,7 @@ function lineReseat(item: Item, ln: Line, vi: number, v: Variant, rect: Rect): C
   const c = st.m.add(n.mul(d));
   const cd = new Cand(item.index, vi, v.level, Kind.Internal, side, rank, Rect.fromCenter(c, hw, hh));
   const [ra, rb] = lineRange(item, ln, v);
-  cd.inside = lineLack(s, ra, rb, bend, st.span, v.w, v.h);
+  cd.inside = lineLack(s, ra, rb, bend, st.s1 - st.s0, v.w, v.h);
   if (turned) {
     const [bbox, turn, shape] = turnOf(c, hw, hh, st.angle, cos, sin);
     cd.rect = bbox;

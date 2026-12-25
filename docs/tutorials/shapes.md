@@ -83,8 +83,9 @@ anchor has the line's `points`, as drawn, and its stroke `width`:
   `"placement": {"rotation": 0}` keeps labels upright.
 * **On the line.** A line at least as wide as the font size carries the label on it ("Main
   Street"). A narrower one has it above or below ("Mill Lane").
-* **Straight stretches.** A label is never bent along a curve. A line with no stretch
-  straight enough gets its label beside a dot halfway along it, or on a leader.
+* **Straight stretches.** A label is never bent along a curve. It needs a stretch where the
+  line stays within the label's height, as a river does that winds a little. A line without
+  one gets its label beside a dot halfway along it, or on a leader.
   `"placement": {"fallback": "none"}` gives it no label instead, as on a printed map.
 * **Not an obstacle.** A line anchor keeps no other label off its line. To keep other
   labels off it, list it under `obstacles` as well.
