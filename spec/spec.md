@@ -81,6 +81,11 @@ factor of the ladder's `distant:f` steps (§10.1; 1 without one).
 `canvas.allow_outside`. This is the `canvas_edge` class. Leaders may leave the region,
 but not the canvas.
 
+The **view** of an area or a line is where its label goes when it runs out of the picture
+(§6.5, §6.5a): the label area, when `canvas_edge` is hard for labels, and in a window
+(below) the canvas, or for an area whose pole of inaccessibility lies in the working extent
+the working extent (where both bound it, their intersection). Otherwise there is none.
+
 **Windows.** With `canvas.overscan` (a length, not `null`) the canvas is a **window** on
 a larger drawing (ADR motion/windows). The host passes the items and obstacles up to
 `overscan` beyond the canvas edges, areas and lines whole, and cuts the labels and
@@ -954,25 +959,16 @@ the cell| / R` (the first on ties; without the sample that was improved), these 
 ascending lack. Upright candidates come before turned ones; all are `internal`
 (rank −1, with `internal: allow` 0; none with `never`).
 
-**In a window** (§2.3), with `E` the working extent (for turned labels: the bounding box
-of `E` turned back by `α` about the pole):
-
-* The grid's samples are those whose label box touches `E`: `(x₀ + i · s, y₀ + j · s)`
-  with `(x₀, y₀)` the bounding box's top-left corner plus half the label size, `s` the
-  label height, at least 4 px (no coarser for a large polygon), `i` from
-  `max(0, ⌊(E.x0 − w/2 − x₀) / s⌋)` while `x ≤ min(x1 − w/2, E.x1 + w/2) + 10⁻⁹`, `j`
-  likewise. The grid is refined as above when these samples lie in fewer than three rows
-  or columns, from the points of these `i` and `j`, and of the refined points those
-  count whose label box touches `E`. The pole is a sample wherever it lies, and the best sample is improved as
-  above; the 3 × 3 cells divide the bounding box of the samples' centers without a pole
-  whose box does not touch `E`.
-* For a box that touches `E`, containment and room are those of the polygon **cut** to
-  `E` grown by `w + em + inner_padding + 1` px to the left and right and by
-  `h + em + inner_padding + 1` px above and below: every ring by Sutherland–Hodgman
-  against the left, right, top and bottom side in this order (a vertex on a side counts
-  as inside; an edge from `a` to `b` is cut at `a + (b − a) · (side − a) / (b − a)` in the
-  other coordinate), rings left with fewer than 3 vertices dropped. Other boxes (a pole beyond `E`, the places its
-  improvement tries, a warm-start box) are tested against the whole polygon.
+**In view.** The places of a polygon that runs out of its view (§2.3: its bounding box does
+not lie in it) are those of its **part** in view: every ring cut by Sutherland–Hodgman
+against the left, right, top and bottom side of the view in this order (a vertex on a side
+counts as inside; an edge from `a` to `b` is cut at `a + (b − a) · (side − a) / (b − a)` in
+the other coordinate), rings left with fewer than 3 vertices dropped. The part keeps the
+polygon's pole, `R` and main axis when the bounding box of the polygon's largest circle
+(about the pole, up to the boundary) lies in the view: no larger one fits in the part. Else
+it has its own. A label that fits nowhere in the part has one place per direction, the
+polygon's own pole, if it fits there in the polygon: out of sight in a window, infeasible
+beyond a hard canvas edge (`canvas_edge`).
 
 **Cost.** An area label has no gap to its mark; its `w_distance` term is `w_distance ·
 lack`. A turned label adds to the shape penalty (§5.4).
@@ -1005,14 +1001,17 @@ labels kept off it lists it in `obstacles` as well.
 
 **Places.** A label of size `w × h` centered at arc length `s` lies over the **stretch**
 of the line between the arc lengths `max(0, s − w/2)` and `min(L, s + w/2)`. The places
-are spread over a **range** `[r₀, r₁]` of the line: the whole line `[0, L]`; in a window
-(§2.3), with `E` the working extent, the longest piece of the line inside the closed
-rectangle `E` (the first on ties; pieces are the runs of consecutive segments' parts in
-`E`, by Liang–Barsky clipping, that follow each other within 10⁻⁹ of arc length; the
-whole line when none lies in `E`). With `lo = r₀ + w/2` and `hi = r₁ − w/2`:
+are spread over a **range** `[r₀, r₁]` of the line. It is the whole line `[0, L]`, but for a
+line that runs out of its view (§2.3: its bounding box does not lie in it) the longest piece
+of the line in the view, if that is at least `w` long, else the longest piece in the view
+grown by `h + g` on every side (`g` as below: beside a line there, the label can still be in
+view), if that is at least `w` long. (The longest piece inside a closed rectangle: the first
+on ties; pieces are the runs of consecutive segments' parts in it, by Liang–Barsky clipping,
+that follow each other within 10⁻⁹ of arc length.) With `lo = r₀ + w/2` and
+`hi = r₁ − w/2`:
 
 * `hi ≤ lo` (the range is not longer than the label): one place, the middle of the range
-  `(r₀ + r₁) / 2` clamped to `[w/2, L − w/2]`, or `L / 2` when `L < w`.
+  `(r₀ + r₁) / 2`.
 * else the middle `m = (lo + hi) / 2`, then `m + j·d` and `m − j·d` for `j = 1 … k`, with
   `k = min(4, ⌊(hi − lo) / (2 · max(h, 4))⌋)` and `d = (hi − lo) / (2k)`.
 
@@ -1188,7 +1187,9 @@ Filtering while generating (ADR placement/ladder), always exact:
   `warm_start` entry with an `anchor` (the anchor point it was placed for, as a result
   reports it) is first moved by the item's anchor movement: `box + (reference − anchor)`,
   the reference point of §11 (for the label of a group, the mean of its members' anchors).
-  The same box can become a candidate of a ladder variant (§10.1). The warm-start box of an area item that lies inside the polygon (grown by
+  The same box can become a candidate of a ladder variant (§10.1). For an area or a line
+  that runs out of its view (§6.5, §6.5a) it is none when it does not touch the view while
+  one of the item's statically feasible candidates so far lies in it. The warm-start box of an area item that lies inside the polygon (grown by
   `inner_padding`) is an internal candidate instead (§6.5), turned by the entry's
   `rotation` (not 0, at most 90° either way; a label that can be turned), whatever
   `placement.rotation` and the main axis are now.

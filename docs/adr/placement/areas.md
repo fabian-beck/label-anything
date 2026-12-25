@@ -13,6 +13,9 @@ that is not drawn. A slanted area narrower than its label gets no label inside.
 - **Room decides**: places are ranked by the room between the label and the polygon's
   boundary, up to 1 em, then by nearness to the pole (spec §6.5).
 - **Places all over the area**, so that a mark or label in the way of one leaves others.
+- **Places in the picture**: where the canvas or a region cuts an area, they are those of the
+  part inside, however far outside the middle of the whole lies (spec §2.3, §6.5; in a
+  window: ADR motion/windows).
 - **Not beside a point**: only a label that fits nowhere inside gets positions around a dot
   at the pole, or none at all (`placement.fallback: none`), where a name outside its
   area would be read as another's.

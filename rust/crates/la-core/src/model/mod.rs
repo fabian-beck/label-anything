@@ -216,6 +216,11 @@ pub struct Area {
     /// The frame of labels turned along the polygon's main axis (`None`: horizontal
     /// labels only).
     pub turn: Option<AreaTurn>,
+    /// A label is turned at most this far (degrees).
+    pub max_rotation: f64,
+    /// The part in view of a polygon that runs out of it (spec §6.5): where the labels
+    /// are placed. `None`: in the whole polygon.
+    pub part: Option<Box<Area>>,
 }
 
 /// The frame of an area's turned labels (spec §6.5): the polygon turned back about the
@@ -235,23 +240,8 @@ pub const AREA_TURN_MIN: f64 = 10.0;
 impl Area {
     pub fn new(rings: Vec<Vec<P>>, max_rotation: f64) -> Area {
         let (pole, pole_dist) = polygon::polylabel(&rings, false, 0.5);
-        let turn = area_angle(polygon::main_axis(&rings, pole), max_rotation).map(|angle| {
-            let (sin, cos) = crate::math::sin_cos_deg(angle);
-            let turned = rings
-                .iter()
-                .map(|r| {
-                    r.iter()
-                        .map(|&q| pole + (q - pole).unrotate(cos, sin))
-                        .collect()
-                })
-                .collect();
-            AreaTurn {
-                angle,
-                cos,
-                sin,
-                shape: Shape::polygon(turned, false, pole),
-            }
-        });
+        let angle = area_angle(polygon::main_axis(&rings, pole), max_rotation);
+        let turn = angle.map(|angle| AreaTurn::new(&rings, pole, angle));
         let shape = Shape::polygon(rings, false, pole);
         let bb = shape.bbox();
         Area {
@@ -260,6 +250,61 @@ impl Area {
             pole,
             pole_dist,
             turn,
+            max_rotation,
+            part: None,
+        }
+    }
+
+    /// The part of the polygon inside `view` (spec §6.5), without rings where nothing of
+    /// it is; `None` for a polygon that lies in `view`.
+    fn part_in(&self, view: &Rect) -> Option<Box<Area>> {
+        let Shape::Polygon(p) = &self.shape else {
+            return None;
+        };
+        if view.contains_rect(&p.bbox) {
+            return None;
+        }
+        let rings: Vec<Vec<P>> = p
+            .rings
+            .iter()
+            .map(|r| polygon::clip_ring(r, view))
+            .filter(|r| r.len() >= 3)
+            .collect();
+        // the polygon's largest circle is the part's, too, while it lies in view: a label
+        // at the pole keeps its place while the view cuts the rest of the polygon
+        let pole = self.pole;
+        let circle = Rect::from_center(pole, self.pole_dist, self.pole_dist);
+        let part = if view.contains_rect(&circle) {
+            let turn = self.turn.as_ref();
+            Area {
+                turn: turn.map(|t| AreaTurn::new(&rings, pole, t.angle)),
+                shape: Shape::polygon(rings, false, pole),
+                part: None,
+                ..*self
+            }
+        } else {
+            Area::new(rings, self.max_rotation)
+        };
+        Some(Box::new(part))
+    }
+}
+
+impl AreaTurn {
+    fn new(rings: &[Vec<P>], pole: P, angle: f64) -> AreaTurn {
+        let (sin, cos) = crate::math::sin_cos_deg(angle);
+        let turned = rings
+            .iter()
+            .map(|r| {
+                r.iter()
+                    .map(|&q| pole + (q - pole).unrotate(cos, sin))
+                    .collect()
+            })
+            .collect();
+        AreaTurn {
+            angle,
+            cos,
+            sin,
+            shape: Shape::polygon(turned, false, pole),
         }
     }
 }
@@ -378,12 +423,9 @@ impl Line {
         (lo, hi)
     }
 
-    /// The arc lengths between which the labels' places are spread (spec §6.5a): the whole
-    /// line, or in a window (`view`) its longest piece inside the view (the first on
-    /// ties; the whole line when none is).
-    pub fn range(&self, view: Option<Rect>) -> (f64, f64) {
-        let whole = (0.0, self.len);
-        let Some(view) = view else { return whole };
+    /// The arc lengths of the longest piece of the line inside `view` (spec §6.5a; the first
+    /// on ties).
+    pub fn piece_in(&self, view: &Rect) -> Option<(f64, f64)> {
         let mut best: Option<(f64, f64)> = None;
         let mut cur: Option<(f64, f64)> = None;
         let longer = |c: Option<(f64, f64)>, best: Option<(f64, f64)>| match (c, best) {
@@ -393,7 +435,7 @@ impl Line {
         };
         for k in 0..self.pts.len().saturating_sub(1) {
             let l = self.cum[k + 1] - self.cum[k];
-            match crate::geom::clip_seg_rect(self.pts[k], self.pts[k + 1], &view) {
+            match crate::geom::clip_seg_rect(self.pts[k], self.pts[k + 1], view) {
                 Some((t0, t1)) => {
                     let (x0, x1) = (self.cum[k] + t0 * l, self.cum[k] + t1 * l);
                     cur = match cur {
@@ -410,7 +452,7 @@ impl Line {
                 }
             }
         }
-        longer(cur, best).unwrap_or(whole)
+        longer(cur, best)
     }
 
     /// Whether the label box of half size (`hw`, `hh`) around `c`, turned by (`cos`,
@@ -640,6 +682,8 @@ pub struct Item {
     pub shape: Shape,
     pub area: Option<Area>,
     pub line: Option<Line>,
+    /// The view that the area or the line runs out of (spec §2.3): the label goes in it.
+    pub view: Option<Rect>,
     /// Leaders attach at the tip (icon marks).
     pub tip: bool,
     /// The representative of a group: its own anchor, mark and `tip`. The three above are
@@ -877,12 +921,6 @@ impl Model {
     #[inline]
     pub fn frees(&self, i: usize) -> bool {
         self.warm_pin && self.warm_free.contains(&self.items[i].id)
-    }
-
-    /// In a window, the working extent: where the labels of areas are looked for (spec
-    /// §6.5). `None`: everywhere in the area.
-    pub fn area_view(&self) -> Option<Rect> {
-        self.window.then_some(self.extent)
     }
 
     /// Whether item `j` has a lower priority key than item `i` (spec §9.1): the
@@ -1388,7 +1426,7 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
         )?;
         items.push(item);
     }
-    let (items, unlabeled) = split_unlabeled(items);
+    let (mut items, unlabeled) = split_unlabeled(items);
 
     // --- vector obstacles ---
     let mut vector: Vec<(Arc<str>, Prim)> = Vec::new();
@@ -1786,6 +1824,27 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
     } else {
         canvas
     };
+    // the views that areas and lines run out of (spec §2.3)
+    let hard_edge = o.map("avoid.label").get("canvas_edge") == Some(&Value::from("hard"));
+    let bounds = label_area.filter(|_| hard_edge);
+    for it in &mut items {
+        let near = (it.area.as_ref()).is_some_and(|a| extent.contains_point(a.pole));
+        let shown = if near { Some(extent) } else { canvas };
+        let view = match (shown.filter(|_| window), bounds) {
+            (Some(s), Some(b)) => s.intersection(&b),
+            (Some(r), None) | (None, Some(r)) => r,
+            (None, None) => continue,
+        };
+        if let Some(a) = &mut it.area {
+            a.part = a.part_in(&view);
+        }
+        let runs_out = match (&it.area, &it.line) {
+            (Some(a), _) => a.part.is_some(),
+            (_, Some(l)) => !view.contains_rect(&l.bbox()),
+            _ => false,
+        };
+        it.view = runs_out.then_some(view);
+    }
 
     // --- priority options ---
     let omission = match o.string("priority.omission").as_str() {
@@ -2646,6 +2705,7 @@ fn build_item(
         shape,
         area,
         line,
+        view: None,
         tip,
         own: None,
         label,

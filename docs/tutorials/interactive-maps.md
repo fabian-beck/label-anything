@@ -47,7 +47,9 @@ larger drawing:
 * Pass the points farther out too, say three times the overscan. Those beyond the
   overscan are **marks only** (reason `outside`): labels keep off them before they come
   in.
-* Pass areas and lines whole: each is labeled on its part in view.
+* Pass areas and lines whole. A street has its name on its longest piece in view. The name
+  of a country comes in with its middle; once the middle lies beyond the overscan, it goes in
+  the part in view.
 * `canvas.region` gives the map's own bounds in view coordinates, so labels stay on the
   map.
 
@@ -56,7 +58,8 @@ larger drawing:
 `warm_start.pin` holds the labels of a warm start in place:
 
 * `pin: true`, after a pan: every label still allowed where it is stays there exactly.
-  The solve only adds labels where the view has moved on.
+  The solve only adds labels where the view has moved on, and gives the name of a street or a
+  country that went out of view a new place in view.
 * `pin: "yield"`, after a zoom: every label whose place is still good stays. It gives way
   only to a more important label that needs the place.
 * A label on a leader was put aside for lack of room, which a zoom changes. Mark it

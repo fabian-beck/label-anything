@@ -11,8 +11,9 @@ label beside a dot that is not drawn, as often across the line as along it.
 The geometry, positions and costs are in spec §6.5a.
 - **A third anchor type**, `line`, whose reference point and mark is a dot halfway along
   it.
-- **Up to nine places** along the line, enough to step past a crossing edge or a mark,
-  where the line is straight enough under the label.
+- **Up to nine places** along the line, or along its longest piece in the picture where it
+  runs out of it, enough to step past a crossing edge or a mark, where the line is straight
+  enough under the label.
 - **Above, below or on the line**, by `position_order` and `placement.internal`.
 - **Turned along the line**, reading left to right, and upwards on stretches steeper than
   80°, away from the verticals a drawing is full of; upright beyond

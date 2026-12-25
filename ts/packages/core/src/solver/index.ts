@@ -311,10 +311,10 @@ export class Solve {
     if (item.line !== null) {
       // line anchors: places along the line; beside the dot halfway along it only when
       // the label has none (spec §6.5a)
-      line(item, vi, v, this.model.areaView(), inside);
+      line(item, vi, v, inside);
     } else {
       const rank = areaRank(item);
-      if (rank !== null) area(item, vi, v, rank, this.model.areaView(), inside);
+      if (rank !== null) area(item, vi, v, rank, inside);
     }
     if (inside.length === 0 && item.ownOnly()) {
       // no place in the area or along the line: no label
@@ -546,11 +546,24 @@ export class Solve {
     c.level = 0;
     c.setVariantShape(v);
     this.evaluator.eval(c, v, null);
-    if (c.feasible) {
+    if (c.feasible && !this.outOfSight(i, c)) {
       this.warmCand[i] = this.cands.length;
       this.byItem[i]!.push(this.cands.length);
       this.cands.push(c);
     }
+  }
+
+  /**
+   * Whether the warm-start box `c` of item `i`, an area or a line, has gone out of view while
+   * one of the item's other candidates lies in view (spec §6.7).
+   */
+  private outOfSight(i: number, c: Cand): boolean {
+    const view = this.model.items[i]!.view;
+    if (view === null || view.touches(c.rect)) return false;
+    return this.byItem[i]!.some((k) => {
+      const o = this.cands[k]!;
+      return o.feasible && view.containsRect(o.rect);
+    });
   }
 
   /** Generate the pending level-0 distant candidates of item `i` (once). */
@@ -739,7 +752,7 @@ export class Solve {
       c.level = level;
       c.setVariantShape(v);
       this.evaluator.eval(c, v, null);
-      if (!c.feasible) return null;
+      if (!c.feasible || this.outOfSight(i, c)) return null;
       const id = this.cands.length;
       this.byItem[i]!.push(id);
       this.cands.push(c);
