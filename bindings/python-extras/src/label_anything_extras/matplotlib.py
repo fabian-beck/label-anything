@@ -24,6 +24,7 @@ figure (``region="figure"``, labels may use the margins).
 from __future__ import annotations
 
 import contextlib
+import inspect
 import io
 import math
 from collections.abc import Iterable, Iterator, Mapping, Sequence
@@ -42,6 +43,7 @@ from matplotlib.font_manager import FontProperties, weight_dict
 from matplotlib.legend import Legend
 from matplotlib.lines import Line2D
 from matplotlib.text import Annotation, Text
+from matplotlib.transforms import Bbox
 
 import label_anything as la
 
@@ -115,8 +117,8 @@ class FigureBackground:
     #: RGBA ``uint8`` array (raster) or SVG markup.
     background: Any
     frame: Frame
-    #: ``la.place`` keyword options: ``canvas`` and, for SVG, ``region``, ``svg_classes``;
-    #: for rasters, ``background_options`` with the ink background colour.
+    #: ``la.place`` keyword options: ``canvas`` and, for SVG, ``svg_classes``; for rasters,
+    #: ``background_options`` with the ink background colour.
     options: Dict[str, Any] = field(default_factory=dict)
     #: Canvas ``[x, y, w, h]`` of the texts left out.
     text_rects: List[List[float]] = field(default_factory=list)
@@ -354,7 +356,7 @@ def _snapshot(target: Union[Axes, Figure], kind: Optional[str], region: str) -> 
         if region == "axes" and ax is not None:
             x0, y0, x1, y1 = _axes_box(ax, renderer)
             if kind == "svg":
-                frame = Frame(fig_h, 0.0, 0.0, fig_w, fig_h)
+                frame = Frame(fig_h, x0, fig_h - y1, x1 - x0, y1 - y0)
             else:
                 c0, c1 = max(0, math.floor(x0)), min(int(fig_w), math.ceil(x1))
                 r0, r1 = max(0, math.floor(fig_h - y1)), min(int(fig_h), math.ceil(fig_h - y0))
@@ -383,17 +385,15 @@ def _snapshot(target: Union[Axes, Figure], kind: Optional[str], region: str) -> 
             for p, g in zip(patches, gids):
                 p.set_gid(g)
             buf = io.StringIO()
+            part = Bbox.from_bounds(frame.left, fig_h - frame.top - frame.height, frame.width, frame.height)
             try:
                 with _without_text(fig) as skipped:
-                    fig.savefig(buf, format="svg", bbox_inches=fig.bbox_inches)
+                    fig.savefig(buf, format="svg", bbox_inches=part.transformed(fig.dpi_scale_trans.inverted()))
             finally:
                 for p, g0 in zip(patches, old):
                     p.set_gid(g0)
             background = buf.getvalue()
             options["svg_classes"] = svg_classes(gids)
-            if region == "axes" and ax is not None:
-                x0, y0, x1, y1 = _axes_box(ax, renderer)
-                options["region"] = frame.rect(x0, y0, x1, y1)
     return FigureBackground(
         background=background,
         frame=frame,
@@ -407,9 +407,12 @@ def _snapshot(target: Union[Axes, Figure], kind: Optional[str], region: str) -> 
     )
 
 
-def text_measure(fig: Figure, renderer: Optional[RendererAgg] = None) -> Callable[[str, la.FontSpec], la.TextMetrics]:
+def text_measure(
+    fig: Figure, renderer: Optional[RendererAgg] = None, *, framed: bool = False
+) -> Callable[[str, la.FontSpec], la.TextMetrics]:
     """A ``measure`` callback that uses the figure's text engine (font size px → pt at
-    ``fig.dpi``); ascent and descent are those matplotlib uses for line layout."""
+    ``fig.dpi``). Ascent and descent are those of the letters l and p; ``framed``: those of
+    the line that a ``bbox`` encloses, which can be taller."""
     if renderer is None:
         with _agg_canvas(fig) as canvas:
             renderer = canvas.get_renderer()
@@ -429,7 +432,10 @@ def text_measure(fig: Figure, renderer: Optional[RendererAgg] = None) -> Callabl
     def measure(text: str, font: la.FontSpec) -> la.TextMetrics:
         key = (font.family, font.weight, font.italic, font.size)
         p = prop(font)
-        if key not in vmetrics:
+        if key not in vmetrics and framed:
+            line = Text(0, 0, "lp", fontproperties=p, figure=fig).get_window_extent(r)
+            vmetrics[key] = (float(line.y1), -float(line.y0))
+        elif key not in vmetrics:
             _, h, d = r.get_text_width_height_descent("lp", p, ismath=False)
             vmetrics[key] = (float(h - d), float(d))
         ascent, descent = vmetrics[key]
@@ -461,11 +467,25 @@ _UNMEASURED_KW = (
     "rotation",
     "usetex",
     "math_fontfamily",
+    "linespacing",
     "wrap",
     "horizontalalignment",
     "verticalalignment",
     "transform",
 )
+
+
+def _check_options(helper: str, computed: Sequence[str], opts: Mapping[str, Any]) -> None:
+    """Reject the options that the helper computes itself, and properties of the drawn texts."""
+    known = inspect.signature(la.place).parameters
+    for k in opts:
+        if k in computed:
+            raise TypeError(f"{helper} computes {k!r} itself")
+        if k == "arrowprops" or k not in known and hasattr(Text, f"set_{k}"):
+            raise TypeError(
+                f"{helper}() got an unexpected keyword argument {k!r}: properties of the texts go into text_kw, "
+                "those of the leaders into leader_kw"
+            )
 
 
 def _split_text_kw(text_kw: Optional[Mapping[str, Any]], font: Dict[str, Any]) -> Dict[str, Any]:
@@ -489,7 +509,7 @@ def _split_text_kw(text_kw: Optional[Mapping[str, Any]], font: Dict[str, Any]) -
     if bad:
         raise TypeError(
             f"text_kw[{bad[0]!r}] would change the drawn labels after they were measured and placed; "
-            "set the font with fontsize=, fontfamily=, fontweight= and fontstyle="
+            "set the font with fontsize=, fontfamily=, fontweight= and fontstyle=, the lines with line_height="
         )
     return rest
 
@@ -526,7 +546,7 @@ def _place_options(
     artist: Any = Text(0, 0, "", fontsize=fontsize, **text_kw)
     measure_fn: Any = None
     if measure is True:
-        measured = text_measure(fig, snap.renderer)
+        measured = text_measure(fig, snap.renderer, framed=artist.get_bbox_patch() is not None)
         measure_fn = measured
         if not artist.get_parse_math():  # a dollar sign is a dollar sign
             measure_fn = lambda text, font: measured(text.replace("$", r"\$"), font)
@@ -706,9 +726,7 @@ def label_points(
     (``result.warnings``) are also given as Python warnings, as is one when no point lies
     inside the canvas.
     """
-    for k in ("canvas", "anchors", "labels"):
-        if k in opts:
-            raise TypeError(f"label_points computes {k!r} itself")
+    _check_options("label_points", ("canvas", "anchors", "labels"), opts)
     fig = _root_figure(ax)
     font: Dict[str, Any] = dict(fontsize=fontsize, fontfamily=fontfamily, fontweight=fontweight, fontstyle=fontstyle)
     text_kw = _split_text_kw(text_kw, font)
@@ -807,9 +825,7 @@ def label_lines(
     finite points in the units of the axes are skipped; of a line with gaps (NaN), the
     longest run is labeled.
     """
-    for k in ("canvas", "anchors", "labels", "marks"):
-        if k in opts:
-            raise TypeError(f"label_lines computes {k!r} itself")
+    _check_options("label_lines", ("canvas", "anchors", "labels", "marks"), opts)
     fig = _root_figure(ax)
     font: Dict[str, Any] = dict(fontsize=fontsize, fontfamily=fontfamily, fontweight=fontweight, fontstyle=fontstyle)
     text_kw = _split_text_kw(text_kw, font)
@@ -935,15 +951,28 @@ def _solve(
     out = MatplotlibLabels(res, [], [], {})
     if draw:
         whole = {per_item["ids"][i] for i in formulas}
-        _draw(ax, out, snap.frame, float(fig.dpi), fontstyle, text_kw, leader_kw, colors or {}, whole)
+        _draw(ax, out, snap, float(fig.dpi), fontstyle, text_kw, leader_kw, colors or {}, whole)
     _refresh(fig)
     return out
+
+
+def _linespacing(n: int, between: float, fig: Figure, renderer: Any, font: Mapping[str, Any]) -> float:
+    """The ``linespacing`` with which ``n`` lines are as tall as one, and ``between`` px: what
+    it multiplies differs between versions of matplotlib."""
+
+    def height(n: int, spacing: float) -> float:
+        text = Text(0, 0, "\n".join(["lp"] * n), figure=fig, linespacing=spacing, **font)
+        return float(text.get_window_extent(renderer).height)
+
+    one, two = height(n, 1.0), height(n, 2.0)
+    default = float(Text(0, 0, "lp", figure=fig, **font).get_window_extent(renderer).height)
+    return 1.0 + (default + between - one) / (two - one)
 
 
 def _draw(
     ax: Axes,
     out: MatplotlibLabels,
-    frame: Frame,
+    snap: FigureBackground,
     dpi: float,
     fontstyle: Optional[str],
     text_kw: Mapping[str, Any],
@@ -965,22 +994,26 @@ def _draw(
     framed = Text(0, 0, "", **text_kw).get_bbox_patch() is not None
 
     def to_data(pts: Any) -> Any:
-        return inv.transform(frame.to_display(pts))
+        return inv.transform(snap.frame.to_display(pts))
 
     def add_text(
         box: la.BBox, info: Mapping[str, Any], style: Any, label: la.BBox, rotation: float, color: Any, one: bool
     ) -> None:
         lines = list(info.get("lines", []))
+        offsets = [float(off) for off in info.get("baseline_offsets", [])]
         align: Any = {"center": "center", "end": "right"}.get(info.get("align", ""), "left")
+        font = _font_kw(info["font_size"], info.get("font_family"), info.get("font_weight"), style, dpi)
+        kw = {**tkw, **font}
         if one or (framed and len(lines) > 1):  # one frame around all lines
             spots = [(box.x + box.w / 2.0, box.y + box.h / 2.0, "\n".join(lines))]
             ha, va = "center", "center"
+            if not one:
+                kw["linespacing"] = _linespacing(len(lines), offsets[-1] - offsets[0], fig, snap.renderer, font)
         else:
             x_off = float(info.get("x_offset", 0.0))
             x = {"left": box.x + x_off, "center": box.x + box.w / 2.0, "right": box.x + box.w - x_off}[align]
-            spots = [(x, box.y + float(off), line) for line, off in zip(lines, info.get("baseline_offsets", []))]
+            spots = [(x, box.y + off, line) for line, off in zip(lines, offsets)]
             ha, va = align, "baseline"
-        kw = {**tkw, **_font_kw(info["font_size"], info.get("font_family"), info.get("font_weight"), style, dpi)}
         if color is not None:
             kw.setdefault("color", color)
         for x, y, text in spots:

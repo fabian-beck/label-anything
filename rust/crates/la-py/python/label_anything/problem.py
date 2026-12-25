@@ -237,7 +237,7 @@ def mark_dict(mark: Any) -> JSONDict:
         return {"shape": "circle", "r": float(mark)}
     if hasattr(mark, "item"):  # NumPy scalar
         return {"shape": "circle", "r": float(mark)}
-    raise TypeError(f"a mark must be a mark dict (see la.Mark) or a radius (got {mark!r})")
+    raise TypeError(f"a mark must be a mark dict (see la.Mark) or a radius (got {mark!r:.60}); one per item: marks")
 
 
 def avoid_dict(avoid: Mapping[str, Any]) -> JSONDict:
@@ -263,7 +263,7 @@ def warm_start_dict(prev: Any) -> JSONDict:
 def tier_rules(tiers: Any) -> List[JSONDict]:
     """``priority.tiers``: ``[{where, tier}]`` or ``[(where, tier)]``."""
     out: List[JSONDict] = []
-    for t in tiers:
+    for t in list_of("tiers", "one tier per item or a list of rules {where, tier}", tiers):
         if isinstance(t, Mapping):
             out.append(dict(t))
         else:
@@ -394,12 +394,17 @@ def _length(v: Any) -> Optional[int]:
         return None
 
 
+def list_of(name: str, what: str, values: Any) -> List[Any]:
+    """``values`` as a list; a single value is an error that says what ``name`` must be."""
+    if isinstance(values, (str, bytes, Mapping)) or not isinstance(values, Iterable):
+        raise TypeError(f"{name} must be {what} (got {values!r:.60})")
+    return list(values)
+
+
 def per_item(name: str, values: Any, n: int) -> Optional[List[Any]]:
     if values is None:
         return None
-    if isinstance(values, (str, bytes, Mapping)):
-        raise TypeError(f"{name} must be a sequence with one entry per item (got {values!r:.60})")
-    vals = list(values)
+    vals = list_of(name, "a sequence with one entry per item", values)
     if len(vals) != n:
         raise ValueError(f"{name} has {len(vals)} entries but there are {n} items")
     return vals
@@ -504,7 +509,7 @@ class Problem:
         if "warm_start" in opts:
             doc["warm_start"] = warm_start_dict(opts["warm_start"])
         if "vector" in opts:
-            self._vector = [dict(layer) for layer in opts["vector"]]
+            self._vector = [dict(layer) for layer in list_of("vector", "a list of layers", opts["vector"])]
         for k, kw in BACKGROUND_OPTIONS.items():
             if k in opts:
                 self._bg_defaults[kw] = opts[k]
@@ -640,11 +645,12 @@ class Problem:
         place_list = per_item("item placement", placement, n)
         req_list: Optional[List[Any]] = None
         if required is not None:
-            req = list(required) if not isinstance(required, (set, frozenset)) else None
-            if req is not None and len(req) == n and all(isinstance(r, bool) or hasattr(r, "item") for r in req):
+            req = list_of("required", "one bool per item or the ids of the required items", required)
+            ordered = not isinstance(required, (set, frozenset))
+            if ordered and len(req) == n and all(isinstance(r, bool) or hasattr(r, "item") for r in req):
                 req_list = [bool(r) for r in req]
             else:
-                wanted = {str(r) for r in (required if req is None else req)}
+                wanted = {str(r) for r in req}
                 req_list = [
                     (str(id_list[i]) if id_list and id_list[i] is not None else str(len(self._items) + i))
                     in wanted

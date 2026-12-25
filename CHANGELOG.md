@@ -289,7 +289,9 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   and GeoJSON. The matplotlib helper returns the artists of each item (`by_id`), and with
   `background="svg"` it tells the dots of a bubble chart from other ink. Labels keep out
   of legends, insets, colorbars and neighbouring panels, and formulas are measured as
-  drawn. The label font follows rcParams, and a label's own italic font is drawn italic.
+  drawn, as is the frame of a label (`bbox`) in matplotlib 3.11 too. The result is in the
+  pixels of the axes with every background, also with `"svg"`. The label font follows
+  rcParams, and a label's own italic font is drawn italic.
   The seaborn helper finds the dots of strip and swarm plots, and lines told apart by
   dashes or width, and labels the facets of a grid (`map_dataframe`). The Plotly helper
   works on date axes too, and gives axes the ranges that the browser shows, also those

@@ -257,8 +257,9 @@ def test_svg_background_mode() -> None:
     res = out.result
     svg = res.problem["obstacles"]["svg"]
     assert "<svg" in svg["source"] and svg["classes"] == svg_classes(["la-bg-figure", "la-bg-axes-0"])
-    canvas = res.problem["canvas"]
-    assert canvas["width"] == pytest.approx(fig.bbox.width) and len(canvas["region"]) == 4
+    # the canvas is the region, as with an image
+    box = ax.get_window_extent()
+    assert res.problem["canvas"] == {"width": pytest.approx(box.width), "height": pytest.approx(box.height)}
     assert res.stats["hard_violations"] == 0
     assert "ink" in res.stats["grid"]["classes"] and "points" in res.stats["grid"]["classes"]
     # no label on the band
@@ -568,19 +569,22 @@ def test_dollar_signs_are_measured_as_drawn() -> None:
         assert out.result.placed[0].text["line_widths"][0] == pytest.approx(bb.width, abs=1.5)
 
 
+@pytest.mark.parametrize("more", ["", "\nn = 5", "\nn = 5\nLagos"])
 @pytest.mark.parametrize("box", [{}, {"pad": 8}, {"boxstyle": "round"}, {"boxstyle": "square,pad=1"}])
-def test_a_box_around_the_text_belongs_to_the_label(box: Any) -> None:
+def test_a_box_around_the_text_belongs_to_the_label(box: Any, more: str) -> None:
     fig, ax, x, y = scatter(25)
-    out = label_points(ax, x, y, [f"site {i}\nn = {i}" for i in range(25)], marker_size=16, text_kw={"bbox": box})
+    out = label_points(ax, x, y, [f"site {i}{more}" for i in range(25)], marker_size=16, text_kw={"bbox": box})
     fig.canvas.draw()
     renderer = fig.canvas.get_renderer()
-    assert len(out.texts) == len(out.result.placed)  # one box around both lines
+    assert len(out.texts) == len(out.result.placed) > 0  # one box around all lines
     boxes = [t.get_bbox_patch().get_window_extent(renderer) for t in out.texts]
     assert not any(overlaps(a, b, tol=1.0) for i, a in enumerate(boxes) for b in boxes[i + 1 :])
     for p, bb in zip(out.result.placed, boxes):
         px, py = ax.transData.transform((x[int(p.id)], y[int(p.id)]))
         gap = math.hypot(max(bb.x0 - px, 0.0, px - bb.x1), max(bb.y0 - py, 0.0, py - bb.y1))
         assert gap >= 2.0 * 100 / 72 - 0.5  # the dot's radius
+        # as large as the label, whatever the version of matplotlib makes of the lines
+        assert p.box is not None and bb.height == pytest.approx(p.box.h, abs=2.0) and bb.height <= p.box.h
     own = label_points(ax, x, y, ["a"] * 25, padding=3, text_kw={"bbox": box}, draw=False).result
     assert own.problem["defaults"]["padding"] == 3
 
@@ -693,6 +697,8 @@ def test_label_lines_takes_arrays_widths_and_place_options() -> None:
     assert all(t.get_rotation() == 0 and t.get_color() == "black" for t in out.texts)
     with pytest.raises(ValueError, match="labels is required"):
         label_lines(ax, [xy])
+    with pytest.raises(TypeError, match="keyword argument 'color': properties of the texts go into text_kw"):
+        label_lines(ax, color="red")
     with pytest.raises(TypeError, match="computes 'marks' itself"):
         label_lines(ax, marks=[])
     # nothing to label: no artists

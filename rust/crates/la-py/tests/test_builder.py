@@ -497,6 +497,15 @@ def test_a_bad_geometry_names_its_item(anchor: Any, message: str) -> None:
 
 
 def test_options_of_the_wrong_kind_are_named() -> None:
+    for options, message in (
+        ({"groups": True}, r"groups must be a sequence with one entry per item \(got True\)"),
+        ({"required": "a"}, r"required must be one bool per item or the ids of the required items \(got 'a'\)"),
+        ({"tiers": 2}, r"tiers must be one tier per item or a list of rules {where, tier} \(got 2\)"),
+        ({"vector": {"class": "roads"}}, r"vector must be a list of layers \(got {'class': 'roads'}\)"),
+        ({"mark": [3] * 99}, r"a mark must be a mark dict \(see la.Mark\) or a radius \(got .{60}\); one per item: marks"),
+    ):
+        with pytest.raises(TypeError, match=f"^{message}$"):
+            la.place([(1, 2)], ["a"], **options)
     with pytest.raises(TypeError, match="item placement must be a sequence with one entry per item .got {'internal'"):
         la.place([(1, 2)], ["a"], item_placement={"internal": "prefer"})  # type: ignore[arg-type]
     with pytest.raises(TypeError, match="transform needs 6 numbers .got {'scale': 2}"):
