@@ -1169,6 +1169,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
     }
     const source = asStr(get(src, "source"));
     const path = asStr(get(src, "path"));
+    const at = `${ptr}/${source === null && path !== null ? "path" : "source"}`;
     let markup: string;
     if (source !== null) markup = source;
     else if (path !== null) {
@@ -1176,7 +1177,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
       try {
         b = envReadFile(env, path);
       } catch (e) {
-        throw err(`${ptr}/path`, "invalid_value", errorMessage(e));
+        throw err(at, "invalid_value", errorMessage(e));
       }
       markup = new TextDecoder("utf-8", { ignoreBOM: true }).decode(b);
     } else markup = "";
@@ -1194,7 +1195,13 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
     try {
       doc = backend.load(markup, canvas !== null ? [canvas.w(), canvas.h()] : null, tol, measure, ascent, descent);
     } catch (e) {
-      throw err(`${ptr}/source`, "invalid_value", errorMessage(e));
+      throw err(at, "invalid_value", errorMessage(e));
+    }
+    // each once: an icon that is missing may be used a thousand times
+    const told = new Set<string>();
+    for (const w of doc.warnings?.() ?? []) {
+      if (!told.has(w.message)) warnings.push(new Issue(at, w.code, w.message));
+      told.add(w.message);
     }
     if (canvas === null) {
       const [w, h] = doc.size();
@@ -1742,6 +1749,20 @@ class Regions {
   }
 }
 
+/**
+ * Warns of an absolute polygon or path mark around the origin instead of its anchor: its
+ * points were most likely meant as offsets from the anchor.
+ */
+function warnOffAnchor(rings: readonly P[][], anchor: P, toPx: Affine, ptr: string, warnings: Issue[]): void {
+  const bb = bboxOf(rings.flat());
+  if (bb.containsPoint(toPx.apply(new P(0, 0))) && !bb.containsPoint(anchor)) {
+    const message =
+      "the mark lies around the origin, not around its anchor: its points are " +
+      'absolute; as offsets from the anchor they need "relative": true';
+    warnings.push(new Issue(ptr, "mark_off_anchor", message));
+  }
+}
+
 /** Build a mark shape from a mark JSON object placed at `at` (canvas px): `[shape, tip]`. */
 export function markShape(
   m: unknown,
@@ -1764,6 +1785,7 @@ export function markShape(
       const pv = get(m, "points");
       const rings: P[][] = [pointsOf(pv === undefined ? null : pv).map(map)];
       for (const h of itemsOf(get(m, "holes"))) rings.push(pointsOf(h).map(map));
+      if (!rel) warnOffAnchor(rings, atp, toPx, ptr, warnings);
       orientHoles(rings);
       return [Shape.polygon(rings, false, atp), false];
     }
@@ -1785,6 +1807,7 @@ export function markShape(
         warnings.push(new Issue(ptr, "ignored", "path mark has no area; using a point"));
         return [Shape.circle(atp, 0), false];
       }
+      if (!rel) warnOffAnchor(rings, atp, toPx, ptr, warnings);
       return [Shape.polygon(rings, false, atp), false];
     }
     case "icon": {

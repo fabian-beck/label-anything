@@ -635,6 +635,19 @@ CASES["leader-attach-center"] = case(
     "The label stands 18 px (min_distance) and 1.5 px (leaders.anchor_gap) from the mark, as "
     "with a leader from the boundary.")
 
+CASES["mark-off-anchor"] = case(
+    "a mark around the origin instead of its anchor is told, one around its anchor or beside it is not",
+    {"canvas": {"width": 300, "height": 120},
+     "items": [
+         {"id": k, "anchor": {"type": "point", "x": x, "y": 60, "mark": mark},
+          "label": {"type": "text", "text": k.title()}}
+         for k, x, mark in [
+             ("offsets", 60, {"shape": "polygon", "points": [[-5, -5], [5, -5], [0, 5]]}),
+             ("path", 120, {"shape": "path", "d": "M-5 -5 L5 -5 L0 5 Z"}),
+             ("relative", 180, {"shape": "polygon", "relative": True, "points": [[-5, -5], [5, -5], [0, 5]]}),
+             ("beside", 240, {"shape": "polygon", "points": [[250, 55], [260, 55], [255, 65]]})]]},
+    {"warnings": [{"pointer": f"/items/{i}/anchor/mark", "code": "mark_off_anchor"} for i in (0, 1)]})
+
 CASES["leader-from-the-middle-of-a-ring"] = case(
     "the leader of an anchor inside a ring starts on the ring's outside",
     {"canvas": {"width": 300, "height": 200}, "degrade": ["omit"],
@@ -1091,6 +1104,15 @@ CASES["svg-marks-of-nothing"] = case(
                 "label": {"type": "text", "text": "Circle"}}]},
     {"placed": 4,
      "warnings": [{"pointer": f"/items/{i}/anchor/mark", "code": "ignored"} for i in (1, 2, 3)]})
+
+CASES["svg-skipped-content"] = case(
+    "what an SVG background uses but does not have is skipped, with a warning for each reference",
+    {"canvas": {"width": 300, "height": 120},
+     "obstacles": {"svg": {
+         "source": '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="120">'
+                   '<use href="#pin" x="20"/><use href="#pin" x="90"/><use href="icons.svg#pin"/></svg>'}},
+     "items": [pt("a", 100, 60, "Alpha")]},
+    {"placed": 1, "warnings": [{"pointer": "/obstacles/svg/source", "code": "ignored"}] * 2})
 
 CASES["distant-keeps-sides"] = case(
     "distant labels keep to the sides of an explicit position order",
@@ -1614,7 +1636,8 @@ CASES["leader-clearance-large-margin"] = case(
 # fixture of this case holds every stub of the Rust core, which TypeScript must reproduce.
 # The innermost 20 points of a spiral of 32: distances to ellipses are slow to compute, and
 # the solve stays well within the time guard (3 × the budget, ADR solver/time-budget) on a busy machine.
-STUB_MARKS = [{"shape": "polygon", "points": [[-5, -5], [5, -5], [5, 0], [0, 0], [0, 5], [-5, 5]]},
+STUB_MARKS = [{"shape": "polygon", "relative": True,
+               "points": [[-5, -5], [5, -5], [5, 0], [0, 0], [0, 5], [-5, 5]]},
               {"shape": "rect", "w": 8, "h": 6}, {"shape": "ellipse", "rx": 5, "ry": 3, "rotation": 30},
               {"shape": "circle", "r": 3}]
 CASES["stubs-mark-shapes"] = case(

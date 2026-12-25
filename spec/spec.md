@@ -145,6 +145,9 @@ labeled feature. The anchor point `(x, y)` is the shape's **reference point**:
 | icon | `w × h` box placed so that its `tip` (default `[w/2, h]`) is on the anchor; optional `silhouette` | the tip |
 | from_svg | outline of the SVG element(s) with `svg_id` / matching `selector` (§4.5) | the anchor as given |
 
+An absolute polygon or path whose bounding box holds the origin of the input coordinates
+but not the anchor gets a warning `mark_off_anchor`: most likely its points are offsets.
+
 Every mark is an obstacle of the reserved class `items` (§4.4). The `holes` of a polygon
 mark and of an area anchor are cut out whichever way they wind: a hole wound like the
 outer ring (signed area of the same sign) is reversed before use.

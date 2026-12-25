@@ -15,7 +15,7 @@ use crate::units::{int, uint, Length};
 use crate::validate::Issue;
 use opts::*;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 /// Shape of a fixed-size label (icon, box), relative to its box.
 #[derive(Clone, Debug, PartialEq)]
@@ -1271,18 +1271,18 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
                 "SVG backgrounds need an SVG backend (not available in this build)",
             ));
         };
-        let markup = match (
+        let (markup, at) = match (
             src.get("source").and_then(|s| s.as_str()),
             src.get("path").and_then(|s| s.as_str()),
         ) {
-            (Some(s), _) => s.to_string(),
             (None, Some(p)) => {
+                let at = format!("{ptr}/path");
                 let b = env
                     .read_file(p)
-                    .map_err(|m| err(format!("{ptr}/path"), "invalid_value", m))?;
-                String::from_utf8_lossy(&b).into_owned()
+                    .map_err(|m| err(at.clone(), "invalid_value", m))?;
+                (String::from_utf8_lossy(&b).into_owned(), at)
             }
-            _ => String::new(),
+            (s, _) => (s.unwrap_or("").to_string(), format!("{ptr}/source")),
         };
         let tol = source_opt(src, "obstacles.svg", "tolerance")
             .as_f64()
@@ -1308,7 +1308,14 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
                 ascent,
                 descent,
             )
-            .map_err(|m| err(format!("{ptr}/source"), "invalid_value", m))?;
+            .map_err(|m| err(at.clone(), "invalid_value", m))?;
+        // each once: an icon that is missing may be used a thousand times
+        let mut told = HashSet::new();
+        for (code, message) in doc.warnings() {
+            if told.insert(message.clone()) {
+                warnings.push(Issue::new(at.clone(), &code, message));
+            }
+        }
         if canvas.is_none() {
             let (w, h) = doc.size();
             canvas = Some(Rect::new(0.0, 0.0, w, h));
@@ -2066,6 +2073,23 @@ fn outline_rings(geoms: Vec<Geom>) -> Vec<Vec<P>> {
     out
 }
 
+/// Warns of an absolute polygon or path mark around the origin instead of its anchor: its
+/// points were most likely meant as offsets from the anchor.
+fn warn_off_anchor(
+    rings: &[Vec<P>],
+    anchor: P,
+    to_px: &Affine,
+    ptr: &str,
+    warnings: &mut Vec<Issue>,
+) {
+    let bb = crate::geom::bbox_of(&rings.iter().flatten().copied().collect::<Vec<_>>());
+    if bb.contains_point(to_px.apply(P::new(0.0, 0.0))) && !bb.contains_point(anchor) {
+        let message = "the mark lies around the origin, not around its anchor: its points are \
+                       absolute; as offsets from the anchor they need \"relative\": true";
+        warnings.push(Issue::new(ptr, "mark_off_anchor", message));
+    }
+}
+
 /// Build a mark shape from a mark JSON object placed at `at` (canvas px).
 pub fn mark_shape(
     m: &Value,
@@ -2098,6 +2122,9 @@ pub fn mark_shape(
             {
                 rings.push(points_of(h).into_iter().map(map).collect());
             }
+            if !rel {
+                warn_off_anchor(&rings, at, to_px, ptr, warnings);
+            }
             polygon::orient_holes(&mut rings);
             (Shape::polygon(rings, false, at), false)
         }
@@ -2129,6 +2156,9 @@ pub fn mark_shape(
                 ));
                 (Shape::circle(at, 0.0), false)
             } else {
+                if !rel {
+                    warn_off_anchor(&rings, at, to_px, ptr, warnings);
+                }
                 (Shape::polygon(rings, false, at), false)
             }
         }

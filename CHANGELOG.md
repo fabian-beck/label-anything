@@ -169,6 +169,10 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   | `degrade_options.min_scale` | `degrade_options.min_font_size` in em: `"0.7em"`, the new default, for 0.7. In px, as before, it is now the only limit: a size of 7 lets a name of 20 px shrink to 7 px, where it stopped at 14 |
   | `output.cost_breakdown`, `output.candidates`, `output.item_shape` | one list, `output.include`: `["cost_breakdown", "item_shape"]`. The result has the same fields |
 - A debug overlay (SVG or PNG): placed labels, leaders, candidates and cost heatmaps.
+- Warnings for what is probably a mistake: a polygon or path mark that lies around the origin
+  instead of its anchor (`mark_off_anchor`; offsets from the anchor need `relative: true`), and
+  content of an SVG background that the engine skips, such as a `<use>` of another file
+  (`ignored`).
 - An item with a blank label (no text, only white space) is not labeled: its entry in the
   result has the reason `no_label`, it is not counted in `stats.total`, and other labels
   keep off its mark as off an unlabeled point. It was an empty box that took a place.
