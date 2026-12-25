@@ -142,8 +142,8 @@ class Placement:
 
     @property
     def all_leaders(self) -> Tuple[Leader, ...]:
-        """The leader and the fan leaders of a group label."""
-        return ((self.leader,) if self.leader is not None else ()) + self.leaders
+        """Every leader of the label: that of each member of a group, else the one leader."""
+        return self.leaders or ((self.leader,) if self.leader is not None else ())
 
     @property
     def baselines(self) -> Tuple[float, ...]:
@@ -174,6 +174,8 @@ class Result:
         *,
         raster: Optional[RawRaster] = None,
     ) -> None:
+        if raw.get("version") != "1":
+            raise ValueError(f'the version of a result must be "1", not {raw.get("version")!r}')
         #: The result JSON as a dict.
         self.raw = raw
         #: The problem that was solved (with a placeholder for a raw raster background).

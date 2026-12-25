@@ -207,6 +207,13 @@ fn render_checks_the_problem_and_the_result() {
         err,
         "label-anything: r.json is not a result of q.json: placement 0 is 'a', item 0 is 'b'\n"
     );
+    write(&d, "r2.json", &json!({"version": "2", "placements": []}));
+    let (code, _, err) = run(&d, &["render", "p.json", "r2.json"], "");
+    assert_eq!(code, 1);
+    assert_eq!(
+        err,
+        "label-anything: r2.json is not a result of p.json: its version must be \"1\", not \"2\"\n"
+    );
 }
 
 #[test]
@@ -219,7 +226,7 @@ fn render_needs_the_svg_background_but_no_image() {
         "image.json",
         &files(json!({"raster": {"source": "gone.png"}})),
     );
-    write(&d, "r.json", &json!({"placements": []}));
+    write(&d, "r.json", &json!({"version": "1", "placements": []}));
     let (code, _, err) = run(&d, &["render", "svg.json", "r.json", "-o", "o.svg"], "");
     assert_eq!(code, 2, "{err}");
     assert!(
@@ -238,7 +245,7 @@ fn a_png_has_a_largest_size() {
     let d = dir("png-size");
     let p = json!({"canvas": {"width": 40_000, "height": 30_000}, "items": []});
     write(&d, "p.json", &p);
-    write(&d, "r.json", &json!({"placements": []}));
+    write(&d, "r.json", &json!({"version": "1", "placements": []}));
     let render = |output: &str| run(&d, &["render", "p.json", "r.json", "-o", output], "");
     let (code, _, err) = render("o.png");
     assert_eq!(code, 2, "{err}");

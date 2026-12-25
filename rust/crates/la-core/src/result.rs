@@ -66,7 +66,7 @@ fn leader_json(l: &Leader, s: &Solve) -> Value {
 }
 
 fn text_json(t: &TextLayout, font: &FontSel) -> Value {
-    object(&mut [
+    let mut text = object(&mut [
         ("lines", json!(t.lines)),
         ("used", json!(t.used)),
         ("truncated", json!(t.truncated)),
@@ -79,7 +79,11 @@ fn text_json(t: &TextLayout, font: &FontSel) -> Value {
         ("font_family", json!(font.family)),
         ("font_weight", json!(font.weight)),
         ("scale", json!(t.scale)),
-    ])
+    ]);
+    if font.italic {
+        text["font_style"] = json!("italic");
+    }
+    text
 }
 
 fn parts_json(v: &Variant, c: &Cand, label: &LabelSpec) -> Value {

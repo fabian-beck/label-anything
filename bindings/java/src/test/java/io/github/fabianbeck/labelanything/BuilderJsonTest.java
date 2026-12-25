@@ -420,6 +420,9 @@ class BuilderJsonTest {
          "stats": {"placed": 1, "total": 2, "hard_violations": 0, "leader_crossings": 0,
                    "runtime_ms": 1, "omission_order": ["b"],
                    "priority_inversions": 0}}""");
+    assertThrows(IllegalArgumentException.class, () -> LabelResult.parse("{}"));
+    assertThrows(IllegalArgumentException.class,
+        () -> LabelResult.parse(prev.json().replace("\"version\": \"1\"", "\"version\": \"2\"")));
     var problem = LabelProblem.builder().item("a", 1, 2, Label.text("A"))
         .warmStart(prev).build();
     assertSameJson("""

@@ -9,7 +9,7 @@
 export type Point = [number, number];
 
 /**
- * Result of a Label Anything solve, version 1. All coordinates are canvas pixels, origin top-left, y down.
+ * Result of a Label Anything solve, version 1. All coordinates are canvas pixels, origin top-left, y down. Later releases may add fields: ignore those you do not know.
  */
 export interface LabelResult {
   version: "1";
@@ -99,31 +99,35 @@ export interface Box {
 export interface TextInfo {
   lines: string[];
   used: string;
-  truncated?: boolean;
+  truncated: boolean;
   /**
    * Baseline y of each line, relative to box.y.
    */
   baseline_offsets: number[];
-  line_widths?: number[];
+  line_widths: number[];
   /**
    * Left edge of the text block relative to box.x (the padding).
    */
-  x_offset?: number;
+  x_offset: number;
   /**
    * Start x of each line relative to box.x: the lines aligned per align within the widest line.
    */
-  x_offsets?: number[];
+  x_offsets: number[];
   /**
    * How the lines align in the box.
    */
-  align?: "start" | "center" | "end";
+  align: "start" | "center" | "end";
   font_size: number;
-  font_family?: string;
-  font_weight?: number;
+  font_family: string;
+  font_weight: number;
+  /**
+   * Only of an italic text (font.style).
+   */
+  font_style?: "italic";
   /**
    * Font scale applied by the shrink step (1 = none).
    */
-  scale?: number;
+  scale: number;
 }
 export interface Part {
   type: "text" | "icon" | "box";

@@ -221,15 +221,15 @@ const settled = (x: Pt, v: Pt, t: Pt) => x[0] === t[0] && x[1] === t[1] && v[0] 
 
 function scaleText(t: TextInfo, s: number): TextInfo {
   if (s === 1) return t;
-  const out: TextInfo = {
+  const scaled = (v: readonly number[]) => v.map((x) => x * s);
+  return {
     ...t,
     font_size: t.font_size * s,
-    baseline_offsets: t.baseline_offsets.map((b) => b * s),
+    baseline_offsets: scaled(t.baseline_offsets),
+    line_widths: scaled(t.line_widths),
+    x_offset: t.x_offset * s,
+    x_offsets: scaled(t.x_offsets),
   };
-  if (t.x_offset !== undefined) out.x_offset = t.x_offset * s;
-  if (t.x_offsets) out.x_offsets = t.x_offsets.map((x) => x * s);
-  if (t.line_widths) out.line_widths = t.line_widths.map((w) => w * s);
-  return out;
 }
 
 /**

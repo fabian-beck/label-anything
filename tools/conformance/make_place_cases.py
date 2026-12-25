@@ -2097,6 +2097,17 @@ CASES["font-families"] = case(
      "warnings": [{"pointer": "/items/2/label/font/family", "code": "unknown_font"}]},
     "Other is not measured with the file of Main, and no label takes the family of another.")
 
+CASES["font-style"] = case(
+    "an italic text says so in the result",
+    {"canvas": {"width": 300, "height": 60}, "defaults": {"font": {"style": "italic"}},
+     "items": [pt("river", 40, 30, "Rhine"),
+               pt("town", 130, 30, "x", label={"type": "text", "text": "Basel", "font": {"style": "normal"}}),
+               pt("parts", 210, 30, "x", label={"type": "composite", "parts": [
+                   {"type": "text", "text": "Lek"}, {"type": "text", "text": "62 km", "font": {"style": "normal"}}]})]},
+    {"placed": 3, "font": {"river": {"style": "italic"}, "town": {"style": None}}},
+    "Whoever draws the labels from the result alone needs it. The bundled font has no italic and "
+    "measures the text upright.")
+
 CASES["font-file-ink"] = case(
     "the box of a text in a font file fits its letters, as with the bundled font",
     {"canvas": {"width": 300, "height": 60}, "defaults": {"font": {"family": "Main", "file": FONT, "size": 20}, "padding": 0},

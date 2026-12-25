@@ -717,9 +717,15 @@ fn bench(args: BenchArgs) -> Result<ExitCode, Failure> {
     })
 }
 
-/// Check that a result belongs to a problem: one placement per item, with the item's id,
-/// in input order.
+/// Check that a result belongs to a problem: of this format version, with one placement per
+/// item, with the item's id, in input order.
 fn check_result(problem: &Value, result: &Value) -> Result<(), String> {
+    if result["version"] != "1" {
+        return Err(format!(
+            "its version must be \"1\", not {}",
+            result["version"]
+        ));
+    }
     let placements = result["placements"]
         .as_array()
         .ok_or("it has no \"placements\" array")?;
@@ -820,7 +826,7 @@ mod tests {
     #[test]
     fn results_of_other_problems() {
         let p = json!({"items": [{"id": "a"}, {}]});
-        let r = |ids: &[&str]| json!({"placements": ids.iter().map(|i| json!({"id": i})).collect::<Vec<_>>()});
+        let r = |ids: &[&str]| json!({"version": "1", "placements": ids.iter().map(|i| json!({"id": i})).collect::<Vec<_>>()});
         assert!(check_result(&p, &r(&["a", "1"])).is_ok());
         assert_eq!(
             check_result(&p, &r(&["a"])).unwrap_err(),
@@ -830,6 +836,8 @@ mod tests {
             check_result(&p, &r(&["a", "b"])).unwrap_err(),
             "placement 1 is 'b', item 1 is '1'"
         );
-        assert!(check_result(&p, &json!({})).is_err());
+        for other in [json!({}), json!({"version": "1"}), json!(null)] {
+            assert!(check_result(&p, &other).is_err());
+        }
     }
 }

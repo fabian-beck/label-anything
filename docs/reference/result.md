@@ -86,7 +86,7 @@ The result, with numbers rounded and `b` shortened:
 | `text` | the text as placed; [below](#text) |
 | `parts` | for composite labels: each part's `type` and `box`, and the [`text`](#text) of a text part: in its own font, with offsets from the part's `box` |
 | `leader` | `null`, or the leader; [below](#leader) |
-| `leaders`, `members` | for group labels: one leader per member of a distant one, and the member ids |
+| `leaders`, `members` | for group labels: one leader per member of a distant one (`leader` is the first of them), and the member ids |
 | `cost`, `cost_breakdown` | the label's final cost; its cost per term with `cost_breakdown` in `output.include` |
 | `degrade_steps` | the ladder steps tried for it ([the degradation ladder](placement.md#the-degradation-ladder)) |
 | `priority` | `tier`, `score`, `rank` (0 = first in the priority order), `required`, `reserved` (lifted by coverage), `terms`, `font_class` (the item's font class, [priority](../tutorials/priority.md)) |
@@ -125,7 +125,8 @@ with `explanations` in `output.include` the two are told apart.
 | `align` | `center`, `start` or `end` |
 | `x_offset` | the left edge of the text block: the padding |
 | `line_widths` | the width of each line |
-| `font_size`, `font_family`, `font_weight` | the font as placed, the family as the problem names it; a `font.style` is in the problem only |
+| `font_size`, `font_family`, `font_weight` | the font as placed, the family as the problem names it |
+| `font_style` | `italic`, only of an italic text |
 | `scale` | below 1 when the label was shrunk |
 
 ### Leader
@@ -176,7 +177,7 @@ text usually looks better.
 | `total_cost` | the sum of the placed labels' costs |
 | `degraded` | placed labels per degradation kind: `wrapped`, `alternative`, `truncated`, `shrunk`, `distant`, `boundary` |
 | `flicker` | with `warm_start`: labels `moved`, `added`, `removed`, and the `mean_displacement` |
-| `pinned` | with `warm_start.pin`: the labels that kept their box |
+| `pinned` | with `warm_start.pin`: the labels held at their box |
 | `grid` | the coverage grid: `cell` size, `cols`, `rows`, and the obstacle `classes` that occur |
 | `implementation` | engine and version: `rust/0.1.0` (native), `wasm/0.1.0` (the Rust core as WebAssembly) or `ts/0.1.0` |
 

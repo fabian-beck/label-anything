@@ -1,7 +1,8 @@
 # label-anything-expr
 
 > **Experimental:** Label Anything is still experimental and under active development.
-> The API, the problem format and the placements can change without deprecation.
+> The API, the problem format and the placements can change without deprecation, but not in
+> a patch version (0.1.1).
 
 The expression language of Label Anything priorities (`attrs.cbo > 10 && attrs.kind ==
 'core'`) and the deterministic math behind the engine: `det_math` (functions that return

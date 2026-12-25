@@ -5,7 +5,7 @@ import { LatestRunner, resolveEngine, setDefaultEngine, type AsyncEngine } from 
 import { buildProblem, keepHostText, labelOf, resolveFont, type LabelOptions } from "../src/options.js";
 import { followAnchors, leaderPath, renderLabels, type Placement, type RenderOptions } from "../src/render.js";
 import { LabelMemory } from "../src/stable.js";
-import { fakeEngine } from "./engines.js";
+import { fakeEngine, textInfo } from "./engines.js";
 
 const font = resolveFont({ family: "Arial", size: 10 });
 
@@ -150,14 +150,14 @@ const result: LabelResult = {
       id: "a",
       placed: true,
       box: { x: 10, y: 20, w: 30, h: 12 },
-      text: { lines: ["Alpha"], used: "original", baseline_offsets: [9.5], x_offset: 1, font_size: 10 },
+      text: textInfo({ lines: ["Alpha"], baseline_offsets: [9.5], x_offset: 1, font_size: 10 }),
       leader: { points: [[0, 0], [5, 5], [10, 26]], style: "straight", port: [10, 26] },
     },
     {
       id: "b",
       placed: true,
       box: { x: 50, y: 50, w: 20, h: 24 },
-      text: { lines: ["Be", "ta"], used: "original", baseline_offsets: [9.5, 21.5], x_offset: 1, font_size: 12 },
+      text: textInfo({ lines: ["Be", "ta"], baseline_offsets: [9.5, 21.5], x_offset: 1, font_size: 12 }),
     },
     { id: "c", placed: false, reason: "omitted_by_priority" },
   ],
@@ -204,14 +204,14 @@ describe("renderLabels", () => {
     document.body.innerHTML = `<style>text { font: 20px Georgia; letter-spacing: 2px; text-anchor: middle; text-transform: uppercase; direction: rtl }</style><svg><g/></svg>`;
     const g = document.querySelector("g")!;
     const [a, b] = result.placements;
-    renderLabels(g, { ...result, placements: [a!, { ...b!, text: { ...b!.text!, font_family: "Courier", font_weight: 700 } }] }, { font });
+    renderLabels(g, { ...result, placements: [a!, { ...b!, text: { ...b!.text!, font_family: "Courier", font_weight: 700, font_style: "italic" } }] }, { font });
     const drawn = Array.from(g.querySelectorAll("text"), (t) => {
       const css = getComputedStyle(t);
       return [css.font, css.letterSpacing, css.getPropertyValue("text-anchor"), css.textTransform, css.direction];
     });
     expect(drawn).toEqual([
       ["400 10px Arial", "0", "start", "none", "ltr"],
-      ["700 12px Courier", "0", "start", "none", "ltr"],
+      ["italic 700 12px Courier", "0", "start", "none", "ltr"],
     ]);
     // without CSS, by the attributes
     expect(g.querySelectorAll("text")[1]!.getAttribute("font-family")).toBe("Courier");

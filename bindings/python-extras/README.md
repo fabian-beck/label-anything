@@ -1,7 +1,8 @@
 # label-anything-extras
 
 > **Experimental:** Label Anything is still experimental and under active development.
-> The API, the problem format and the placements can change without deprecation.
+> The API, the problem format and the placements can change without deprecation, but not in
+> a patch version (0.1.1).
 
 Plotting helpers for [Label Anything](https://github.com/fabian-beck/label-anything), the
 label placement engine:

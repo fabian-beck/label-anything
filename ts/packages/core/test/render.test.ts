@@ -2,7 +2,7 @@
 // rust/crates/label-anything/tests/overlay.rs.
 import { describe, expect, it } from "vitest";
 import { decode } from "../../raster/src/index.js";
-import { type Issue, type LabelProblem, PlaceError } from "../src/api.js";
+import { type Issue, type LabelProblem, type LabelResult, PlaceError } from "../src/api.js";
 import { place, renderDebugSvg } from "../src/place.js";
 import { base64, esc, pngTint } from "../src/render.js";
 
@@ -68,5 +68,12 @@ describe("the overlay of an existing result", () => {
       expect(errors(() => overlay(p))).toEqual(errors(() => place(p as unknown as LabelProblem)));
     }
     expect(errors(() => renderDebugSvg("{", result))[0]!.code).toBe("parse");
+  });
+
+  it("reads no result of another format version", () => {
+    for (const other of [{ ...result, version: "2" }, {}, null]) {
+      const [e] = errors(() => renderDebugSvg(problem as LabelProblem, other as unknown as LabelResult));
+      expect(e).toMatchObject({ pointer: "/version", code: "const" });
+    }
   });
 });

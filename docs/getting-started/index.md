@@ -13,6 +13,10 @@ for your environment:
 | Shell, or any language that runs processes or speaks HTTP | `label-anything` or `label-anything-ts` | [Command line and HTTP](cli.md) |
 | Rust | the crate `label-anything` | [Rust](rust.md) |
 
+One version covers every package. While it is 0.x, a minor version (0.2.0) may change the
+formats, the APIs and the placements without deprecation. A patch version (0.1.1) changes
+nothing that these pages describe, except to fix an error.
+
 !!! note "Not in the package registries yet"
 
     The packages are not on PyPI, npm, Maven Central or crates.io yet. Each page shows how

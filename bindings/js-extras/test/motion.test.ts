@@ -2,6 +2,7 @@ import type { LabelResult } from "@label-anything/core";
 import { describe, expect, it, vi } from "vitest";
 import { LabelMotion } from "../src/motion.js";
 import type { Anchors } from "../src/stable.js";
+import { textInfo } from "./engines.js";
 
 type Placement = LabelResult["placements"][number];
 
@@ -421,9 +422,9 @@ describe("LabelMotion", () => {
 
   it("scales the text with a box that shrinks", () => {
     const m = new LabelMotion({ duration: 300, moveDelay: 0 });
-    const text = { lines: ["Alpha"], used: "original" as const, baseline_offsets: [8], font_size: 10, x_offset: 1 };
+    const text = textInfo({ lines: ["Alpha"], baseline_offsets: [8], line_widths: [38], font_size: 10, x_offset: 1 });
     m.target(result(lab("a", [0, 0, 40, 12], [0, 0], { text })), undefined, 0);
-    const small = { ...text, font_size: 8.5, baseline_offsets: [6.8], x_offset: 0.85 };
+    const small = { ...text, font_size: 8.5, baseline_offsets: [6.8], line_widths: [32.3], x_offset: 0.85, x_offsets: [0.85] };
     m.target(result(lab("a", [0, 0, 34, 10.2], [0, 0], { text: small })), undefined, 1000);
     const t0 = m.frame(undefined, 1000).result.placements[0]!.text!;
     expect(t0.font_size).toBeCloseTo(10, 9); // starts at the old size
@@ -435,7 +436,7 @@ describe("LabelMotion", () => {
 
   it("draws a label that is wrapped anew in its type size, and keeps it at its point", () => {
     const m = new LabelMotion({ duration: 300, moveDelay: 0 });
-    const text = (...lines: string[]) => ({ lines, used: "original" as const, baseline_offsets: lines.map((_, i) => 10 + 14 * i), font_size: 12 });
+    const text = (...lines: string[]) => textInfo({ lines, baseline_offsets: lines.map((_, i) => 10 + 14 * i) });
     // left of its point at (100, 50): one line, then two
     m.target(result(lab("a", [28, 43, 70, 14], [100, 50], { text: text("Dmitri Smith") })), undefined, 0);
     m.target(result(lab("a", [58, 36, 40, 28], [100, 50], { text: text("Dmitri", "Smith") })), undefined, 1000);

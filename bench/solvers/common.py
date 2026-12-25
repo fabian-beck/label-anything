@@ -28,6 +28,7 @@ def parts_info(lab: LabelSpec, box: Box) -> list[dict] | None:
             e["text"] = {"lines": list(p.layout.lines), "used": "original",
                          "baseline_offsets": [p.padding + b for b in p.layout.baselines],
                          "line_widths": list(p.layout.line_widths), "x_offset": p.padding,
+                         "x_offsets": p.layout.x_offsets(p.padding), "align": p.layout.align,
                          "font_size": p.layout.font_size, "font_family": "default",
                          "font_weight": p.layout.font_weight, "scale": 1.0}
         out.append(e)

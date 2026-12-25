@@ -444,5 +444,8 @@ export function debugSvgUsing(backends: Backends, problem: LabelProblem | string
   const p = typeof problem === "string" ? parseProblem(problem) : problem;
   const report = validateProblem(p);
   if (!report.valid) throw new PlaceError(report.errors);
+  if ((result as LabelResult | null)?.version !== "1") {
+    throw new PlaceError([new Issue("/version", "const", 'the version of the result must be "1"')]);
+  }
   return debugSvg(modelOf(p, env, "ts", backends, true), result, null);
 }

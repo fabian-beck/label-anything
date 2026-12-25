@@ -227,7 +227,7 @@ function apply(texts: SceneItem[], result: LabelResult): Laid[] {
     const leader = leaders.length ? leaders.map(leaderPath).join("") : null;
     // Vega draws the lines of a text item itself: several lines take the engine's alignment
     if (t && t.lines.length > 1 && t.align === "center") return { item, x: p.box.x + p.box.w / 2, y, placed: true, leader, align: "center" };
-    if (t && t.lines.length > 1 && t.align === "end") return { item, x: p.box.x + p.box.w - (t.x_offset ?? 0), y, placed: true, leader, align: "right" };
+    if (t && t.lines.length > 1 && t.align === "end") return { item, x: p.box.x + p.box.w - t.x_offset, y, placed: true, leader, align: "right" };
     return { item, x: p.box.x + (t ? lineStart(t, 0) : 0), y, placed: true, leader, align: "left" };
   });
 }

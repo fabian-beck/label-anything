@@ -2,9 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://label-anything.dev/schema/result.v1.json",
   "title": "LabelResult",
-  "description": "Result of a Label Anything solve, version 1. All coordinates are canvas pixels, origin top-left, y down.",
+  "description": "Result of a Label Anything solve, version 1. All coordinates are canvas pixels, origin top-left, y down. Later releases may add fields: ignore those you do not know.",
   "type": "object",
-  "additionalProperties": false,
   "required": ["version", "placements", "stats"],
   "properties": {
     "version": { "const": "1" },
@@ -27,7 +26,6 @@
     },
     "box": {
       "type": "object",
-      "additionalProperties": false,
       "required": ["x", "y", "w", "h"],
       "properties": {
         "x": { "type": "number" },
@@ -38,7 +36,6 @@
     },
     "issue": {
       "type": "object",
-      "additionalProperties": false,
       "required": ["code", "message"],
       "properties": {
         "pointer": { "type": "string", "description": "JSON Pointer (RFC 6901) into the problem." },
@@ -48,7 +45,6 @@
     },
     "priorityInfo": {
       "type": "object",
-      "additionalProperties": false,
       "required": ["tier", "score", "rank"],
       "properties": {
         "required": { "type": "boolean" },
@@ -62,8 +58,8 @@
     },
     "textInfo": {
       "type": "object",
-      "additionalProperties": false,
-      "required": ["lines", "used", "baseline_offsets", "font_size"],
+      "required": ["lines", "used", "truncated", "baseline_offsets", "line_widths", "x_offset", "x_offsets", "align",
+        "font_size", "font_family", "font_weight", "scale"],
       "properties": {
         "lines": { "type": "array", "items": { "type": "string" } },
         "used": { "type": "string", "pattern": "^(original|alternative:[0-9]+|truncated|group)$" },
@@ -84,12 +80,12 @@
         "font_size": { "type": "number" },
         "font_family": { "type": "string" },
         "font_weight": { "type": "integer" },
+        "font_style": { "const": "italic", "description": "Only of an italic text (font.style)." },
         "scale": { "type": "number", "description": "Font scale applied by the shrink step (1 = none)." }
       }
     },
     "part": {
       "type": "object",
-      "additionalProperties": false,
       "required": ["type", "box"],
       "properties": {
         "type": { "enum": ["text", "icon", "box"] },
@@ -99,7 +95,6 @@
     },
     "leader": {
       "type": "object",
-      "additionalProperties": false,
       "required": ["points", "style", "port"],
       "properties": {
         "points": {
@@ -126,7 +121,6 @@
     },
     "placement": {
       "type": "object",
-      "additionalProperties": false,
       "required": ["id", "placed"],
       "properties": {
         "id": { "type": "string" },
@@ -160,7 +154,6 @@
     },
     "candidate": {
       "type": "object",
-      "additionalProperties": false,
       "required": ["id", "box", "model", "cost", "feasible"],
       "properties": {
         "id": { "type": "string" },
@@ -177,7 +170,6 @@
     },
     "stats": {
       "type": "object",
-      "additionalProperties": false,
       "required": ["placed", "total", "hard_violations", "leader_crossings", "runtime_ms", "omission_order", "priority_inversions"],
       "properties": {
         "placed": { "type": "integer", "minimum": 0 },
@@ -204,7 +196,6 @@
         "pinned": { "type": "integer", "minimum": 0, "description": "Labels that kept their warm-start box as pinned labels (only with warm_start.pin)." },
         "flicker": {
           "type": "object",
-          "additionalProperties": false,
           "properties": {
             "moved": { "type": "integer" },
             "added": { "type": "integer" },
@@ -214,7 +205,6 @@
         },
         "grid": {
           "type": "object",
-          "additionalProperties": false,
           "properties": {
             "cell": { "type": "number" },
             "cols": { "type": "integer" },

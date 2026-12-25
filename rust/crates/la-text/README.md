@@ -1,7 +1,8 @@
 # label-anything-text
 
 > **Experimental:** Label Anything is still experimental and under active development.
-> The API, the problem format and the placements can change without deprecation.
+> The API, the problem format and the placements can change without deprecation, but not in
+> a patch version (0.1.1).
 
 Text measurement, line breaking, wrapping and truncation: an OpenType reader with simple
 shaping (advances and pair kerning, summed in font units), full shaping with rustybuzz

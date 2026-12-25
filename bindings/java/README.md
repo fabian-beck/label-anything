@@ -1,7 +1,8 @@
 # Label Anything for Java
 
 > **Experimental:** Label Anything is still experimental and under active development.
-> The API, the problem format and the placements can change without deprecation.
+> The API, the problem format and the placements can change without deprecation, but not in
+> a patch version (0.1.1).
 
 `io.github.fabian-beck:label-anything`: the Java binding of the Label Anything label
 placement engine. FFM on Java 22+, JNI on Java 17–21 (one multi-release JAR), no runtime

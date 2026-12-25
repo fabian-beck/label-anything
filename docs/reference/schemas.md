@@ -17,6 +17,24 @@ The TypeScript types `LabelProblem` and `LabelResult` of `@label-anything/core` 
 generated from these schemas, so a problem written as a TypeScript object literal is
 checked at compile time.
 
+## How the formats grow
+
+Both formats have the version `"1"`; a problem without a `version` has it, too. Within a
+version, later releases may add
+
+* fields to problems and results;
+* values of a result's `reason`, `model`, `anchor_side`, `style`, `strategy_used` and of the
+  [codes](errors.md) of errors and warnings.
+
+So ignore the fields of a result that you do not know, and treat an unknown value as
+"something else". No field changes its type or its meaning: that needs version `"2"`, which
+the readers of version 1 refuse. An older engine refuses a problem with a field that it does
+not know.
+
+To check a stored result, take the schema of the release that wrote it
+(`stats.implementation`). To draw it again, keep the canvas size with it, and draw from the
+result: another release may place the labels of the same problem differently.
+
 ## problem.v1.json
 
 ??? abstract "problem.v1.json"

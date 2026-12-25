@@ -7,6 +7,26 @@ import type { LabelProblem, LabelResult, PlaceOptions } from "@label-anything/co
 import type { Engine } from "../src/engine.js";
 
 type Placement = LabelResult["placements"][number];
+type TextInfo = NonNullable<Placement["text"]>;
+
+/** A text as in a result: what is not given is that of lines in the default font, which all start at `x_offset`. */
+export function textInfo({ lines, x_offset = 0, ...other }: Partial<TextInfo> & Pick<TextInfo, "lines">): TextInfo {
+  return {
+    lines,
+    used: "original",
+    truncated: false,
+    baseline_offsets: lines.map((_, i) => 11.4 + 14.4 * i),
+    line_widths: lines.map((line) => 7.2 * line.length),
+    x_offset,
+    x_offsets: lines.map(() => x_offset),
+    align: "center",
+    font_size: 12,
+    font_family: "default",
+    font_weight: 400,
+    scale: 1,
+    ...other,
+  };
+}
 
 export interface FakeEngine extends Engine {
   calls: { problem: LabelProblem; options: PlaceOptions }[];
@@ -52,7 +72,7 @@ export function fakeEngine(): FakeEngine {
           model: "adjacent",
           anchor_side: "right",
           leader: null,
-          text: { lines: [text], used: "original", baseline_offsets: [s * 0.95], x_offset: 0, font_size: s },
+          text: textInfo({ lines: [text], baseline_offsets: [s * 0.95], font_size: s }),
         };
       });
       return { version: "1", placements, stats: {} } as unknown as LabelResult;

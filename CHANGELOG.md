@@ -209,6 +209,14 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   instead of its anchor (`mark_off_anchor`; offsets from the anchor need `relative: true`), and
   content of an SVG background that the engine skips, such as a `<use>` of another file or
   text on a path (`ignored`).
+- An unknown type of a label or of a part is one error that names the types there are, and
+  the likely one; there was one error for each type, about a missing field. A wrong entry of a
+  list such as `position_order` is named itself.
+- Results have room for what later releases add ([how the formats
+  grow](https://fabian-beck.github.io/label-anything/reference/schemas/)): their schema allows
+  further fields, and whatever reads a result (the debug overlay, the command line, Java's
+  `LabelResult.parse`, Python's `Result`) refuses one of another `version`. An italic text
+  says so (`font_style`), so that a program that draws it knows.
 - SVG backgrounds follow the CSS of their file: `transform`, `transform-origin`, `x`, `width`
   and the like in style sheets, custom properties (`var()`), letter and word spacing. Their
   curves are the same to the last bit in both engines, and deeply nested groups no longer end
@@ -310,7 +318,10 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   transitions for users who prefer reduced motion. `renderLabels` draws the labels of a problem
   that names no font in the font it is given; they were drawn in the browser's `sans-serif`.
   Labels are measured anew as soon as a web font has loaded. The page search finds wrapped
-  labels, and they are copied with their spaces.
+  labels, and they are copied with their spaces. A label with an italic font of its own is
+  drawn italic.
+- The `cost` callback returns 0 or more, in Rust's `Env::extra_cost` too. A lower cost is an
+  error: the engine had passed over some of the places that it favoured.
 - A `priority` may be a number in a string, as `d3.csv` reads it, in all helpers; one that is no
   number is an error that names the item. `labelSelection` labels marks that CSS moves or sizes,
   that share an id or that have no length, draws right in a `container` that is moved or scaled,
@@ -329,7 +340,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   before; a named module, for `jlink`. `textLayout()` and `parts()` of a placement say where
   to draw its lines, `byId()` finds a label. The message on a wrong number names its item and
   field. Several class loaders can load the JAR, as in an application server. A raster that
-  the memory cannot hold is an error (`limit`), not the end of the JVM.
+  the memory cannot hold is an error (`limit`), not the end of the JVM. The JAR loads the
+  library it brings before one on `java.library.path`, and refuses one of another version.
 - C ABI: `liblabelanything` with `label_anything.h`, with examples in C and Go. The library
   has a name of its own (soname, install name), so that programs find it at run time; a
   raster size that cannot be right is an error (`limit`) instead of the end of the process.

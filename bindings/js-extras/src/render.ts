@@ -65,9 +65,9 @@ export function leaderPath(leader: Leader): string {
   return d;
 }
 
-/** Where line `i` of a text layout starts, relative to its box: aligned (`x_offsets`), else at the text block's edge. */
+/** Where line `i` of a text layout starts, relative to its box. */
 export function lineStart(t: TextInfo, i: number): number {
-  return t.x_offsets?.[i] ?? t.x_offset ?? 0;
+  return t.x_offsets[i] ?? t.x_offset;
 }
 
 /** What, besides the font, moves the letters of a text: as the labels were measured and laid out. */
@@ -81,10 +81,16 @@ const ONE_WORD = /\S[-/\\_|]\n|[\u2E80-\u9FFF]\n[\u2E80-\u9FFF]/;
 function textElement(doc: Document, box: Box, t: TextInfo, o: RenderOptions, cls: string): SVGTextElement {
   const x = box.x + lineStart(t, 0);
   const attrs: Record<string, string | number> = { class: `${cls}-label`, x: r2(x), y: r2(box.y + (t.baseline_offsets[0] ?? 0)), ...READING_ORDER };
-  const font = { ...o.font, family: namedFamily(t.font_family) ?? o.font.family, size: r2(t.font_size), weight: t.font_weight ?? o.font.weight };
+  const font = {
+    family: namedFamily(t.font_family) ?? o.font.family,
+    size: r2(t.font_size),
+    weight: t.font_weight,
+    italic: t.font_style === "italic",
+  };
   if (font.family !== o.font.family) attrs["font-family"] = font.family;
   if (font.size !== o.font.size) attrs["font-size"] = font.size;
   if (font.weight !== o.font.weight) attrs["font-weight"] = font.weight;
+  if (font.italic !== o.font.italic) attrs["font-style"] = font.italic ? "italic" : "normal";
   const text = el(doc, "text", attrs);
   // A rule of the page (`.chart text { … }`) wins over the attributes, but not over the style.
   // Set by the attribute `style`, a content security policy could forbid it.

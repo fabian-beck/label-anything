@@ -1,7 +1,8 @@
 # label-anything-svg
 
 > **Experimental:** Label Anything is still experimental and under active development.
-> The API, the problem format and the placements can change without deprecation.
+> The API, the problem format and the placements can change without deprecation, but not in
+> a patch version (0.1.1).
 
 SVG backgrounds as obstacle geometry: the crate parses an SVG document with its own small
 XML parser, resolves styles and transforms, and turns what the document draws into

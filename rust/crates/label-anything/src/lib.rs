@@ -169,12 +169,16 @@ pub fn place_json_with(problem: &str, env: &dyn Env) -> Result<String, String> {
 }
 
 /// Render the debug overlay for a problem and an existing result. The errors are those of
-/// [`place`]. The overlay draws no images, so they are not read; only a problem without a
-/// `canvas` needs the first one, for its size.
+/// [`place`], and one for a result of another format version. The overlay draws no images,
+/// so they are not read; only a problem without a `canvas` needs the first one, for its size.
 pub fn render_svg(problem: &Value, result: &Value, env: &dyn Env) -> Result<String, PlaceError> {
     let report = validate(problem);
     if !report.valid {
         return Err(report.errors.into());
+    }
+    if result["version"] != "1" {
+        let message = "the version of the result must be \"1\"";
+        return Err(vec![Issue::new("/version", "const", message)].into());
     }
     let model = la_core::model::build_for_overlay(problem, env)?;
     Ok(la_render::debug_svg(Some(&model), result, None))

@@ -52,3 +52,14 @@ fn its_errors_are_those_of_place() {
         assert_eq!(overlay(&p).unwrap_err().to_string(), expected);
     }
 }
+
+#[test]
+fn it_reads_no_result_of_another_format_version() {
+    let mut result = place(&problem()).unwrap();
+    for version in [json!("2"), Value::Null] {
+        result["version"] = version;
+        let e = render_svg(&problem(), &result, &NativeEnv::new()).unwrap_err();
+        assert_eq!(e.errors[0].pointer, "/version");
+        assert_eq!(e.errors[0].code, "const");
+    }
+}

@@ -340,8 +340,10 @@ function problemOptions(options: Parsed["options"]): [path: string[], value: unk
   return fields;
 }
 
-/** Whether `result` is a result of `problem`: one placement per item, with its id, in order. */
+/** Whether `result` is a result of `problem`: of this format version, with one placement per item, with its id, in order. */
 function checkResult(problem: unknown, result: unknown): string | null {
+  const version = (result as { version?: unknown } | null)?.version;
+  if (version !== "1") return `its version must be "1", not ${JSON.stringify(version ?? null)}`;
   const placements = (result as { placements?: unknown } | null)?.placements;
   if (!Array.isArray(placements)) return 'it has no "placements" array';
   const items = (problem as { items?: unknown }).items;

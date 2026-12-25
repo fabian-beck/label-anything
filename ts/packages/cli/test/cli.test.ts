@@ -238,6 +238,9 @@ describe("label-anything-ts", () => {
     const other = io();
     expect(run(["render", join(PROBLEMS, "scatter-basic.json"), res], other)).toBe(1);
     expect(other.err).toMatch(/is not a result of .*scatter-basic\.json: \d+ placements for \d+ items/);
+    const newer = io(JSON.stringify({ version: "2", placements: [] }));
+    expect(run(["render", join(PROBLEMS, "minimal.json"), "-"], newer)).toBe(1);
+    expect(newer.err).toMatch(/is not a result of .*minimal\.json: its version must be "1", not "2"/);
     const invalid = io(JSON.stringify({ items: 3 }));
     expect(run(["render", "-", res], invalid)).toBe(1);
     expect(invalid.err).toMatch(/^error /);
@@ -245,7 +248,7 @@ describe("label-anything-ts", () => {
 
   it("render needs the SVG background, but no image", () => {
     const res = join(tmp, "empty.json");
-    writeFileSync(res, JSON.stringify({ placements: [] }));
+    writeFileSync(res, JSON.stringify({ version: "1", placements: [] }));
     const problem = (obstacles: object): string => JSON.stringify({ canvas: { width: 80, height: 60 }, items: [], obstacles });
     const t = io(problem({ svg: { path: "gone.svg" } }));
     expect(run(["render", "-", res], t)).toBe(2);

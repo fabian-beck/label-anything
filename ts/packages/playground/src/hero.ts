@@ -809,7 +809,7 @@ export class Hero {
     }
     el.style.fontSize = `${px(info.font_size)}px`;
     [...el.children].forEach((span, i) => {
-      span.setAttribute("x", px(box.x + (info.x_offsets?.[i] ?? info.x_offset ?? 0)));
+      span.setAttribute("x", px(box.x + (info.x_offsets[i] ?? 0)));
       span.setAttribute("y", px(box.y + (info.baseline_offsets[i] ?? 0)));
     });
   }

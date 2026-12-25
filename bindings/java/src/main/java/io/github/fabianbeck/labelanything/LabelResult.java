@@ -31,9 +31,17 @@ public record LabelResult(
     warnings = List.copyOf(warnings);
   }
 
-  /** Parse a result JSON text (e.g. written by the CLI). */
+  /**
+   * Parse a result JSON text (e.g. written by the CLI).
+   *
+   * @throws IllegalArgumentException if the text is not JSON or not a result of version 1
+   */
   public static LabelResult parse(String json) {
     Map<String, Object> root = Parse.map(Json.freeze(Json.parseObject(json)));
+    if (!"1".equals(root.get("version"))) {
+      throw new IllegalArgumentException(
+          "the version of a result must be \"1\", not " + Json.write(root.get("version")));
+    }
     List<LabelPlacement> placements = new ArrayList<>();
     for (Object p : Parse.list(root.get("placements"))) {
       placements.add(LabelPlacement.fromJson(p));

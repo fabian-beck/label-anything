@@ -1,7 +1,8 @@
 # label-anything-render
 
 > **Experimental:** Label Anything is still experimental and under active development.
-> The API, the problem format and the placements can change without deprecation.
+> The API, the problem format and the placements can change without deprecation, but not in
+> a patch version (0.1.1).
 
 The debug overlay of Label Anything as SVG: placed labels, leaders, candidates, a cost
 heatmap per class, item shapes, and the labels left out with their reasons, each layer an

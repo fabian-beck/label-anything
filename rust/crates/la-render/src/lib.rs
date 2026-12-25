@@ -358,6 +358,10 @@ pub fn debug_svg(model: Option<&Model>, result: &Value, debug: Option<&DebugData
                         )
                     }
                 };
+                let style = match t["font_style"].as_str() {
+                    Some("italic") => r#" font-style="italic""#,
+                    _ => "",
+                };
                 let xo = t["x_offset"].as_f64().unwrap_or(0.0);
                 // each line where it starts (aligned, spec §5.1), else at the block's edge
                 let xs = t["x_offsets"].as_array();
@@ -374,11 +378,12 @@ pub fn debug_svg(model: Option<&Model>, result: &Value, debug: Option<&DebugData
                         .unwrap_or(xo);
                     let _ = write!(
                         out,
-                        r##"<text x="{}" y="{}" font-size="{}" font-weight="{}"{} fill="#000000">{}</text>"##,
+                        r##"<text x="{}" y="{}" font-size="{}" font-weight="{}"{}{} fill="#000000">{}</text>"##,
                         f(ox + x),
                         f(oy + base.as_f64().unwrap_or(0.0)),
                         f(size),
                         weight,
+                        style,
                         family,
                         esc(line.as_str().unwrap_or(""))
                     );

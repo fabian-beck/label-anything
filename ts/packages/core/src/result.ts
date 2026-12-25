@@ -68,6 +68,7 @@ export function textJson(t: TextLayout, font: FontSel): Json {
     font_family: font.family,
     font_weight: font.weight,
     scale: num(t.scale),
+    ...(font.italic ? { font_style: "italic" } : {}),
   };
 }
 

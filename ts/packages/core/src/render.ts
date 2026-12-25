@@ -238,6 +238,7 @@ export function debugSvg(model: Model | null, result: unknown, debug: DebugData 
     const size = num(get(t, "font_size"), 12);
     const fw = get(t, "font_weight");
     const weight = typeof fw === "number" && Number.isInteger(fw) ? fw : 400;
+    const style = get(t, "font_style") === "italic" ? ' font-style="italic"' : "";
     const name = str(get(t, "font_family"));
     const family = name === "" || name === "default" ? "" : ` font-family="'${esc(name)}', Noto Sans, Arial, sans-serif"`;
     const xo = num(get(t, "x_offset"), 0);
@@ -248,7 +249,7 @@ export function debugSvg(model: Model | null, result: unknown, debug: DebugData 
     let out = "";
     for (let k = 0; k < lines.length && k < bases.length; k++) {
       const x = k < xs.length ? num(xs[k], xo) : xo;
-      out += `<text x="${f(ox + x)}" y="${f(oy + num(bases[k], 0))}" font-size="${f(size)}" font-weight="${weight}"${family} fill="#000000">${esc(str(lines[k]))}</text>`;
+      out += `<text x="${f(ox + x)}" y="${f(oy + num(bases[k], 0))}" font-size="${f(size)}" font-weight="${weight}"${style}${family} fill="#000000">${esc(str(lines[k]))}</text>`;
     }
     return out;
   };

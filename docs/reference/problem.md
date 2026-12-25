@@ -21,7 +21,7 @@ the same object from Python keywords, the Java builder or plain JavaScript objec
 | [`solver`](placement.md#the-solver) | effort, time budget, grid cell |
 | [`degrade`, `degrade_options`](placement.md#the-degradation-ladder) | the degradation ladder |
 | [`weights`](placement.md#costs) | weights of the cost terms |
-| [`warm_start`](../tutorials/interactive-maps.md) | a previous result to stay close to; `pin: true` keeps its boxes exactly, `pin: "yield"` unless a more important label needs the place |
+| [`warm_start`](../tutorials/interactive-maps.md) | a previous result to stay close to; `pin: true` keeps each of its boxes that still fits, `pin: "yield"` unless a more important label needs the place |
 | [`output`](#output) | extras in the result: debug SVG, cost breakdown, candidates, item shapes |
 
 ## Lengths

@@ -324,12 +324,14 @@ mod tests {
         };
         // the pixels of la_place_json are not needed
         let pixels = problem(r#"{"raster":{"source":"host"}}"#);
-        assert_eq!(render_text(&pixels, "{}").0, LA_OK);
+        let empty = r#"{"version":"1"}"#;
+        assert_eq!(render_text(&pixels, empty).0, LA_OK);
         let gone = problem(r#"{"svg":{"path":"gone.svg"}}"#);
         for (problem, result, pointer, message) in [
-            (gone.as_str(), "{}", "/obstacles/svg/path", "gone.svg"),
+            (gone.as_str(), empty, "/obstacles/svg/path", "gone.svg"),
+            (pixels.as_str(), "{}", "/version", "the result"),
             (pixels.as_str(), "{", "", "invalid result JSON"),
-            ("", "{}", "", "invalid problem JSON"),
+            ("", empty, "", "invalid problem JSON"),
         ] {
             let (code, errors) = render_text(problem, result);
             assert_eq!(code, LA_INVALID);

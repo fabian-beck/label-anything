@@ -1,7 +1,8 @@
 # label-anything
 
 > **Experimental:** Label Anything is still experimental and under active development.
-> The API, the problem format and the placements can change without deprecation.
+> The API, the problem format and the placements can change without deprecation, but not in
+> a patch version (0.1.1).
 
 Rust facade of **Label Anything**, a label placement engine for charts, maps and
 diagrams. One JSON problem in (`spec/schema/problem.v1.json`), one JSON result out.

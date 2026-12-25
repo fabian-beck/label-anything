@@ -1,7 +1,8 @@
 # @label-anything/cli
 
 > **Experimental:** Label Anything is still experimental and under active development.
-> The API, the problem format and the placements can change without deprecation.
+> The API, the problem format and the placements can change without deprecation, but not in
+> a patch version (0.1.1).
 
 `label-anything-ts`: the command line of the [Label Anything](https://fabian-beck.github.io/label-anything/) label placement
 engine on its pure TypeScript implementation (`@label-anything/core`), for Node ≥ 18.

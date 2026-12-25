@@ -19,6 +19,7 @@ import java.util.Map;
  * @param fontFamily the font family as the problem names it, perhaps a list ({@code default}: the
  *     bundled Noto Sans)
  * @param fontWeight the font weight (400: regular, 700: bold)
+ * @param italic whether the text is italic
  */
 public record LabelText(
     List<String> lines,
@@ -27,7 +28,8 @@ public record LabelText(
     Label.Align align,
     double fontSize,
     String fontFamily,
-    int fontWeight) {
+    int fontWeight,
+    boolean italic) {
   public LabelText {
     lines = List.copyOf(lines);
     xOffsets = List.copyOf(xOffsets);
@@ -46,6 +48,7 @@ public record LabelText(
         JsonName.parse(Label.Align.class, m.get("align")),
         Parse.dbl(m.get("font_size"), Double.NaN),
         Parse.str(m.get("font_family")),
-        Parse.integer(m.get("font_weight"), 400));
+        Parse.integer(m.get("font_weight"), 400),
+        "italic".equals(m.get("font_style")));
   }
 }
