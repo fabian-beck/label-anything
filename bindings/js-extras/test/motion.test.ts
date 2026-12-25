@@ -1,6 +1,7 @@
 import type { LabelResult } from "@label-anything/core";
 import { describe, expect, it } from "vitest";
 import { LabelMotion } from "../src/motion.js";
+import type { Anchors } from "../src/stable.js";
 
 type Placement = LabelResult["placements"][number];
 
@@ -58,6 +59,29 @@ describe("LabelMotion", () => {
     expect(boxOf(m.frame(middle, 3000), "a")!.x).toBeCloseTo(32, 9);
     expect(boxOf(m.frame(at(["a", 54, 10], ["b", 80, 5]), 3010), "a")).toEqual({ x: 59, y: 5, w: 30, h: 20 });
     expect(boxOf(m.frame(middle, 3020), "b")!.x).toBe(82);
+  });
+
+  it("turns a label with the direction of its anchor, that of a street, but never upside down", () => {
+    const m = new LabelMotion({ moveDelay: 0 });
+    const street = (x: number, y: number, direction: number) => new Map([["a", [x, y, direction] as const]]);
+    /** Where the middle of the name is, and its rotation. */
+    const spot = (anchors: Anchors, now: number) => {
+      const { box, rotation } = m.frame(anchors, now).result.placements[0]!;
+      return [box!.x + 30, box!.y + 5, rotation].map((v) => Math.round(v! * 1e6) / 1e6 + 0);
+    };
+    // the name is 10 px above its street
+    m.target(result(lab("a", [-30, -15, 60, 10], [0, 0])), street(0, 0, 0), 0);
+    expect(spot(street(100, 50, 60), 10)).toEqual([108.660254, 45, 60]);
+    expect(spot(street(100, 50, 90), 20)).toEqual([110, 50, -90]);
+    expect(spot(street(100, 50, 180), 30)).toEqual([100, 60, 0]);
+    // it goes with another place on from now, where the street has another direction: it stays
+    const [x, y, r] = spot(street(100, 50, -30), 40) as [number, number, number];
+    m.rebase(street(100, 50, -30), street(140, 40, -10));
+    expect(spot(street(140, 40, -10), 50)).toEqual([x, y, r]);
+    // so it does when a result finds it there
+    m.target(result(lab("a", [x - 30, y - 5, 60, 10], [140, 40], { rotation: r })), street(140, 40, -10), 60);
+    expect(spot(street(140, 40, -10), 160)).toEqual([x, y, r]);
+    expect(m.moving).toBe(false);
   });
 
   it("held, starts no change; settled, it shows them all in one transition, without the delays", () => {

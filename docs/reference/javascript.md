@@ -123,6 +123,13 @@ With a `priority`, an important label may
 important items, which then have no label. `avoid: { label: { lower_items: "hard" } }` keeps
 every mark in view.
 
+`decorate(text, placement)` is called for each `<text>` element that a helper draws, to add a
+title or an event handler. A map draws its labels again in every frame: there, a label keeps
+its element while its text, font and size stay the same and it sits on the same side of its
+item, and `decorate` is called for new elements only. To style a label later, find its element
+by `data-id`. The labels let the mouse through to the map: a label that is to be clicked needs
+`text.style.pointerEvents = "auto"`.
+
 ### d3
 
 `labelSelection(selection, text, options)` labels the selected elements. Everything else
@@ -175,7 +182,8 @@ streets and rivers, named along them. For Cytoscape and sigma, see
 
 `Overlay` is what the map helpers are made of. It draws labels in an `<svg>` over any
 element, such as your canvas with zoom and pan: you say where the items are now, it solves,
-pins the labels while the view only pans, and moves them smoothly.
+pins the labels while the view only pans, and moves them smoothly. For an item with a `line`,
+`positions` gives the points of the line: the label stays at its place on it and turns with it.
 
 ```js
 --8<-- "examples/tutorials/js/browser/own-view.mjs:view"
@@ -191,8 +199,9 @@ Its parts can be used alone, for a canvas or WebGL renderer for instance:
 |---|---|
 | `LatestRunner` | runs one solve at a time, always for the newest view |
 | `LabelMemory` | turns the last result into the next `warm_start`, moved along with the items |
-| `LabelMotion` | [smooth transitions](../tutorials/moving-points.md#smooth-transitions) between results |
-| `renderLabels`, `leaderPath` | draw a result into an SVG group |
+| `moveLabel` | the entry of `warm_start` for one label whose item has moved |
+| `LabelMotion` | [smooth transitions](../tutorials/moving-points.md#smooth-transitions) between results; with an anchor `[x, y, direction]`, a label turns with its line |
+| `renderLabels`, `leaderPath` | draw a result into an SVG group; a label that only moves keeps its element, unless you pass another `decorate` |
 | `canvasMeasure`, `cssFont` | text measurement for `measure`, and the CSS font it measures |
 | `buildProblem`, `resolveFont` | the options shared by the helpers, as a problem |
 | `snapshotSvg` | a drawn `<svg>` as markup for `obstacles.svg` |

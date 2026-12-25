@@ -120,7 +120,7 @@ The `reason` of an omitted item:
 | `align` | `center`, `start` or `end` |
 | `x_offset` | the left edge of the text block: the padding |
 | `line_widths` | the width of each line |
-| `font_size`, `font_family`, `font_weight` | the font as placed, the family as the problem names it |
+| `font_size`, `font_family`, `font_weight` | the font as placed, the family as the problem names it; a `font.style` is in the problem only |
 | `scale` | below 1 when the label was shrunk |
 
 ### Leader

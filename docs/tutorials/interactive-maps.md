@@ -8,7 +8,7 @@ three options do it: `warm_start`, its `pin`, and `canvas.overscan`.
 
 ## Leaflet
 
-`labelLayer` from `@label-anything/extras/leaflet` is a Leaflet layer. After each move, it
+`labelLayer` from `@label-anything/extras/leaflet` is a layer for Leaflet 1.x. After each move, it
 collects the points in view and a little beyond, solves, and draws the labels in an SVG
 pane.
 
@@ -16,15 +16,27 @@ pane.
 --8<-- "examples/tutorials/js/browser/leaflet.mjs:leaflet"
 ```
 
-The icon mark is Leaflet's default pin, so labels avoid the whole pin. The options
+The icon mark is Leaflet's default pin, so labels avoid the whole pin. Pass all the points that
+are drawn: one without a text gets no label, and the labels of the others avoid it. The options
 `overscan` and `pin` work as described [below](#the-view-is-a-window); the type declarations
 ([`leaflet.ts`](gh:bindings/js-extras/src/leaflet.ts)) document every option.
+
+`setData` replaces the data. Give every datum an `id`, so that its label stays with it when rows
+come, go or change their order. Without one, the number of the row counts, and many labels then
+change their places beside their points.
+
+The labels stay beside their points through a `flyTo` and a pinch. They are hidden for a quarter
+of a second while Leaflet animates a step to another zoom level by itself: after the mouse wheel,
+a zoom button or a double click, and at the end of a pinch.
 
 ## MapLibre GL and Mapbox GL
 
 `labelMapLibre` draws labels in an SVG overlay that follows the map, with the same
 options. `avoidLayers` turns the rendered features of style layers into obstacle classes
-named after the layers.
+named after the layers: lines as wide and circles as large as they are drawn. (Of a symbol
+layer, the map tells the points, not the size of the texts and icons.) When features come
+after the map has stopped, because their tiles were still loading, it is labeled again, and
+only the labels on such features move.
 
 ```js
 --8<-- "examples/tutorials/js/browser/maplibre.mjs:maplibre"
@@ -61,11 +73,15 @@ larger drawing:
   The solve only adds labels where the view has moved on, and gives the name of a street or a
   country that went out of view a new place in view. Labels in a margin (`boundary`) stay in
   it and follow their points along it.
-* `pin: "yield"`, after a zoom: every label whose place is still good stays. It gives way
-  only to a more important label that needs the place.
+* `pin: "yield"`, after a zoom or when texts or priorities have changed: every label whose
+  place is still good stays. It gives way only to a more important label that needs the
+  place.
 * A label on a leader was put aside for lack of room, which a zoom changes. Mark it
   `pin: false` in the warm start: it takes the best place there is now, and stays where a
   move would gain too little.
+
+On a globe or a tilted map, points come closer to each other as you pan, so a pinned label can
+lose its place.
 
 A camera over the 40 cities of the [priority tutorial](priority.md) pans, zooms in twice,
 pans and zooms in again. The program runs in
@@ -106,11 +122,14 @@ map helpers do when you give them a priority.
 Streets and rivers are items with a `line` anchor ([line anchors](shapes.md#line-anchors)).
 Pass each street whole: in a window, its name goes on the longest piece in view. The
 Leaflet and MapLibre helpers take a street's coordinates as `line` and its drawn width in
-px as `strokeWidth`:
+px as `strokeWidth`. A datum without a line is a point. Put streets and places in one layer:
+two layers on a map do not know each other, and their labels can overlap.
 
 ```js
 --8<-- "examples/tutorials/js/browser/leaflet.mjs:streets"
 ```
+
+While the map is zoomed or turned, a name stays at its place on the street and turns with it.
 
 ## Keeping it fast
 

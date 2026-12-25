@@ -1,5 +1,5 @@
 /**
- * Leaflet: a layer of labels for point and line data, re-solved after every move and warm-started
+ * Leaflet 1.x: a layer of labels for point and line data, re-solved after every move and warm-started
  * from the previous result, so labels keep their places while you pan and zoom. The map is
  * a window on a larger drawing: points a little beyond its edge are labeled too
  * (`overscan`), and a label at the edge is cut there instead of being pushed inside.
@@ -13,6 +13,7 @@
  * labelLayer(L, cities, {
  *   latLng: (d) => [d.lat, d.lon],
  *   text: (d) => d.name,
+ *   id: (d) => d.id,                              // for `setData`: which rows are the same
  *   priority: (d) => d.population,                // larger cities win
  *   mark: { shape: "icon", w: 25, h: 41 },        // the default marker pin
  * }).addTo(map);
@@ -28,10 +29,10 @@
 import type { LabelProblem, LabelResult } from "@label-anything/core";
 import type { LabelOptions, Mark, Overscan } from "./options.js";
 import { marksMargin, resolveFont, resolveOverscan } from "./options.js";
-import { mapItems, Overlay, type OverlayItem } from "./overlay.js";
+import { mapItems, mapPositions, Overlay, setRows, type MapRows } from "./overlay.js";
 import type { RenderOptions } from "./render.js";
 
-type LatLngLike = readonly [number, number] | { lat: number; lng: number };
+type LatLngLike = readonly [number, number, number?] | { lat: number; lng: number };
 type PointLike = { x: number; y: number };
 
 /** The parts of a Leaflet map used here. */
@@ -52,7 +53,9 @@ export interface LeafletLike {
 }
 
 export interface LeafletLabelOptions<D> extends LabelOptions<D>, Omit<RenderOptions, "font"> {
-  /** Position of a datum (not needed for data that are lines). */
+  /** Label text, or a full label object. A point without a text gets no label, and those of others avoid its mark. */
+  text: NonNullable<LabelOptions<D>["text"]>;
+  /** Position of a datum (not needed for data that are lines). A datum without one is left out. */
   latLng?: (d: D, i: number) => LatLngLike | null | undefined;
   /**
    * The line of a datum that is one (a street, a river): its label goes along the line,
@@ -75,10 +78,10 @@ export interface LeafletLabelOptions<D> extends LabelOptions<D>, Omit<RenderOpti
   overscan?: Overscan;
   /**
    * The labels keep their places (default `true`; needs `overscan`). While the map is only
-   * panned, none moves, and labels are added where the map moves on. After a zoom the
-   * labels beside their points stay there, labels come and go as room does, and only
-   * those on leaders are placed anew. `false`: every label may move after every pan and
-   * zoom, as the priorities ask.
+   * panned, none moves, and labels are added where the map moves on. After a zoom, and when
+   * `setData` changes a text or a priority, the labels beside their points stay there,
+   * giving way only to more important ones, and those on leaders are placed anew. `false`:
+   * every label may move after every pan and zoom, as the priorities ask.
    */
   pin?: boolean;
   /** Map pane for the labels (created with z-index 640 if missing). */
@@ -86,12 +89,14 @@ export interface LeafletLabelOptions<D> extends LabelOptions<D>, Omit<RenderOpti
   /** Obstacles in container px, e.g. from other layers. */
   obstacles?: (map: LeafletMapLike) => NonNullable<LabelProblem["obstacles"]> | undefined;
   /**
-   * Transition time in ms (default 300): labels glide into new places and fade in and out; 0:
-   * none. After a move of the map they do so all at once, after `setData` and `update` once the
-   * change has held (points that keep moving stay calm).
+   * Transition time in ms (default 300, or 0 for a user who prefers reduced motion): labels
+   * glide into new places and fade in and out; 0: none. After a move of the map they do so all
+   * at once, after `setData` and `update` once the change has held (points that keep moving
+   * stay calm).
    */
   transition?: number;
   onResult?: (result: LabelResult) => void;
+  /** Gets the error of a failed solve (default: `console.error`). The labels stay as they were. */
   onError?: (error: unknown) => void;
 }
 
@@ -107,8 +112,10 @@ export interface LabelLayer<D> {
   readonly result: LabelResult | undefined;
 }
 
-export function labelLayer<D>(L: LeafletLike, data: readonly D[], options: LeafletLabelOptions<D>): LabelLayer<D> {
-  let rows = data;
+/** Leaflet's own type of a layer, from the namespace that the caller passes. */
+type LayerOf<T> = T extends { Layer: abstract new (...args: never[]) => infer Layer } ? Layer : unknown;
+
+export function labelLayer<D, T extends LeafletLike = LeafletLike>(L: T, data: readonly D[], options: LeafletLabelOptions<D>): LabelLayer<D> & LayerOf<T> {
   let map: LeafletMapLike | undefined;
   let overlay: Overlay<D> | undefined;
   // Where the overlay's top-left corner is in its pane (layer px), as of the last move's
@@ -120,15 +127,15 @@ export function labelLayer<D>(L: LeafletLike, data: readonly D[], options: Leafl
   const overscan = resolveOverscan(options.overscan, font);
   const paneName = options.pane ?? "labelAnything";
 
-  const collect = (): OverlayItem[] => {
-    if (!map) return [];
-    const m = map;
-    const size = m.getSize();
-    const project = (ll: LatLngLike): [number, number] => {
-      const p = m.latLngToLayerPoint(ll);
+  const source: MapRows<D, LatLngLike> = {
+    rows: data,
+    options,
+    pointOf: options.latLng,
+    lineOf: options.line,
+    project: (ll: LatLngLike): [number, number] => {
+      const p = map!.latLngToLayerPoint(ll);
       return [p.x - origin.x, p.y - origin.y];
-    };
-    return mapItems(rows, options, options.latLng, options.line, project, [size.x, size.y], marksMargin(overscan));
+    },
   };
 
   const place = () => {
@@ -139,6 +146,8 @@ export function labelLayer<D>(L: LeafletLike, data: readonly D[], options: Leafl
     overlay.follow(); // the labels at the new view until the solve is in
     overlay.settle();
   };
+  // Leaflet animates the step of a wheel or a double click by a CSS transition, and says no more
+  // where the points are in between. (A flight and a pinch tell it by a `zoom` in every frame.)
   const hide = () => overlay?.setVisible(false);
 
   const Layer = L.Layer.extend({
@@ -147,19 +156,21 @@ export function labelLayer<D>(L: LeafletLike, data: readonly D[], options: Leafl
       const pane = m.getPane(paneName) ?? m.createPane(paneName);
       if (!pane.style.zIndex) pane.style.zIndex = "640";
       pane.style.pointerEvents = "none";
+      const size = (): [number, number] => {
+        const s = m.getSize();
+        return [s.x, s.y];
+      };
       overlay = new Overlay<D>({
         container: pane,
         options,
         font,
         render: { halo: "white", ...options },
-        size: () => {
-          const s = m.getSize();
-          return [s.x, s.y];
-        },
+        size,
         overscan,
         viewKey: () => m.getZoom?.(),
         pin: options.pin,
-        collect,
+        collect: () => mapItems(source, size(), marksMargin(overscan)),
+        positions: () => mapPositions(source),
         obstacles: options.obstacles ? () => options.obstacles!(m) : undefined,
         transition: options.transition,
         onResult: options.onResult,
@@ -175,17 +186,17 @@ export function labelLayer<D>(L: LeafletLike, data: readonly D[], options: Leafl
       return this;
     },
     getEvents(this: object) {
-      return { zoomstart: hide, moveend: place, resize: place, viewreset: place };
+      return { zoom: () => overlay?.follow(), zoomanim: hide, moveend: place, resize: place, viewreset: place };
     },
     setData(this: object, next: readonly D[]) {
-      rows = next;
+      setRows(source, next, overlay?.motion);
       overlay?.update();
     },
     update(this: object) {
       overlay?.update();
     },
   });
-  const layer = new Layer() as unknown as LabelLayer<D>;
+  const layer = new Layer() as LabelLayer<D> & LayerOf<T>;
   Object.defineProperty(layer, "result", { get: () => overlay?.result });
   return layer;
 }
