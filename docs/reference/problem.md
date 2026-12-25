@@ -17,7 +17,7 @@ the same object from Python keywords, the Java builder or plain JavaScript objec
 | [`avoid`](avoidance.md) | how hard to avoid each obstacle class, for labels and for leaders |
 | [`placement`](placement.md#candidate-models) | candidate models and their options |
 | [`leaders`](../tutorials/leaders.md) | leader style and geometry |
-| [`priority`](../tutorials/priority.md) | priority terms, tiers, coverage, omission mode, budget |
+| [`priority`](../tutorials/priority.md) | `terms` (each with an `attr`, `builtin` or `expr` and a `weight`), `tiers`, `coverage`, `omission`, `budget` |
 | [`solver`](placement.md#the-solver) | effort, time budget, grid cell |
 | [`degrade`, `degrade_options`](placement.md#the-degradation-ladder) | the degradation ladder |
 | [`weights`](placement.md#costs) | weights of the cost terms |

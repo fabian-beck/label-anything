@@ -57,9 +57,27 @@ the population, a built-in measure such as how far it lies from its neighbours, 
 [expression](../reference/expressions.md). Each such **term** is normalized over all items
 and weighted, and an item's score is the sum.
 
-```python
---8<-- "examples/tutorials/python/priority.py:terms"
-```
+=== "Python"
+
+    ```python
+    --8<-- "examples/tutorials/python/priority.py:terms"
+    ```
+
+=== "JSON"
+
+    Each term names an `attr`, a `builtin` or an `expr`; `weight` is 1 unless given.
+
+    ```json
+    {
+      "priority": {
+        "terms": [
+          { "expr": "log1p(attrs.pop)", "normalize": "minmax" },
+          { "builtin": "outlierness", "weight": 0.5 },
+          { "builtin": "label_size", "weight": -0.2 }
+        ]
+      }
+    }
+    ```
 
 | built-in term | raw value (larger = more important) |
 |---|---|
