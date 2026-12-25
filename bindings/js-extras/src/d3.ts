@@ -55,6 +55,7 @@ export interface LabelSelectionOptions<D> extends LabelOptions<D>, Omit<RenderOp
   /**
    * Group to draw into; it stays where it is. Default: a `<g data-la-labels>` of the owner
    * `<svg>`, moved to its end at each call, so that marks drawn again do not cover the labels.
+   * It lets the mouse through to the marks (`pointer-events`).
    */
   container?: SVGGElement | Element;
   /** Name of the default container, to label several selections of one `<svg>` independently. */
@@ -178,6 +179,7 @@ function labelGroup(svg: SVGSVGElement, key: string, draw: boolean): Element {
     g = svg.ownerDocument.createElementNS(SVG_NS, "g");
     g.setAttribute("data-la-labels", key);
     g.setAttribute("class", "la-labels");
+    g.setAttribute("pointer-events", "none");
   }
   if (draw && svg.lastElementChild !== g) svg.appendChild(g);
   return g;

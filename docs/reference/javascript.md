@@ -127,8 +127,8 @@ every mark in view.
 title or an event handler. A map draws its labels again in every frame: there, a label keeps
 its element while its text, font and size stay the same and it sits on the same side of its
 item, and `decorate` is called for new elements only. To style a label later, find its element
-by `data-id`. The labels let the mouse through to the map: a label that is to be clicked needs
-`text.style.pointerEvents = "auto"`.
+by `data-id`. Except in Plot, the labels let the mouse through to the marks or the map below: a
+label with a title or a click handler needs `text.style.pointerEvents = "auto"`.
 
 ### d3
 

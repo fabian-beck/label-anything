@@ -90,3 +90,13 @@ test("a chart is labeled without a complaint under a policy that forbids inline 
   const placed = await page.evaluate(() => globalThis.t.scatterplot(["Rome", "Oslo", "Bern"]).result.stats.placed);
   expect({ placed, complaints }).toEqual({ placed: 3, complaints: [] });
 });
+
+test("a label lets the mouse through to the chart below it", async ({ page }) => {
+  await open(page);
+  const hit = await page.evaluate(() => {
+    const { svg } = globalThis.t.scatterplot(["Rome"]);
+    const { x, y, width, height } = svg.querySelector(".la-label").getBoundingClientRect();
+    return document.elementFromPoint(x + width / 2, y + height / 2).localName;
+  });
+  expect(hit).toBe("svg");
+});
