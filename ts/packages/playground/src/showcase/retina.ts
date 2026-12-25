@@ -5,13 +5,13 @@
  * It starts from the problem of the static figure (examples/showcase/retina.json): the
  * names stacked in the margins (the `boundary` model), an elbow leader from each to a dot
  * inside its part, the photograph the problem's raster background (`saliency`). The margins the
- * names go to and the style of the leaders can be chosen; hovering a name or a part shows
+ * names go to can be chosen; hovering a name or a part shows
  * the part's outline.
  */
 import type { LabelProblem, RgbaPixels } from "@label-anything/core";
 import type { MotionFrame } from "@label-anything/extras";
 import type { Example, Info, Solve, Stage } from "./stage.js";
-import { LABEL_FAMILY, f2, inRing, ringArea, ringsPath, segmented, set, svg, type Pt, type Ring } from "./util.js";
+import { LABEL_FAMILY, f2, inRing, ringArea, ringsPath, select, set, svg, type Pt, type Ring } from "./util.js";
 
 const W = 960;
 const H = 600;
@@ -34,8 +34,6 @@ const ABOUT: Record<string, string> = {
 
 // the photograph fills the height: names above or below it would cover it
 type Sides = "sides" | "left" | "right";
-// the styles that differ for names in the margins (a curved leader is drawn straight there)
-type Style = "straight" | "elbow" | "orthogonal";
 const SIDES: Record<Sides, string[]> = { sides: ["left", "right"], left: ["left"], right: ["right"] };
 
 export interface Picture {
@@ -69,7 +67,6 @@ export class Retina implements Example {
   readonly motion = { duration: 350, appearDelay: 0, holdTime: 0, moveDelay: 0, jump: Infinity };
 
   sides: Sides = "sides";
-  style: Style = "elbow";
   #base: LabelProblem;
   #parts: Part[];
   #pixels: RgbaPixels;
@@ -88,11 +85,10 @@ export class Retina implements Example {
 
   problem(): LabelProblem {
     // the photograph the problem names is handed over with it, as pixels (`raster`)
-    const base = this.#base as unknown as { placement: { boundary: object }; leaders: object };
+    const base = this.#base as unknown as { placement: { boundary: object } };
     return {
       ...this.#base,
       placement: { ...base.placement, boundary: { ...base.placement.boundary, sides: SIDES[this.sides] } },
-      leaders: { ...base.leaders, style: this.style },
     } as unknown as LabelProblem;
   }
 
@@ -108,13 +104,14 @@ export class Retina implements Example {
     svg("circle", { cx: f2(cx), cy: f2(cy), r: f2(r), fill: "none", stroke: "#d0d4d9", "stroke-width": 1 }, stage.picture);
     const dots = svg("g", { fill: "#ffffff", stroke: TEXT, "stroke-width": 1.2 }, stage.top);
     for (const p of this.#parts) svg("circle", { cx: f2(p.at[0]), cy: f2(p.at[1]), r: 3 }, dots);
-    segmented<Sides>(stage.controls, "Names", [["sides", "left and right"], ["left", "left"], ["right", "right"]], this.sides, (v) => this.set({ sides: v }));
-    segmented<Style>(stage.controls, "Leaders", [["straight", "straight"], ["elbow", "elbow"], ["orthogonal", "right angles"]], this.style, (v) => this.set({ style: v }));
+    const text = stage.caption;
+    text.append("The back of an eye, its parts named ");
+    select<Sides>(text, "Names", [["sides", "on both sides"], ["left", "on the left"], ["right", "on the right"]], this.sides, (v) => this.set(v));
+    text.append(" (photograph by M. Häggström, CC0).");
   }
 
-  set(change: { sides?: Sides; style?: Style }): void {
-    this.sides = change.sides ?? this.sides;
-    this.style = change.style ?? this.style;
+  set(sides: Sides): void {
+    this.sides = sides;
     // another layout: solved afresh, not from the labels shown
     this.#stage.request(true, true);
   }

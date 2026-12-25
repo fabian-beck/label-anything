@@ -71,7 +71,7 @@ export class Modules implements Example {
   readonly width = W;
   readonly height = H;
   readonly title = "The module graph of Label Anything's TypeScript packages, labeled live by Label Anything";
-  readonly hint = "Drag a node. Hover or tap a node or a label for the module and what it imports.";
+  readonly hint = "Drag a node; hover or tap one for its module and imports.";
   readonly render = {
     font: { family: LABEL_FAMILY, size: 11, weight: 400, italic: false },
     fill: TEXT,
@@ -150,7 +150,8 @@ export class Modules implements Example {
     o.push(`<text x="16" y="${46 + names.length * 17 + 6}" fill="#5f6670" font-size="10">Size: lines of code</text>`);
     o.push(`<text x="16" y="${46 + names.length * 17 + 20}" fill="#5f6670" font-size="10">Lines: imports</text>`);
     legend.innerHTML = o.join("");
-    this.#reset = button(stage.controls, "Reset the layout", () => this.reset());
+    stage.caption.textContent = `The ${this.#edges.length} imports between the ${this.#nodes.size} TypeScript modules of this library, the most imported in bold.`;
+    this.#reset = button(stage.facts, "Reset the layout", () => this.reset());
     this.#reset.disabled = true;
     this.#draw();
 

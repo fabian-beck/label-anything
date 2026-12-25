@@ -241,6 +241,7 @@
   width: fit-content;
   max-width: 32rem;
   margin: 0;
+  text-wrap: balance;
   font-size: 0.8rem;
   line-height: 1.6;
   color: var(--md-default-fg-color--light);
@@ -291,6 +292,10 @@
   visibility: visible;
 }
 
+.la-hero__hint-text {
+  text-wrap: balance;
+}
+
 .la-hero__hint-line {
   display: flex;
   flex-wrap: wrap;
@@ -319,23 +324,6 @@
   vertical-align: 0.05rem;
 }
 
-.la-hero__styles button {
-  margin-left: 0.15rem;
-  padding: 0 0.35rem;
-  border: 0.05rem solid var(--md-default-fg-color--lightest);
-  border-radius: 1rem;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.la-hero__styles button[aria-pressed="true"] {
-  border-color: var(--md-primary-fg-color);
-  background: var(--md-primary-fg-color);
-  color: var(--md-primary-bg-color);
-}
-
 .la-hero__stats {
   font-variant-numeric: tabular-nums;
 }
@@ -358,6 +346,11 @@
   .la-hero__thing {
     animation: none;
   }
+}
+
+/* the header is followed by the first section without a second gap */
+.la-hero ~ .md-main .md-content__inner > h2:first-of-type {
+  margin-top: 0;
 }
 
 /* the home page's cards: icons in the link colour */
@@ -383,7 +376,6 @@
 
 .la-slides__tabs {
   display: flex;
-  flex-wrap: wrap;
   justify-content: center;
   gap: 0.3rem;
 }
@@ -419,6 +411,28 @@
   color: var(--md-primary-bg-color);
 }
 
+/* on a phone the tabs fit in one line, without the arrows */
+@media (max-width: 30em) {
+  .la-slides__step {
+    display: none;
+  }
+
+  .la-slides__tab {
+    padding: 0.25rem 0.55rem;
+  }
+}
+
+@media (max-width: 21.5em) {
+  .la-slides__tabs {
+    gap: 0.2rem;
+  }
+
+  .la-slides__tab {
+    padding: 0.25rem 0.4rem;
+    font-size: 0.65rem;
+  }
+}
+
 .md-typeset .la-slides > figure[hidden] {
   display: none;
 }
@@ -444,15 +458,6 @@
   display: none;
 }
 
-.la-example__bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.3rem 0.7rem;
-  margin-bottom: 0.4rem;
-  color: var(--md-default-fg-color--light);
-}
-
 .la-example__live {
   padding: 0 0.35rem;
   border-radius: 1rem;
@@ -472,36 +477,6 @@
   vertical-align: 0.05rem;
 }
 
-.la-example__controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.3rem 0.7rem;
-}
-
-.la-example__field {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-}
-
-.la-example__field select {
-  max-width: 11rem;
-  padding: 0.1rem 0.25rem;
-  border: 0.05rem solid var(--md-default-fg-color--lighter);
-  border-radius: 0.2rem;
-  background: var(--md-default-bg-color);
-  color: var(--md-default-fg-color);
-  font: inherit;
-  cursor: pointer;
-}
-
-.la-example__segments {
-  display: inline-flex;
-  gap: 0.15rem;
-}
-
-.la-example__segments button,
 .la-example__button {
   padding: 0 0.4rem;
   border: 0.05rem solid var(--md-default-fg-color--lighter);
@@ -512,10 +487,58 @@
   cursor: pointer;
 }
 
-.la-example__segments button[aria-pressed="true"] {
-  border-color: var(--md-primary-fg-color);
-  background: var(--md-primary-fg-color);
-  color: var(--md-primary-bg-color);
+/* the caption: a sentence whose choices are selects that read as its words */
+.md-typeset .la-slides figcaption {
+  max-width: 40rem;
+  margin: 0.6rem auto 0;
+  font-size: 0.75rem;
+  font-style: normal;
+  line-height: 1.6;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.md-typeset .la-example__text p {
+  margin: 0;
+}
+
+.la-example__choice {
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-bottom: 0.05rem dashed currentcolor;
+  border-radius: 0;
+  background: none;
+  color: var(--md-typeset-a-color);
+  font: inherit;
+  cursor: pointer;
+  field-sizing: content; /* as wide as the word chosen */
+}
+
+.la-example__choice:hover,
+.la-example__choice:focus-visible {
+  border-bottom-style: solid;
+}
+
+.la-example__choice option {
+  background: var(--md-default-bg-color);
+  color: var(--md-default-fg-color);
+}
+
+.md-typeset .la-example__text .la-example__facts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.2rem 0.5rem;
+  margin-top: 0.3rem;
+  color: var(--md-default-fg-color--light);
+  font-size: 0.65rem;
+}
+
+/* what restores the first state is there once something has changed */
+.la-example__facts .la-example__button:disabled {
+  display: none;
 }
 
 .la-example__button:hover:not(:disabled),
@@ -530,7 +553,6 @@
 }
 
 .la-example__status {
-  margin-left: auto;
   font-variant-numeric: tabular-nums;
 }
 
@@ -557,10 +579,8 @@
 }
 
 .md-typeset .la-example__hint {
-  margin: 0.3rem 0 0;
   color: var(--md-default-fg-color--light);
-  font-size: 0.6rem;
-  text-align: center;
+  font-size: 0.65rem;
 }
 
 .la-example__tip {

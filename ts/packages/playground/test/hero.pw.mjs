@@ -1,7 +1,7 @@
 // Browser tests of the live header of the documentation's home page (dist/hero.js, on a
 // page with the markup of docs/_overrides/home.html): the logo keeps its place, the labels
 // keep off each other and the header's text, the things show what the engine does (an
-// internal label, a group, wrapping, leader styles), nothing moves by itself (unless the
+// internal label, a group, wrapping), nothing moves by itself (unless the
 // header reveals more things, until the user takes over), and dragging, clicking, shuffling
 // and resetting work.
 import { expect, test } from "@playwright/test";
@@ -55,10 +55,7 @@ const PAGE = `<!doctype html>
       their labels and what must stay visible: it places the labels without overlaps, with leader lines where
       needed, and says why any label had to go.</p>
     <ul data-la-avoid="children"><li>Python</li><li>JavaScript</li><li>Java</li><li>Rust</li></ul>
-    <p data-la-hero-hint data-la-avoid>Live <span data-la-hero-styles>Leaders
-      <button type="button" data-style="straight" aria-pressed="true">straight</button>
-      <button type="button" data-style="elbow" aria-pressed="false">elbow</button>
-      <button type="button" data-style="curved" aria-pressed="false">curved</button></span>
+    <p data-la-hero-hint data-la-avoid>Live
       <span data-la-hero-stats></span> <button type="button" data-la-hero-shuffle>Shuffle</button>
       <button type="button" data-la-hero-reset>Reset</button></p>
   </div>
@@ -135,27 +132,15 @@ test("the logo keeps its place, and the labels keep off each other and the text"
   expect(errors).toEqual([]);
 });
 
-test("the things show an internal label, a group, wrapping and the leader styles", async ({ page }) => {
+test("the things show an internal label, a group and wrapping", async ({ page }) => {
   await open(page);
-  let s = await state(page);
+  const s = await state(page);
   expect(byId(s, "moon").model).toBe("internal");
   expect(byId(s, "sock-a").members).toEqual(["sock-a", "sock-b"]);
   expect(byId(s, "sock-b").reason).toBe("grouped");
   expect(byId(s, "donut").text.lines.length).toBe(2);
   expect(await page.evaluate(() => globalThis.labelAnythingHero.describe("moon")[1])).toBe("inside it, where it fits");
   expect(await page.evaluate(() => globalThis.labelAnythingHero.describe("sock-b")[1])).toBe("shares one label with the other one");
-  for (const style of ["elbow", "curved"]) {
-    const n = s.solves;
-    await page.locator(`[data-style=${style}]`).click();
-    await nextSolve(page, n);
-    s = await state(page);
-    const leaders = s.placements.filter((p) => p.leader).map((p) => p.leader.style);
-    expect(leaders.length).toBeGreaterThan(0);
-    expect(new Set(leaders)).toEqual(new Set([style]));
-    expect(byId(s, "name").placed).toBe(true);
-    expect(s.stats.hard_violations).toBe(0);
-    expect(s.stats.leader_crossings).toBe(0);
-  }
 });
 
 test("nothing moves by itself", async ({ page }) => {

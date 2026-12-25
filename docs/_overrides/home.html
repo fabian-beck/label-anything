@@ -13,10 +13,12 @@
   The page's examples are live too: playground/showcase.js
   (ts/packages/playground/src/showcase) solves each figure marked `data-la-example` in
   the browser and puts a drawing one can hover, change, pan and drag in the place of the
-  static picture, which stays where the script is missing.
+  static picture, and a caption that follows it, with the choices among its words, in the
+  place of the static caption. Both stay where the script is missing.
 
   The figures inside `.la-slides` are a slide show: one figure at a time, chosen with the
-  tabs (each figure's `data-la-slide`), the arrows beside them or the arrow keys. A hidden
+  tabs (each figure's `data-la-slide`), the arrows beside them (not on small screens, where
+  the tabs take the whole line) or the arrow keys. A hidden
   figure is solved once it is shown. Without the script, the figures stand one below the
   other.
 -#}
@@ -37,25 +39,18 @@
       </h1>
       <p class="la-hero__tagline" data-la-avoid="text">Put a label on anything.</p>
       <p class="la-hero__lead" data-la-avoid="text">
-        A label placement engine for charts, maps and diagrams. Hand it your points and
-        shapes, their labels and what must stay visible. It places the labels without
-        overlaps, with leader lines where needed, and says why any label had to go.
+        Places labels on charts, maps and images, without overlaps and clear of what
+        must stay visible.
       </p>
       <ul class="la-hero__langs" data-la-avoid="children" aria-label="Languages">
         <li>Python</li><li>JavaScript</li><li>TypeScript</li><li>Java</li><li>Rust</li><li>C</li><li>Go</li><li>CLI</li>
       </ul>
       <p class="la-hero__hint" data-la-hero-hint data-la-avoid>
-        <span class="la-hero__hint-line">
+        <span class="la-hero__hint-text">
           <span class="la-hero__live">Live</span>
-          Drag anything, click for more things, hover a label to see why it sits there.
+          Drag anything, click or tap for more, hover a label to see why it sits there.
         </span>
         <span class="la-hero__hint-line">
-          <span class="la-hero__styles" data-la-hero-styles role="group" aria-label="Leader style">
-            Leaders
-            <button type="button" data-style="straight" aria-pressed="true">straight</button>
-            <button type="button" data-style="elbow" aria-pressed="false">elbow</button>
-            <button type="button" data-style="curved" aria-pressed="false">curved</button>
-          </span>
           <span class="la-hero__stats" data-la-hero-stats></span>
           <button type="button" class="la-hero__reset" data-la-hero-shuffle>Shuffle</button>
           <button type="button" class="la-hero__reset" data-la-hero-reset>Reset</button>
