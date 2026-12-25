@@ -8,16 +8,12 @@ labels move little. A d3-force layout, labeled every 4th tick:
 --8<-- "examples/tutorials/js/force.mjs:force"
 ```
 
-```text
-30 frames; labels move 0.7 px per frame warm-started, 3.4 px from scratch
-```
-
+Solved from scratch each time, the labels would jump much farther.
 [Pan and zoom maps](interactive-maps.md#warm-starts) explains warm starts and pins.
 
 Where many points move through a crowd, as planes on a radar, add `"pin": "yield"` to the
-warm start: about half as many labels jump from one side of their point to another. In
-return, about a tenth fewer labels are shown: new ones wait until a place comes free
-([pins](interactive-maps.md#a-pan-moves-no-label)).
+warm start: fewer labels then jump from one side of their point to another. In return, new
+labels wait until a place comes free ([pins](interactive-maps.md#a-pan-moves-no-label)).
 
 ## Smooth transitions
 
@@ -33,13 +29,22 @@ Give it every result, and draw what it returns on every frame:
 --8<-- "examples/tutorials/js/browser/force.mjs:force-motion"
 ```
 
+It knows a label by the `id` of its item. Where points come and go, their index is not enough:
+use a key of your data.
+
 When the simulation ends, `settle` solves once more with a lower `weights.stability`, so
 the few labels with a clearly better place move there. `motion.settle()` shows what is left
 to change in one transition: without it, the delays that keep moving labels calm let the
 changes trickle in after everything else has stopped. When that last solve takes long,
-`motion.hold(true)` keeps labels from starting to change until it is there. The type
-declarations ([`motion.ts`](gh:bindings/js-extras/src/motion.ts)) document every option of
-`LabelMotion`.
+`motion.hold(true)` keeps labels from starting to change until it is there. Only `settle()`
+or `hold(false)` ends that, also when the solve has failed.
+
+An engine in a [worker](../reference/javascript.md#web-workers) leaves the page free to draw.
+Let a `LatestRunner` start the solves: one at a time, always for the newest positions. A
+result that comes late fits all the same, as its labels move along with their points.
+
+The type declarations ([`motion.ts`](gh:bindings/js-extras/src/motion.ts)) document every
+option of `LabelMotion`.
 
 The Leaflet, MapLibre and sigma.js helpers do this themselves: after a move of the map or
 the camera, all labels change in one transition, and after `setData`, for points that keep

@@ -2,13 +2,13 @@
 //! area and line labels and warm-start candidates (distant and boundary candidates are made in
 //! `leaders.rs` / `boundary.rs`).
 
-use crate::candidates::{is_rect_shape, Cand, Kind, Leader, Side, Turn};
+use crate::candidates::{is_rect_shape, label_shape, Cand, Kind, Leader, Side, Turn};
 use crate::geom::shape::{sign_dir, touch_center, Shape};
 use crate::geom::{dir_of, dist_point_seg, Rect, P};
 use crate::labels::Variant;
 use crate::math::{maxf, minf, sin_cos_deg};
 use crate::model::opts::{InternalPolicy, LeaderStyle, Models, Pos};
-use crate::model::Item;
+use crate::model::{Item, WarmLeader};
 use std::sync::OnceLock;
 
 /// [`touch_center`] from the support point `s = shape.support_inflated(d, o)`.
@@ -87,11 +87,11 @@ fn push_in(shape: &Shape, o: f64, c: P, hw: f64, hh: f64) -> P {
 }
 
 /// The warm-start box of an item as a candidate of variant `vi` (whose size must match),
-/// so that an unchanged position costs no stability penalty (spec §8): a slider-kind
+/// so that an unchanged position costs no stability penalty (spec §8): with the leader or
+/// stub it came with (see `warm_leader`, [`WarmLeader`]); without one, a slider-kind
 /// candidate on the side its center points to when it touches the inflated mark (gap
-/// ≤ offset + 1 px), else a distant candidate with a straight leader (straight style,
-/// within the leader length limits) or with the leader it came with (see
-/// `warm_leader`). `None` when neither applies.
+/// ≤ offset + 1 px), else a distant candidate with a straight leader (straight style, within
+/// the leader length limits). `None` when neither applies.
 pub fn warm(
     model: &crate::model::Model,
     item: &Item,
@@ -100,6 +100,15 @@ pub fn warm(
     rect: Rect,
 ) -> Option<Cand> {
     let it = item.index as u32;
+    let members = crate::leaders::member_leaders(model, item, v, &rect);
+    let came = model.warm_leaders.get(&item.id);
+    // (the leaders of a group's label follow from the box, but for the one in a column)
+    let own = |l: &&WarmLeader| members.is_empty() || matches!(l, WarmLeader::Column(_));
+    if let Some(l) = came.filter(own).filter(|_| !item.own_only()) {
+        if let Some(c) = warm_leader(model, item, vi, v, rect, l) {
+            return Some(c);
+        }
+    }
     if let Some(area) = &item.area {
         // inside the area: an internal candidate, turned as it was
         if let Some(c) = area_warm(model, item, area, vi, v, rect) {
@@ -133,7 +142,11 @@ pub fn warm(
         return None; // on the own mark: internal candidates cover that
     }
     let refp = item.shape.reference();
-    if gap <= item.len.offset + 1.0 {
+    // (the stub of a box follows from the box)
+    let stub = came
+        .filter(|l| matches!(l, WarmLeader::Stub) && model.placement.stubs)
+        .and_then(|_| crate::leaders::stub_leader(item, &rect));
+    if gap <= item.len.offset + 1.0 || stub.is_some() {
         let d = rect.center() - refp;
         if d.len2() == 0.0 {
             return None;
@@ -148,7 +161,7 @@ pub fn warm(
             }
         }
         let (_, pos, rank) = best?;
-        return Some(Cand::new(
+        let mut c = Cand::new(
             it,
             vi as u16,
             v.level,
@@ -156,15 +169,16 @@ pub fn warm(
             Side::Pos(pos),
             rank + 0.25,
             rect,
-        ));
+        );
+        c.leaders.extend(stub);
+        return Some(c);
     }
-    let members = crate::leaders::member_leaders(model, item, &rect);
     if model.leaders.style != LeaderStyle::Straight && members.is_empty() {
-        return warm_leader(model, item, vi, v, rect);
+        return None;
     }
-    let port = rect.closest_point(refp);
+    let port = v.closest_point(&rect, refp);
     let start = crate::leaders::leader_start(model, item, port);
-    let port = rect.closest_point(start);
+    let port = v.closest_point(&rect, start);
     let l = Leader::new(vec![start, port], model.leaders.style);
     if l.len < item.len.leader_min || l.len > item.len.leader_max + 1e-9 {
         return None;
@@ -188,35 +202,67 @@ pub fn warm(
 /// cos 0.5°: the tolerance of a warm-start leader's direction.
 const COS_HALF_DEGREE: f64 = 0.999_961_923_064_171_4;
 
-/// A warm-start box away from the mark as a distant candidate with the leader it came
-/// with, moved with it (`angles`, `elbow` and `orthogonal` styles): when that leader
-/// still starts where the item's leaders start and ends on the box (both within 0.5 px),
-/// keeps within the length limits and, for `angles` and `elbow`, leaves the item along
-/// one of the allowed directions (within 0.5°).
+/// A warm-start box as a candidate with the leader `came` that it came with. A boundary
+/// label's leader is that of its column (§6.6). Another one is kept when it still starts
+/// where the item's leaders start and ends on the label (both within 0.5 px) and keeps to
+/// the length limits and, with the `angles` and `elbow` styles, to the allowed directions
+/// (within 0.5°); that of a fan label may be short and take any direction.
 fn warm_leader(
     model: &crate::model::Model,
     item: &Item,
     vi: usize,
     v: &Variant,
     rect: Rect,
+    came: &WarmLeader,
 ) -> Option<Cand> {
+    let make = |kind, side, rank| {
+        let (it, vi) = (item.index as u32, vi as u16);
+        Cand::new(it, vi, v.level, kind, side, rank, rect)
+    };
+    let (pts, curve, underline, fan) = match came {
+        WarmLeader::Stub => return None,
+        WarmLeader::Column(side) => {
+            let m = rect.center();
+            let port = match side {
+                0 => P::new(rect.x1, m.y),
+                1 => P::new(rect.x0, m.y),
+                2 => P::new(m.x, rect.y1),
+                _ => P::new(m.x, rect.y0),
+            };
+            let mut c = make(Kind::Boundary, Side::Boundary, 9.0);
+            c.bside = *side;
+            let l = crate::boundary::boundary_leader(model, item, *side, port);
+            if l.len > 0.0 {
+                c.leaders.push(l);
+            }
+            return Some(c);
+        }
+        WarmLeader::Line {
+            pts,
+            curve,
+            underline,
+            fan,
+        } => (pts, *curve, *underline, *fan),
+    };
     let style = model.leaders.style;
-    let pts = model.warm_leaders.get(&item.id)?;
-    if pts.len() < 2 {
-        return None;
-    }
     let (s0, port) = (pts[0], pts[pts.len() - 1]);
-    if s0.dist(crate::leaders::leader_start(model, item, s0)) > 0.5 {
+    // (seen from a reference point outside the mark, a start is not in the direction it was
+    // made for: that of the port or of the leader)
+    let ahead = item.shape.reference() + (pts[1] - s0);
+    let starts = |toward| s0.dist(crate::leaders::leader_start(model, item, toward)) <= 0.5;
+    if ![s0, port, ahead].into_iter().any(starts) {
         return None;
     }
-    let inside = (port.x - rect.x0)
-        .min(rect.x1 - port.x)
-        .min(port.y - rect.y0)
-        .min(rect.y1 - port.y);
-    if rect.dist_point(port) > 0.5 || inside > 0.5 {
+    let inside = minf(
+        minf(port.x - rect.x0, rect.x1 - port.x),
+        minf(port.y - rect.y0, rect.y1 - port.y),
+    );
+    let on_box = rect.dist_point(port) <= 0.5 && inside <= 0.5;
+    let on_shape = |s: Box<Shape>| s.signed_distance(port).abs() <= 0.5;
+    if !on_box && !label_shape(&rect, &v.shape).is_some_and(on_shape) {
         return None;
     }
-    if matches!(style, LeaderStyle::Angles | LeaderStyle::Elbow) {
+    if !fan && matches!(style, LeaderStyle::Angles | LeaderStyle::Elbow) {
         let d = (pts[1] - s0).norm();
         if !crate::leaders::distant_dirs(model)
             .iter()
@@ -226,31 +272,29 @@ fn warm_leader(
         }
     }
     let mut l = Leader::new(pts.clone(), style);
-    if l.len < item.len.leader_min || l.len > item.len.leader_max + 1e-9 {
+    if !fan && l.len < item.len.leader_min - 1e-9 || l.len > item.len.leader_max + 1e-9 {
         return None;
     }
-    // the `baseline` port's underline, for this variant's text (as `leaders::distant`)
-    if model.leaders.port == crate::model::opts::Port::Baseline && style != LeaderStyle::Orthogonal
-    {
-        if let Some(t) = &v.text {
-            let x0 = rect.x0 + t.x_offsets[0];
-            let far = if port.x <= rect.center().x {
-                x0 + t.widths[0]
-            } else {
-                x0
-            };
-            l.underline = Some((port, P::new(far, port.y)));
-        }
+    if curve.is_some() {
+        l.curve = curve;
+        l.bends = 0;
     }
-    let mut c = Cand::new(
-        item.index as u32,
-        vi as u16,
-        v.level,
-        Kind::Distant,
-        Side::Distant,
-        8.0,
-        rect,
-    );
+    // the `baseline` port's underline, for this variant's text (as `leaders::distant`)
+    let baseline = model.leaders.port == crate::model::opts::Port::Baseline;
+    if let (true, Some(t)) = (underline && baseline, &v.text) {
+        let x0 = rect.x0 + t.x_offsets[0];
+        let far = if port.x <= rect.center().x {
+            x0 + t.widths[0]
+        } else {
+            x0
+        };
+        l.underline = Some((port, P::new(far, port.y)));
+    }
+    let mut c = if fan {
+        make(Kind::Fan, Side::Fan, 8.0)
+    } else {
+        make(Kind::Distant, Side::Distant, 8.0)
+    };
     c.leaders.push(l);
     Some(c)
 }

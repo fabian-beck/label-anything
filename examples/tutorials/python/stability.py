@@ -3,20 +3,19 @@ after every pan and zoom from the previous frame, as a window on the map whose l
 cut at the border of the view. A pan pins the labels: none moves. After a zoom they keep
 their places beside their points, and give way only to more important ones."""
 
-import json
 import math
-from pathlib import Path
 
+# --8<-- [start:frames]
+import json
 import label_anything as la
 
-cities = json.loads(Path("../problems/priority-cities.json").read_text())["items"]
+cities = json.load(open("../problems/priority-cities.json", "rb"))["items"]
 world = {c["id"]: (c["anchor"]["x"], c["anchor"]["y"]) for c in cities}
 pop = {c["id"]: c["attrs"]["pop"] for c in cities}
 W, H = 480, 320          # the view, and the map at zoom 1
 OVERSCAN = 100           # the map is labeled this far beyond the view: about a label's width
 
 
-# --8<-- [start:frames]
 def view(zoom, cx, cy, reach=3 * OVERSCAN):
     """Screen positions of the cities in the view of a camera at (cx, cy) and near it: the
     engine labels those up to the overscan beyond the view, the others are marks only."""

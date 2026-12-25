@@ -391,14 +391,15 @@ pub fn compute(model: &Model, variants: &[Vec<Variant>], env: &dyn Env) -> Prior
     // scores
     let mut scores = vec![0.0; n];
     let mut contribs: Vec<Vec<(String, f64)>> = vec![Vec::new(); n];
-    let callback = env.has_priority_callback();
-    if callback {
-        for (i, it) in model.items.iter().enumerate() {
-            if let Some((t, s)) = env.priority(&it.raw, i) {
-                scores[i] = s;
-                if let (Some(t), None) = (t, it.explicit_tier) {
-                    tiers[i] = t;
-                }
+    let items = model.items.iter().enumerate();
+    let hosted: Vec<_> = items.map(|(i, it)| env.priority(&it.raw, i)).collect();
+    if hosted.iter().any(Option::is_some) {
+        for (i, (it, hosted)) in model.items.iter().zip(hosted).enumerate() {
+            let Some((t, s)) = hosted else { continue };
+            assert!(s.is_finite(), "Env::priority: {s} for item {:?}", it.id);
+            scores[i] = s;
+            if let (Some(t), None) = (t, it.explicit_tier) {
+                tiers[i] = t;
             }
         }
     } else if let Some(terms) = pv.get("terms").and_then(|t| t.as_array()) {

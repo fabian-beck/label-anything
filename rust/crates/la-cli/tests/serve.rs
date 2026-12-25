@@ -3,7 +3,7 @@
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
-use std::process::{Child, ChildStderr, Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
 const BIN: &str = env!("CARGO_BIN_EXE_label-anything");
@@ -12,7 +12,6 @@ const BIN: &str = env!("CARGO_BIN_EXE_label-anything");
 struct Server {
     process: Child,
     port: u16,
-    stderr: BufReader<ChildStderr>,
 }
 
 impl Server {
@@ -25,18 +24,12 @@ impl Server {
 
     fn run(mut command: Command) -> Server {
         let mut process = command.stderr(Stdio::piped()).spawn().unwrap();
-        let mut stderr = BufReader::new(process.stderr.take().unwrap());
-        let mut line = String::new();
-        stderr.read_line(&mut line).unwrap();
+        let line = line_of_stderr(&mut process);
         let port = line
             .strip_prefix("label-anything serving on http://127.0.0.1:")
             .and_then(|l| l.split(' ').next()?.parse().ok())
             .unwrap_or_else(|| panic!("{line}"));
-        Server {
-            process,
-            port,
-            stderr,
-        }
+        Server { process, port }
     }
 
     fn connect(&self) -> Client {
@@ -53,6 +46,14 @@ impl Server {
         client.send(request);
         client.answer()
     }
+}
+
+/// The next line on stderr, which the server writes one at a time.
+fn line_of_stderr(process: &mut Child) -> String {
+    let mut line = String::new();
+    let mut stderr = BufReader::new(process.stderr.as_mut().unwrap());
+    stderr.read_line(&mut line).unwrap();
+    line
 }
 
 impl Drop for Server {
@@ -398,8 +399,7 @@ mod busy {
         command.args(["-c", "ulimit -n 40; exec \"$0\" serve --port 0", BIN]);
         let mut server = Server::run(command);
         let mut clients: Vec<Client> = (0..60).map(|_| server.connect()).collect();
-        let mut line = String::new();
-        server.stderr.read_line(&mut line).unwrap();
+        let line = line_of_stderr(&mut server.process);
         assert!(line.contains("cannot accept a connection"), "{line}");
         // the last one waits until others have gone
         let mut last = clients.pop().unwrap();

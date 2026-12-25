@@ -41,12 +41,8 @@ fn run(cwd: &Path, args: &[&str], stdin: &str) -> (i32, String, String) {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(stdin.as_bytes())
-        .unwrap();
+    // fails when the program refuses its arguments, and ends, before it reads the input
+    let _ = child.stdin.take().unwrap().write_all(stdin.as_bytes());
     let out = child.wait_with_output().unwrap();
     let text = |b: Vec<u8>| String::from_utf8(b).unwrap();
     (
@@ -159,6 +155,21 @@ fn place_prints_warnings_on_stderr() {
 }
 
 #[test]
+fn the_overlay_of_a_solve_goes_to_stdout() {
+    let d = dir("debug-svg");
+    let p = json!({"canvas": {"width": 80, "height": 60}, "items": [point("a", 40.0, 30.0, "A")]});
+    let args = ["place", "-", "--debug-svg", "-", "-o", "r.json"];
+    let (code, out, err) = run(&d, &args, &p.to_string());
+    assert_eq!(code, 0, "{err}");
+    assert!(out.starts_with("<svg"), "{out}");
+    let r = std::fs::read_to_string(d.join("r.json")).unwrap();
+    assert_eq!(r.parse::<Value>().unwrap()["debug_svg"], Value::Null);
+    let (code, out, err) = run(&d, &args[..4], &p.to_string());
+    assert_eq!((code, out.as_str()), (2, ""));
+    assert!(err.contains("--debug-svg can go to stdout"), "{err}");
+}
+
+#[test]
 fn render_checks_the_problem_and_the_result() {
     let d = dir("render");
     write(
@@ -217,6 +228,25 @@ fn render_needs_the_svg_background_but_no_image() {
     );
     assert!(!d.join("o.svg").exists());
     assert_eq!(run(&d, &["render", "image.json", "r.json"], "").0, 0);
+}
+
+#[test]
+fn a_png_has_a_largest_size() {
+    if !cfg!(feature = "png") {
+        return;
+    }
+    let d = dir("png-size");
+    let p = json!({"canvas": {"width": 40_000, "height": 30_000}, "items": []});
+    write(&d, "p.json", &p);
+    write(&d, "r.json", &json!({"placements": []}));
+    let render = |output: &str| run(&d, &["render", "p.json", "r.json", "-o", output], "");
+    let (code, _, err) = render("o.png");
+    assert_eq!(code, 2, "{err}");
+    assert!(
+        err.contains("40000 x 30000") && err.contains(".svg"),
+        "{err}"
+    );
+    assert_eq!(render("o.svg").0, 0);
 }
 
 #[test]

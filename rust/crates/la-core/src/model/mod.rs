@@ -100,7 +100,8 @@ pub struct FontSel {
     pub size: f64,
     pub line_height: f64,
     /// Font file (data URL or path) to register for this family/weight/style.
-    pub file: Option<String>,
+    /// A path or a data URL (shared: every item has its own copy of the default font).
+    pub file: Option<Arc<str>>,
 }
 
 impl FontSel {
@@ -820,6 +821,53 @@ pub struct RasterSrc {
     pub opts: RasterOpts,
 }
 
+/// The leader that a warm-start label came with (spec §6.7).
+#[derive(Clone, Debug)]
+pub enum WarmLeader {
+    Stub,
+    /// That of a boundary label, by the side of its column (`boundary::side_code`).
+    Column(u8),
+    /// One of the style in use, moved like the box.
+    Line {
+        pts: Vec<P>,
+        /// The control points of a curved leader.
+        curve: Option<[P; 3]>,
+        underline: bool,
+        fan: bool,
+    },
+}
+
+impl WarmLeader {
+    /// The leader of the warm-start placement `p` with the box `b`. The label of a group
+    /// has none (`leaders`): its members' leaders follow from the box.
+    fn of(p: &Value, b: &Rect, style: LeaderStyle) -> Option<WarmLeader> {
+        let leader = p.get("leader").filter(|_| p.get("leaders").is_none())?;
+        let points = |key: &str| leader.get(key).map(points_of).unwrap_or_default();
+        let pts = points("points");
+        if leader.get("stub").and_then(|v| v.as_bool()) == Some(true) {
+            return Some(WarmLeader::Stub);
+        }
+        let port = *pts.last().filter(|_| pts.len() >= 2)?;
+        let model = p.get("model").and_then(|v| v.as_str());
+        if model == Some("boundary") {
+            // (a leader ends on the side of the box that faces the picture)
+            let off = [b.x1 - port.x, port.x - b.x0, b.y1 - port.y, port.y - b.y0];
+            let least = off.iter().copied().fold(f64::INFINITY, crate::math::minf);
+            return off
+                .iter()
+                .position(|&d| d == least)
+                .map(|side| WarmLeader::Column(side as u8));
+        }
+        let same = leader.get("style").and_then(|v| v.as_str()) == Some(style.name());
+        same.then(|| WarmLeader::Line {
+            pts,
+            curve: points("curve").try_into().ok(),
+            underline: points("underline").len() == 2,
+            fan: model == Some("fan"),
+        })
+    }
+}
+
 /// The resolved problem.
 pub struct Model {
     pub canvas: Option<Rect>,
@@ -883,9 +931,8 @@ pub struct Model {
     pub warm_yield: bool,
     /// The items whose warm-start placement says `pin: false`: warm-started, not pinned.
     pub warm_free: std::collections::BTreeSet<String>,
-    /// The leader of each warm-start box, moved with it, for the `angles`, `elbow` and
-    /// `orthogonal` leader styles (the entry's `leader` of the same style; spec §6.7).
-    pub warm_leaders: BTreeMap<String, Vec<P>>,
+    /// The leader of each warm-start box (the entry's `leader`; spec §6.7).
+    pub warm_leaders: BTreeMap<String, WarmLeader>,
     /// The rotation of each turned warm-start box (degrees, not 0).
     pub warm_rotation: BTreeMap<String, f64>,
     pub warnings: Vec<Issue>,
@@ -1009,6 +1056,9 @@ fn font_over(base: &FontSel, v: Option<&Value>) -> FontSel {
     let mut f = base.clone();
     if let Some(Value::Object(o)) = v {
         if let Some(s) = o.get("family").and_then(|x| x.as_str()) {
+            if !s.eq_ignore_ascii_case(&f.family) {
+                f.file = None; // the other family's
+            }
             f.family = s.to_string();
         }
         if let Some(s) = o.get("size").and_then(|x| x.as_f64()) {
@@ -1024,7 +1074,7 @@ fn font_over(base: &FontSel, v: Option<&Value>) -> FontSel {
             f.line_height = s;
         }
         match o.get("file") {
-            Some(Value::String(s)) => f.file = Some(s.clone()),
+            Some(Value::String(s)) => f.file = Some(s.as_str().into()),
             Some(Value::Null) => f.file = None,
             _ => {}
         }
@@ -1054,18 +1104,20 @@ pub fn data_url_bytes(s: &str) -> Option<Vec<u8>> {
 
 fn percent_decode(s: &str) -> Vec<u8> {
     let b = s.as_bytes();
+    let hex = |i: usize| b.get(i).and_then(|&c| char::from(c).to_digit(16));
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len() {
-            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
-                out.push(v);
+        match (b[i], hex(i + 1), hex(i + 2)) {
+            (b'%', Some(high), Some(low)) => {
+                out.push((high * 16 + low) as u8);
                 i += 3;
-                continue;
+            }
+            (c, ..) => {
+                out.push(c);
+                i += 1;
             }
         }
-        out.push(b[i]);
-        i += 1;
     }
     out
 }
@@ -1215,7 +1267,7 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
         italic: o.string("defaults.font.style") == "italic",
         size: o.f64("defaults.font.size"),
         line_height: o.f64("defaults.font.line_height"),
-        file: o.get("defaults.font.file").as_str().map(str::to_string),
+        file: o.get("defaults.font.file").as_str().map(Arc::from),
     };
     let default_em = default_font.size;
 
@@ -1394,6 +1446,7 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
     }
 
     // --- items ---
+    let mut curve_points = path::MAX_CURVE_POINTS;
     let items_json: &[Value] = problem
         .get("items")
         .and_then(|v| v.as_array())
@@ -1422,6 +1475,7 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
             auto_marks,
             &mut used_svg_ids,
             global_models,
+            &mut curve_points,
             &mut warnings,
         )?;
         items.push(item);
@@ -1576,7 +1630,15 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
                 sh["x"].as_f64().unwrap_or(0.0),
                 sh["y"].as_f64().unwrap_or(0.0),
             ));
-            let (shape, _) = mark_shape(sh, at, &to_px, &[], &mut warnings, "/obstacles/vector")?;
+            let (shape, _) = mark_shape(
+                sh,
+                at,
+                &to_px,
+                &[],
+                &mut curve_points,
+                &mut warnings,
+                "/obstacles/vector",
+            )?;
             vector.push((class.clone(), Prim::Shape(shape)));
         }
     }
@@ -1719,7 +1781,15 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
                 sh["y"].as_f64().unwrap_or(0.0),
             ));
             // (its warnings were reported with the layer's obstacles, if it has a class)
-            let (shape, _) = mark_shape(sh, at, &to_px, &[], &mut Vec::new(), "/obstacles/vector")?;
+            let (shape, _) = mark_shape(
+                sh,
+                at,
+                &to_px,
+                &[],
+                &mut curve_points,
+                &mut Vec::new(),
+                "/obstacles/vector",
+            )?;
             let eo = matches!(&shape, Shape::Polygon(p) if p.even_odd);
             fills.push((shape.outline_rings(), eo));
         }
@@ -1860,11 +1930,15 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
     };
 
     // --- ladder ---
-    let ladder: Vec<Step> = o
+    let mut ladder: Vec<Step> = o
         .strings("degrade")
         .iter()
         .filter_map(|s| Step::parse(s))
         .collect();
+    // (`omit` gives up: no step after it runs)
+    if let Some(end) = ladder.iter().position(|s| *s == Step::Omit) {
+        ladder.truncate(end + 1);
+    }
 
     // --- auto preset ---
     let auto_crowded = if o.preset_name == "auto" && !user_set_models {
@@ -1900,11 +1974,6 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
         refs.insert(&items[rep].id, centroid_of(&items, &members));
     }
     let leaders = LeaderOpts::from(&o);
-    let leader_style = matches!(
-        leaders.style,
-        LeaderStyle::Angles | LeaderStyle::Elbow | LeaderStyle::Orthogonal
-    )
-    .then(|| leaders.style.name());
     let mut warm = BTreeMap::new();
     let mut warm_leaders = BTreeMap::new();
     let mut warm_rotation = BTreeMap::new();
@@ -1924,34 +1993,30 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
                     b.get("h")?.as_f64()?,
                 ))
             });
+            let mut leader = b.and_then(|b| WarmLeader::of(p, &b, leaders.style));
             let shift = p
                 .get("anchor")
                 .and_then(points_of_single)
                 .zip(refs.get(id))
                 .map(|(a, r)| *r - a)
-                .filter(|d| d.x.is_finite() && d.y.is_finite());
+                .filter(|d| d.x.is_finite() && d.y.is_finite())
+                // (a column stays in its margin: its labels move along it)
+                .map(|d| match leader {
+                    Some(WarmLeader::Column(0 | 1)) => P::new(0.0, d.y),
+                    Some(WarmLeader::Column(_)) => P::new(d.x, 0.0),
+                    _ => d,
+                });
             let b = match (b, shift) {
                 (Some(b), Some(d)) => Some(b.translate(d)),
                 (b, _) => b,
             };
-            // a single leader (not a group's fan) of the style in use
-            let leader = p
-                .get("leader")
-                .filter(|l| {
-                    p.get("leaders").is_none()
-                        && leader_style.is_some()
-                        && l.get("style").and_then(|s| s.as_str()) == leader_style
-                })
-                .and_then(|l| l.get("points"))
-                .map(points_of)
-                .filter(|pts| pts.len() >= 2);
-            if let (true, Some(_), Some(mut pts)) = (placed, b, leader) {
-                if let Some(d) = shift {
-                    for q in &mut pts {
-                        *q = *q + d;
-                    }
+            if let (Some(WarmLeader::Line { pts, curve, .. }), Some(d)) = (&mut leader, shift) {
+                for q in pts.iter_mut().chain(curve.iter_mut().flatten()) {
+                    *q = *q + d;
                 }
-                warm_leaders.insert(id.to_string(), pts);
+            }
+            if let (true, Some(l)) = (placed, leader) {
+                warm_leaders.insert(id.to_string(), l);
             }
             if let (true, Some(_), Some(r)) =
                 (placed, b, p.get("rotation").and_then(|v| v.as_f64()))
@@ -2168,12 +2233,14 @@ fn warn_off_anchor(
     }
 }
 
-/// Build a mark shape from a mark JSON object placed at `at` (canvas px).
+/// Build a mark shape from a mark JSON object placed at `at` (canvas px). The curves of a path
+/// take their points from `curve_points`.
 pub fn mark_shape(
     m: &Value,
     at: P,
     to_px: &Affine,
     svgs: &[(Box<dyn SvgDoc>, &Value, String)],
+    curve_points: &mut usize,
     warnings: &mut Vec<Issue>,
     ptr: &str,
 ) -> Result<(Shape, bool), BuildError> {
@@ -2209,10 +2276,12 @@ pub fn mark_shape(
         "path" => {
             let rel = m.get("relative").and_then(|v| v.as_bool()).unwrap_or(false);
             let d = m.get("d").and_then(|v| v.as_str()).unwrap_or("");
-            let subs = path::flatten(d, 0.25).map_err(|e| {
+            // 0.25 px on the canvas
+            let scale = if rel { 1.0 } else { to_px.max_scale() };
+            let subs = path::flatten(d, 0.25 / scale, curve_points).map_err(|e| {
                 err(
                     format!("{ptr}/d"),
-                    "pattern",
+                    e.code,
                     format!("invalid path data at {}: {}", e.offset, e.message),
                 )
             })?;
@@ -2444,6 +2513,7 @@ fn build_item(
     auto_marks: bool,
     used_svg_ids: &mut Vec<String>,
     global_models: Models,
+    curve_points: &mut usize,
     warnings: &mut Vec<Issue>,
 ) -> Result<Item, BuildError> {
     let id = it
@@ -2494,7 +2564,8 @@ fn build_item(
             let pole = area.pole;
             let dot = match anchor_v.get("dot") {
                 Some(m) => {
-                    mark_shape(m, pole, to_px, svgs, warnings, &format!("{ptr}/anchor/dot"))?.0
+                    let ptr = format!("{ptr}/anchor/dot");
+                    mark_shape(m, pole, to_px, svgs, curve_points, warnings, &ptr)?.0
                 }
                 None => Shape::circle(pole, 2.0),
             };
@@ -2513,7 +2584,8 @@ fn build_item(
             let mid = line.mid;
             let dot = match anchor_v.get("dot") {
                 Some(m) => {
-                    mark_shape(m, mid, to_px, svgs, warnings, &format!("{ptr}/anchor/dot"))?.0
+                    let ptr = format!("{ptr}/anchor/dot");
+                    mark_shape(m, mid, to_px, svgs, curve_points, warnings, &ptr)?.0
                 }
                 None => Shape::circle(mid, 2.0),
             };
@@ -2543,6 +2615,7 @@ fn build_item(
                 at,
                 to_px,
                 svgs,
+                curve_points,
                 warnings,
                 &format!("{ptr}/anchor/mark"),
             )?;

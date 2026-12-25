@@ -288,6 +288,12 @@ impl Affine {
     pub fn is_identity(&self) -> bool {
         *self == Affine::IDENTITY
     }
+    /// How much the map enlarges at most: its largest singular value.
+    pub fn max_scale(&self) -> f64 {
+        let [a, b, c, d, ..] = self.0;
+        let (p, q, r) = (a * a + b * b, c * c + d * d, a * c + b * d);
+        (0.5 * (p + q + ((p - q) * (p - q) + 4.0 * r * r).sqrt())).sqrt()
+    }
 }
 
 /// Screen direction for an angle in degrees (counter-clockwise on screen, 0 = right).

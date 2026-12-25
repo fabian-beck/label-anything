@@ -842,9 +842,17 @@ export class App {
       this.engineId = sel.value as EngineId;
       this.#invalidate();
     });
-    document.querySelectorAll<HTMLButtonElement>(".tabs button").forEach((b) =>
-      b.addEventListener("click", () => this.showTab(b.dataset.tab!)),
-    );
+    const tabs = [...document.querySelectorAll<HTMLButtonElement>(".tabs button")];
+    tabs.forEach((b, i) => {
+      b.addEventListener("click", () => this.showTab(b.dataset.tab!));
+      b.addEventListener("keydown", (e) => {
+        const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+        if (!step) return;
+        const next = tabs[(i + step + tabs.length) % tabs.length]!;
+        next.focus();
+        this.showTab(next.dataset.tab!);
+      });
+    });
     // a link to another scene on the page (or an edited address) switches the scene
     window.addEventListener("hashchange", () => {
       const st = this.#readHash();

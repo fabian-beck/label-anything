@@ -1,0 +1,180 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 200
+    },
+    "transform": [
+      100,
+      0,
+      0,
+      100,
+      0,
+      0
+    ],
+    "avoid": {
+      "label": {
+        "lake": "hard"
+      }
+    },
+    "degrade": [
+      "omit"
+    ],
+    "placement": {
+      "models": [
+        "adjacent"
+      ],
+      "position_order": [
+        "top-right"
+      ],
+      "internal": "never"
+    },
+    "items": [
+      {
+        "id": "round",
+        "anchor": {
+          "type": "point",
+          "x": 1,
+          "y": 1,
+          "mark": {
+            "shape": "path",
+            "d": "M0.6 1a0.4 0.4 0 1 1 0.8 0a0.4 0.4 0 1 1 -0.8 0Z"
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Lake"
+        }
+      },
+      {
+        "id": "pier",
+        "anchor": {
+          "type": "point",
+          "x": 2.8,
+          "y": 0.8
+        },
+        "label": {
+          "type": "text",
+          "text": "Pier"
+        },
+        "placement": {
+          "position_order": [
+            "top-left"
+          ]
+        }
+      }
+    ],
+    "obstacles": {
+      "vector": [
+        {
+          "class": "lake",
+          "shapes": [
+            {
+              "shape": "path",
+              "x": 0,
+              "y": 0,
+              "d": "M2.6 1a0.4 0.4 0 1 1 0.8 0a0.4 0.4 0 1 1 -0.8 0Z"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "round",
+        "placed": true,
+        "box": {
+          "x": 127.4723313585244,
+          "y": 56.72709955921076,
+          "w": 29.795999999999992,
+          "h": 12.840000000000003
+        },
+        "anchor": [
+          100.0,
+          100.0
+        ],
+        "anchor_side": "top-right",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Lake"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            26.196
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.0250000000000002,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "pier",
+        "placed": false,
+        "reason": "no_feasible_candidate",
+        "blocking": [
+          "lake"
+        ],
+        "blocked_by": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        },
+        "degrade_steps": [
+          "omit"
+        ]
+      }
+    ],
+    "stats": {
+      "placed": 1,
+      "total": 2,
+      "placed_weighted": 0.6131471927654585,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 1000,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 2,
+      "omission_order": [
+        "pier"
+      ],
+      "priority_inversions": 0,
+      "total_cost": 0.0250000000000002,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 134,
+        "rows": 67,
+        "classes": [
+          "lake"
+        ]
+      }
+    },
+    "debug_svg": null
+  }
+}

@@ -17,7 +17,7 @@ the same object from Python keywords, the Java builder or plain JavaScript objec
 | [`avoid`](avoidance.md) | how hard to avoid each obstacle class, for labels and for leaders |
 | [`placement`](placement.md#candidate-models) | candidate models and their options |
 | [`leaders`](../tutorials/leaders.md) | leader style and geometry |
-| [`priority`](../tutorials/priority.md) | priority terms, tiers, coverage, omission mode, budget |
+| [`priority`](../tutorials/priority.md) | `terms` (each with an `attr`, `builtin` or `expr` and a `weight`), `tiers`, `coverage`, `omission`, `budget` |
 | [`solver`](placement.md#the-solver) | effort, time budget, grid cell |
 | [`degrade`, `degrade_options`](placement.md#the-degradation-ladder) | the degradation ladder |
 | [`weights`](placement.md#costs) | weights of the cost terms |
@@ -123,7 +123,7 @@ Without `canvas`, the canvas is:
 | `label` | text, icon, box or composite ([labels](#labels)) |
 | `attrs` | free data for priority terms and expressions |
 | `priority`, `tier`, `required` | an explicit score; a tier; `required`: never omitted while a non-required label is placed |
-| `group` | items with the same group share one label, for example coincident points. A distant label has a leader to each of them, a boundary label one for all, and a label beside or between them none: for points that lie apart, set `models: ["distant"]` |
+| `group` | items with the same group share one label, for example coincident points. It joins their different texts with commas. A distant label has a leader to each of them, a boundary label one for all, and a label beside or between them none: for points that lie apart, set `models: ["distant"]` |
 | `keep_with` | all or none: a set name shared by the members, or a list of item ids |
 | `svg_id` | the SVG element that draws the item (with `obstacles.svg.auto_mark_items`) |
 | `region` | the item's home on the [region map](avoidance.md#regions), when it is not the region under its anchor |
@@ -177,6 +177,11 @@ A composite lays out text, icon and box parts in a `row` (default) or a `column`
 sets the space between parts and `align` their alignment across the main axis. The
 composite's `padding` surrounds the whole.
 
+A text part has its own `font` and takes line feeds and the host's `width`, `height` and
+`lines` as a text label does. It is not wrapped, shortened or padded: `wrap`,
+`alternatives` and `padding` of a part have no effect, and the result
+[warns](errors.md#warning-codes).
+
 ```json
 {
   "items": [
@@ -193,7 +198,8 @@ composite's `padding` surrounds the whole.
 }
 ```
 
-The result reports the box of each part (`parts`), so you can draw the icon and the text.
+The result reports the box of each part (`parts`) and the font and lines of a text, so you
+can draw the icon and the text.
 
 ## Label defaults and fonts
 
@@ -209,7 +215,7 @@ The result reports the box of each part (`parts`), so you can draw the icon and 
 | Key | |
 |---|---|
 | `font.family` | `"default"` is the bundled Noto Sans, weights 400 and 700; italic falls back to upright |
-| `font.file` | another font: a TTF or OTF path, or a `data:` URL; the nearest available weight is used. The bundled font has Latin, Greek and Cyrillic letters: for other scripts set a font that has them (else the result [warns](errors.md#warning-codes)) |
+| `font.file` | another font: a TTF or OTF path, or a `data:` URL; the nearest available weight is used. A label with another `family` needs a `file` of its own. The bundled font has Latin, Greek and Cyrillic letters: for other scripts set a font that has them (else the result [warns](errors.md#warning-codes)) |
 | `padding` | added to the text block on every side; part of the label box |
 | `margin` | the space around a label: this from other items' marks, twice this from other labels. Leaders keep 0.4 em whatever the margin. In px or em; `0` packs labels as tightly as it goes |
 | `mark` | the mark of an item that sets none |
@@ -218,6 +224,14 @@ The result reports the box of each part (`parts`), so you can draw the icon and 
 
 The values are in the [defaults](defaults.md). The
 [aggressiveness](placement.md#aggressiveness) changes the margin.
+
+The engine does not look for installed fonts. For a family such as `"Segoe UI"`, give its
+`font.file`, a `measure` callback ([JavaScript](javascript.md#options),
+[Python](python.md#callbacks)), or the measured `width` and `height` of each [text](#text).
+Without one of them, the texts are measured with the bundled font, and the result
+[warns](errors.md#warning-codes) (`unknown_font`). Of a list such as `Inter, sans-serif` the
+first family the engine has is used; `sans-serif` accepts the bundled font without a
+warning.
 
 ## Obstacles
 

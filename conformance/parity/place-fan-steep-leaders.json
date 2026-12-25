@@ -1,0 +1,933 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 300,
+      "height": 300
+    },
+    "placement": {
+      "position_order": [
+        "right"
+      ]
+    },
+    "items": [
+      {
+        "id": "line 1",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 144
+        },
+        "label": {
+          "type": "text",
+          "text": "line 1"
+        }
+      },
+      {
+        "id": "line 2",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 145
+        },
+        "label": {
+          "type": "text",
+          "text": "line 2"
+        }
+      },
+      {
+        "id": "line 3",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 146
+        },
+        "label": {
+          "type": "text",
+          "text": "line 3"
+        }
+      },
+      {
+        "id": "line 4",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 147
+        },
+        "label": {
+          "type": "text",
+          "text": "line 4"
+        }
+      },
+      {
+        "id": "line 5",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 148
+        },
+        "label": {
+          "type": "text",
+          "text": "line 5"
+        }
+      },
+      {
+        "id": "line 6",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 149
+        },
+        "label": {
+          "type": "text",
+          "text": "line 6"
+        }
+      },
+      {
+        "id": "line 7",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 150
+        },
+        "label": {
+          "type": "text",
+          "text": "line 7"
+        }
+      },
+      {
+        "id": "line 8",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 151
+        },
+        "label": {
+          "type": "text",
+          "text": "line 8"
+        }
+      },
+      {
+        "id": "line 9",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 152
+        },
+        "label": {
+          "type": "text",
+          "text": "line 9"
+        }
+      },
+      {
+        "id": "line 10",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 153
+        },
+        "label": {
+          "type": "text",
+          "text": "line 10"
+        }
+      },
+      {
+        "id": "line 11",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 154
+        },
+        "label": {
+          "type": "text",
+          "text": "line 11"
+        }
+      },
+      {
+        "id": "line 12",
+        "anchor": {
+          "type": "point",
+          "x": 100,
+          "y": 155
+        },
+        "label": {
+          "type": "text",
+          "text": "line 12"
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "line 1",
+        "placed": true,
+        "box": {
+          "x": 179.6150088578234,
+          "y": 46.06000000000001,
+          "w": 33.96000000000001,
+          "h": 12.840000000000003
+        },
+        "anchor": [
+          100.0,
+          144.0
+        ],
+        "anchor_side": "fan",
+        "model": "fan",
+        "text": {
+          "lines": [
+            "line 1"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            30.36
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              102.29715778813583,
+              141.3593436239437
+            ],
+            [
+              179.6150088578234,
+              52.48000000000001
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            179.6150088578234,
+            52.48000000000001
+          ]
+        },
+        "cost": 4.054232792779325,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "line 2",
+        "placed": true,
+        "box": {
+          "x": 179.6150088578234,
+          "y": 63.7,
+          "w": 33.96000000000001,
+          "h": 12.840000000000003
+        },
+        "anchor": [
+          100.0,
+          145.0
+        ],
+        "anchor_side": "fan",
+        "model": "fan",
+        "text": {
+          "lines": [
+            "line 2"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            30.36
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              102.54952727097196,
+              142.6021028598853
+            ],
+            [
+              179.6150088578234,
+              70.12
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            179.6150088578234,
+            70.12
+          ]
+        },
+        "cost": 3.804078417342166,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        }
+      },
+      {
+        "id": "line 3",
+        "placed": true,
+        "box": {
+          "x": 179.6150088578234,
+          "y": 81.34000000000002,
+          "w": 33.96000000000001,
+          "h": 12.840000000000003
+        },
+        "anchor": [
+          100.0,
+          146.0
+        ],
+        "anchor_side": "fan",
+        "model": "fan",
+        "text": {
+          "lines": [
+            "line 3"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            30.36
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              102.82485780185966,
+              143.9335590017442
+            ],
+            [
+              179.6150088578234,
+              87.76000000000002
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            179.6150088578234,
+            87.76000000000002
+          ]
+        },
+        "cost": 3.582146444378386,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 2
+        }
+      },
+      {
+        "id": "line 4",
+        "placed": true,
+        "box": {
+          "x": 179.6150088578234,
+          "y": 98.98,
+          "w": 33.96000000000001,
+          "h": 12.840000000000003
+        },
+        "anchor": [
+          100.0,
+          147.0
+        ],
+        "anchor_side": "fan",
+        "model": "fan",
+        "text": {
+          "lines": [
+            "line 4"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            30.36
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              103.10205993062966,
+              145.37912857179174
+            ],
+            [
+              179.6150088578234,
+              105.4
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            179.6150088578234,
+            105.4
+          ]
+        },
+        "cost": 3.3985046444526392,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 3
+        }
+      },
+      {
+        "id": "line 5",
+        "placed": true,
+        "box": {
+          "x": 179.6150088578234,
+          "y": 116.62000000000002,
+          "w": 33.96000000000001,
+          "h": 12.83999999999999
+        },
+        "anchor": [
+          100.0,
+          148.0
+        ],
+        "anchor_side": "fan",
+        "model": "fan",
+        "text": {
+          "lines": [
+            "line 5"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            30.36
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              103.3397194066938,
+              146.95296882350488
+            ],
+            [
+              179.6150088578234,
+              123.04000000000002
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            179.6150088578234,
+            123.04000000000002
+          ]
+        },
+        "cost": 3.2653314780469676,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 4
+        }
+      },
+      {
+        "id": "line 6",
+        "placed": true,
+        "box": {
+          "x": 179.6150088578234,
+          "y": 134.26000000000002,
+          "w": 33.96000000000001,
+          "h": 12.839999999999975
+        },
+        "anchor": [
+          100.0,
+          149.0
+        ],
+        "anchor_side": "fan",
+        "model": "fan",
+        "text": {
+          "lines": [
+            "line 6"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            30.36
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              103.48104362302543,
+              148.63622081616177
+            ],
+            [
+              179.6150088578234,
+              140.68
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            179.6150088578234,
+            140.68
+          ]
+        },
+        "cost": 3.1947616767331737,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 5
+        }
+      },
+      {
+        "id": "line 7",
+        "placed": true,
+        "box": {
+          "x": 179.6150088578234,
+          "y": 151.90000000000003,
+          "w": 33.96000000000001,
+          "h": 12.839999999999975
+        },
+        "anchor": [
+          100.0,
+          150.0
+        ],
+        "anchor_side": "fan",
+        "model": "fan",
+        "text": {
+          "lines": [
+            "line 7"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            30.36
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              103.48104362302543,
+              150.36377918383823
+            ],
+            [
+              179.6150088578234,
+              158.32000000000002
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            179.6150088578234,
+            158.32000000000002
+          ]
+        },
+        "cost": 3.1947616767331737,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 6
+        }
+      },
+      {
+        "id": "line 8",
+        "placed": true,
+        "box": {
+          "x": 179.6150088578234,
+          "y": 169.54000000000002,
+          "w": 33.96000000000001,
+          "h": 12.839999999999975
+        },
+        "anchor": [
+          100.0,
+          151.0
+        ],
+        "anchor_side": "fan",
+        "model": "fan",
+        "text": {
+          "lines": [
+            "line 8"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            30.36
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              103.3397194066938,
+              152.04703117649512
+            ],
+            [
+              179.6150088578234,
+              175.96
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            179.6150088578234,
+            175.96
+          ]
+        },
+        "cost": 3.2653314780469676,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 7
+        }
+      },
+      {
+        "id": "line 9",
+        "placed": true,
+        "box": {
+          "x": 179.6150088578234,
+          "y": 187.18000000000004,
+          "w": 33.96000000000001,
+          "h": 12.839999999999975
+        },
+        "anchor": [
+          100.0,
+          152.0
+        ],
+        "anchor_side": "fan",
+        "model": "fan",
+        "text": {
+          "lines": [
+            "line 9"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            30.36
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              103.10205993062966,
+              153.6208714282083
+            ],
+            [
+              179.6150088578234,
+              193.60000000000002
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            179.6150088578234,
+            193.60000000000002
+          ]
+        },
+        "cost": 3.3985046444526392,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 8
+        }
+      },
+      {
+        "id": "line 10",
+        "placed": true,
+        "box": {
+          "x": 179.6150088578234,
+          "y": 204.82000000000002,
+          "w": 40.82400000000001,
+          "h": 12.839999999999975
+        },
+        "anchor": [
+          100.0,
+          153.0
+        ],
+        "anchor_side": "fan",
+        "model": "fan",
+        "text": {
+          "lines": [
+            "line 10"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            37.224
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              102.82485780185966,
+              155.0664409982558
+            ],
+            [
+              179.6150088578234,
+              211.24
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            179.6150088578234,
+            211.24
+          ]
+        },
+        "cost": 3.582146444378386,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 9
+        }
+      },
+      {
+        "id": "line 11",
+        "placed": true,
+        "box": {
+          "x": 179.6150088578234,
+          "y": 222.46,
+          "w": 40.82400000000001,
+          "h": 12.839999999999975
+        },
+        "anchor": [
+          100.0,
+          154.0
+        ],
+        "anchor_side": "fan",
+        "model": "fan",
+        "text": {
+          "lines": [
+            "line 11"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            37.224
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              102.54952727097196,
+              156.3978971401147
+            ],
+            [
+              179.6150088578234,
+              228.88
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            179.6150088578234,
+            228.88
+          ]
+        },
+        "cost": 3.804078417342166,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 10
+        }
+      },
+      {
+        "id": "line 12",
+        "placed": true,
+        "box": {
+          "x": 179.6150088578234,
+          "y": 240.1,
+          "w": 40.82400000000001,
+          "h": 12.839999999999975
+        },
+        "anchor": [
+          100.0,
+          155.0
+        ],
+        "anchor_side": "fan",
+        "model": "fan",
+        "text": {
+          "lines": [
+            "line 12"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            37.224
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              102.29715778813583,
+              157.6406563760563
+            ],
+            [
+              179.6150088578234,
+              246.51999999999998
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            179.6150088578234,
+            246.51999999999998
+          ]
+        },
+        "cost": 4.054232792779325,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 11
+        }
+      }
+    ],
+    "stats": {
+      "placed": 12,
+      "total": 12,
+      "placed_weighted": 1.0,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 0,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 98,
+      "omission_order": [],
+      "priority_inversions": 0,
+      "total_cost": 42.59811090746531,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 100,
+        "rows": 100,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

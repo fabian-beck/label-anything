@@ -386,6 +386,11 @@ invalid = {
     "negative-length": ({"items": [], "placement": {"offset": -2}}, [("/placement/offset", "range")], []),
     "bad-enum": ({"items": [], "leaders": {"style": "zigzag"}}, [("/leaders/style", "enum")], []),
     "svg-source-and-path": ({"items": [], "obstacles": {"svg": {"source": "<svg/>", "path": "a.svg"}}}, [("/obstacles/svg", "exclusive")], []),
+    # in any units: a house in web map coordinates from 0 to 1 has an area, points on a line have none
+    "area-zero": ({"items": [{"anchor": {"type": "area", "polygon": polygon}, "label": {"type": "text", "text": "A"}} for polygon in (
+        [[0.53, 0.33], [0.53 + 6e-8, 0.33], [0.53 + 6e-8, 0.33 + 4e-8], [0.53, 0.33 + 4e-8]],
+        [[0, 0], [30, 10], [60, 20]], [[7, 7], [7, 7], [7, 7]])]},
+        [("/items/1/anchor/polygon", "invalid_value"), ("/items/2/anchor/polygon", "invalid_value")], []),
     "line-zero-length": ({"items": [{"anchor": {"type": "line", "points": [[3, 4], [3, 4], [3, 4]]}, "label": {"type": "text", "text": "A"}}]}, [("/items/0/anchor/points", "invalid_value")], []),
     "line-one-point": ({"items": [{"anchor": {"type": "line", "points": [[0, 0]]}, "label": {"type": "text", "text": "A"}}]}, [("/items/0/anchor/points", "length")], []),
     "line-width-range": ({"items": [{"anchor": {"type": "line", "points": [[0, 0], [9, 9]], "width": -1}, "label": {"type": "text", "text": "A"}}]}, [("/items/0/anchor/width", "range")], []),

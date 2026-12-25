@@ -125,14 +125,21 @@ export interface Env {
   svg?(): SvgBackend | null;
   /**
    * A raster background supplied directly by the host: replaces the image of the first
-   * `obstacles.raster` source (or adds one with default options).
+   * `obstacles.raster` source, whose `source` may then be `""` (or adds one with default
+   * options). Asked for once in a solve.
    */
   rasterOverride?(): RgbaImage | null;
   /** Read a file; throws an `Error` whose message is reported. Unavailable by default. */
   readFile?(path: string): Uint8Array;
-  /** Monotonic time in milliseconds (only used for the wall-clock guards and stats). */
+  /**
+   * Monotonic time in milliseconds (only used for the wall-clock guards and stats). At 0, the
+   * default, there are no guards.
+   */
   nowMs?(): number;
-  /** Host text measurement (overrides the built-in shaper when it returns metrics). */
+  /**
+   * Host text measurement of one line (overrides the built-in shaper when it returns
+   * metrics). For the empty text, its `ascent` and `descent` are those of the font's lines.
+   */
   measure?(text: string, font: FontSpec): TextMetrics | null;
   /**
    * Whether {@link Env.measure} may return metrics. Return `false` when it never does: text
@@ -141,17 +148,26 @@ export interface Env {
    * environment.
    */
   hasMeasureCallback?(): boolean;
-  /** Host priority callback: `[tier, score]` per item, evaluated once per item. */
+  /**
+   * Host priority callback: `[tier, score]` of an item (its JSON, its index), evaluated once
+   * per item. As soon as one item has a score, these take the place of the problem's
+   * `priority.terms`; an item's own `priority` and `tier` count more.
+   */
   priority?(item: unknown, index: number): [tier: number | null, score: number] | null;
-  /** Whether a host priority callback is installed. */
-  hasPriorityCallback?(): boolean;
-  /** Extra user cost of a candidate (item id, box, has leader). */
+  /**
+   * Extra user cost of a candidate (item id, box, has leader). Only called when
+   * {@link Env.hasCostCallback} is `true`.
+   */
   extraCost?(itemId: string, bbox: Rect, leader: boolean): number;
-  /** Whether a host cost callback is installed. */
+  /** Whether to call {@link Env.extraCost}. */
   hasCostCallback?(): boolean;
-  /** Progress notification. */
+  /** Progress notification: the phase and the fraction of it that is done, below 1. */
   progress?(phase: string, fraction: number): void;
-  /** Cancellation request. */
+  /**
+   * Whether the host wants the solve to end. Asked while candidates are generated and in
+   * every phase after that, not while the problem and its backgrounds are read. The result is
+   * valid and has the labels placed until then (`stats.cancelled`).
+   */
   cancelled?(): boolean;
 }
 

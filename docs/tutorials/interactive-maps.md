@@ -59,7 +59,8 @@ larger drawing:
 
 * `pin: true`, after a pan: every label still allowed where it is stays there exactly.
   The solve only adds labels where the view has moved on, and gives the name of a street or a
-  country that went out of view a new place in view.
+  country that went out of view a new place in view. Labels in a margin (`boundary`) stay in
+  it and follow their points along it.
 * `pin: "yield"`, after a zoom: every label whose place is still good stays. It gives way
   only to a more important label that needs the place.
 * A label on a leader was put aside for lack of room, which a zoom changes. Mark it
@@ -67,7 +68,8 @@ larger drawing:
   move would gain too little.
 
 A camera over the 40 cities of the [priority tutorial](priority.md) pans, zooms in twice,
-pans and zooms in again:
+pans and zooms in again. The program runs in
+[`examples/tutorials/data`](gh:examples/tutorials/data).
 
 ```python
 --8<-- "examples/tutorials/python/stability.py:frames"

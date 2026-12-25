@@ -1,13 +1,8 @@
 """The matplotlib helper for lines (docs/reference/python.md): label the lines of a
 chart along them instead of a legend. Writes matplotlib-lines.png."""
 
-import math
-
-import matplotlib
-
-matplotlib.use("Agg")
-
 # --8<-- [start:lines]
+import math
 import matplotlib.pyplot as plt
 from label_anything_extras.matplotlib import label_lines
 

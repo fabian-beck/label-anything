@@ -146,9 +146,16 @@ labeled feature. The anchor point `(x, y)` is the shape's **reference point**:
 | ellipse | `rx`, `ry`, rotated by `rotation` (deg, clockwise) about the center | center |
 | rect | `w × h`, corner radius `corner_radius`, rotated about the center | center |
 | polygon | `points` (+ `holes`); absolute input coords, or px offsets if `relative` | the anchor as given |
-| path | SVG path data, flattened to polygons (tolerance 0.25 px) | the anchor as given |
+| path | SVG path data, flattened to polygons (below) | the anchor as given |
 | icon | `w × h` box placed so that its `tip` (default `[w/2, h]`) is on the anchor; optional `silhouette` | the tip |
 | from_svg | outline of the SVG element(s) with `svg_id` / matching `selector` (§4.5) | the anchor as given |
+
+The curves of a path are flattened with a tolerance `t` of 0.25 px on the canvas, which is
+0.25 / s in the units of the path, with the largest singular value `s` of the coordinate
+map (1 if `relative`). A Bézier curve is halved until its control points lie within `t` of
+the chord, 12 times at most; an arc of the larger radius `r` gets `⌈|Δθ| / √(8·t/r)⌉`
+segments, 4096 at most. All paths of a problem together get at most 2·10⁶ points from
+their curves (error `limit`).
 
 An absolute polygon or path whose bounding box holds the origin of the input coordinates
 but not the anchor gets a warning `mark_off_anchor`: most likely its points are offsets.
@@ -509,13 +516,13 @@ Newton steps `y = y − ((y·y)·y − u) / ((3·y)·y)` and return `y·2^(−k)
   integer; the Rec. 709 luma is `n / 2 550 000`), `v = (2 550 000 − n) / 2 550 000`, or
   `n / 2 550 000` with `cost.invert` (one division).
 * `classmap`: the palette is the `classmap` object in document order (key order is
-  significant). A pixel composited over the background colour (`ink.background`) is
-  skipped if its distance to the background is ≤ `ink.threshold`. Otherwise it goes to
+  significant). A pixel composited over the background colour (`ink.background`) goes to
   the entry with the smallest distance among those within `classmap_tolerance`
-  (`≤`; ties → first listed); an `"ignore"` entry drops it; without a match it goes to
-  `ink` if `unmatched` is `"ink"`. The chosen class gets `v = 1`. One coverage grid is
-  produced per class with non-zero coverage, in palette order of first occurrence,
-  followed by `ink` for unmatched pixels if `ink` is not a palette class.
+  (`≤`; ties → first listed); an `"ignore"` entry drops it. A pixel without a match is
+  background, and dropped, if its distance to the background colour is ≤ `ink.threshold`;
+  else it goes to `ink` if `unmatched` is `"ink"`. The chosen class gets `v = 1`. One
+  coverage grid is produced per class with non-zero coverage, in palette order of first
+  occurrence, followed by `ink` for unmatched pixels if `ink` is not a palette class.
 * `saliency`, on the integers `n` of `cost`: Sobel `gx`, `gy` with replicate-clamped
   neighbours (exact), `G = sqrt(gx·gx + gy·gy)`; the 5×5 window clipped to the image has
   `k` pixels with sum `S`, `C = |k·n − S| / k`; `v = (G / max G + C / max C) / 2` with the
@@ -653,13 +660,17 @@ without a map every home is open space and the terms of regions (§8) are 0.
   metrics; none: the built-in measurement). A text (or an alternative) longer than 10 000
   code points is a validation error (`limit`).
 * `icon`, `box`: fixed `width × height`; `shape` (`rect`, `rounded:r`, `circle`,
-  `polygon` with `polygon` points) is used for exact collision tests.
+  `polygon` with `polygon` points) is used for exact collision tests and is where leaders
+  end (§7).
 * `composite`: parts laid out in a `row` (default) or `column`, `gap` (default 0)
   between consecutive parts, aligned `center` (default), `start` or `end` across the main
-  axis. Text parts are single lines measured with their font (inheriting the composite's
-  `font`), icon and box parts use their `width × height`; a part's own `padding` is
-  ignored, the composite's `padding` (default `defaults.padding`) surrounds the whole
-  row or column.
+  axis. Icon and box parts use their `width × height`, and so does a text part that has
+  them. Any other text part is measured with its font (inheriting the composite's `font`)
+  as the lines between its line feeds (*hard breaks*, §5.3): as wide as the widest and
+  `ascent + descent + (n − 1)·line_height·size` high for `n` lines, which align in it as in
+  a text label. The composite's `padding` (default `defaults.padding`) surrounds the whole
+  row or column; `wrap`, `alternatives` and `padding` of a part have no effect (warning
+  `ignored`).
 
 An item is **not labeled** when its label has nothing to draw: a text label with a blank
 text (empty or only white space, §5.3) and without `width` and `height`, or a composite of
@@ -681,12 +692,15 @@ padding, the left edge of the text block.
 Fonts: the bundled Noto Sans subset (Regular 400, Bold 700, families `default` and
 `Noto Sans`) or fonts supplied in `font.file` / registered through the API: TrueType,
 OpenType (CFF) or the first font of a collection; WOFF2 only in Rust with the `woff2`
-feature. A request `(family, weight, style)` resolves to the family compared ASCII
-case-insensitively, else `default`, else the first registered family; within it to the
-requested style if it has one (else the other); then to the nearest weight (smallest
-|Δ|, ties → the lighter weight, identical entries → the latest registered). Fonts without
-`head`, `hhea`, `maxp`, `hmtx` or a usable `cmap`, or with `unitsPerEm` outside 16–16384,
-are rejected; a malformed `OS/2`, `GDEF`, `GPOS` or `kern` table is ignored.
+feature. A file belongs to its `family`: a font that names another one does not inherit the
+`file` of `defaults.font` (or, in a part of a `composite`, of the label). A request `(family, weight, style)` resolves to the family compared ASCII
+case-insensitively, else to the first registered name of the comma-separated list it may be
+(the names without the white space and quotes around them), else `default`, else the first
+registered family; within it to the requested style if it has one (else the other); then to
+the nearest weight (smallest |Δ|, ties → the lighter weight, identical entries → the latest
+registered). Fonts without `head`, `hhea`, `maxp`, `hmtx` or a usable `cmap`, or with
+`unitsPerEm` outside 16–16384, are rejected; a malformed `OS/2`, `GDEF`, `GPOS` or `kern`
+table is ignored.
 
 **Simple shaping** (identical in all implementations, ±0.01 px tested):
 
@@ -725,6 +739,12 @@ U+0900–0DFF, U+0E00–109F, U+1100–11FF, U+1780–18AF or the extension bloc
 U+A8E0–A8FF, U+A960–A97F, U+A9E0–A9FF, U+AA60–AA7F, U+D7B0–D7FF, U+10EC0–10EFF, U+11660–1167F,
 U+11B00–11B5F. TypeScript has no full shaping and measures such texts with simple
 shaping unless the host supplies `width`/`height`.
+
+**Unknown fonts:** a family is unknown when neither it nor a name of its list is registered
+or the generic `sans-serif`. It is measured as `default` (above), while whatever draws the
+text may have it. The result has one **warning** `unknown_font` for each unknown family, at
+the `font.family` that the first label in it takes it from; texts with `width`/`height` do
+not count, and there is none when the host measures the first text in the family.
 
 **Missing glyphs:** a code point the font's `cmap` does not map is measured as glyph 0 (the
 empty box), while whatever draws the text takes another font for it. When a text (or an
@@ -893,7 +913,7 @@ styles: of the seeds no farther from the reference point than `max_distance` plu
 larger side of the mark's bounding box, whose clearance is at least the label's
 half-height and that lie farther than that from the reference point, the 8 best by
 `clearance − 0.01 · distance` (ties in row-major order); the label is centred on the seed,
-and its leader ends at the point of the box nearest to its start (with the baseline port,
+and its leader ends at the point of the label nearest to its start (with the baseline port,
 §7, on the side edge facing the item). An item whose `position_order` lists fewer than the
 8 fixed positions keeps its distant labels on those sides: only directions (and seeds,
 seen from the reference point) within 22.5° of a listed position's direction are used
@@ -918,7 +938,8 @@ like items without a label (§6.8; ADR placement/leader-search).
 ### 6.5 Area anchors
 
 The label of an area anchor lies inside the polygon, where it has room, and not beside a
-point (ADR placement/areas). Area polygons are not obstacles of other labels.
+point (ADR placement/areas). Area polygons are not obstacles of other labels. One without an
+area (0, or less than 10⁻¹² of its bounding box) is an error (`invalid_value`).
 
 **Directions.** A label is upright or, with a `placement.rotation` (per item:
 `items[].placement.rotation`; 45° for areas when `null`) above 0, **turned**
@@ -1160,7 +1181,8 @@ bottom) and one, two and three label heights (widths) above and below it. After 
   free on the line and costs no more than before; without one it stays where it is.
 * **Filling.** Then, side by side in the order of `sides`, items without a label that may
   take a boundary label (with `boundary` among their models, from the model or the ladder
-  step; not `keep_with` members and grouped items; reason `omitted_by_priority`,
+  step; not `keep_with` members, grouped items and those whose label takes no leader
+  (`placement.fallback: none` of an area or a line); reason `omitted_by_priority`,
   `no_feasible_candidate` or none) join the side's column one at a time, in total order:
   the column with the item is laid out at full size and its labels are tested, in column
   order, against everything placed, the members' own labels lifted; a member fails for a
@@ -1194,32 +1216,43 @@ Filtering while generating (ADR placement/ladder), always exact:
   grid covers the extent with square cells of `max(2, sqrt(area / 10⁶))` px.
 * Candidates generated while labels are placed (ladder steps, on-demand distant
   candidates) are not kept when a placed label or leader of higher or equal priority
-  blocks them under a hard policy. The local search, which may move that label, generates
-  them again (§10.2). With hard label–label overlaps and every placed
+  blocks them under a hard policy. The local search (§10.2) and the last priority repair
+  (§10.3) generate them again: that label may have moved. With hard label–label overlaps and every placed
   label of key ≤ the item's, rectangular candidates are first tested against the same
   kind of occupancy grid of placed rectangular labels.
-* The warm-start box of an item is an extra level-0 candidate of the level-0 variant of
-  its size (width and height within 0.5 px; ADR motion/warm-starts): slider-kind on the allowed
+* The warm-start box of an item is an extra level-0 candidate of the level-0 variant
+  nearest to its size (width and height within 0.5 px; ADR motion/warm-starts), with the
+  leader it came with (below); without one, slider-kind on the allowed
   position its center points to when it is at most `offset + 1` px from the mark, else a
-  distant candidate; none when it overlaps the own mark or is statically infeasible. A
+  distant candidate with a straight leader to the box (`straight` style only, within the
+  leader length limits); none when it overlaps the own mark or is statically infeasible. A
   `warm_start` entry with an `anchor` (the anchor point it was placed for, as a result
   reports it) is first moved by the item's anchor movement: `box + (reference − anchor)`,
-  the reference point of §11 (for the label of a group, the mean of its members' anchors).
+  the reference point of §11 (for the label of a group, the mean of its members' anchors);
+  a boundary label by the part of it along its side alone, so that its column stays in the
+  margin.
   The same box can become a candidate of a ladder variant (§10.1). For an area or a line
   that runs out of its view (§6.5, §6.5a) it is none when it does not touch the view while
   one of the item's statically feasible candidates so far lies in it. The warm-start box of an area item that lies inside the polygon (grown by
   `inner_padding`) is an internal candidate instead (§6.5), turned by the entry's
   `rotation` (not 0, at most 90° either way; a label that can be turned), whatever
   `placement.rotation` and the main axis are now.
-* The leader of a distant warm-start candidate, within the leader length limits: with
-  the `straight` style, a straight leader to the box; with `angles`, `elbow` and
-  `orthogonal`, the entry's `leader` (its `points`, when its `style` is the one in use
-  and the entry has no `leaders`), moved like the box, when it still starts where the
-  item's leaders start (§7, `attach`) and ends on the box (both within 0.5 px) and, for
-  `angles` and `elbow`, its first segment is within 0.5° of an allowed direction; with
-  the `baseline` port (not `orthogonal`) it gets the variant's underline (ADR
-  motion/warm-starts). With `curved` there is none. The label of a group gets the leaders
-  of its members (§7), whatever the style.
+* The leader of a warm-start box is the entry's `leader` (ADR motion/warm-starts), for an
+  item whose label may have one (not `placement.fallback: none` for an area or a line):
+  * A `stub`: the box is slider-kind, with its stub of §6.9.
+  * The leader of a boundary label (`model: boundary`): a boundary candidate, with the
+    leader of §6.6, in the column opposite to the side of the box that the entry's leader
+    ends on (the left column when it ends on the right side).
+  * Any other one of the `style` in use, moved like the box, with its `curve`: a fan
+    candidate for `model` `fan`, else a distant one. It must still start where the item's
+    leaders start (§7, `attach`; toward that start, toward the port or in the direction of
+    the first segment) and end on the box, both within 0.5 px, and be no longer than
+    `leaders.max_length`; a distant one no shorter than `leaders.min_length` and, with
+    `angles` and `elbow`, its first segment within 0.5° of an allowed direction. One with
+    an `underline` gets that of the variant (`baseline` port).
+
+  The label of a group gets the leaders of its members (§7) instead, whatever the style,
+  except the one of a boundary label.
 * Nudges: for the warm-start box of the level-0 variant that lies on a slider path (its
   center within 0.75 px of the path of §6.2 over the item's allowed gaps, chained
   through consecutive gaps, curved stretches followed by their chords between the
@@ -1249,7 +1282,8 @@ font size.
   items whose anchor lies within `(h_a + h_j) / 2` vertically of a member `a`'s and whose
   mark box is at most the larger `em` of the two away horizontally (the gap between the
   boxes, 0 when they overlap) join, nearest first (anchor distance, then index), up to 24
-  items. A crowd of one is left alone.
+  items. A crowd of one gets a column only when its item has no label and at least one label
+  in the way joins it (below).
 * **Sides.** A column stands right of the crowd when the seed's `position_order` has
   `right`, `top-right` or `bottom-right`, left of it when it has a left position. Each
   allowed side is laid out; the better plan is applied (labels for more important items:
@@ -1260,29 +1294,31 @@ font size.
   the anchor's for the right side, < for the left), except one that fails in a column of
   its own for a reason of its own (below).
 * **Layout.** Members ordered by anchor y, x, index keep their placed variant (else the
-  first). Each layout is made at full size (as boundary columns, §6.6) first; when a
-  member fails and a member's label is shrunk, it is made again with the placed variants,
-  whose failures count. Their slots are stacked like boundary labels (`stack`, gaps
-  `(h_a + h_b) / 2 + g` with `g` the
-  larger label gap of the two labels, within the label area) around the anchors' heights.
-  The labels' near side is at `edge ± run`: `edge` the outermost side of the members' mark
-  boxes, `run = max(min(rise, room), 1.5 em)` (`rise` the largest vertical distance
-  between a member's anchor height and its slot; `room` what the label area leaves beyond
-  `edge` and the widest label). Members take the slots in their order. The leader is built
-  like a boundary leader (§7) to the middle of the label's near side; a leader longer than
-  `leaders.max_length` makes the label infeasible. The labels (rank 8) are evaluated (§8)
-  and tested in column order against everything placed, the members' own labels lifted and
-  the members tested before counting as placed: a member fails for a reason of its own
-  (statically infeasible) or because of the first placed label in conflict (in query
-  order), the one in its way.
-* **Repair.** While the column fails: the first label in the way of a failing member
-  whose item is placed, takes part, is not fixed, is labeled on that side and has a
-  mark box within the crowd's horizontal extent ± `em` joins the column; else the first
-  failing member that has a label keeps it and leaves the column (fixed); else the
-  failing member of the highest rank (lowest priority) leaves. The column is given up
-  when no member is without a label (`always`: and fewer than two members remain), when
-  more than 40 members remain, or when the budget is spent; a column without failures
-  replaces its members' labels.
+  first). Each layout is made at full size (as boundary columns, §6.6) first; when a member
+  fails and a member's label is shrunk, it is made again with the placed variants, whose
+  failures count. Their slots are stacked like boundary labels (`stack`, gaps
+  `(h_a + h_b) / 2 + g` with `g` the larger label gap of the two labels, within the label
+  area) around the anchors' heights. The labels' near side is at `edge ± run`: `edge` the
+  outermost side of the members' mark boxes, `run = max(min(rise, room, reach), 1.5 em)`
+  (`rise` the largest vertical distance between a member's anchor height and its slot;
+  `room` what the label area leaves beyond `edge` and the widest label; `reach` the least
+  `√max(L² − r², 0)` of the members, `L` a member's `leaders.max_length` and `r` its own
+  vertical distance). With `reach < 1.5 em` the column is *too tall* and fails as a whole.
+  Members take the slots in their order. The leader is built like a boundary leader (§7) to
+  the middle of the label's near side; a leader longer than `leaders.max_length` makes the
+  label infeasible. The labels (rank 8) are evaluated (§8) and tested in column order
+  against everything placed, the members' own labels lifted and the members tested before
+  counting as placed: a member fails for a reason of its own (statically infeasible) or
+  because of the first placed label in conflict (in query order), the one in its way.
+* **Repair.** While the column fails: when it is too tall, the member without a label of the
+  highest rank (lowest priority) leaves; else the first label in the way of a failing member
+  whose item is placed, takes part, is not fixed, is labeled on that side and has a mark box
+  within the crowd's horizontal extent ± `em` joins the column; else one leaves, a failing
+  member without a label that fails for a reason of its own, else one with a label, which
+  keeps it (fixed), else another failing member (of these the one of the highest rank). The
+  column is given up when no member is without a label (`always`: and fewer than two members
+  remain), when more than 40 members remain, or when the budget is spent; a column without
+  failures replaces its members' labels.
 * **Label budget.** A column keeps to `priority.budget`: while its members without a
   label would take the number of labels past `max_labels`, the lowest-priority member
   without a label leaves.
@@ -1347,9 +1383,10 @@ at the cost of their *disorder* (ADR placement/alignment).
 * **Disorder** of a leader against a neighbour's, for their directions `u`, `v` (unit
   vectors start → port) and lengths `a`, `b`:
   `1.5 · min(1, 2(1 − u·v)) + 0.75 · min(1, 8((a − b)/(a + b))²) + 0.75` — the last term not
-  when both leaders end on the left, or both on the right edge of their labels and these
-  edges are at most 0.05 em apart in x: such labels stand on one line. A label's disorder is
-  the sum over its neighbours.
+  when both leaders end on the left, or both on the right edge of their labels (inside the
+  box of a label with a shape, §7: on that half of it) and these edges are at most 0.05 em
+  apart in x: such labels stand on one line. A label's disorder is the sum over its
+  neighbours.
 * **Places.** For each of 32 evenly spaced directions `u` from 0° (`angles`: the directions
   of §6.4) that the item's positions allow (§6.4), a leader from its start (§7) of length
   `d₀ + k(d₁ − d₀)/8` for `k = 0 … 8`, then of the length at which the label's edge comes to
@@ -1375,58 +1412,76 @@ The reported cost (§11) has no disorder.
   outside (or at the icon tip; `attach: center` uses the reference point). A leader never
   passes through its own mark, but for the first segment of one that starts at the reference
   point. A distant label of a group (`item.group`) has a leader for each member, straight from
-  the member's own mark to the point of the label box nearest to it.
+  the member's own mark to the point of the label nearest to it.
 * `straight`: one segment start → port.
 * `angles`: as straight, but distant candidates are generated along the allowed rays,
-  so the segment direction is one of `leaders.angles`.
+  so the segment direction is one of `leaders.angles`. Boundary labels, whose ports are
+  given, have straight leaders in any direction.
 * `orthogonal`: `po` (one bend: vertical then horizontal, or horizontal then vertical)
   or straight when aligned. Boundary and fan labels get `po` leaders too: parallel to
   the side up to the label's row (left, right) or column (top, bottom), then straight
   into the label. Minimal bends first.
 * `elbow`: a first segment at an allowed angle, then horizontal into the label's side
-  center.
+  center. The leader of a boundary or fan label bends in the label's row (left, right) or
+  column (top, bottom) and goes from there straight into the label. Its first segment takes
+  the allowed angle, none parallel to the side, that brings it closest to the port and not
+  up to it; when there is none, the leader is straight.
 * `curved`: quadratic Bézier, flattened for collision tests (reported in `curve`).
-* `port`: `nearest` = point of the label box closest to the leader's previous point;
+* `port`: `nearest` = point of the label closest to the leader's previous point;
   `side-center` = midpoint of the side facing the anchor; `baseline` = the point of the
   side edge facing the leader at the height of an underline below the first text line,
   which continues the leader to the far end of that line (the underline is part of the
   leader; straight, angles and elbow leaders — curved and orthogonal leaders keep their
   own ports, and labels without text use `side-center`).
+* **Labels with a shape** (§5.1) have their port on it. With the `nearest` port, a label
+  attached in direction `u` (§6.4) has the middle of its box at
+  `port + u · r + (sign(u.x) · a, sign(u.y) · b)` (`sign` is 0 up to 1e−9): `r` is the radius
+  of its corners, `a` and `b` half its width and height less `r`; a box has `r = 0`, and a
+  circle, inscribed in its box, `a = b = 0`. A polygon is attached where the ray from the
+  middle of its box in direction `−u` leaves it for the last time (one that misses it: at the
+  point of its outline closest to that middle). A leader made for a side of the box goes
+  straight on to the shape, up to 0.01 px. If it would miss the shape, a leader of one
+  segment ends at the point of the shape closest to its end on the box; one of the `angles`
+  style stays on the box.
 * In the tests against obstacle classes a leader is a stroke 1 px wide.
 * Leaders never enter their own label except at the port, never pass through other
   labels (with `avoid.leader.labels` hard), and never cross other leaders (with
   `avoid.leader.leaders` hard). Leaders shorter than `min_length` or longer
-  than `max_length` are not generated, except those of boundary labels (§6.6).
+  than `max_length` are not generated, except those of boundary labels (§6.6). The label of a
+  group keeps these limits with the leader from the outline of the whole group; those to its
+  members can be longer.
 * **Text outline.** A leader passes through another text label when a segment passes
   through the label's box and its *text outline*, shrunk by `EPS` (each edge moved inwards
-  by `EPS`): the convex hull of the cells of its glyphs. Line `i` has a cell for each code
-  point `k` whose glyph has an outline (`yMin ≠ yMax`, §5.2), from `x_offsets[i] + W(k)` to
-  `x_offsets[i] + W(k + 1)` and from `baselines[i] − yMax·s/upm` to
+  by `EPS`): the convex hull of the cells of its glyphs, each grown by 0.05 em on every
+  side, so that a line 1 px wide does not touch the letters. Line `i` has a cell for each
+  code point `k` whose glyph has an outline (`yMin ≠ yMax`, §5.2), from `x_offsets[i] + W(k)`
+  to `x_offsets[i] + W(k + 1)` and from `baselines[i] − yMax·s/upm` to
   `baselines[i] − yMin·s/upm`, where `W(k)` is the simple-shaping width of the line's first
   `k` code points at the font size `s` (§5.2). Labels without an outline use their box:
   icons, boxes and composite labels, turned labels, text the host measures, lines measured
   with full shaping, fonts without glyph bounds and text without any glyph outline. The
   soft cost of `avoid.leader.labels` (§8) measures a leader's length in the box.
-* **Clearance from marks** (with `avoid.leader.items` hard): every segment of a
-  leader stays at least `clearance = 0.4 em` (of the item's font size) away from the marks
-  of other items, whatever its margin (§4.4). Exempt are the marks of
-  the item's own group and marks that contain the leader's anchor (the item's reference
-  point; for a group label's leader to a member, the member's). The leader of a fan or boundary label (§6.8, §6.6) is also exempt from
-  marks that contain its start, and a mark closer than `clearance` to its start it must
-  only not cross. Every leader, stubs included, must likewise only not cross a mark closer
-  than `clearance` to its start that touches the bounding box of the leader's own mark (the
-  item's; for a group label's leader to a member, the member's; ADR placement/leaders).
-  With a soft
-  weight `w`, every mark closer than `clearance` costs `w · (1 − d / clearance)`. The
-  marks of less important items follow `avoid.leader.lower_items` where it is given
-  (§4.4).
+* **Clearance from marks** (with `avoid.leader.items` hard): every segment of a leader stays
+  at least `clearance = 0.4 em` (of the item's font size) away from the marks of other
+  items, whatever its margin (§4.4). Exempt are the marks of the item's own group and marks
+  that contain the leader's anchor (the item's reference point; for a group label's leader
+  to a member, the member's). The leader of a fan or boundary label (§6.8, §6.6) is also
+  exempt from marks that contain its start, and a mark closer than `√2 · clearance` to its
+  start it must only not cross (at 45°, the steepest that most leaders of columns are, one
+  passes what is that far from its start at `clearance`). Every leader, stubs included, must
+  likewise only not cross a mark closer than `clearance` to its start that touches the
+  bounding box of the leader's own mark (the item's; for a group label's leader to a member,
+  the member's; ADR placement/leaders). With a soft weight `w`, every mark closer than
+  `clearance` costs `w · (1 − d / clearance)`. The marks of less important items follow
+  `avoid.leader.lower_items` where it is given (§4.4).
 * **Region borders** (§4.8): on a region map, every border a leader crosses costs 1, as
   much as having a leader does by default.
 * **Spacing between leaders** (with `avoid.leader.leaders` hard): two leaders of
   different labels conflict when a segment of one intersects a segment of the other, or
   when a vertex of one (start, bends, port, underline ends) is closer than `clr` to a
   segment of the other, `clr` being the larger clearance of the two items. The
-  start of one leader is exempt when the other leader starts within `clr` of it.
+  start of one leader is exempt when the other leader starts within `clr` of it, or within
+  `√2 · clr` when both lead to fan or boundary labels.
 * **Diverging leaders** (with `avoid.leader.leaders` hard): two leaders of distant
   labels whose starts are closer than the larger font size of the two items conflict
   when the directions of their first segments differ by less than
@@ -1542,8 +1597,9 @@ lower index first; `id`: code-point order; `anchor_x`: smaller x first, then ind
   either where those placed items use it up.
 * `prefix`: the placed set is a prefix of the total order, apart from items unlabeled
   for a reason of their own, which do not end it: members of a group label (`item.group`, reason
-  `grouped`) and, with a soft or ignored `avoid.label.lower_items`, items whose mark a
-  placed label of higher key covers (§4.4: no candidate is left them). Items after the
+  `grouped`), points out of a window (`outside`, §2.3) and, with a soft or ignored
+  `avoid.label.lower_items`, items whose mark a placed label of higher key covers (§4.4: no
+  candidate is left them). Items after the
   first other omitted item are omitted with reason `omitted_by_priority`.
   `stats.priority_inversions` counts the placed items after it.
 
@@ -1593,7 +1649,7 @@ most important labels first.
   the class size and make no text of the label smaller than `degrade_options.min_font_size`.
   In em it refers to the size before a smaller class: with `m` em and class scale `c < 1`,
   the factors `f, f², …` stop at `m / c`. In px it is the size drawn: a label whose smallest
-  text has that size keeps it.
+  text has that size keeps it. A label without a text keeps its size, too.
 * `placements[].priority.font_class` reports the class index; `text.font_size` and
   `text.font_weight` the size and weight drawn.
 
@@ -1640,10 +1696,12 @@ Warm starts (`warm_start`, with `weights.stability` > 0; ADR motion/warm-starts)
 
 Pinned labels (`warm_start.pin`, whatever `weights.stability`; ADR motion/pinned-labels):
 
-* Before the first band, the items (except `keep_with` members) take their warm-start
+* Before the first band, the items take their warm-start
   candidate in total order, whatever their keys: the level-0 one (§6.7), else the one of
   a ladder variant (above). An item takes it when it is statically feasible, free of the
-  labels pinned before it and within the label budget; its label is then **pinned**.
+  labels pinned before it and within the label budget; its label is then **pinned**. The
+  members of a `keep_with` set take theirs at the turn of the first one, all of them or
+  none.
   With `prefix` omission the pinned labels are no part of the prefix. The `regions` class
   (§4.8) and `placement.own_nearest` (§4.4) do not reject these two candidates of a pinned
   solve; their costs count.
@@ -1667,8 +1725,7 @@ Pinned labels (`warm_start.pin`, whatever `weights.stability`; ADR motion/pinned
 * When a label is pinned, the solve ends after the greedy pass with the priority repair
   (§10.3) alone, where no pinned label counts as removable (with `pin: true`): an item
   left without a label takes a place that is free or that only unpinned labels of lower
-  priority hold. When it has none, it first gets every feasible candidate, as in the local
-  search (§10.2). No local search, no fans, no boundary columns, no align pass; the verification
+  priority hold. No local search, no fans, no boundary columns, no align pass; the verification
   still runs. `stats.strategy_used` is
   `greedy`, `stats.pinned` the number of pinned labels.
 
@@ -1746,7 +1803,9 @@ end of the prefix uncovered that a moved label covered (§9.2) is not made. The 
 not built again on the labels they left.
 Then the **priority repair**. When the columns or the repair changed a label, which can give
 the search new openings, search, columns and repair run once more; the second search goes on
-with the first one's budget and settled items.
+with the first one's budget and settled items. The align pass (§6.10) then brings
+neighbouring leaders in line, and the repair runs a last time. (Without a search there is
+one repair, which is the last.)
 
 With `strict` omission the repair (ADR priority/repair) visits the omitted items in total
 order (except items cut by the time guard), a `keep_with` set at its first member. An item
@@ -1768,21 +1827,31 @@ rejections. Then the members get every feasible candidate, as in the local searc
 and the search runs once more. When a search failed by the number of rejections and the
 repair changed a label, the repair runs again.
 
-After the repair the removal test of §9.2 finds no inversion. Then the align pass (§6.10)
-brings neighbouring leaders in line, and all hard constraints are re-verified exactly. A
+In the last repair an item without such a candidate gets every feasible candidate as well,
+and is tried once more, when it can lack one that is free now (§6.7): the pruning dropped
+some of its candidates, it lost its label before the ladder came to its end, or a label
+within its reach has left its place since the greedy pass. Its **reach** is the bounding box
+of its mark, grown by the largest width and height of its variants, by `offset +
+stub_length` (with the `distant` model, `anchor_gap + max_length` when that is more), by the
+leader reach, the largest label margin and 1 px; that of an area, a line, a group and an
+item with the `boundary` model is everything. `10 g` ms after the greedy pass (`g` as in
+§10.1; `stats.time_guard_hit`) no further item gets candidates.
+
+After the last repair the removal test of §9.2 finds no inversion, and every omitted item is
+without a free place. Then all hard constraints are re-verified exactly. A
 violation found here is a bug; the offending lower-key label is removed and the item
 reported as omitted.
 
 ### 10.3a Cancellation and progress
 
 Hosts may cancel a solve (a cancellation token, an `AbortSignal`). The solver polls the
-request at every priority band and every 64 items of the greedy pass and at every item the
-local search or the align pass visits. Once cancelled it stops improving: the greedy pass
-places no further items (they are reported as `budget_exhausted`), the local search and the
-align pass keep what they have, and repair and verification still run, so the result is
-valid; `stats.cancelled` is `true`.
-Progress is reported per greedy band and per round of the local search as
-`(phase, fraction)`.
+request while it generates the candidates, at every priority band and every 64 items of the
+greedy pass, and at every item the local search or the align pass visits or the last repair
+gives more candidates. Once cancelled it stops improving: the greedy pass places no further
+items (they are reported as `budget_exhausted`), the local search and the align pass keep
+what they have, and repair and verification still run, so the result is valid;
+`stats.cancelled` is `true`. Progress is reported per greedy band and per round of the local
+search as `(phase, fraction)`.
 
 ### 10.4 Determinism
 

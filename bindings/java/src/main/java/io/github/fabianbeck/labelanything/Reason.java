@@ -13,7 +13,9 @@ public enum Reason implements JsonName {
   /** Merged into a group label. */
   GROUPED,
   /** Beyond the working extent of a window ({@code canvas.overscan}): a mark only. */
-  OUTSIDE;
+  OUTSIDE,
+  /** Its text is blank: an unlabeled point, which the {@linkplain Stats#total() total} leaves out. */
+  NO_LABEL;
 
   /** The constant spelled {@code json} in JSON ({@code null} if unknown). */
   public static Reason fromJson(String json) {

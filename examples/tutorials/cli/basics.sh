@@ -10,6 +10,11 @@ label-anything place ../problems/shapes.json -o shapes.result.json \
 label-anything render ../problems/shapes.json shapes.result.json -o shapes.png
 # --8<-- [end:place]
 
+# --8<-- [start:check]
+# exit code 1 if a label is missing
+jq -e '.stats.placed == .stats.total' shapes.result.json
+# --8<-- [end:check]
+
 # --8<-- [start:pipes]
 label-anything place - < ../problems/graph.json > graph.result.json   # `-` = stdin / stdout
 # --8<-- [end:pipes]

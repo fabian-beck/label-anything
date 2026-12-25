@@ -14,7 +14,7 @@ import { type P, Rect } from "../geom/index.js";
 import { type Measurer, type Variant, fullSize, ladderVariants } from "../labels.js";
 import { MIN_ANGLE, Stubs, distant, distantDirs, refinedDirs } from "../leaders.js";
 import { cosDeg } from "../detmath.js";
-import { minf } from "../math.js";
+import { maxf, minf } from "../math.js";
 import { type Item, type Model, Models, Omission, labelGap } from "../model/index.js";
 import type { Obstacles } from "../obstacles.js";
 import { type Priorities, unit } from "../priority.js";
@@ -62,7 +62,6 @@ export type Reach =
 
 const FIRST: Reach = { kind: "first" };
 
-/** Everything the solver works on. */
 /**
  * The models whose candidates an item gets: a label that lies in its area or along its line
  * or nowhere (`placement.fallback`: `none`) does not go on a leader
@@ -72,6 +71,25 @@ function ownModels(item: Item, models: Models): Models {
   return item.ownOnly() ? ((models & ~(Models.DISTANT | Models.BOUNDARY)) as Models) : models;
 }
 
+/**
+ * The variant of ladder level `level` that the warm-start box `b` is the box of: the nearest
+ * in size, with width and height within 0.5 px (the first of equally near ones); −1 without.
+ */
+function sizedLike(variants: readonly Variant[], level: number, b: Rect): number {
+  let best = -1;
+  let off = 0;
+  for (const [k, v] of variants.entries()) {
+    const dw = Math.abs(v.w - b.w());
+    const dh = Math.abs(v.h - b.h());
+    if (v.level === level && dw <= 0.5 && dh <= 0.5 && (best < 0 || dw + dh < off - 1e-9)) {
+      best = k;
+      off = dw + dh;
+    }
+  }
+  return best;
+}
+
+/** Everything the solver works on. */
 export class Solve {
   cands: Cand[] = [];
   /** Candidate ids per item (all generated levels). */
@@ -89,6 +107,15 @@ export class Solve {
   levelDone: number[];
   /** Level-0 distant candidates not generated yet (they are created on demand). */
   distantPending: boolean[];
+  /**
+   * Whether {@link complete} has run for an item without a label: all places it can have
+   * are among its candidates.
+   */
+  exhausted: boolean[];
+  /** Whether the pruning dropped a place of an item (spec §6.7). */
+  private pruned: boolean[];
+  /** The labels after the greedy pass, whose places its candidates were filtered by (spec §6.7). */
+  first: Int32Array;
   /**
    * Candidates of each item dropped during generation because their box covers an item
    * mark (reported as `items` among the blocking classes).
@@ -186,6 +213,9 @@ export class Solve {
     for (let i = 0; i < n; i++) this.stepsTried.push([]);
     this.levelDone = new Array<number>(n).fill(0);
     this.distantPending = new Array<boolean>(n).fill(false);
+    this.exhausted = new Array<boolean>(n).fill(false);
+    this.pruned = new Array<boolean>(n).fill(false);
+    this.first = new Int32Array(n).fill(-1);
     this.warmCand = new Array<number | null>(n).fill(null);
     this.pinned = new Array<boolean>(n).fill(false);
     this.warmLadder = new Array<number | null | undefined>(n).fill(undefined);
@@ -333,7 +363,13 @@ export class Solve {
   complete(i: number): void {
     if (this.model.isGroupMember(i) || this.model.isBeyond(i)) return;
     const placed = this.state.placed[i]!;
-    if (placed < 0) for (let si = this.levelDone[i]!; si < this.model.ladder.length; si++) this.ladderCandidates(i, si);
+    if (placed < 0) {
+      this.model.ladder.forEach((step, si) => {
+        if (this.levelDone[i]! <= si) this.ladderCandidates(i, si);
+        if (step.kind === "distant") this.refineDistant(i, si + 1);
+      });
+      this.exhausted[i] = true;
+    }
     this.distantPending[i] = false;
     const all = this.feasibleUnfiltered(i, Infinity);
     // (the rejected ones stay for the explanation of an omitted item, spec §9.3)
@@ -346,6 +382,60 @@ export class Solve {
       this.cands.push(c);
     }
     this.byItem[i] = ids;
+  }
+
+  /** The boxes, with their leaders, that labels have left since the greedy pass. */
+  left(): Rect[] {
+    const out: Rect[] = [];
+    this.first.forEach((c, i) => {
+      if (c >= 0 && c !== this.state.placed[i]) out.push(this.cands[c]!.bbox());
+    });
+    return out;
+  }
+
+  /**
+   * Whether a free place of the omitted item `i` can be missing among its candidates
+   * (spec §10.3); `left`: {@link left}.
+   */
+  lacksPlaces(i: number, left: readonly Rect[]): boolean {
+    if (this.exhausted[i]) return false;
+    // (an item can lose its label before it has come to all steps)
+    let steps = 0;
+    for (const step of this.model.ladder) if (step.kind !== "omit") steps += 1;
+    if (this.pruned[i] || this.distantPending[i] || steps > this.levelDone[i]!) return true;
+    const reach = this.reach(i);
+    return left.some((r) => reach === null || reach.touches(r));
+  }
+
+  /**
+   * A box around every label with its leader that item `i` can have, and the gaps they
+   * keep; `null` for an item whose labels can be anywhere.
+   */
+  private reach(i: number): Rect | null {
+    const item = this.model.items[i]!;
+    const models = this.models[i]!;
+    if (
+      Models.has(models, Models.BOUNDARY) ||
+      item.area !== null ||
+      item.line !== null ||
+      this.model.groupMembers(i).length > 0
+    ) {
+      return null;
+    }
+    const len = item.len;
+    let far = len.offset + len.stubLength;
+    if (Models.has(models, Models.DISTANT)) far = maxf(far, len.anchorGap + len.leaderMax);
+    let w = 0;
+    let h = 0;
+    for (const v of this.variants[i]!) {
+      w = maxf(w, v.w);
+      h = maxf(h, v.h);
+    }
+    const gap = this.state.leaderReach(this.obs.dynamic) + this.state.marginMax() + 1;
+    const dx = far + w + gap;
+    const dy = far + h + gap;
+    const b = item.shape.bbox();
+    return new Rect(b.x0 - dx, b.y0 - dy, b.x1 + dx, b.y1 + dy);
   }
 
   /** Statically evaluate candidate `cid` if it is not evaluated yet. */
@@ -459,7 +549,10 @@ export class Solve {
     const ids: number[] = [];
     const byItem = this.byItem[i]!;
     for (const c of kept) {
-      if (c.feasible && c.cost > lim) continue;
+      if (c.feasible && c.cost > lim) {
+        this.pruned[i] = true;
+        continue;
+      }
       ids.push(this.cands.length);
       byItem.push(this.cands.length);
       this.cands.push(c);
@@ -475,6 +568,7 @@ export class Solve {
   generateLevel0(): void {
     const n = this.model.items.length;
     for (let i = 0; i < n; i++) {
+      if (this.pollCancel()) break;
       const vis = range(this.variants[i]!.length);
       const m = this.models[i]!;
       this.distantPending[i] = Models.has(m, Models.DISTANT);
@@ -506,6 +600,7 @@ export class Solve {
       if (n > 0 && lacking > frac * nLabeled) {
         if (this.trace !== null) this.trace.crowded(lacking, n);
         for (let i = 0; i < n; i++) {
+          if (this.pollCancel()) break;
           const add = crowdedModels & ~this.models[i]!;
           if (add !== 0) {
             this.models[i] = this.models[i]! | add;
@@ -533,12 +628,10 @@ export class Solve {
     const b = this.model.warm.get(item.id);
     if (b === undefined || b === null) return;
     if (this.model.isGroupMember(i) || this.model.isBeyond(i)) return;
-    const vs = this.variants[i]!;
-    const v0 = vs.findIndex((v) => v.level === 0 && Math.abs(v.w - b.w()) <= 0.5 && Math.abs(v.h - b.h()) <= 0.5);
-    if (v0 >= 0) this.warmBox[i] = [v0, b];
-    const vi = vs.findIndex((v) => Math.abs(v.w - b.w()) <= 0.5 && Math.abs(v.h - b.h()) <= 0.5);
+    const vi = sizedLike(this.variants[i]!, 0, b);
     if (vi < 0) return;
-    const v = vs[vi]!;
+    this.warmBox[i] = [vi, b];
+    const v = this.variants[i]![vi]!;
     const c = warm(this.model, item, vi, v, b);
     if (c === null) return;
     c.warm = true;
@@ -730,8 +823,7 @@ export class Solve {
     const item = this.model.items[i]!;
     const b = this.model.warm.get(item.id);
     if (b === undefined || b === null) return null;
-    const same = (v: Variant) => Math.abs(v.w - b.w()) <= 0.5 && Math.abs(v.h - b.h()) <= 0.5;
-    if (this.variants[i]!.some((v) => v.level === 0 && same(v))) return null;
+    if (sizedLike(this.variants[i]!, 0, b) >= 0) return null;
     const steps = this.model.ladder.slice();
     for (let si = 0; si < steps.length; si++) {
       const step = steps[si]!;
@@ -742,7 +834,7 @@ export class Solve {
         continue;
       }
       const vs = this.variants[i]!;
-      const vi = vs.findIndex((v) => v.level === level && same(v));
+      const vi = sizedLike(vs, level, b);
       if (vi < 0) continue;
       const v = vs[vi]!;
       const c = warm(this.model, item, vi, v, b);
@@ -814,7 +906,9 @@ export class Solve {
    * more important item covers its mark (§4.4).
    */
   inPrefix(i: number): boolean {
-    return this.state.placed[i]! >= 0 || this.reasons[i] === Reason.Grouped || this.state.markCovered(i, this.cands);
+    const reason = this.reasons[i];
+    if (this.state.placed[i]! >= 0 || reason === Reason.Grouped || reason === Reason.Outside) return true;
+    return this.state.markCovered(i, this.cands);
   }
 
   /**

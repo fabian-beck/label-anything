@@ -19,7 +19,13 @@ public final class Font extends Spec {
     return new Font(Map.of());
   }
 
-  /** A font family; {@code "default"} is the bundled Noto Sans. */
+  /**
+   * A font family; {@code "default"} is the bundled Noto Sans. The engine does not look for
+   * installed fonts: for another family, give its {@linkplain #file(Path) font file}, or
+   * measure the texts in Java and pass their {@linkplain Label.Text#size size}. Otherwise the
+   * bundled font measures them, and the {@linkplain LabelResult#warnings() result warns}
+   * ({@code unknown_font}).
+   */
   public static Font of(String family) {
     return defaults().family(family);
   }
@@ -38,7 +44,7 @@ public final class Font extends Spec {
     return new Font(Spec.with(json, key, value));
   }
 
-  /** Font family; {@code "default"} selects the bundled Noto Sans. */
+  /** Font family, as in {@link #of(String)}. */
   public Font family(String family) {
     return with("family", family);
   }

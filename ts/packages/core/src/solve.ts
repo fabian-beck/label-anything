@@ -13,7 +13,7 @@ import type { Backends } from "./backends.js";
 import { type Env, envNow, envProgress } from "./env.js";
 import type { Rect } from "./geom/index.js";
 import { sliderBoxes } from "./generate.js";
-import { FontError, Measurer, baseVariants, missingGlyphs, userFonts } from "./labels.js";
+import { FontError, Measurer, baseVariants, missingGlyphs, unknownFonts, userFonts } from "./labels.js";
 import { minf, toIndex } from "./math.js";
 import { BuildError, Effort, type Model, build } from "./model/index.js";
 import { MAX_GRID_CELLS, gridCell, gridCells, prepare } from "./obstacles.js";
@@ -85,11 +85,13 @@ function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: Budget
   for (const w of warnings) m.warnings.push(w);
   const fonts = userFonts(m, env, backends) ?? backends.fontBook();
   const measurer = new Measurer(fonts, env, m.shaping);
+  const unknown = unknownFonts(measurer, m.items);
   const missing = missingGlyphs(measurer, m.items);
   const variants = m.items.map((it) => baseVariants(measurer, it));
   const pri = compute(m, variants, env);
   // font classes (spec §9.4): the priorities stay those of the nominal sizes
   m.fontClass = fontClasses(m, pri);
+  for (const w of unknown) m.warnings.push(w);
   if (missing !== null) m.warnings.push(missing);
   m.keyLevel = pri.prio.map((p) => p.key);
   for (let i = 0; i < m.items.length; i++) {
@@ -140,6 +142,7 @@ function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: Budget
   envProgress(env, "greedy", 0);
   if (trace !== null) trace.phase("greedy");
   greedy.run(s);
+  s.first = s.state.placed.slice();
   const t3 = envNow(env);
   // pinned labels (spec §10.1): the solve only adds labels around them, in the greedy pass
   // and the priority repair; what lies between would move labels
@@ -177,7 +180,7 @@ function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: Budget
       built = s.state.placed.slice();
     }
     phase("repair");
-    repair.priorityRepair(s);
+    repair.priorityRepair(s, search ? null : deadline);
     if (!search || same(searched)) break;
     ls.follow(s, searched);
   }
@@ -185,6 +188,8 @@ function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: Budget
   if (search) {
     phase("align");
     alignPass(s);
+    phase("repair");
+    repair.priorityRepair(s, deadline);
   }
   const strategy = search ? "local" : "greedy";
   const t4 = envNow(env);
@@ -349,10 +354,6 @@ export class OptionsEnv implements Env {
       `label-anything: the priority callback must return a finite number or [tier, score] ` +
         `with an integer tier (item ${index} got ${String(v)})`,
     );
-  }
-
-  hasPriorityCallback(): boolean {
-    return this.options.priority !== undefined;
   }
 
   extraCost(itemId: string, bbox: Rect, leader: boolean): number {

@@ -1,11 +1,11 @@
 // Port of the unit tests of rust/crates/la-core/src/leaders.rs.
 import { describe, expect, it } from "vitest";
-import { Leader } from "../src/candidates.js";
+import { Kind, Leader, labelShape, startReach } from "../src/candidates.js";
 import { cosDeg } from "../src/detmath.js";
 import { BasicEnv } from "../src/env.js";
-import { P } from "../src/geom/index.js";
+import { P, Rect, dirOf } from "../src/geom/index.js";
 import { leadersConflict, leadersParallel } from "../src/leaders.js";
-import { LeaderStyle } from "../src/model/index.js";
+import { type LabelShape, LeaderStyle } from "../src/model/index.js";
 import { solveWith } from "../src/place.js";
 
 function leader(pts: [number, number][]): Leader {
@@ -15,6 +15,8 @@ function leader(pts: [number, number][]): Leader {
   );
 }
 
+const conflict = (a: Leader, b: Leader, clr: number): boolean => leadersConflict(a, b, clr, clr);
+
 describe("leaders", () => {
   it("crossing_and_near_leaders_conflict", () => {
     const a = leader([
@@ -23,7 +25,7 @@ describe("leaders", () => {
     ]);
     // crossing
     expect(
-      leadersConflict(
+      conflict(
         a,
         leader([
           [50, -20],
@@ -37,16 +39,16 @@ describe("leaders", () => {
       [50, 40],
       [50, 2],
     ]);
-    expect(leadersConflict(a, t, 4.8)).toBe(true);
-    expect(leadersConflict(t, a, 4.8)).toBe(true);
-    expect(leadersConflict(a, t, 1.5)).toBe(false);
+    expect(conflict(a, t, 4.8)).toBe(true);
+    expect(conflict(t, a, 4.8)).toBe(true);
+    expect(conflict(a, t, 1.5)).toBe(false);
     // a bend near the other leader counts too
     const bend = leader([
       [30, 40],
       [30, 3],
       [-20, 3],
     ]);
-    expect(leadersConflict(a, bend, 4.8)).toBe(true);
+    expect(conflict(a, bend, 4.8)).toBe(true);
   });
 
   it("neighbouring_starts_may_be_close", () => {
@@ -59,19 +61,33 @@ describe("leaders", () => {
       [3, 0],
       [40, -40],
     ]);
-    expect(leadersConflict(a, b, 4.8)).toBe(false);
+    expect(conflict(a, b, 4.8)).toBe(false);
     // parallel at 3 px: the far ends are close as well
     const c = leader([
       [3, 0],
       [3, -50],
     ]);
-    expect(leadersConflict(a, c, 4.8)).toBe(true);
+    expect(conflict(a, c, 4.8)).toBe(true);
     // a leader passing another leader's start is no start-start approach
     const d = leader([
       [-20, 2],
       [20, 2],
     ]);
-    expect(leadersConflict(a, d, 4.8)).toBe(true);
+    expect(conflict(a, d, 4.8)).toBe(true);
+  });
+
+  it("steep_leaders_of_a_column_pass_the_starts_beside_them", () => {
+    // starts 5 px apart: at 45 degrees the first passes the second's at 3.5 px
+    const a = leader([
+      [0, 0],
+      [30, 30],
+    ]);
+    const b = leader([
+      [0, 5],
+      [30, 50],
+    ]);
+    expect(conflict(a, b, 4.8)).toBe(true);
+    expect(leadersConflict(a, b, 4.8, 4.8 * startReach(Kind.Fan))).toBe(false);
   });
 
   it("underline_ends_count_as_vertices", () => {
@@ -84,8 +100,8 @@ describe("leaders", () => {
       [60, 10],
     ]);
     u.underline = [new P(60, 10), new P(80, 3)];
-    expect(leadersConflict(a, u, 4.8)).toBe(true);
-    expect(leadersConflict(a, u, 2.5)).toBe(false);
+    expect(conflict(a, u, 4.8)).toBe(true);
+    expect(conflict(a, u, 2.5)).toBe(false);
   });
 
   it("diverging_leaders", () => {
@@ -110,7 +126,7 @@ describe("leaders", () => {
   });
 
   it("a_group_label_has_a_leader_from_each_member", () => {
-    const at = [
+    const at: [number, number][] = [
       [180, 150],
       [200, 120],
       [220, 150],
@@ -135,5 +151,92 @@ describe("leaders", () => {
     });
     // passed back, the label keeps them
     expect(place({ ...problem, warm_start: r }).placements[0]!.leaders).toEqual(leaders);
+  });
+
+  it("leaders_end_on_the_shape_of_their_label", () => {
+    const triangle = [
+      [13, 0],
+      [26, 26],
+      [0, 26],
+    ];
+    const shapes: [string, LabelShape][] = [
+      ["circle", { kind: "circle" }],
+      ["rounded:6", { kind: "rounded", r: 6 }],
+      ["polygon", { kind: "polygon", pts: triangle.map(([x, y]) => new P(x!, y!)) }],
+    ];
+    type Placement = { leader?: { port: [number, number] }; box: { x: number; y: number } };
+    let checked = 0;
+    for (const [name, shape] of shapes) {
+      for (const style of ["straight", "orthogonal", "elbow", "curved"]) {
+        for (const placement of [
+          { models: ["distant"] },
+          { models: ["boundary"] },
+          { fan: "always", position_order: ["right"] },
+        ]) {
+          const label = { type: "box", width: 26, height: 26, padding: 0, shape: name, polygon: triangle };
+          const r = solveWith(
+            {
+              canvas: { width: 300, height: 200 },
+              placement,
+              leaders: { style },
+              items: Array.from({ length: 6 }, (_, k) => ({ anchor: { type: "point", x: 150, y: 90 + 4 * k }, label })),
+            },
+            new BasicEnv(),
+          ) as { placements: Placement[] };
+          for (const { leader, box } of r.placements) {
+            if (!leader) continue;
+            const s = labelShape(new Rect(box.x, box.y, box.x + 26, box.y + 26), shape)!;
+            const d = s.signedDistance(new P(...leader.port));
+            expect(Math.abs(d), `${name} ${style} ${JSON.stringify(placement)}`).toBeLessThan(0.02);
+            checked++;
+          }
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(100);
+  });
+
+  it("elbows_bend_at_the_listed_angle_next_to_their_direction", () => {
+    const eighths = Array.from({ length: 8 }, (_, k) => 45 * k);
+    let bent = 0;
+    for (const [sides, angles] of [
+      [["left", "right"], eighths],
+      [["left", "right"], [30, 150, 210, 330]],
+      [["left", "right"], [20, 70, 110, 160, 200, 250, 290, 340]],
+      [["top", "bottom"], eighths],
+    ] as const) {
+      const r = solveWith(
+        {
+          canvas: { width: 500, height: 300 },
+          placement: { models: ["boundary"], boundary: { sides } },
+          leaders: { style: "elbow", angles },
+          items: Array.from({ length: 12 }, (_, k) => ({
+            anchor: { type: "point", x: 150 + ((37 * k) % 200), y: 100 + ((23 * k) % 100) },
+            label: { type: "box", width: 40, height: 14 },
+          })),
+        },
+        new BasicEnv(),
+      ) as { placements: { leader?: { points: [number, number][] } }[] };
+      for (const { leader } of r.placements) {
+        if (!leader) continue;
+        const pts = leader.points.map(([x, y]) => new P(x, y));
+        const slope = (d: P): number => Math.abs(sides[0] === "left" ? d.y / d.x : d.x / d.y);
+        const need = pts[pts.length - 1]!.sub(pts[0]!);
+        const next = Math.min(
+          ...angles
+            .map(dirOf)
+            .filter((u) => u.x * need.x > 1e-9 && u.y * need.y > 1e-9 && slope(u) > slope(need))
+            .map(slope),
+        );
+        if (next === Infinity || slope(need) < 1e-9) {
+          expect(pts.length).toBe(2);
+        } else {
+          expect(pts.length).toBe(3);
+          expect(slope(pts[1]!.sub(pts[0]!))).toBeCloseTo(next, 6);
+          bent++;
+        }
+      }
+    }
+    expect(bent).toBeGreaterThan(20);
   });
 });

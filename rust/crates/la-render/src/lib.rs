@@ -13,7 +13,8 @@ use la_core::DebugData;
 use serde_json::Value;
 use std::fmt::Write;
 
-/// Escape text for XML.
+/// Escape text for XML. What XML cannot hold, even escaped, becomes U+FFFD: control
+/// characters, as in the colours of a log line.
 pub fn esc(s: &str) -> String {
     let mut o = String::with_capacity(s.len());
     for c in s.chars() {
@@ -23,6 +24,8 @@ pub fn esc(s: &str) -> String {
             '>' => o.push_str("&gt;"),
             '"' => o.push_str("&quot;"),
             '\'' => o.push_str("&#39;"),
+            '\t' | '\n' | '\r' => o.push(c),
+            '\0'..='\x1f' | '\u{fffe}' | '\u{ffff}' => o.push(char::REPLACEMENT_CHARACTER),
             c => o.push(c),
         }
     }
@@ -583,6 +586,18 @@ pub fn base64(data: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn escaped_text_is_xml() {
+        assert_eq!(
+            esc("a < \"b\" & 'c'>"),
+            "a &lt; &quot;b&quot; &amp; &#39;c&#39;&gt;"
+        );
+        assert_eq!(
+            esc("\x1b[31mA\x0bB\t😀\r\n\u{fffe}"),
+            "\u{fffd}[31mA\u{fffd}B\t😀\r\n\u{fffd}"
+        );
+    }
 
     #[test]
     fn png_has_signature_and_iend() {

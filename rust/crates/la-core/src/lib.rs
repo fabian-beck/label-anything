@@ -40,34 +40,31 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// A failed solve: validation errors or a problem that cannot be prepared.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct PlaceError {
     pub errors: Vec<Issue>,
 }
 
-/// One line per error (`pointer code: message`), without a trailing newline.
+/// One line per error, without a trailing newline.
 impl std::fmt::Display for PlaceError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         for (k, e) in self.errors.iter().enumerate() {
             if k > 0 {
                 writeln!(f)?;
             }
-            write!(
-                f,
-                "{} {}: {}",
-                if e.pointer.is_empty() {
-                    "/"
-                } else {
-                    &e.pointer
-                },
-                e.code,
-                e.message
-            )?;
+            write!(f, "{e}")?;
         }
         Ok(())
     }
 }
 
 impl std::error::Error for PlaceError {}
+
+impl From<Vec<Issue>> for PlaceError {
+    fn from(errors: Vec<Issue>) -> PlaceError {
+        PlaceError { errors }
+    }
+}
 
 impl From<model::BuildError> for PlaceError {
     fn from(e: model::BuildError) -> PlaceError {
@@ -93,9 +90,7 @@ pub struct DebugData {
 pub fn place(problem: &Value, env: &dyn Env) -> Result<Value, PlaceError> {
     let report = validate::validate(problem);
     if !report.valid {
-        return Err(PlaceError {
-            errors: report.errors,
-        });
+        return Err(report.errors.into());
     }
     place_validated(problem, env, report.warnings).map(|(r, _)| r)
 }
@@ -122,7 +117,8 @@ pub fn place_validated(
         env,
         shaping: &m.shaping,
     };
-    let missing = labels::missing_glyphs(&measurer, &m.items);
+    let mut font_warnings = labels::unknown_fonts(&measurer, &m.items);
+    font_warnings.extend(labels::missing_glyphs(&measurer, &m.items));
     let mut variants: Vec<Vec<labels::Variant>> = m
         .items
         .iter()
@@ -131,7 +127,7 @@ pub fn place_validated(
     let pri = priority::compute(&m, &variants, env);
     // font classes (spec §9.4): the priorities stay those of the nominal sizes
     m.font_class = priority::font_classes(&m, &pri);
-    m.warnings.extend(missing);
+    m.warnings.extend(font_warnings);
     m.key_level = pri.prio.iter().map(|p| p.key).collect();
     for ((item, class), v) in m.items.iter_mut().zip(&m.font_class).zip(&mut variants) {
         if let Some(c) = class.map(|k| m.font_classes[k]) {
@@ -188,6 +184,7 @@ pub fn place_validated(
     let t2 = env.now_ms();
     env.progress("greedy", 0.0);
     solver::greedy::run(&mut s);
+    s.first.clone_from(&s.state.placed);
     let t3 = env.now_ms();
     use model::opts::Effort;
     // pinned labels (spec §10.1): the solve only adds labels around them, in the greedy pass
@@ -220,7 +217,7 @@ pub fn place_validated(
             solver::repair::boundary_fill(&mut s);
             built = Some(s.state.placed.clone());
         }
-        solver::repair::priority_repair(&mut s);
+        solver::repair::priority_repair(&mut s, (!search).then_some(deadline));
         if !search || s.state.placed == searched {
             break;
         }
@@ -229,6 +226,7 @@ pub fn place_validated(
     s.iterations = local.steps;
     if search {
         solver::align::align_pass(&mut s);
+        solver::repair::priority_repair(&mut s, Some(deadline));
     }
     let strategy = if search { "local" } else { "greedy" };
     let t4 = env.now_ms();

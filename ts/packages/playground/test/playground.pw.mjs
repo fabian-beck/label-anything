@@ -69,6 +69,29 @@ for (const scene of ["map", "atlas", "network", "picture"]) {
   });
 }
 
+test("in a narrow window every scene can be chosen and the title does not cover the numbers", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await open(page, "map");
+  const at = await page.evaluate(() => {
+    const box = (s) => document.querySelector(s).getBoundingClientRect();
+    const nav = document.getElementById("scenes");
+    return { hidden: nav.scrollWidth - nav.clientWidth, chip: box("#hud-stats .chip").bottom, title: box("#hud-title .title").top };
+  });
+  expect(at.hidden).toBeLessThanOrEqual(0);
+  expect(at.title).toBeGreaterThan(at.chip);
+});
+
+test("the arrow keys move between the tabs", async ({ page }) => {
+  await open(page, "scatter");
+  await page.locator("#tab-options").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("#tab-inspect")).toBeFocused();
+  await expect(page.locator("#panel-inspect")).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.locator("#panel-code")).toBeVisible();
+});
+
 test("an option changes the problem and the layout", async ({ page }) => {
   await open(page, "network");
   await page.evaluate(() => globalThis.playground.setPlaying(false));
@@ -88,6 +111,40 @@ test("moving objects are solved warm-started, then settle", async ({ page }) => 
   expect(warm).toBeGreaterThan(0);
   await page.evaluate(() => globalThis.playground.setPlaying(false));
   await page.waitForFunction(() => globalThis.playground.history.at(-1)?.kind === "settle", null, { timeout: 20_000 });
+});
+
+test("the Code tab follows a moving scene, and keeps its buttons and a selection meanwhile", async ({ page }) => {
+  await open(page, "swarm", 2);
+  const twoSolves = async () => {
+    for (let i = 0; i < 2; i++) {
+      const last = await page.evaluateHandle(() => globalThis.playground.result);
+      await page.waitForFunction((r) => globalThis.playground.result !== r, last);
+    }
+  };
+  await page.locator('.tabs button[data-tab="code"]').click();
+  const pre = page.locator("#panel-code pre");
+  const before = await pre.textContent();
+  // a click during which the scene is solved again
+  await page.getByRole("button", { name: "Copy", exact: true }).hover();
+  await page.mouse.down();
+  await twoSolves();
+  await page.mouse.up();
+  await expect(page.locator("#panel-code .row")).toContainText(/Copied|Selected/);
+  await page.evaluate(() => getSelection().removeAllRanges());
+  await expect.poll(() => pre.textContent()).not.toBe(before);
+  await expect(page.locator("#panel-code p")).toContainText("Its warm start is left out");
+  // a selection stays, and the text goes on when it is gone
+  const selected = await pre.evaluate((el) => {
+    getSelection().selectAllChildren(el);
+    return String(getSelection());
+  });
+  await twoSolves();
+  expect(await page.evaluate(() => String(getSelection()))).toBe(selected);
+  await page.evaluate(() => {
+    globalThis.playground.setPlaying(false);
+    getSelection().removeAllRanges();
+  });
+  await expect.poll(() => pre.textContent()).not.toBe(selected);
 });
 
 test("the world map is a window on the map: labels are cut at its border, none moves while it is panned, and few when it is zoomed in", async ({ page }) => {

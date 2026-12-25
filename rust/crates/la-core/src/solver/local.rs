@@ -231,8 +231,7 @@ impl Search {
     pub fn follow(&mut self, s: &Solve, before: &[Option<u32>]) {
         for (i, &from) in before.iter().enumerate() {
             let now = s.state.placed[i];
-            self.items[i].fixed =
-                now.is_some_and(|c| matches!(s.cands[c as usize].kind, Kind::Fan | Kind::Boundary));
+            self.items[i].fixed = now.is_some_and(|c| s.cands[c as usize].kind.in_column());
             if now != from {
                 self.note(s, i, from);
             }

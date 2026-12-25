@@ -1,7 +1,8 @@
 # Java
 
 The API of `io.github.fabianbeck.labelanything`. To install it and make a first call, see
-[Get started: Java](../getting-started/java.md).
+[Get started: Java](../getting-started/java.md). The examples of this page continue its
+program, which has the imports.
 
 ## The builder
 
@@ -67,13 +68,19 @@ when the problem is built. It sets `priority` on every item that has none.
 
 `LabelAnything.place` returns a `LabelResult` record with one `LabelPlacement` per item, in
 input order, `omissionOrder()` and `stats()`. The
-[quick start](../getting-started/java.md#what-comes-back) shows them in use.
+[quick start](../getting-started/java.md#place-labels) shows them in use. `placement(id)`
+finds the label of one item, and `byId()` gives a map of them all.
 
 A `LabelPlacement` has these fields of the [result format](result.md): `id`, `placed`,
 `box`, `anchor`, `anchorSide`, `model`, `leader` (with its polyline `points()`), `lines`,
 `priority`, `degradeSteps`; for omitted items `reason`, `blocking`, `blockedBy`; for group
 labels `members` and `fanLeaders`. `rotation()` gives the turn of a label along an area or
 a line, and `raw()` the whole JSON object.
+
+To [draw](../getting-started/java.md#draw-the-labels) a text label, `textLayout()` has its lines
+with their offsets in the box (`xOffsets`, `baselineOffsets`), their alignment and the font
+size, family and weight. `parts()` lists the parts of a composite label, each with a `type`,
+a `box` and, for a text, its `textLayout`.
 
 `LabelResult` also has `warnings()`, `debugSvg()` and `json()`, the result text.
 `LabelResult.parse(json)` reads a result written elsewhere, e.g. by the CLI.
@@ -82,7 +89,9 @@ a line, and `raw()` the whole JSON object.
 
 An invalid problem throws `LabelAnythingException` with `code()` `INVALID`. It holds one
 `Issue(pointer, code, message)` per error ([codes](errors.md)). Other failures, such as a
-missing library or an internal error, have `code()` `ERROR`.
+missing library or an internal error, have `code()` `ERROR`. A value that no problem can have,
+such as NaN or a raster size larger than its buffer, throws `IllegalArgumentException` where
+you set it.
 
 ```java
 --8<-- "examples/tutorials/java/GettingStarted.java:errors"
@@ -110,7 +119,8 @@ All methods are thread-safe. Solves run in parallel on the calling threads.
 `backgroundPixels(width, height, buffer, mode)` passes row-major RGBA8 pixels (straight
 alpha) to the native library by pointer, without PNG or base64 encoding. So do
 `Raster.pixels(..)` and `Raster.argb(..)`. Only the problem's first raster goes by pointer;
-further pixel rasters are embedded as base64. Do not modify the buffer during a solve.
+further pixel rasters are embedded as base64. Do not modify the buffer during a solve. Later
+only `toPortableJson()` reads it.
 
 ```java
 --8<-- "examples/tutorials/java/GettingStarted.java:pixels"
@@ -130,6 +140,17 @@ further pixel rasters are embedded as base64. Do not modify the buffer during a 
 `-Dlabelanything.backend=ffm`, `jni` or `auto` selects how Java calls it. `auto`, the
 default, uses FFM on Java 22+ and JNI otherwise.
 
+* **Containers**: the temporary directory must be writable and must not be mounted `noexec`.
+  Where there is none, unpack the library into the image and set `labelanything.library.path`.
+  On Linux the library needs glibc (2.34 or newer if it was built on a current system). It
+  does not load on Alpine, which has musl.
+* **Application servers**: put the JAR into the class loader that the applications share (the
+  `lib` directory of Tomcat), not into each WAR file. Every class loader with a JAR of its own
+  loads the library once more, and an application that is redeployed leaves its library and
+  worker threads behind until the JVM exits.
+* **Fat JARs**: the manifest needs `Multi-Release: true`, or Java 22+ uses JNI as well. JNI does
+  not find the library's functions when the package is renamed (shaded). FFM does.
+
 ## Limitations
 
 * No callbacks for text measurement or costs. Measure text in Java and pass
@@ -137,5 +158,6 @@ default, uses FFM on Java 22+ and JNI otherwise.
 * Relative file paths in JSON text (`obstacles.raster.source`, `obstacles.svg.path`,
   `font.file`) resolve against the process's working directory. The builder sends absolute
   paths.
-* A solve cannot be cancelled: interrupting its thread has no effect. The time budget
-  (`solver.time_budget_ms`) bounds it.
+* A solve cannot be cancelled: interrupting its thread has no effect. The
+  [time budget](placement.md#the-time-budget-is-a-budget-of-steps) bounds the search for
+  places, but not the preparation, such as measuring the texts of a large problem.

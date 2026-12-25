@@ -6,13 +6,28 @@
  * @module
  */
 
-import { Cand, KEEP_BOX, type KeepFn, Kind, Leader, SIDE_DISTANT, SIDE_INTERNAL, type Side, isRectShape, turnOf } from "./candidates.js";
+import { boundaryLeader } from "./boundary.js";
+import {
+  Cand,
+  KEEP_BOX,
+  type KeepFn,
+  Kind,
+  Leader,
+  SIDE_BOUNDARY,
+  SIDE_DISTANT,
+  SIDE_FAN,
+  SIDE_INTERNAL,
+  type Side,
+  isRectShape,
+  labelShape,
+  turnOf,
+} from "./candidates.js";
 import { atan2Deg } from "./detmath.js";
 import { P, Rect, dirOf, distPointSegXY } from "./geom/index.js";
 import { roomRectWithin } from "./geom/polygon.js";
 import { Shape, TC, TC_ARGS, touchCenterAt } from "./geom/shape.js";
 import type { Variant } from "./labels.js";
-import { type Stubs, distantDirs, leaderStart, memberLeaders } from "./leaders.js";
+import { type Stubs, distantDirs, leaderStart, memberLeaders, stubLeader } from "./leaders.js";
 import { clampf, cmpF64, floorFast, len2d, maxf, minf, sinCosDeg } from "./math.js";
 import {
   type Area,
@@ -24,6 +39,7 @@ import {
   Pos,
   LeaderStyle as LS,
   Port,
+  type WarmLeader,
   posAngularIndex,
   posFromAngularIndex,
   remEuclid,
@@ -62,14 +78,21 @@ export function pushIn(shape: Shape, o: number, c: P, hw: number, hh: number): P
 
 /**
  * The warm-start box of an item as a candidate of variant `vi` (whose size must match),
- * so that an unchanged position costs no stability penalty (spec §8): a slider-kind
- * candidate on the side its center points to when it touches the inflated mark (gap ≤
- * offset + 1 px), else a distant candidate with a straight leader (straight style,
- * within the leader length limits) or with the leader it came with (see
- * {@link warmLeader}). Null when neither applies.
+ * so that an unchanged position costs no stability penalty (spec §8): with the leader or
+ * stub it came with (see {@link warmLeader}); without one, a slider-kind candidate on the
+ * side its center points to when it touches the inflated mark (gap ≤ offset + 1 px), else a
+ * distant candidate with a straight leader (straight style, within the leader length
+ * limits). Null when neither applies.
  */
 export function warm(model: Model, item: Item, vi: number, v: Variant, rect: Rect): Cand | null {
   const it = item.index;
+  const members = memberLeaders(model, item, v, rect);
+  const came = model.warmLeaders.get(item.id);
+  // (the leaders of a group's label follow from the box, but for the one in a column)
+  if (came !== undefined && (members.length === 0 || came.kind === "column") && !item.ownOnly()) {
+    const c = warmLeader(model, item, vi, v, rect, came);
+    if (c !== null) return c;
+  }
   if (item.area !== null) {
     // inside the area: an internal candidate, turned as it was
     const c = areaWarm(model, item, item.area, vi, v, rect);
@@ -94,7 +117,9 @@ export function warm(model: Model, item: Item, vi: number, v: Variant, rect: Rec
   const gap = item.shape.distRect(rect);
   if (gap < -1e-6 || item.shape.overlapsRect(rect)) return null; // on the own mark: internal candidates cover that
   const refp = item.shape.reference();
-  if (gap <= item.len.offset + 1) {
+  // (the stub of a box follows from the box)
+  const stub = came?.kind === "stub" && model.placement.stubs ? stubLeader(item, rect) : null;
+  if (gap <= item.len.offset + 1 || stub !== null) {
     const d = rect.center().sub(refp);
     if (d.len2() === 0) return null;
     // nearest of the item's allowed positions by direction
@@ -112,13 +137,14 @@ export function warm(model: Model, item: Item, vi: number, v: Variant, rect: Rec
       }
     }
     if (bestPos === null) return null;
-    return new Cand(it, vi, v.level, Kind.Slider, bestPos, bestRank + 0.25, rect);
+    const c = new Cand(it, vi, v.level, Kind.Slider, bestPos, bestRank + 0.25, rect);
+    if (stub !== null) c.leaders.push(stub);
+    return c;
   }
-  const members = memberLeaders(model, item, rect);
-  if (model.leaders.style !== LS.Straight && members.length === 0) return warmLeader(model, item, vi, v, rect);
-  const port0 = rect.closestPoint(refp);
+  if (model.leaders.style !== LS.Straight && members.length === 0) return null;
+  const port0 = v.closestPoint(rect, refp);
   const start = leaderStart(model, item, port0);
-  const port = rect.closestPoint(start);
+  const port = v.closestPoint(rect, start);
   const l = new Leader([start, port], model.leaders.style);
   if (l.len < item.len.leaderMin || l.len > item.len.leaderMax + 1e-9) return null;
   const c = new Cand(it, vi, v.level, Kind.Distant, SIDE_DISTANT, 8, rect);
@@ -130,35 +156,68 @@ export function warm(model: Model, item: Item, vi: number, v: Variant, rect: Rec
 const COS_HALF_DEGREE = 0.9999619230641714;
 
 /**
- * A warm-start box away from the mark as a distant candidate with the leader it came
- * with, moved with it (`angles`, `elbow` and `orthogonal` styles): when that leader still
- * starts where the item's leaders start and ends on the box (both within 0.5 px), keeps
- * within the length limits and, for `angles` and `elbow`, leaves the item along one of
- * the allowed directions (within 0.5°).
+ * A warm-start box as a candidate with the leader `came` that it came with. A boundary
+ * label's leader is that of its column (§6.6). Another one is kept when it still starts
+ * where the item's leaders start and ends on the label (both within 0.5 px) and keeps to
+ * the length limits and, with the `angles` and `elbow` styles, to the allowed directions
+ * (within 0.5°); that of a fan label may be short and take any direction.
  */
-function warmLeader(model: Model, item: Item, vi: number, v: Variant, rect: Rect): Cand | null {
+function warmLeader(
+  model: Model,
+  item: Item,
+  vi: number,
+  v: Variant,
+  rect: Rect,
+  came: WarmLeader,
+): Cand | null {
+  if (came.kind === "stub") return null;
+  if (came.kind === "column") {
+    const { side } = came;
+    const m = rect.center();
+    const port =
+      side === 0
+        ? new P(rect.x1, m.y)
+        : side === 1
+          ? new P(rect.x0, m.y)
+          : side === 2
+            ? new P(m.x, rect.y1)
+            : new P(m.x, rect.y0);
+    const c = new Cand(item.index, vi, v.level, Kind.Boundary, SIDE_BOUNDARY, 9, rect);
+    c.bside = side;
+    const l = boundaryLeader(model, item, side, port);
+    if (l.len > 0) c.leaders.push(l);
+    return c;
+  }
   const style = model.leaders.style;
-  const pts = model.warmLeaders.get(item.id);
-  if (pts === undefined || pts.length < 2) return null;
+  const { pts, fan } = came;
   const s0 = pts[0]!;
   const port = pts[pts.length - 1]!;
-  if (s0.dist(leaderStart(model, item, s0)) > 0.5) return null;
-  const inside = minf(minf(minf(port.x - rect.x0, rect.x1 - port.x), port.y - rect.y0), rect.y1 - port.y);
-  if (rect.distPoint(port) > 0.5 || inside > 0.5) return null;
-  if (style === LS.Angles || style === LS.Elbow) {
+  // (seen from a reference point outside the mark, a start is not in the direction it was
+  // made for: that of the port or of the leader)
+  const ahead = item.shape.reference().add(pts[1]!.sub(s0));
+  if (![s0, port, ahead].some((toward) => s0.dist(leaderStart(model, item, toward)) <= 0.5)) return null;
+  const inside = minf(minf(port.x - rect.x0, rect.x1 - port.x), minf(port.y - rect.y0, rect.y1 - port.y));
+  const onBox = rect.distPoint(port) <= 0.5 && inside <= 0.5;
+  const shape = labelShape(rect, v.shape);
+  if (!onBox && !(shape !== null && Math.abs(shape.signedDistance(port)) <= 0.5)) return null;
+  if (!fan && (style === LS.Angles || style === LS.Elbow)) {
     const d = pts[1]!.sub(s0).norm();
     if (!distantDirs(model).some(([, u]) => d.dot(u) >= COS_HALF_DEGREE)) return null;
   }
   const l = new Leader(pts.slice(), style);
-  if (l.len < item.len.leaderMin || l.len > item.len.leaderMax + 1e-9) return null;
+  if ((!fan && l.len < item.len.leaderMin - 1e-9) || l.len > item.len.leaderMax + 1e-9) return null;
+  if (came.curve !== null) {
+    l.curve = came.curve;
+    l.bends = 0;
+  }
   // the `baseline` port's underline, for this variant's text (as `leaders.distant`)
   const t = v.text;
-  if (model.leaders.port === Port.Baseline && style !== LS.Orthogonal && t !== null) {
+  if (came.underline && model.leaders.port === Port.Baseline && t !== null) {
     const x0 = rect.x0 + t.xOffsets[0]!;
     const far = port.x <= rect.center().x ? x0 + t.widths[0]! : x0;
     l.underline = [port, new P(far, port.y)];
   }
-  const c = new Cand(item.index, vi, v.level, Kind.Distant, SIDE_DISTANT, 8, rect);
+  const c = new Cand(item.index, vi, v.level, fan ? Kind.Fan : Kind.Distant, fan ? SIDE_FAN : SIDE_DISTANT, 8, rect);
   c.leaders.push(l);
   return c;
 }

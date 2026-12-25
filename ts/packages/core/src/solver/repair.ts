@@ -7,6 +7,7 @@
 
 import { columnCandidate, columnPort, sideCode, slotArea } from "../boundary.js";
 import { type Cand, Kind } from "../candidates.js";
+import { envNow } from "../env.js";
 import { EPS, type Rect } from "../geom/index.js";
 import { cmpF64, maxf } from "../math.js";
 import { LeaderStyle, Models, Omission, labelGap } from "../model/index.js";
@@ -239,6 +240,7 @@ export function boundaryFill(s: Solve): void {
   for (let i = 0; i < n; i++) {
     capable.push(
       (s.models[i]! & Models.BOUNDARY) !== 0 &&
+        !model.items[i]!.ownOnly() &&
         s.variants[i]!.length > 0 &&
         s.pri.setOf[i]! < 0 &&
         model.groupRep(i) === null,
@@ -318,10 +320,12 @@ export function boundaryFill(s: Solve): void {
  * `keep_with` set is placed, and leaves, as a whole. The search
  * keeps the priority objective, but a move can free a position that a lower label then
  * takes; after this pass the removal test of the verification finds no inversion.
+ * The last repair of a solve looks for places that are not among the candidates as well,
+ * until `lookUntil` (ms; 0: without a clock).
  */
-export function priorityRepair(s: Solve): void {
+export function priorityRepair(s: Solve, lookUntil: number | null): void {
   if (s.model.omission === Omission.Prefix || s.cancelled) return;
-  const pinned = s.pinned.includes(true);
+  const left = s.left();
   let holders = s.budgetHolders();
   const way: number[] = [];
   let changed = false;
@@ -336,14 +340,20 @@ export function priorityRepair(s: Solve): void {
     });
     if (!open) continue;
     let best = repairChoice(s, members, holders);
-    if (best === null && (pinned || members.length > 1)) {
-      // (no local search gave the items all their places)
-      for (const m of members) s.complete(m);
-      best = repairChoice(s, members, holders);
+    if (best === null) {
+      const before = s.cands.length;
+      for (const m of members) {
+        // (the search passes over the sets)
+        if ((members.length > 1 && !s.exhausted[m]) || (lookUntil !== null && looksOn(s, m, left, lookUntil))) {
+          s.complete(m);
+        }
+      }
+      if (s.cands.length > before) best = repairChoice(s, members, holders);
     }
     if (best !== null) {
       const [taken, removed] = best;
       for (const j of removed) {
+        left.push(s.cands[s.state.placed[j]!]!.bbox());
         s.pinned[j] = false;
         s.state.unplace(j, s.cands);
         s.reasons[j] = null;
@@ -366,7 +376,17 @@ export function priorityRepair(s: Solve): void {
     }
   }
   // a set whose search stopped at its limit can have places now
-  if (changed && s.gaveUp) priorityRepair(s);
+  if (changed && s.gaveUp) priorityRepair(s, lookUntil);
+}
+
+/**
+ * Whether the last repair looks for more places of item `i` (`left`: `Solve.left`), unless
+ * it is past `deadlineMs` or cancelled.
+ */
+function looksOn(s: Solve, i: number, left: readonly Rect[], deadlineMs: number): boolean {
+  if (s.timeGuardHit || !s.lacksPlaces(i, left) || s.pollCancel()) return false;
+  s.timeGuardHit = deadlineMs > 0 && envNow(s.env) > deadlineMs;
+  return !s.timeGuardHit;
 }
 
 /**

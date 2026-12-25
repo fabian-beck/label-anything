@@ -52,10 +52,11 @@ element that draws nothing, leaves a point and an `ignored` warning.
 
 ![The SVG chart with the outliers labeled](../assets/gallery/svg-background.svg)
 
-The SVG's geometry is drawn in grey. All 20 labels are placed, clear of every text and the
-legend.
+All 20 labels are placed, clear of every text and the legend.
 
 ## In Python
+
+The input files are in [`examples/tutorials/data`](gh:examples/tutorials/data).
 
 ```python
 --8<-- "examples/tutorials/python/svg_background.py:place"

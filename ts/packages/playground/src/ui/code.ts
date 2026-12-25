@@ -16,17 +16,52 @@ const LANGS: { id: Lang; label: string }[] = [
   { id: "cli", label: "CLI" },
 ];
 
+const FILES: Record<Lang, string> = { json: "problem.json", options: "problem.json", js: "label.mjs", python: "label.py", cli: "label.sh" };
+
 export class CodeView {
   #root: HTMLElement;
   #app: App;
   #lang: Lang = "json";
+  #text = "";
+  #behind = false;
+  #tabs: HTMLButtonElement[];
+  #note = h("p", { class: "empty", style: { margin: 0 } });
+  #code = h("code");
+  #view: HTMLElement;
 
   constructor(root: HTMLElement, app: App) {
     this.#root = root;
     this.#app = app;
+    this.#tabs = LANGS.map((l) => h("button", { type: "button", onclick: () => { this.#lang = l.id; this.#show(); } }, l.label));
+    const pre = h("pre", {}, this.#code);
+    const copied = h("span", { class: "empty grow" });
+    const copy = h("button", {
+      class: "btn primary", type: "button",
+      onclick: async () => {
+        copied.textContent = (await copyText(this.#text, pre)) ? "Copied." : "Selected: press Ctrl+C.";
+        setTimeout(() => (copied.textContent = ""), 2500);
+      },
+    }, "Copy");
+    const save = h("button", { class: "btn", type: "button", onclick: () => download(FILES[this.#lang], this.#text, "text/plain") }, "Download");
+    this.#view = h(
+      "div",
+      { class: "code" },
+      h("div", { class: "seg", role: "group", "aria-label": "Format" }, this.#tabs),
+      this.#note,
+      h("div", { class: "row" }, copy, save, copied),
+      pre,
+    );
+    document.addEventListener("selectionchange", () => this.#behind && this.update());
   }
 
+  /** Show the latest problem. While text is selected here it stays, so that a moving scene does not take the selection away. */
   update(): void {
+    const sel = document.getSelection();
+    this.#behind = !!sel && !sel.isCollapsed && this.#view.contains(sel.anchorNode);
+    if (!this.#behind) this.#show();
+  }
+
+  #show(): void {
     const problem = this.#app.problem as unknown as Obj | undefined;
     if (!problem) {
       this.#root.replaceChildren(h("div", { class: "code" }, h("p", { class: "empty" }, "The problem appears after the first solve.")));
@@ -37,30 +72,19 @@ export class CodeView {
     delete options.items;
     delete options.obstacles;
     const items = (full.items as unknown[]).length;
-    const text = this.#text(full, options);
-    const pre = h("pre", {}, h("code", {}, truncate(text, 60000)));
-    const tabs = h(
-      "div",
-      { class: "seg", role: "group", "aria-label": "Format" },
-      LANGS.map((l) => h("button", { type: "button", "aria-pressed": String(l.id === this.#lang), onclick: () => { this.#lang = l.id; this.update(); } }, l.label)),
-    );
-    const copied = h("span", { class: "empty grow" });
-    const copy = h("button", {
-      class: "btn primary", type: "button",
-      onclick: async () => {
-        copied.textContent = (await copyText(text, pre)) ? "Copied." : "Selected: press Ctrl+C.";
-        setTimeout(() => (copied.textContent = ""), 2500);
-      },
-    }, "Copy");
-    const save = h("button", { class: "btn", type: "button", onclick: () => download(this.#lang === "python" ? "label.py" : this.#lang === "js" ? "label.mjs" : this.#lang === "cli" ? "label.sh" : "problem.json", text, "text/plain") }, "Download");
-    const note =
+    this.#text = this.#write(full, options);
+    this.#code.textContent = truncate(this.#text, 60000);
+    this.#tabs.forEach((b, i) => b.setAttribute("aria-pressed", String(LANGS[i]!.id === this.#lang)));
+    this.#note.textContent =
       this.#lang === "options"
         ? "The options of this solve, without items, obstacles and warm start: what to pass besides your own data."
-        : `The problem of the latest solve: ${items} items${full.obstacles ? ", obstacles" : ""}${problem.warm_start ? ", without its warm start" : ""}. Solved anywhere, it gives this layout.`;
-    this.#root.replaceChildren(h("div", { class: "code" }, tabs, h("p", { class: "empty", style: { margin: 0 } }, note), h("div", { class: "row" }, copy, save, copied), pre));
+        : `The problem of the latest solve: ${items} items${full.obstacles ? ", obstacles" : ""}. ${
+            problem.warm_start ? "Its warm start is left out, so solved elsewhere, some labels may get other places." : "Solved anywhere, it gives this layout."
+          }`;
+    if (!this.#view.isConnected) this.#root.replaceChildren(this.#view);
   }
 
-  #text(full: Obj, options: Obj): string {
+  #write(full: Obj, options: Obj): string {
     const json = JSON.stringify(full, null, 1);
     switch (this.#lang) {
       case "json":

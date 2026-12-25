@@ -22,7 +22,7 @@ import {
   envSvg,
 } from "../env.js";
 import { Affine, P, Rect, bboxOf, clipSegRect, closestOnSeg, distSegRect } from "../geom/index.js";
-import { PathError, flatten } from "../geom/path.js";
+import { type CurvePoints, MAX_CURVE_POINTS, PathError, flatten } from "../geom/path.js";
 import { clipRing, convexHull, mainAxis, orientHoles, orientRings, polylabel, strokeRings } from "../geom/polygon.js";
 import { Shape } from "../geom/shape.js";
 import type { RegionFill } from "../grid/regions.js";
@@ -702,6 +702,41 @@ export interface RasterSrc {
   opts: RasterOpts;
 }
 
+/**
+ * The leader that a warm-start label came with (spec §6.7): a stub; that of a boundary label,
+ * by the side of its column (`sideCode`); or one of the style in use, moved like the box,
+ * with the control points of a curved one.
+ */
+export type WarmLeader =
+  | { kind: "stub" }
+  | { kind: "column"; side: number }
+  | { kind: "line"; pts: P[]; curve: [P, P, P] | null; underline: boolean; fan: boolean };
+
+/**
+ * The leader of the warm-start placement `p` with the box `b`. The label of a group has none
+ * (`leaders`): its members' leaders follow from the box.
+ */
+function warmLeaderOf(p: unknown, b: Rect, style: LeaderStyle): WarmLeader | null {
+  const leader = get(p, "leader");
+  if (leader === undefined || get(p, "leaders") !== undefined) return null;
+  if (get(leader, "stub") === true) return { kind: "stub" };
+  const pts = pointsOf(get(leader, "points"));
+  if (pts.length < 2) return null;
+  const port = pts[pts.length - 1]!;
+  const model = asStr(get(p, "model"));
+  if (model === "boundary") {
+    // (a leader ends on the side of the box that faces the picture)
+    const off = [b.x1 - port.x, port.x - b.x0, b.y1 - port.y, port.y - b.y0];
+    const least = off.reduce(minf);
+    return { kind: "column", side: off.indexOf(least) };
+  }
+  if (asStr(get(leader, "style")) !== leaderStyleName(style)) return null;
+  const c = pointsOf(get(leader, "curve"));
+  const curve: [P, P, P] | null = c.length === 3 ? [c[0]!, c[1]!, c[2]!] : null;
+  const underline = pointsOf(get(leader, "underline")).length === 2;
+  return { kind: "line", pts, curve, underline, fan: model === "fan" };
+}
+
 /** The resolved problem. */
 export class Model {
   /** What the entry point of the solve brings along. */
@@ -768,11 +803,8 @@ export class Model {
   warmYield = false;
   /** The items whose warm-start placement says `pin: false`: warm-started, not pinned. */
   warmFree: Set<string> = new Set();
-  /**
-   * The leader of each warm-start box, moved with it, for the `angles`, `elbow` and
-   * `orthogonal` leader styles (the entry's `leader` of the same style; spec §6.7).
-   */
-  warmLeaders: Map<string, P[]> = new Map();
+  /** The leader of each warm-start box (the entry's `leader`; spec §6.7). */
+  warmLeaders: Map<string, WarmLeader> = new Map();
   /** The rotation of each turned warm-start box (degrees, not 0). */
   warmRotation: Map<string, number> = new Map();
   warnings: Issue[] = [];
@@ -903,12 +935,21 @@ function weightOf(v: unknown): number | null {
   return null;
 }
 
+/** Whether two names of font families are the same: their case does not count. */
+export function sameFamily(a: string, b: string): boolean {
+  const lower = (s: string): string => s.replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 32));
+  return a.length === b.length && lower(a) === lower(b);
+}
+
 /** Merge a font object over a base font. */
 function fontOver(base: FontSel, v: unknown): FontSel {
   const f = base.clone();
   if (isObject(v)) {
     const family = asStr(get(v, "family"));
-    if (family !== null) f.family = family;
+    if (family !== null) {
+      if (!sameFamily(family, f.family)) f.file = null; // the other family's
+      f.family = family;
+    }
     const size = asF64(get(v, "size"));
     if (size !== null) f.size = size;
     const w = get(v, "weight");
@@ -942,15 +983,12 @@ export function dataUrlBytes(s: string): Uint8Array | null {
   return meta.endsWith(";base64") ? base64Decode(data) : percentDecode(data);
 }
 
-/** Rust's `u8::from_str_radix(two_chars, 16)` (a leading `+` is allowed). */
+/** The byte of the two hex digits at `i`, or -1. */
 function hexByte(b: Uint8Array, i: number): number {
   const h = (c: number): number =>
     c >= 0x30 && c <= 0x39 ? c - 0x30 : c >= 0x61 && c <= 0x66 ? c - 0x57 : c >= 0x41 && c <= 0x46 ? c - 0x37 : -1;
-  const a = b[i]!;
-  const c = b[i + 1]!;
-  if (a === 0x2b) return h(c);
-  const x = h(a);
-  const y = h(c);
+  const x = h(b[i]!);
+  const y = h(b[i + 1]!);
   return x < 0 || y < 0 ? -1 : x * 16 + y;
 }
 
@@ -1250,11 +1288,12 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   const userSetModels = lookup(problem, "placement.models") !== undefined;
   const allItems: Item[] = [];
   const usedSvgIds: string[] = [];
+  const curvePoints: CurvePoints = { left: MAX_CURVE_POINTS };
   const autoMarks = svgList.some((s) => asBool(sourceOpt(s, "obstacles.svg", "auto_mark_items")) ?? false);
   const defs = itemDefaults(o);
   for (let i = 0; i < itemsJson.length; i++) {
     allItems.push(
-      buildItem(i, itemsJson[i], `/items/${i}`, defs, defaultFont, toPx, svgs, autoMarks, usedSvgIds, globalModels, warnings),
+      buildItem(i, itemsJson[i], `/items/${i}`, defs, defaultFont, toPx, svgs, autoMarks, usedSvgIds, globalModels, curvePoints, warnings),
     );
   }
   const [items, unlabeled] = splitUnlabeled(allItems);
@@ -1313,7 +1352,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
     }
     for (const sh of itemsOf(get(layer, "shapes"))) {
       const atp = toPx.apply(new P(asF64(get(sh, "x")) ?? 0, asF64(get(sh, "y")) ?? 0));
-      const [shape] = markShape(sh, atp, toPx, [], warnings, "/obstacles/vector");
+      const [shape] = markShape(sh, atp, toPx, [], curvePoints, warnings, "/obstacles/vector");
       vector.push([cls, { kind: "shape", shape }]);
     }
   }
@@ -1400,7 +1439,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
     for (const sh of itemsOf(get(layer, "shapes"))) {
       const atp = toPx.apply(new P(asF64(get(sh, "x")) ?? 0, asF64(get(sh, "y")) ?? 0));
       // (its warnings were reported with the layer's obstacles, if it has a class)
-      const [shape] = markShape(sh, atp, toPx, [], [], "/obstacles/vector");
+      const [shape] = markShape(sh, atp, toPx, [], curvePoints, [], "/obstacles/vector");
       fills.push([shape.outlineRings(), shape.kind === "polygon" && shape.poly.evenOdd]);
     }
     const named = kind.kind === "named" ? regions.named(kind.name) : 0;
@@ -1491,6 +1530,8 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   for (const s of o.strings("degrade")) {
     const st = stepParse(s);
     if (st !== null) ladder.push(st);
+    // (`omit` gives up: no step after it runs)
+    if (st !== null && st.kind === "omit") break;
   }
 
   // --- auto preset ---
@@ -1513,11 +1554,8 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   // (a group's label is placed for, and reported with, the middle of its members)
   for (const [rep, members] of groupsOf(items)) refs.set(items[rep]!.id, centroidOf(items, members));
   const leaders = LeaderOpts.from(o);
-  const ls = leaders.style;
-  const leaderStyle =
-    ls === LeaderStyle.Angles || ls === LeaderStyle.Elbow || ls === LeaderStyle.Orthogonal ? leaderStyleName(ls) : null;
   const warm = new Map<string, Rect | null>();
-  const warmLeaders = new Map<string, P[]>();
+  const warmLeaders = new Map<string, WarmLeader>();
   const warmRotation = new Map<string, number>();
   const warmFree = new Set<string>();
   for (const p of itemsOf(lookup(problem, "warm_start.placements"))) {
@@ -1533,34 +1571,24 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
       const h = asF64(get(b, "h"));
       if (x !== null && y !== null && w !== null && h !== null) rect = Rect.xywh(x, y, w, h);
     }
+    const leader = rect === null ? null : warmLeaderOf(p, rect, leaders.style);
     const av = get(p, "anchor");
     const a = av === undefined ? null : pointsOfSingle(av);
     const r = refs.get(id);
-    let shift: P | null = null;
-    if (a !== null && r !== undefined) {
-      const d = r.sub(a);
-      if (Number.isFinite(d.x) && Number.isFinite(d.y)) shift = d;
-    }
-    if (rect !== null && shift !== null) rect = rect.translate(shift);
-    // a single leader (not a group's fan) of the style in use
-    const lv = get(p, "leader");
-    if (
-      placed &&
-      rect !== null &&
-      leaderStyle !== null &&
-      lv !== undefined &&
-      get(p, "leaders") === undefined &&
-      asStr(get(lv, "style")) === leaderStyle
-    ) {
-      let pts = pointsOf(get(lv, "points"));
-      if (pts.length >= 2) {
-        if (shift !== null) {
-          const d = shift;
-          pts = pts.map((q) => q.add(d));
+    if (rect !== null && a !== null && r !== undefined) {
+      let d = r.sub(a);
+      if (Number.isFinite(d.x) && Number.isFinite(d.y)) {
+        // (a column stays in its margin: its labels move along it)
+        if (leader?.kind === "column") d = leader.side <= 1 ? new P(0, d.y) : new P(d.x, 0);
+        rect = rect.translate(d);
+        if (leader?.kind === "line") {
+          leader.pts = leader.pts.map((q) => q.add(d));
+          const c = leader.curve;
+          if (c !== null) leader.curve = [c[0].add(d), c[1].add(d), c[2].add(d)];
         }
-        warmLeaders.set(id, pts);
       }
     }
+    if (placed && leader !== null) warmLeaders.set(id, leader);
     const rot = asF64(get(p, "rotation"));
     if (placed && rect !== null && rot !== null && rot !== 0 && Math.abs(rot) <= 100.0) warmRotation.set(id, rot);
     if (get(p, "pin") === false) warmFree.add(id);
@@ -1796,12 +1824,16 @@ function warnOffAnchor(rings: readonly P[][], anchor: P, toPx: Affine, ptr: stri
   }
 }
 
-/** Build a mark shape from a mark JSON object placed at `at` (canvas px): `[shape, tip]`. */
+/**
+ * Build a mark shape from a mark JSON object placed at `at` (canvas px): `[shape, tip]`. The
+ * curves of a path take their points from `curvePoints`.
+ */
 export function markShape(
   m: unknown,
   atp: P,
   toPx: Affine,
   svgs: readonly SvgEntry[],
+  curvePoints: CurvePoints,
   warnings: Issue[],
   ptr: string,
 ): [Shape, boolean] {
@@ -1827,9 +1859,10 @@ export function markShape(
       const d = asStr(get(m, "d")) ?? "";
       let subs;
       try {
-        subs = flatten(d, 0.25);
+        // 0.25 px on the canvas
+        subs = flatten(d, 0.25 / (rel ? 1 : toPx.maxScale()), curvePoints);
       } catch (e) {
-        if (e instanceof PathError) throw err(`${ptr}/d`, "pattern", `invalid path data at ${e.offset}: ${e.message}`);
+        if (e instanceof PathError) throw err(`${ptr}/d`, e.code, `invalid path data at ${e.offset}: ${e.message}`);
         throw e;
       }
       const rings: P[][] = [];
@@ -1954,6 +1987,7 @@ function buildItem(
   autoMarks: boolean,
   usedSvgIds: string[],
   globalModels: Models,
+  curvePoints: CurvePoints,
   warnings: Issue[],
 ): Item {
   const id = asStr(get(it, "id")) ?? String(i);
@@ -1987,7 +2021,7 @@ function buildItem(
     area = newArea(rings, rotation ?? 45);
     const pole = area.pole;
     const dotV = get(anchorV, "dot");
-    const dot = dotV !== undefined ? markShape(dotV, pole, toPx, svgs, warnings, `${ptr}/anchor/dot`)[0] : Shape.circle(pole, 2);
+    const dot = dotV !== undefined ? markShape(dotV, pole, toPx, svgs, curvePoints, warnings, `${ptr}/anchor/dot`)[0] : Shape.circle(pole, 2);
     anchor = pole;
     shape = dot;
   } else if (asStr(get(anchorV, "type")) === "line") {
@@ -1996,7 +2030,7 @@ function buildItem(
     line = new Line(pts, asF64(get(anchorV, "width")) ?? 1.0, rotation ?? 90);
     const mid = line.mid;
     const dotV = get(anchorV, "dot");
-    const dot = dotV !== undefined ? markShape(dotV, mid, toPx, svgs, warnings, `${ptr}/anchor/dot`)[0] : Shape.circle(mid, 2);
+    const dot = dotV !== undefined ? markShape(dotV, mid, toPx, svgs, curvePoints, warnings, `${ptr}/anchor/dot`)[0] : Shape.circle(mid, 2);
     anchor = mid;
     shape = dot;
   } else {
@@ -2008,7 +2042,7 @@ function buildItem(
       const sid = asStr(get(mark, "svg_id"));
       if (sid !== null) usedSvgIds.push(sid);
     }
-    const [s, t] = markShape(mark, atp, toPx, svgs, warnings, `${ptr}/anchor/mark`);
+    const [s, t] = markShape(mark, atp, toPx, svgs, curvePoints, warnings, `${ptr}/anchor/mark`);
     anchor = atp;
     shape = s;
     tip = t;

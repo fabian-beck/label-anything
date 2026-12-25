@@ -471,6 +471,20 @@ CASES["wrap-extra-lines"] = case(
     {"placed": 1, "text_lines": {"a": ["Central", "African", "Republic"]}},
     "The width needs two lines, which are too wide for the canvas.")
 
+CASES["unknown-font"] = case(
+    "a family the engine does not have gives one warning, where the first label takes it from",
+    {"canvas": {"width": 400, "height": 200}, "defaults": {"font": {"family": "Segoe UI"}},
+     "items": [pt("bundled", 60, 60, "x", label={"type": "text", "text": "Paris", "font": {"family": "NOTO SANS"}}),
+               pt("list", 160, 60, "x", label={"type": "text", "text": "Rome", "font": {"family": "'Inter', sans-serif"}}),
+               pt("sized", 260, 60, "x", label={"type": "text", "text": "Oslo", "font": {"family": "Lato"},
+                                                "width": 24, "height": 14}),
+               pt("a", 60, 140, "Bern"), pt("b", 160, 140, "Riga"),
+               pt("part", 260, 140, "x", label={"type": "composite", "parts": [
+                   {"type": "text", "text": "Baku"},
+                   {"type": "text", "text": "2.3M", "font": {"family": "Georgia, serif"}}]})]},
+    {"placed": 6, "warnings": [{"pointer": "/defaults/font/family", "code": "unknown_font"},
+                               {"pointer": "/items/5/label/parts/1/font/family", "code": "unknown_font"}]})
+
 CASES["missing-glyphs"] = case(
     "characters the font lacks give one warning, unless the host gives the text's size",
     {"canvas": {"width": 400, "height": 200},
@@ -487,6 +501,21 @@ CASES["hard-line-breaks"] = case(
     {"canvas": {"width": 400, "height": 200},
      "items": [pt("p", 100, 100, "Paris\n2.1M"), pt("c", 300, 100, "Line one\r\nLine two")]},
     {"placed": 2, "text_lines": {"p": ["Paris", "2.1M"], "c": ["Line one", "Line two"]}})
+
+CASES["composite-text-parts"] = case(
+    "a text part has the size the host gives, or that of the lines between its line feeds",
+    {"canvas": {"width": 300, "height": 200}, "defaults": {"font": {"size": 10}, "padding": 0},
+     "items": [
+         pt("host", 100, 60, "", label={"type": "composite", "gap": 3, "parts": [
+             {"type": "icon", "width": 12, "height": 12},
+             {"type": "text", "text": "Order Service", "width": 60, "height": 26, "lines": ["Order", "Service"]}]}),
+         pt("feed", 100, 150, "", label={"type": "composite", "direction": "column", "parts": [
+             {"type": "icon", "width": 60, "height": 10},
+             {"type": "text", "text": "Order\nService\nBean", "font": {"line_height": 1.5}, "wrap": {"max_width": 9}}]})]},
+    {"placed": 2, "box": {"host": {"x": 62.5, "y": 31, "w": 75, "h": 26}, "feed": {"x": 70, "y": 93.38, "w": 60, "h": 53.62}},
+     "warnings": [{"pointer": "/items/1/label/parts/1/wrap", "code": "ignored"}]},
+    "The boxes stand 3 px above their points. Three lines of 10 px reach from the ascent (10.69) of the first "
+    "to the descent (2.93) of the last at a pitch of 15 px: 43.62 px below the icon. A part is not wrapped.")
 
 # Lines of different widths: centered on each other by default, flush left or right when the
 # label or the defaults say so (`text_align` re-checks every line's start against the box)
@@ -569,6 +598,32 @@ CASES["leader-past-empty-corner"] = case(
     "corner empty. a's label may only go up and to the right, which takes a leader through b's "
     "box: below the first line and right of the second, outside the outline of the text, so a "
     "is placed (spec §7, text outline).")
+
+CASES["leader-beside-letters"] = case(
+    "a leader does not touch the letters of another label",
+    {"canvas": {"width": 260, "height": 160}, "placement": {"position_order": ["right"], "aggressiveness": "high"},
+     "items": [pt("b", 60, 60, "Alexandria\nEg", priority=2),
+               pt("a", 75, 85, "Zed", priority=1,
+                  placement={"models": ["distant"], "position_order": ["top-right"]})]},
+    {"placed_ids": ["b"], "blocking": {"a": ["labels"]}},
+    "The labels of `leader-past-empty-corner`, with a's point 1 px higher: its leader would pass "
+    "less than 0.05 em from the g.")
+
+CASES["leader-to-shapes"] = case(
+    "a leader ends on the shape of its label, not on the box around it",
+    {"canvas": {"width": 280, "height": 120}, "leaders": {"style": "angles", "angles": [45]},
+     "placement": {"models": ["distant"], "min_distance": 20, "max_distance": 20},
+     "items": [
+         {**pt("circle", 40, 90, ""), "label": {"type": "box", "width": 26, "height": 26, "padding": 0, "shape": "circle"}},
+         {**pt("diamond", 120, 90, ""), "label": {"type": "box", "width": 30, "height": 30, "padding": 0, "shape": "polygon",
+                                                  "polygon": [[15, 0], [30, 15], [15, 30], [0, 15]]}},
+         {**pt("rounded", 200, 90, ""), "label": {"type": "box", "width": 40, "height": 22, "padding": 0, "shape": "rounded:6"}}]},
+    {"placed": 3, "max_bends": 0,
+     "box": {"circle": {"x": 52.809, "y": 51.191, "w": 26, "h": 26, "tol": 0.001},
+             "diamond": {"x": 129.117, "y": 50.883, "w": 30, "h": 30, "tol": 0.001},
+             "rounded": {"x": 214.86, "y": 53.14, "w": 40, "h": 22, "tol": 0.001}}},
+    "Each leader ends 23.5 px from its point (mark 2, gap 1.5, distance 20): on the line to the "
+    "middle of the circle and of the diamond, and squarely on the round corner.")
 
 CASES["boundary-labels"] = case(
     "boundary model: labels in the margins with leaders",
@@ -690,6 +745,22 @@ CASES["leader-attach-center"] = case(
      "box": {"a": {"x": 199.5, "y": 92.2, "w": 35.892, "h": 15.6, "tol": 0.01}}},
     "The label stands 18 px (min_distance) and 1.5 px (leaders.anchor_gap) from the mark, as "
     "with a leader from the boundary.")
+
+CASES["path-under-transform"] = case(
+    "a path in the units of the data is as round as one in px",
+    {"canvas": {"width": 400, "height": 200}, "transform": [100, 0, 0, 100, 0, 0],
+     "avoid": {"label": {"lake": "hard"}}, "degrade": ["omit"],
+     "placement": {"models": ["adjacent"], "position_order": ["top-right"], "internal": "never"},
+     "items": [{"id": "round", "anchor": {"type": "point", "x": 1, "y": 1, "mark": {
+                    "shape": "path", "d": "M0.6 1a0.4 0.4 0 1 1 0.8 0a0.4 0.4 0 1 1 -0.8 0Z"}},
+                "label": {"type": "text", "text": "Lake"}},
+               pt("pier", 2.8, 0.8, "Pier", placement={"position_order": ["top-left"]})],
+     "obstacles": {"vector": [{"class": "lake", "shapes": [
+         {"shape": "path", "x": 0, "y": 0, "d": "M2.6 1a0.4 0.4 0 1 1 0.8 0a0.4 0.4 0 1 1 -0.8 0Z"}]}]}},
+    {"placed_ids": ["round"], "unplaced_ids": ["pier"], "blocking": {"pier": ["lake"]},
+     "box": {"round": {"x": 127.47, "y": 56.73, "w": 29.8, "h": 12.84, "tol": 0.2}}},
+    "Both lakes have a radius of 40 px (spec §3.2). Flattened with a tolerance of 0.25 of their own units they "
+    "would be diamonds, with one label on its mark and the other in the obstacle.")
 
 CASES["mark-off-anchor"] = case(
     "a mark around the origin instead of its anchor is told, one around its anchor or beside it is not",
@@ -1146,6 +1217,20 @@ CASES["boundary-column-straightened"] = case(
     "The wall keeps `Be` off the line, 292 − 81.048 (the widest label) = 210.952: it stays at "
     "the edge, and the other two leave it.")
 
+CASES["boundary-elbow-angles"] = case(
+    "the elbow of a boundary leader bends at a listed angle",
+    {"canvas": {"width": 220, "height": 120},
+     "placement": {"models": ["boundary"], "boundary": {"sides": ["right"], "align": "spread"}},
+     "leaders": {"style": "elbow", "angles": [30, 330]},
+     "avoid": {"leader": {"wall": "hard"}},
+     "obstacles": {"vector": [{"class": "wall", "rects": [[84, 20, 8, 20], [84, 80, 8, 20]]}]},
+     "items": [pt("up", 60, 58, "Bow"), pt("down", 60, 62, "Keel")]},
+    {"placed": 2, "max_bends": 1,
+     "box": {"up": {"x": 184.148, "y": 25.856, "w": 27.852, "h": 12.288, "tol": 0.01},
+             "down": {"x": 184.148, "y": 81.58, "w": 27.66, "h": 12.84, "tol": 0.01}}},
+    "At 30° the leaders reach the labels' rows (y = 32 and 88) past the walls; at 45° they would "
+    "bend in front of them, and the labels would not stand in the rows.")
+
 # --- backgrounds and coordinates ------------------------------------------------------
 CASES["svg-background"] = case(
     "SVG background geometry is avoided",
@@ -1271,6 +1356,35 @@ CASES["fan-always"] = case(
     "the labels' spacing (0.4 em = 4.8 px): centers 63.628 "
     "and 82.372.")
 
+CASES["fan-near-starts"] = case(
+    "fan leaders pass the starts beside theirs",
+    {"canvas": {"width": 240, "height": 140},
+     "placement": {"position_order": ["right"], "fan": "always"},
+     "items": [pt(t, 100, 62 + 4 * k, t) for k, t in enumerate(("alpha", "beta", "gamma", "delta", "epsilon"))]},
+    {"placed": 5, "model": {k: "fan" for k in ("alpha", "beta", "gamma", "delta", "epsilon")}},
+    "Ends 4 px apart, whose leaders start up to 5.2 px apart: more than the clearance of 4.8 px, "
+    "at which a leader 45 degrees steep passes a start 6.8 px away.")
+CASES["fan-lone-end"] = case(
+    "fan labels: an item without a label alone gathers the labels in its way",
+    {"canvas": {"width": 300, "height": 180}, "placement": {"position_order": ["right"]},
+     "items": [pt(t, 100, y, t) for t, y in (("Go", 112), ("TypeScript", 117), ("Kotlin", 70), ("C++ (since 2011)", 93), ("Zig", 72))]},
+    {"placed": 5},
+    "The labels of the ends above and below take the place of C++, whose end is too far from "
+    "theirs (19 px and more) to form a crowd with them.")
+CASES["fan-steep-leaders"] = case(
+    "fan leaders are steeper where they would be too long",
+    {"canvas": {"width": 300, "height": 300}, "placement": {"position_order": ["right"]},
+     "items": [pt(f"line {k + 1}", 100, 144 + k, f"line {k + 1}") for k in range(12)]},
+    {"placed": 12, "model": {f"line {k + 1}": "fan" for k in range(12)}},
+    "Twelve ends 1 px apart: at 45 degrees the outer leaders would be longer than 10 em "
+    "(leaders.max_length).")
+CASES["fan-too-tall"] = case(
+    "a fan column that is too tall for its leaders leaves out the least important labels",
+    {"canvas": {"width": 300, "height": 300}, "placement": {"position_order": ["right"]},
+     "items": [pt(f"line {k + 1}", 100, 150, f"line {k + 1}", priority=18 - k) for k in range(18)]},
+    {"placed_ids": [f"line {k + 1}" for k in range(15)], "unplaced_ids": ["line 16", "line 17", "line 18"]},
+    "Eighteen ends at one point. In a column of 16 the outer leaders are longer than 10 em "
+    "(leaders.max_length) however steep they are.")
 CASES["fan-max-labels"] = case(
     "fan labels keep to the label budget",
     {"canvas": {"width": 320, "height": 200}, "placement": {"position_order": ["right"]},
@@ -1851,6 +1965,43 @@ CASES["raster-background"] = case(
 BLACK_STRIP = {"rgba": {"width": 10, "height": 12, "data": base64.b64encode(bytes([0, 0, 0, 255]) * 120).decode()},
                "scale": 0.1}
 
+CASES["hard-class-raster-and-vector"] = case(
+    "a class that comes from a raster and from vectors is hard beyond the canvas too",
+    {"canvas": {"width": 300, "height": 120, "allow_outside": True},
+     "placement": {"position_order": ["top"]}, "degrade": ["omit"],
+     "avoid": {"label": {"wall": "hard"}, "leader": {"wall": "hard"}},
+     "obstacles": {"raster": {**BLACK_STRIP, "mode": "classmap", "classmap": {"#000000": "wall"}},
+                   "vector": [{"class": "wall", "rects": [[0, -17, 300, 4]]}]},
+     "items": [pt("label", 160, -3, "Alpha", placement={"models": ["adjacent"]}),
+               pt("leader", 240, -3, "Beta", placement={"models": ["distant"]})]},
+    {"placed": 0, "reasons": {"label": "no_feasible_candidate", "leader": "no_feasible_candidate"}},
+    "The wall above the canvas is a vector, where the grid with the raster's share of the class ends. "
+    "The one label would stand on it, the other's leader would cross it.")
+
+CASES["shrink-needs-a-text"] = case(
+    "the shrink steps leave a label without a text as it is",
+    {"canvas": {"width": 60, "height": 60}, "degrade": ["shrink:0.7", "omit"],
+     "degrade_options": {"min_font_size": 8},
+     "items": [pt("box", 30, 30, "x", label={"type": "box", "width": 70, "height": 24})]},
+    {"placed": 0, "reasons": {"box": "no_feasible_candidate"}},
+    "Shrunk to 0.7 the box would fit on the canvas.")
+
+FONT = "data:font/ttf;base64," + base64.b64encode((ROOT / "conformance/text/fonts/synthetic-kern.ttf").read_bytes()).decode()
+CASES["font-families"] = case(
+    "a font file belongs to its family",
+    {"canvas": {"width": 300, "height": 60}, "defaults": {"font": {"family": "Main", "file": FONT}},
+     "items": [pt(id_, 50 + 65 * k, 30, "AVA", label={"type": "text", "text": "AVA", "font": font}) for k, (id_, font) in enumerate({
+         "main": {}, "same": {"family": "main", "weight": 700}, "other": {"family": "Other"}, "named": {"family": "Named", "file": FONT}}.items())]},
+    {"placed": 4, "font": {"main": {"family": "Main"}, "same": {"family": "Main"}, "other": {"family": "Other"}, "named": {"family": "Named"}},
+     "warnings": [{"pointer": "/items/2/label/font/family", "code": "unknown_font"}]},
+    "Other is not measured with the file of Main, and no label takes the family of another.")
+
+CASES["prefix-window"] = case(
+    "a point out of the window does not end the prefix",
+    {"canvas": {"width": 200, "height": 100, "overscan": 0}, "priority": {"omission": "prefix"},
+     "items": [pt("out", 100, -300, "Alpha", priority=3), pt("in", 100, 50, "Beta")]},
+    {"placed_ids": ["in"], "reasons": {"out": "outside"}})
+
 CASES["contrast-border"] = case(
     "a label does not straddle the edge between a black raster and the white canvas",
     {"canvas": {"width": 300, "height": 120}, "obstacles": {"raster": BLACK_STRIP},
@@ -2145,6 +2296,49 @@ CASES["pin-outranks-priority"] = case(
      "priority_inversions": 1, "box": {"a": {**ALPHA_BOX, "tol": 0.001}}},
     PIN_ABOUT + " b may only stand below its point, where a's label is. Without the pin, b takes that "
     "place first and a moves to the right.")
+
+CASES["pin-keep-with"] = case(
+    "pin: the labels of a keep_with set are pinned together",
+    {"canvas": {"width": 300, "height": 120}, "degrade": ["omit"],
+     "items": [pt("a", 100, 60, "Alpha", priority=1, keep_with="pair"),
+               pt("b", 100, 30, "Beta", priority=2, placement={"position_order": ["bottom"]}),
+               pt("c", 220, 60, "Gamma", priority=1, keep_with="pair")],
+     "warm_start": pinned(("a", ALPHA_BOX, [100, 60]),
+                          ("c", {"x": 148.76, "y": 53.796, "w": 48.24, "h": 12.408}, [200, 60]))},
+    {"placed_ids": ["a", "c"], "unplaced_ids": ["b"], "priority_inversions": 1,
+     "box": {"a": {**ALPHA_BOX, "tol": 0.001}, "c": {"x": 168.76, "y": 53.796, "w": 48.24, "h": 12.408, "tol": 0.001}}},
+    PIN_ABOUT + " As pin-outranks-priority: b waits for a, although a is in a set with c.")
+
+CASES["pin-curved-leader"] = case(
+    "pin: a label on a leader of any style keeps its box and the leader",
+    {"canvas": {"width": 240, "height": 180}, "placement": {"models": ["distant"]},
+     "leaders": {"style": "curved", "port": "side-center"},
+     "items": [pt("a", 110, 100, "Alpha")],
+     "warm_start": {"pin": True, "placements": [
+         {"id": "a", "placed": True, "anchor": [100, 100], "model": "distant",
+          "box": {"x": 48.905, "y": 76.997, "w": 35.892, "h": 15.6},
+          "leader": {"points": [[96.853, 98.468], [84.797, 92.597]], "style": "curved", "port": [84.797, 92.597],
+                     "curve": [[96.853, 98.468], [90.825, 95.532], [84.797, 92.597]]}}]}},
+    {"placed": 1, "model": {"a": "distant"}, "has_leader": {"a": True},
+     "box": {"a": {"x": 58.905, "y": 76.997, "w": 35.892, "h": 15.6, "tol": 0.001}}},
+    PIN_ABOUT + " The leader comes with the box, moved like it: its curve cannot be told from the box.")
+
+CASES["pin-boundary-column"] = case(
+    "pin: boundary labels stay in their margin and follow their anchors along it",
+    {"canvas": {"width": 260, "height": 120},
+     "placement": {"models": ["boundary"], "boundary": {"sides": ["left"]}},
+     "items": [pt("a", 130, 48, "Alpha"), pt("b", 150, 68, "Beta"), pt("c", 140, 92, "Gamma")],
+     "warm_start": {"pin": True, "placements": [
+         {"id": i, "placed": True, "anchor": [x, y], "model": "boundary",
+          "box": {"x": 56.24 - w, "y": y - h / 2, "w": w, "h": h},
+          "leader": {"points": [[x - 3.5, y], [56.24, y]], "style": "straight", "port": [56.24, y]}}
+         for i, x, y, w, h in (("a", 110, 40, 35.892, 15.6), ("b", 130, 60, 29.232, 12.288), ("c", 120, 84, 48.24, 12.408))]}},
+    {"placed": 3, "model": {"a": "boundary", "b": "boundary", "c": "boundary"},
+     "box": {"a": {"x": 20.348, "y": 40.2, "w": 35.892, "h": 15.6, "tol": 0.001},
+             "b": {"x": 27.008, "y": 61.856, "w": 29.232, "h": 12.288, "tol": 0.001},
+             "c": {"x": 8, "y": 85.796, "w": 48.24, "h": 12.408, "tol": 0.001}}},
+    PIN_ABOUT + " The view moved by (20, 8): the labels of a column move by the 8 px along their "
+    "margin, not by the 20 px away from it, and their leaders grow.")
 
 CASES["pin-yield"] = case(
     "pin yield: a pinned label gives way to a more important item that has no other place",

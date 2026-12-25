@@ -171,7 +171,7 @@ public final class LabelProblem {
         return this;
       }
       Map<String, Object> m = parent == null ? root : at(parent);
-      m.put(last, Spec.plain(value));
+      m.put(last, Spec.plain(dottedPath, value));
       return this;
     }
 
@@ -566,7 +566,7 @@ public final class LabelProblem {
       List<Object> placements = new ArrayList<>();
       for (LabelPlacement p : previous.placements()) {
         Map<String, Object> m = new LinkedHashMap<>();
-        for (String key : List.of("id", "placed", "box", "anchor", "rotation", "leader")) {
+        for (String key : List.of("id", "placed", "model", "box", "anchor", "rotation", "leader")) {
           Object value = p.raw().get(key);
           if (value != null && !(key.equals("leader") && p.raw().containsKey("leaders"))) {
             m.put(key, value);
@@ -612,7 +612,8 @@ public final class LabelProblem {
           double score = priorityCallback.applyAsDouble(item);
           if (Double.isNaN(score) || Double.isInfinite(score)) {
             throw new IllegalArgumentException(
-                "priority callback returned " + score + " for item " + i);
+                "priority callback returned " + score + " for item "
+                    + (item.id() == null ? i : item.id()));
           }
           item = item.withJson("priority", score);
         }

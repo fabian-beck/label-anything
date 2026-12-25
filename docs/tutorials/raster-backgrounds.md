@@ -65,7 +65,9 @@ labels never sit on water, rarely on roads, and do not mind parks.
 ![classmap mode: labels on land, off the roads where possible](../assets/figures/raster-classmap.svg)
 
 Render the map without anti-aliasing: an edge pixel that blends two colours may match
-neither. Pixels that match no palette colour and are not background count as `ink`.
+neither. Pixels that match no palette colour and are not background count as `ink`. A
+palette colour always counts, also where it is the most frequent colour of the border, like
+the sea around an island.
 
 ## saliency
 
@@ -103,7 +105,8 @@ orientation). A JPEG file is read upright, as viewers show it.
 
 ## In Python
 
-A path with mode options, as in the JSON problems above:
+A path with mode options, as in the JSON problems above. The input files are in
+[`examples/tutorials/data`](gh:examples/tutorials/data).
 
 ```python
 --8<-- "examples/tutorials/python/raster_backgrounds.py:file"

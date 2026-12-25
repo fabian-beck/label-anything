@@ -70,7 +70,7 @@ export class EuropeScene implements ExplainScene {
   readonly id = "europe";
   readonly title = "Europe";
   readonly about =
-    "The countries of Europe at their label points, in three priority bands by population (more than 30 M, more than 5 M, the rest). Small states crowd the middle: watch them run the ladder — abbreviations, leaders, a smaller font.";
+    "The countries of Europe at their label points, in three priority bands by population (more than 30 M, more than 5 M, the rest). Small states crowd the middle: two of them take their abbreviations. Turn the abbreviations off, and the ladder goes on to line breaks and a leader.";
   readonly credits = 'Countries <a href="https://www.naturalearthdata.com/">made with Natural Earth</a> (public domain).';
   readonly controls: SceneControl[] = [
     { key: "bands", label: "Priority bands by population", kind: "toggle", hint: "Off: every country has the same priority (one band)" },

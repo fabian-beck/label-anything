@@ -77,10 +77,18 @@ pub fn run(s: &mut Solve) {
         // guard of that pass ends it as well
         let mut finish: Option<f64> = None;
         for (k, &i) in order.iter().enumerate() {
+            if k % 64 == 0 {
+                s.poll_cancel();
+            }
             if s.model.warm_yield {
                 pin(s, &mut g, &[i]);
             }
             if g.done[i] {
+                continue;
+            }
+            if s.cancelled {
+                g.done[i] = true;
+                s.reasons[i] = Some(Reason::BudgetExhausted);
                 continue;
             }
             if !cut && k % 64 == 63 {
@@ -238,29 +246,45 @@ fn band_order(s: &Solve) -> (Vec<usize>, usize) {
 
 /// Pinned labels (`warm_start.pin`, spec §10.1): the `items`, in their order, keep their
 /// warm-start boxes where these are statically feasible, free of the labels placed
-/// before them and within the label budget. Before any band every item, whatever its
-/// key; with `pin: "yield"` the items of a band when its turn comes. The box is the
-/// level-0 warm-start candidate, else that of a ladder variant (a label the previous
-/// solve degraded). Not for the members of `keep_with` sets.
+/// before them and within the label budget; the members of a `keep_with` set at the first
+/// one, all of them or none. Before any band every item, whatever its key; with
+/// `pin: "yield"` the items of a band when its turn comes.
 fn pin(s: &mut Solve, g: &mut Greedy, items: &[usize]) {
     for &i in items {
-        if g.done[i] || s.pri.set_of[i].is_some() || !s.model.pins(i) {
+        let unit = s.pri.unit(i);
+        if unit[0] != i || unit.iter().any(|&m| g.done[m] || !s.model.pins(m)) {
             continue;
         }
-        let c = match s.warm_cand[i] {
-            // (level-0 candidates are tracked: dead once a pinned label is in the way)
-            Some(c) => g.alive[c as usize].then_some(c),
-            None => s
-                .warm_ladder_candidate(i)
-                .filter(|&c| s.state.is_free(&s.cands[c as usize], &s.cands, s.obs, i)),
-        };
-        let Some(c) = c else { continue };
-        if !s.budget_allows(0) {
-            continue;
+        let before = (unit.len() > 1).then(|| (g.alive.clone(), g.live.clone()));
+        let held = unit.iter().take_while(|&&m| pin_one(s, g, m)).count();
+        if let (true, Some(b)) = (held < unit.len(), before) {
+            for &m in &unit[..held] {
+                s.state.unplace(m, &s.cands);
+                s.pinned[m] = false;
+                s.reasons[m] = None;
+                g.done[m] = false;
+            }
+            (g.alive, g.live) = b;
         }
-        commit(s, g, i, c);
-        s.pinned[i] = true;
     }
+}
+
+/// Pin item `i` to its warm-start box, if that is free: the level-0 warm-start candidate,
+/// else that of a ladder variant (a label the previous solve degraded).
+fn pin_one(s: &mut Solve, g: &mut Greedy, i: usize) -> bool {
+    let c = match s.warm_cand[i] {
+        // (level-0 candidates are tracked: dead once a pinned label is in the way)
+        Some(c) => g.alive[c as usize].then_some(c),
+        None => s
+            .warm_ladder_candidate(i)
+            .filter(|&c| s.state.is_free(&s.cands[c as usize], &s.cands, s.obs, i)),
+    };
+    let Some(c) = c.filter(|_| s.budget_allows(0)) else {
+        return false;
+    };
+    commit(s, g, i, c);
+    s.pinned[i] = true;
+    true
 }
 
 /// After the greedy guard (ADR solver/time-budget): the undecided items, in total order, get their

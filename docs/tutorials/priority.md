@@ -9,7 +9,8 @@ The examples label 40 cities in a 480 × 320 canvas at 14 px, where not all name
 ![Crowded cities: the omitted ones are crossed](../assets/gallery/priority-cities.svg)
 
 Red crosses mark the six cities left out. Each city has a population, a region and
-possibly a capital flag:
+possibly a capital flag. The Python code of this page starts with them, in
+[`examples/tutorials/data`](gh:examples/tutorials/data):
 
 ```python
 --8<-- "examples/tutorials/python/priority.py:data"
@@ -18,7 +19,8 @@ possibly a capital flag:
 ## Explicit priorities
 
 The simplest priority is a number per item, `item.priority` in JSON. Higher is more
-important, and a less important label never takes the place of a more important one.
+important. No label is left out because of less important ones: a label that is left out
+would find no free place without them either.
 
 ```python
 --8<-- "examples/tutorials/python/priority.py:explicit"
@@ -43,8 +45,8 @@ Munham no_feasible_candidate ('items',) () {'tier': 0, 'score': 50147.0, 'rank':
 
 Linsted and Aufel give way to more important labels, listed in `blocked_by`. Aukel,
 Talheim, Achheim and Munham have no place at all, however important: beside each, a label
-would come too close to another city's mark. A leader or a
-[stub](leaders.md#stubs-for-labels-in-a-crowd) would label them.
+would come too close to another city's mark. [Leaders](leaders.md) would label most of
+them.
 [Why a label is missing](debugging.md#why-a-label-is-missing) says what to
 try for each kind of blocker.
 
@@ -55,9 +57,27 @@ the population, a built-in measure such as how far it lies from its neighbours, 
 [expression](../reference/expressions.md). Each such **term** is normalized over all items
 and weighted, and an item's score is the sum.
 
-```python
---8<-- "examples/tutorials/python/priority.py:terms"
-```
+=== "Python"
+
+    ```python
+    --8<-- "examples/tutorials/python/priority.py:terms"
+    ```
+
+=== "JSON"
+
+    Each term names an `attr`, a `builtin` or an `expr`; `weight` is 1 unless given.
+
+    ```json
+    {
+      "priority": {
+        "terms": [
+          { "expr": "log1p(attrs.pop)", "normalize": "minmax" },
+          { "builtin": "outlierness", "weight": 0.5 },
+          { "builtin": "label_size", "weight": -0.2 }
+        ]
+      }
+    }
+    ```
 
 | built-in term | raw value (larger = more important) |
 |---|---|
@@ -106,8 +126,8 @@ The omission mode says what the priority order guarantees:
 ```
 
 ```text
-strict   placed 25  inversions 0  placed_weighted 0.703
-prefix   placed  2  inversions 0  placed_weighted 0.147
+strict placed 25  inversions 0  placed_weighted 0.703
+prefix placed  2  inversions 0  placed_weighted 0.147
 ```
 
 `prefix` stops at Aukel, the third city in the order, which has no place.
@@ -146,6 +166,7 @@ prefix   placed  2  inversions 0  placed_weighted 0.147
 
     `max_labels` caps the number of labels, in priority order.
 
+All of these are in the [complete program](gh:examples/tutorials/python/priority.py).
 Every priority field, with its default, is in the [defaults](../reference/defaults.md).
 
 ## In JSON

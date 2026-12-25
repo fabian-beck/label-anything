@@ -102,7 +102,8 @@ def _polyline(geometry: Mapping[str, Any]) -> List[Any]:
 
 @dataclass(frozen=True)
 class Font:
-    """A font request (``family`` ``"default"`` is the bundled Noto Sans)."""
+    """A font request. ``family`` ``"default"`` is the bundled Noto Sans; another family needs
+    its ``file`` or a ``measure`` callback (else the bundled font measures it, with a warning)."""
 
     family: Optional[str] = None
     #: Size in px.

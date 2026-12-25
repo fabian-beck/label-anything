@@ -152,6 +152,22 @@
       ],
       "warnings": []
     },
+    "validate/area-zero.json": {
+      "valid": false,
+      "errors": [
+        {
+          "pointer": "/items/1/anchor/polygon",
+          "code": "invalid_value",
+          "message": "area polygon has zero area"
+        },
+        {
+          "pointer": "/items/2/anchor/polygon",
+          "code": "invalid_value",
+          "message": "area polygon has zero area"
+        }
+      ],
+      "warnings": []
+    },
     "validate/bad-degrade-step.json": {
       "valid": false,
       "errors": [

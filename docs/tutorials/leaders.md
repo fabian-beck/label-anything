@@ -1,9 +1,9 @@
 # Leaders
 
 When the space next to a feature is taken, a label can sit at a distance and point back
-with a **leader**. Leaders never cross each other or pass through labels, and keep clear of
-other marks. The engine counts a leader as 1 px wide, however you draw it: one drawn 3 px
-wide can touch an obstacle that `avoid.leader` keeps it off by 1 px.
+with a **leader**. Leaders never cross each other or the text of other labels, and keep
+clear of other marks. The engine counts a leader as 1 px wide, however you draw it: one
+drawn 3 px wide can touch an obstacle that `avoid.leader` keeps it off by 1 px.
 
 All examples label the same dense cluster of twelve asteroids among 60 unlabeled dots
 (`points`, soft obstacles). Only the `leaders` line differs between the problems:
@@ -24,7 +24,7 @@ leader (`distant`), at most `max_distance` away.
     --8<-- "examples/tutorials/problems/leaders-straight.json:5:5"
     ```
 
-    One segment from the mark to the nearest point of the label box (`port: "nearest"`).
+    One segment from the mark to the nearest point of the label (`port: "nearest"`).
 
     ![Straight leaders](../assets/gallery/leaders-straight.svg)
 
@@ -34,7 +34,8 @@ leader (`distant`), at most `max_distance` away.
     --8<-- "examples/tutorials/problems/leaders-angles.json:5:5"
     ```
 
-    Straight, but only in the listed directions (degrees, 0 = right, 90 = up).
+    Straight, but only in the listed directions (degrees, 0 = right, 90 = up). Only the
+    leaders of [boundary labels](#boundary-labels) take any direction.
 
     ![Leaders at multiples of 45°](../assets/gallery/leaders-angles.svg)
 
@@ -107,9 +108,12 @@ labels then stay near their points' heights, and still line up where they can.
 ![Boundary labels on both sides](../assets/gallery/leaders-boundary.svg)
 
 The `illustration` preset combines boundary and distant labels with elbow leaders
-([presets](../reference/presets.md)).
+([presets](../reference/presets.md)). An elbow leader to the margin bends at the one of the
+`angles` that is nearest to its direction. It is straight where none of them fits.
 
 ## In Python
+
+This program runs in [`examples/tutorials/data`](gh:examples/tutorials/data):
 
 ```python
 --8<-- "examples/tutorials/python/leaders.py:styles"
