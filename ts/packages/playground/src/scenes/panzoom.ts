@@ -32,6 +32,10 @@ export class PanZoom implements Snapshot {
   w = 800;
   h = 600;
   #pan: { x: number; y: number } | null = null;
+  /** The animation under way: a gesture or another one ends it. */
+  #animation = 0;
+  /** Zoomed out to the whole drawing by the gesture under way: when it ends, the drawing glides to its place. */
+  #homing = false;
 
   /** `moved` is called after every change of the view but `resize` and `home`. */
   constructor(private readonly maxZoom: number, private readonly moved: () => void) {}
@@ -40,6 +44,7 @@ export class PanZoom implements Snapshot {
   resize(w: number, h: number, center: P): void {
     this.w = w;
     this.h = h;
+    this.#stop();
     if (this.k > 1) {
       this.x = w / 2 - this.k * center[0];
       this.y = h / 2 - this.k * center[1];
@@ -48,6 +53,7 @@ export class PanZoom implements Snapshot {
   }
 
   home(): void {
+    this.#stop();
     [this.k, this.x, this.y] = [1, 0, 0];
   }
 
@@ -89,13 +95,33 @@ export class PanZoom implements Snapshot {
     return k === 1 ? { k, x: 0, y: 0 } : { k, x: x - (x - this.x) * f, y: y - (y - this.y) * f };
   }
 
-  zoom(x: number, y: number, factor: number): boolean {
-    const to = this.#zoomed(x, y, factor);
-    if (to.k === this.k) return true;
-    Object.assign(this, to);
+  /**
+   * Zooms by `factor` around (x, y). With `from`, what was at that point comes to (x, y): the
+   * middle of two fingers that moved. Arrived at zoom 1 off its place, the drawing does not jump
+   * there but glides, once no finger holds it.
+   */
+  zoom(x: number, y: number, factor: number, from: readonly [number, number] = [x, y]): boolean {
+    const k = clamp(this.k * factor, 1, this.maxZoom);
+    if (k === this.k && from[0] === x && from[1] === y) return true;
+    this.#stop();
+    if (k !== this.k) this.#homing = k === 1;
+    const f = k / this.k;
+    Object.assign(this, { k, x: x - (from[0] - this.x) * f, y: y - (from[1] - this.y) * f });
     this.#clamp();
     this.moved();
+    if (!this.#pan) this.#settle();
     return true;
+  }
+
+  #settle(): void {
+    if (!this.#homing) return;
+    this.#homing = false;
+    if (Math.hypot(this.x, this.y) > 0.5) this.#animateTo({ k: 1, x: 0, y: 0 }, 250);
+    else this.home();
+  }
+
+  #stop(): void {
+    this.#animation++;
   }
 
   /** Zoom buttons; the last one shows the whole drawing. */
@@ -108,17 +134,18 @@ export class PanZoom implements Snapshot {
     ];
   }
 
-  #animateTo(to: { k: number; x: number; y: number }): void {
+  #animateTo(to: { k: number; x: number; y: number }, dur = 450): void {
+    this.#stop();
+    const run = this.#animation;
     const from = { k: this.k, x: this.x, y: this.y };
     const t0 = performance.now();
-    const dur = 450;
     const tick = () => {
+      if (run !== this.#animation) return;
       const t = Math.min(1, (performance.now() - t0) / dur);
       const e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
       // interpolate the scale geometrically, the translation so that the zoom looks linear
       this.k = from.k * (to.k / from.k) ** e;
-      const a = (this.k - from.k) / (to.k - from.k || 1);
-      const s = Number.isFinite(a) ? a : e;
+      const s = to.k === from.k ? e : (this.k - from.k) / (to.k - from.k);
       this.x = from.x + (to.x - from.x) * s;
       this.y = from.y + (to.y - from.y) * s;
       this.moved();
@@ -128,6 +155,7 @@ export class PanZoom implements Snapshot {
   }
 
   pointerDown(p: PointerInfo): boolean {
+    this.#stop();
     this.#pan = { x: p.x, y: p.y };
     return true;
   }
@@ -143,6 +171,7 @@ export class PanZoom implements Snapshot {
 
   pointerUp(): void {
     this.#pan = null;
+    this.#settle();
   }
 
   /** The window as problem options: labels may cross the edges of the view, not those of the drawing. */

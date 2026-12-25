@@ -262,6 +262,43 @@ for (const scene of ["map", "atlas"]) {
   });
 }
 
+test("a pinch with two fingers moves the map with them, and it does not jump when they are lifted one by one", async ({ page }) => {
+  const errors = await open(page, "atlas");
+  const views = await page.evaluate(() => {
+    const c = document.getElementById("stage");
+    const r = c.getBoundingClientRect();
+    c.setPointerCapture = () => undefined; // (the pointers are made up)
+    const send = (type, pointerId, x, y) =>
+      c.dispatchEvent(new PointerEvent(type, { pointerId, pointerType: "touch", clientX: r.left + x, clientY: r.top + y, bubbles: true }));
+    const view = () => {
+      const { k, x, y } = globalThis.playground.scene.snapshot();
+      return { k, x, y };
+    };
+    const out = {};
+    send("pointerdown", 1, 300, 300);
+    send("pointerdown", 2, 400, 300);
+    send("pointermove", 1, 250, 330);
+    send("pointermove", 2, 450, 330);
+    out.pinched = view();
+    send("pointerup", 1, 250, 330);
+    send("pointermove", 2, 450, 330);
+    out.lifted = view();
+    send("pointermove", 2, 460, 335);
+    out.panned = view();
+    send("pointerup", 2, 460, 335);
+    return out;
+  });
+  const { pinched, lifted, panned } = views;
+  expect(pinched.k).toBeCloseTo(2, 9);
+  // what was between the fingers, at (350, 300), still is, at (350, 330)
+  expect((350 - pinched.x) / pinched.k).toBeCloseTo(350, 6);
+  expect((330 - pinched.y) / pinched.k).toBeCloseTo(300, 6);
+  expect(lifted).toEqual(pinched);
+  expect(panned.x - lifted.x).toBeCloseTo(10, 6);
+  expect(panned.y - lifted.y).toBeCloseTo(5, 6);
+  expect(errors).toEqual([]);
+});
+
 test("the first labels show however fast the page loads", async ({ page }) => {
   // the clock stands at 10 ms until the map's problem goes to an engine, then it runs
   await page.addInitScript(() => {
