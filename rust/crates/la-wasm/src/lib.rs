@@ -13,8 +13,8 @@
 //!   unchanged; wrong option types throw a `TypeError` (a wrong pixel count a
 //!   `RangeError`). `signal.aborted` is the core's cancellation request (spec §10.3a).
 //! * `validate(problemJson)` returns the report JSON `{valid, errors, warnings}`.
-//! * `renderSvg(problemJson, resultJson)` returns the debug SVG, or an error list (a JSON
-//!   array) when a JSON text is invalid.
+//! * `renderSvg(problemJson, resultJson)` returns the debug SVG, or an error list as from
+//!   `place` (also when a JSON text is invalid).
 //! * `version()` and `features()` (the optional parts compiled in: `shaping`, `decode`,
 //!   `svg`).
 //! * `callDepth()`: the number of `place`/`validate`/`renderSvg` calls executing. The
@@ -111,7 +111,7 @@ pub fn validate(problem_json: &str) -> String {
     })
 }
 
-/// The debug SVG overlay of a problem and a result (an error list for invalid JSON).
+/// The debug SVG overlay of a problem and a result, or an error list.
 #[wasm_bindgen(js_name = renderSvg)]
 pub fn render_svg(problem_json: &str, result_json: &str) -> String {
     counted(|| {
@@ -124,6 +124,7 @@ pub fn render_svg(problem_json: &str, result_json: &str) -> String {
             Err(e) => return parse_error("result ", e),
         };
         label_anything::render_svg(&problem, &result, &JsEnv::empty())
+            .unwrap_or_else(|e| issues_json(&e.errors))
     })
 }
 

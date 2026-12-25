@@ -126,7 +126,7 @@ prefix   placed  2  inversions 0  placed_weighted 0.147
 === "All or none"
 
     Items with the same `keep_with` name are placed together or not at all: a value and
-    its unit, or the two ends of a route.
+    its unit, or the two ends of a route. The set counts as its most important item.
 
     ```python
     --8<-- "examples/tutorials/python/priority.py:keep-with"

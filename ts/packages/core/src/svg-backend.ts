@@ -23,6 +23,10 @@ function geomOf(g: svg.Geometry): Geom {
 class BuiltinDoc implements SvgDoc {
   constructor(private readonly scene: svg.Scene) {}
 
+  warnings(): readonly svg.SvgError[] {
+    return this.scene.warnings;
+  }
+
   size(): [number, number] {
     return [this.scene.canvas_width, this.scene.canvas_height];
   }

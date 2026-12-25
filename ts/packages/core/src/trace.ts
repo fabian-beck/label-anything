@@ -171,6 +171,7 @@ export type TraceEvent = Base &
 
 /** The trace of one solve. */
 export interface SolveTrace {
+  /** The items to label: not those with a blank label (reason `no_label`). */
   items: TraceItem[];
   candidates: TraceCandidate[];
   events: TraceEvent[];

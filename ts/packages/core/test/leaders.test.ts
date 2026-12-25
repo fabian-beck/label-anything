@@ -2,9 +2,11 @@
 import { describe, expect, it } from "vitest";
 import { Leader } from "../src/candidates.js";
 import { cosDeg } from "../src/detmath.js";
+import { BasicEnv } from "../src/env.js";
 import { P } from "../src/geom/index.js";
 import { leadersConflict, leadersParallel } from "../src/leaders.js";
 import { LeaderStyle } from "../src/model/index.js";
+import { solveWith } from "../src/place.js";
 
 function leader(pts: [number, number][]): Leader {
   return new Leader(
@@ -105,5 +107,33 @@ describe("leaders", () => {
     // starts farther apart than `near`, or the rule off
     expect(leadersParallel(a, nearly, 6, cos10)).toBe(false);
     expect(leadersParallel(a, nearly, 12, 1)).toBe(false);
+  });
+
+  it("a_group_label_has_a_leader_from_each_member", () => {
+    const at = [
+      [180, 150],
+      [200, 120],
+      [220, 150],
+    ] as const;
+    const problem = {
+      canvas: { width: 400, height: 300 },
+      placement: { models: ["distant"] },
+      leaders: { anchor_gap: 2 },
+      items: at.map(([x, y]) => ({
+        anchor: { type: "point", x, y, mark: { shape: "circle", r: 4 } },
+        label: { type: "text", text: "Three" },
+        group: "g",
+      })),
+    };
+    const place = (p: object) => solveWith(p, new BasicEnv()) as { placements: { leaders: { points: [number, number][] }[] }[] };
+    const r = place(problem);
+    const { leaders } = r.placements[0]!;
+    expect(leaders).toHaveLength(3);
+    leaders.forEach((l, k) => {
+      const [x, y] = l.points[0]!;
+      expect(new P(x, y).dist(new P(...at[k]!))).toBeCloseTo(6, 6);
+    });
+    // passed back, the label keeps them
+    expect(place({ ...problem, warm_start: r }).placements[0]!.leaders).toEqual(leaders);
   });
 });

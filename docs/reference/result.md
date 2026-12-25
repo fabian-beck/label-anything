@@ -85,7 +85,7 @@ The result, with numbers rounded and `b` shortened:
 | `text` | the text as placed; [below](#text) |
 | `parts` | for composite labels: each part's `type`, `box` and `text` |
 | `leader` | `null`, or the leader; [below](#leader) |
-| `leaders`, `members` | for group labels: one fan leader per member, and the member ids |
+| `leaders`, `members` | for group labels: one leader per member of a distant one, and the member ids |
 | `cost`, `cost_breakdown` | the label's final cost; its cost per term with `cost_breakdown` in `output.include` |
 | `degrade_steps` | the ladder steps tried for it ([the degradation ladder](placement.md#the-degradation-ladder)) |
 | `priority` | `tier`, `score`, `rank` (0 = first in the priority order), `required`, `reserved` (lifted by coverage), `terms`, `font_class` (the item's font class, [priority](../tutorials/priority.md)) |

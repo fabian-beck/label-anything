@@ -75,9 +75,6 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 pub(crate) struct PyEnv {
     native: NativeEnv,
     raster: Mutex<Option<RgbaImage>>,
-    /// Clone the raster instead of moving it out (the facade builds the model twice when
-    /// `output.debug_svg` is set).
-    keep_raster: bool,
     cb: Callbacks,
     measured: Mutex<HashMap<MeasureKey, Option<TextMetrics>>>,
     error: Mutex<Option<PyErr>>,
@@ -90,11 +87,10 @@ pub(crate) struct PyEnv {
 }
 
 impl PyEnv {
-    pub(crate) fn new(raster: Option<RgbaImage>, keep_raster: bool, cb: Callbacks) -> PyEnv {
+    pub(crate) fn new(raster: Option<RgbaImage>, cb: Callbacks) -> PyEnv {
         PyEnv {
             native: NativeEnv::new(),
             raster: Mutex::new(raster),
-            keep_raster,
             cb,
             measured: Mutex::new(HashMap::new()),
             error: Mutex::new(None),
@@ -271,12 +267,7 @@ fn parse_metrics(r: &Bound<'_, PyAny>) -> PyResult<Option<TextMetrics>> {
 
 impl Env for PyEnv {
     fn raster_override(&self) -> Option<RgbaImage> {
-        let mut slot = lock(&self.raster);
-        if self.keep_raster {
-            slot.clone()
-        } else {
-            slot.take()
-        }
+        lock(&self.raster).take()
     }
 
     fn read_file(&self, path: &str) -> Result<Vec<u8>, String> {

@@ -23,6 +23,7 @@
           "y": 120.0,
           "mark": {
             "shape": "polygon",
+            "relative": true,
             "points": [
               [
                 -5,
@@ -119,6 +120,7 @@
           "y": 100.85,
           "mark": {
             "shape": "polygon",
+            "relative": true,
             "points": [
               [
                 -5,
@@ -215,6 +217,7 @@
           "y": 145.83,
           "mark": {
             "shape": "polygon",
+            "relative": true,
             "points": [
               [
                 -5,
@@ -311,6 +314,7 @@
           "y": 90.87,
           "mark": {
             "shape": "polygon",
+            "relative": true,
             "points": [
               [
                 -5,
@@ -407,6 +411,7 @@
           "y": 149.72,
           "mark": {
             "shape": "polygon",
+            "relative": true,
             "points": [
               [
                 -5,

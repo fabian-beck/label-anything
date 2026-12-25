@@ -12,7 +12,7 @@ import { P, Rect, dirOf, distPointSegXY } from "./geom/index.js";
 import { clipRing, containsRect, roomRectWithin } from "./geom/polygon.js";
 import { Shape, TC, TC_ARGS, touchCenterAt } from "./geom/shape.js";
 import type { Variant } from "./labels.js";
-import { type Stubs, distantDirs, leaderStart } from "./leaders.js";
+import { type Stubs, distantDirs, leaderStart, memberLeaders } from "./leaders.js";
 import { clampf, cmpF64, floorFast, len2d, maxf, minf, sinCosDeg } from "./math.js";
 import {
   type Area,
@@ -114,14 +114,15 @@ export function warm(model: Model, item: Item, vi: number, v: Variant, rect: Rec
     if (bestPos === null) return null;
     return new Cand(it, vi, v.level, Kind.Slider, bestPos, bestRank + 0.25, rect);
   }
-  if (model.leaders.style !== LS.Straight) return warmLeader(model, item, vi, v, rect);
+  const members = memberLeaders(model, item, rect);
+  if (model.leaders.style !== LS.Straight && members.length === 0) return warmLeader(model, item, vi, v, rect);
   const port0 = rect.closestPoint(refp);
   const start = leaderStart(model, item, port0);
   const port = rect.closestPoint(start);
   const l = new Leader([start, port], model.leaders.style);
   if (l.len < item.len.leaderMin || l.len > item.len.leaderMax + 1e-9) return null;
   const c = new Cand(it, vi, v.level, Kind.Distant, SIDE_DISTANT, 8, rect);
-  c.leaders.push(l);
+  c.leaders = members.length > 0 ? members : [l];
   return c;
 }
 
@@ -133,12 +134,12 @@ const COS_HALF_DEGREE = 0.9999619230641714;
  * with, moved with it (`angles`, `elbow` and `orthogonal` styles): when that leader still
  * starts where the item's leaders start and ends on the box (both within 0.5 px), keeps
  * within the length limits and, for `angles` and `elbow`, leaves the item along one of
- * the allowed directions (within 0.5°). Items labeling a group take none.
+ * the allowed directions (within 0.5°).
  */
 function warmLeader(model: Model, item: Item, vi: number, v: Variant, rect: Rect): Cand | null {
   const style = model.leaders.style;
   const pts = model.warmLeaders.get(item.id);
-  if (pts === undefined || pts.length < 2 || model.groupMembers(item.index).length >= 2) return null;
+  if (pts === undefined || pts.length < 2) return null;
   const s0 = pts[0]!;
   const port = pts[pts.length - 1]!;
   if (s0.dist(leaderStart(model, item, s0)) > 0.5) return null;

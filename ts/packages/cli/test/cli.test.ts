@@ -1,7 +1,7 @@
 // Smoke tests of `label-anything-ts` (place, validate, render), in process and as a Node
 // process, and its agreement with the Rust CLI when that has been built.
-import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -194,6 +194,46 @@ describe("label-anything-ts", () => {
     const invalid = io(JSON.stringify({ items: 3 }));
     expect(run(["render", "-", res], invalid)).toBe(1);
     expect(invalid.err).toMatch(/^error /);
+  });
+
+  it("render needs the SVG background, but no image", () => {
+    const res = join(tmp, "empty.json");
+    writeFileSync(res, JSON.stringify({ placements: [] }));
+    const problem = (obstacles: object): string => JSON.stringify({ canvas: { width: 80, height: 60 }, items: [], obstacles });
+    const t = io(problem({ svg: { path: "gone.svg" } }));
+    expect(run(["render", "-", res], t)).toBe(2);
+    expect(t.out).toBe("");
+    expect(t.err).toMatch(/^label-anything-ts: \/obstacles\/svg\/path invalid_value: cannot read .*gone\.svg/);
+    expect(run(["render", "-", res], io(problem({ raster: { source: "gone.png" } })))).toBe(0);
+  });
+
+  it.skipIf(!existsSync(MAIN))("ends with 2 when nobody takes the output", async () => {
+    const args = [MAIN, "validate", "--json", join(PROBLEMS, "minimal.json")];
+    const child = spawn(process.execPath, args);
+    child.stdout.destroy();
+    let err = "";
+    child.stderr.on("data", (d) => (err += String(d)));
+    const code = await new Promise((done) => child.on("close", done));
+    expect([code, err]).toEqual([2, ""]);
+    if (process.platform !== "linux") return;
+    const full = openSync("/dev/full", "w");
+    const r = spawnSync(process.execPath, args, { stdio: ["ignore", full, "pipe"] });
+    expect(r.status).toBe(2);
+    expect(r.stderr.toString()).toMatch(/^label-anything-ts: stdout: ENOSPC.*\n$/);
+    // messages alone are no reason to fail
+    expect(spawnSync(process.execPath, args, { stdio: ["ignore", "ignore", full] }).status).toBe(0);
+  });
+
+  it.skipIf(!existsSync(MAIN) || process.platform === "win32")("leaves no part of a file that cannot be written", () => {
+    const out = join(tmp, "part.json");
+    for (const option of ["-o", "--debug-svg"]) {
+      // no file grows beyond a block, as if the disk were full
+      const args = ["place", join(PROBLEMS, "minimal.json"), option, out];
+      const r = spawnSync("sh", ["-c", 'ulimit -f 1; exec "$@"', "sh", process.execPath, MAIN, ...args]);
+      expect(r.status).toBe(2);
+      expect(r.stderr.toString()).toMatch(/^label-anything-ts: .*part\.json: EFBIG/);
+      expect(existsSync(out)).toBe(false);
+    }
   });
 
   it.skipIf(!existsSync(MAIN))("runs as a Node process", () => {

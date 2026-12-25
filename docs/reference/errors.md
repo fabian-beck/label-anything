@@ -24,7 +24,8 @@ validate a problem and read its issues.
 | `expr_syntax`, `expr_unknown_identifier`, `expr_arity` | an [expression](expressions.md) that does not parse |
 | `unsupported` | a feature this build or environment lacks, such as a decoder for an image format |
 | `invalid_value` | semantically invalid: non-finite numbers, degenerate shapes, and the [errors while preparing](#errors-while-preparing) |
-| `limit` | a size limit: grids over 16 million cells, SVGs nested too deeply or with too many elements |
+| `limit` | a size limit: texts over 10,000 characters, grids over 16 million cells, paths whose curves need over 2 million points, SVGs nested too deeply or with too many elements, raster pixels too large for the memory |
+| `internal` | a bug in the engine, not an error in the problem: please [report it](https://github.com/fabian-beck/label-anything/issues). From C, Java and the HTTP server; the other packages throw an exception |
 
 ## Warning codes
 
@@ -36,7 +37,8 @@ Warnings never stop a solve. The result repeats them in `result.warnings`.
 | `unknown_attr` | a priority term on an attribute that no item has: the term is 0 for every item, so it ranks nothing. In an expression, such an attribute is `null` for every item |
 | `unknown_region` | an item's `region` that no [region](avoidance.md#regions) has: its home is the region under its anchor |
 | `missing_glyphs` | labels with characters their font has no glyph for, such as Japanese in the bundled font: their boxes are estimates. Set [`font.file`](problem.md#label-defaults-and-fonts) or measure the text in the host |
-| `ignored` | an option without effect in its context |
+| `mark_off_anchor` | a polygon or path mark around the origin instead of its anchor: its points are absolute, and offsets from the anchor need [`relative: true`](../tutorials/shapes.md) |
+| `ignored` | an option without effect in its context, or SVG content that is skipped, such as a `<use>` of another file |
 | `limit` | SVG content too deep to render, skipped |
 
 ## Errors while preparing

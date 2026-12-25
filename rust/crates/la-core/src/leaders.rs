@@ -1,7 +1,7 @@
 //! Distant candidates with leaders (spec §6.4, §7).
 
 use crate::candidates::{Cand, Kind, Leader, Side};
-use crate::geom::{dir_of, Rect, P};
+use crate::geom::{dir_of, shape::Shape, Rect, P};
 use crate::labels::Variant;
 use crate::math::minf;
 use crate::model::opts::{Attach, Effort, LeaderStyle, Port};
@@ -10,17 +10,38 @@ use crate::obstacles::FreeSpace;
 
 /// Leader start on the item for a leader toward `toward` (boundary + gap, center or tip).
 pub fn leader_start(model: &Model, item: &Item, toward: P) -> P {
+    start_at(model, &item.shape, item.tip, item.len.anchor_gap, toward)
+}
+
+/// [`leader_start`] at a mark, `gap` outside it.
+fn start_at(model: &Model, mark: &Shape, tip: bool, gap: f64, toward: P) -> P {
     let at_ref = match model.leaders.attach {
-        Attach::Auto => item.tip,
+        Attach::Auto => tip,
         Attach::Center => true,
         Attach::Boundary => false,
     };
-    let refp = item.shape.reference();
+    let refp = mark.reference();
     let d = (toward - refp).norm();
     if at_ref || d.len2() == 0.0 {
         return refp;
     }
-    item.shape.boundary_point(d) + d * item.len.anchor_gap
+    mark.boundary_point(d) + d * gap
+}
+
+/// The leaders of a group's distant label at `rect`: one per member, from its mark straight
+/// to the nearest point of the label (spec §7). They follow from the box alone, so that a
+/// warm start gives the same.
+pub fn member_leaders(model: &Model, item: &Item, rect: &Rect) -> Vec<Leader> {
+    let leader = |&mi: &usize| {
+        let (_, mark, tip) = model.leader_mark(item.index, Some(mi as u32));
+        let toward = rect.closest_point(mark.reference());
+        let s0 = start_at(model, mark, tip, model.items[mi].len.anchor_gap, toward);
+        let mut l = Leader::new(vec![s0, rect.closest_point(s0)], model.leaders.style);
+        l.member = Some(mi as u32);
+        l
+    };
+    let members = model.group_members(item.index);
+    members.iter().map(leader).collect()
 }
 
 /// Where the distance of a distant label in direction `d` is measured from: the mark's
@@ -272,18 +293,8 @@ pub fn distant(
             8.0 + ring as f64 * 0.5,
             rect,
         );
-        let members = model.group_members(item.index);
-        if members.len() >= 2 {
-            // fan leaders: one per member, all ending at the label's port
-            let port_pt = l.port;
-            for &mi in members {
-                let mem = &model.items[mi];
-                let s0 = leader_start(model, mem, port_pt);
-                let mut fl = Leader::new(vec![s0, rect.closest_point(s0)], style);
-                fl.member = Some(mi as u32);
-                c.leaders.push(fl);
-            }
-        } else {
+        c.leaders = member_leaders(model, item, &rect);
+        if c.leaders.is_empty() {
             c.leaders.push(l);
         }
         out.push(c);
@@ -355,7 +366,8 @@ pub fn distant(
                         push(rect, pts, k, false, out);
                         if out.len() > c {
                             c = out.len() - 1;
-                            if let Some(l) = out[c].leaders.first_mut() {
+                            // (the leaders of a group's label are straight)
+                            if let [l] = out[c].leaders.as_mut_slice() {
                                 l.curve = Some([s0, ctrl, port_pt]);
                                 l.bends = 0;
                             }
@@ -665,5 +677,42 @@ mod tests {
         // starts farther apart than `near`, or the rule off
         assert!(!leaders_parallel(&a, &nearly, 6.0, cos10));
         assert!(!leaders_parallel(&a, &nearly, 12.0, 1.0));
+    }
+
+    #[test]
+    fn a_group_label_has_a_leader_from_each_member() {
+        let at = [(180.0, 150.0), (200.0, 120.0), (220.0, 150.0)];
+        let items: Vec<_> = at
+            .iter()
+            .map(|(x, y)| {
+                serde_json::json!({
+                    "anchor": {"type": "point", "x": x, "y": y, "mark": {"shape": "circle", "r": 4}},
+                    "label": {"type": "text", "text": "Three"},
+                    "group": "g"
+                })
+            })
+            .collect();
+        let p = serde_json::json!({
+            "canvas": {"width": 400, "height": 300},
+            "placement": {"models": ["distant"]},
+            "leaders": {"anchor_gap": 2},
+            "items": items
+        });
+        let r = crate::place(&p, &crate::env::BasicEnv).unwrap();
+        let leaders = r["placements"][0]["leaders"].as_array().unwrap();
+        assert_eq!(leaders.len(), 3);
+        for (l, (x, y)) in leaders.iter().zip(at) {
+            let c = |k: usize| l["points"][0][k].as_f64().unwrap();
+            let d = P::new(c(0), c(1)).dist(P::new(x, y));
+            assert!((d - 6.0).abs() < 1e-6, "{d}");
+        }
+        // passed back, the label keeps them
+        let mut again = p.clone();
+        again["warm_start"] = r.clone();
+        let again = crate::place(&again, &crate::env::BasicEnv).unwrap();
+        assert_eq!(
+            again["placements"][0]["leaders"],
+            r["placements"][0]["leaders"]
+        );
     }
 }

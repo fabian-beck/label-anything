@@ -54,6 +54,8 @@ export interface RegionGeom {
 
 /** A parsed SVG document. */
 export interface SvgDoc {
+  /** What it skipped, as warnings: their codes (`ignored`, `limit`) and messages. */
+  warnings?(): readonly { code: string; message: string }[];
   /** Viewport size in px (before mapping to the canvas). */
   size(): [number, number];
   /**

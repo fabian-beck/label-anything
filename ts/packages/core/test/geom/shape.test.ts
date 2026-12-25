@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { P, Rect } from "../../src/geom/index.js";
 import { Shape, shapesOverlap, signDir } from "../../src/geom/shape.js";
+import { Rng } from "../util.js";
 
 describe("geom::shape", () => {
   it("circle_support_is_tangent", () => {
@@ -33,6 +34,20 @@ describe("geom::shape", () => {
     const r = Shape.ellipse(new P(0, 0), 10, 5, 90);
     expect(r.contains(new P(0, 9))).toBe(true);
     expect(r.contains(new P(9, 0))).toBe(false);
+  });
+
+  it("ellipse_touched_by_a_rect", () => {
+    // the extreme point of the ellipse on a side of the rect, which rounding puts on either side of it
+    const g = new Rng(7);
+    for (let k = 0; k < 2000; k++) {
+      const e = Shape.ellipse(new P(g.range(0, 100), g.range(0, 100)), g.range(1, 21), g.range(1, 21), g.range(0, 360));
+      const [w, h] = [g.range(1, 61), g.range(1, 31)];
+      for (const [x, y] of [[0, -1], [0, 1], [-1, 0], [1, 0]] as const) {
+        const t = e.support(new P(x, y));
+        const at = new P(t.x + 0.5 * w * x + 0.4 * w * y, t.y + 0.5 * h * y + 0.4 * h * x);
+        expect(e.distRect(Rect.xywh(at.x - 0.5 * w, at.y - 0.5 * h, w, h))).toBeLessThan(1e-9);
+      }
+    }
   });
 
   it("rect_overlap_exact", () => {

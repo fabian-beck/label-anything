@@ -142,9 +142,8 @@ pub fn place_validated(
         });
     }
     let (mut result, debug) = la_core::place_validated(problem, env, report.warnings)?;
-    if let Some(d) = debug {
-        let model = la_core::model::build(problem, env).ok();
-        let svg = la_render::debug_svg(model.as_ref(), &result, Some(&d));
+    if let Some((model, d)) = debug {
+        let svg = la_render::debug_svg(Some(&model), &result, Some(&d));
         result["debug_svg"] = Value::String(svg);
     }
     Ok(result)
@@ -165,10 +164,18 @@ pub fn place_json_with(problem: &str, env: &dyn Env) -> Result<String, String> {
     }
 }
 
-/// Render the debug overlay for a problem and an existing result.
-pub fn render_svg(problem: &Value, result: &Value, env: &dyn Env) -> String {
-    let model = la_core::model::build(problem, env).ok();
-    la_render::debug_svg(model.as_ref(), result, None)
+/// Render the debug overlay for a problem and an existing result. The errors are those of
+/// [`place`]. The overlay draws no images, so they are not read; only a problem without a
+/// `canvas` needs the first one, for its size.
+pub fn render_svg(problem: &Value, result: &Value, env: &dyn Env) -> Result<String, PlaceError> {
+    let report = validate(problem);
+    if !report.valid {
+        return Err(PlaceError {
+            errors: report.errors,
+        });
+    }
+    let model = la_core::model::build_for_overlay(problem, env)?;
+    Ok(la_render::debug_svg(Some(&model), result, None))
 }
 
 /// The examples of the README are tested with the documentation.
