@@ -422,8 +422,11 @@ invalid = {
                              [], [("/priority/terms/1/attr", "unknown_attr")]),
     "unknown-attr-expr-warning": ({"items": [pt("a", 1, 1, "A", attrs={"pop": 3})],
                                    "priority": {"terms": [{"expr": "log1p(attrs.pop)"},
-                                                          {"expr": "attrs.poop / attrs[\"pip\"] + attrs.pop - attrs.poop"}]}},
-                                  [], [("/priority/terms/1/expr", "unknown_attr"), ("/priority/terms/1/expr", "unknown_attr")]),
+                                                          {"expr": "attrs.poop / attrs[\"pip\"] + attrs.pop - attrs.poop"}],
+                                                "tiers": [{"where": "attrs.pop > 2 && attrs.popp > 1", "tier": 1}],
+                                                "coverage": {"by": "attrs.region"}}},
+                                  [], [("/priority/terms/1/expr", "unknown_attr"), ("/priority/terms/1/expr", "unknown_attr"),
+                                       ("/priority/tiers/0/where", "unknown_attr"), ("/priority/coverage/by", "unknown_attr")]),
     # lower_items is a key of the label and leader maps (spec §4.4), not an unknown class
     "lower-items-key": ({"items": [], "avoid": {"label": {"lower_items": 2.0}, "leader": {"lower_items": "hard"}}},
                         [], []),
