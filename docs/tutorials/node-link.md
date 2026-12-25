@@ -64,9 +64,10 @@ label is labeled along its line.
 
 ## sigma.js
 
-`labelSigma` replaces sigma's label renderer. It solves again after each camera move,
-starting from the previous result, as the [map helpers](interactive-maps.md) do: while the
-camera pans, no label moves.
+`labelSigma` replaces the label renderer of sigma.js 2 and 3 (`npm install sigma@3`). It does
+not work with sigma.js 4, which draws labels in WebGL. It solves again after each camera
+move, starting from the previous result, as the [map helpers](interactive-maps.md) do: while
+the camera pans, no label moves.
 
 ```js
 --8<-- "examples/tutorials/js/browser/sigma.mjs:sigma"
