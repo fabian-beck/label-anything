@@ -189,6 +189,15 @@ class PlaceIT {
   }
 
   @Test
+  void placementsAreFoundById() {
+    LabelResult r = LabelAnything.place(LabelProblem.builder().canvas(300, 100)
+        .item("b", 50, 50, Label.text("Beta")).item("a", 150, 50, Label.text("Alpha"))
+        .item(null, 250, 50, Label.text("Gamma")).build());
+    assertEquals(List.of("b", "a", "2"), List.copyOf(r.byId().keySet()));
+    r.byId().forEach((id, p) -> assertEquals(p, r.placement(id).orElseThrow()));
+  }
+
+  @Test
   void aBlankTextIsNoLabel() {
     LabelResult r = LabelAnything.place(LabelProblem.builder().canvas(200, 100)
         .item("a", 50, 50, Label.text("Alpha")).item("b", 150, 50, Label.text(" ")).build());
