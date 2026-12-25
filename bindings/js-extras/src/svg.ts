@@ -132,14 +132,22 @@ function inlineStyle(
   // What CSS moves is where the browser says, relative to its parent.
   const given = (p: string) => !["", "none"].includes(cs.getPropertyValue(p));
   if (["translate", "rotate", "scale"].some(given) || (given("transform") && !a.hasAttribute("transform"))) {
-    const from = (a.parentElement as Partial<SVGGraphicsElement> | null)?.getScreenCTM?.();
-    const to = (a as Partial<SVGGraphicsElement>).getScreenCTM?.();
-    if (from && to && from.a * from.d !== from.b * from.c) {
-      const m = from.inverse().multiply(to);
-      b.setAttribute("transform", `matrix(${m.a},${m.b},${m.c},${m.d},${m.e},${m.f})`);
-    }
+    const t = transformFrom(a.parentElement, a);
+    if (t) b.setAttribute("transform", t);
   }
   return mine;
+}
+
+/**
+ * What `transform` shows the user units of `inner` in those of `outer`, as the browser lays them
+ * out; empty where it does not.
+ */
+export function transformFrom(outer: Element | null, inner: Element): string {
+  const from = (outer as Partial<SVGGraphicsElement> | null)?.getScreenCTM?.();
+  const to = (inner as Partial<SVGGraphicsElement>).getScreenCTM?.();
+  if (!from || !to || from.a * from.d === from.b * from.c) return "";
+  const m = from.inverse().multiply(to);
+  return `matrix(${m.a},${m.b},${m.c},${m.d},${m.e},${m.f})`;
 }
 
 /** The root's viewBox mapping (root user units → viewport px) as an SVG matrix. */

@@ -23,7 +23,15 @@ const PAGE = `
       return drawn.left < left - 0.5 || drawn.right > left + box.w + 0.5;
     });
   }).map((t) => t.textContent);
-  globalThis.t = { create, labelSelection, scatterplot, strayed };`;
+  /** The distance (px) of each label from its dot. */
+  const gaps = (svg) => {
+    const dots = [...svg.querySelectorAll("circle")].map((c) => c.getBoundingClientRect());
+    return [...svg.querySelectorAll(".la-label")].map((t) => {
+      const [a, b] = [dots[t.dataset.id], t.getBoundingClientRect()];
+      return Math.hypot(Math.max(b.left - a.right, 0, a.left - b.right), Math.max(b.top - a.bottom, 0, a.top - b.bottom));
+    });
+  };
+  globalThis.t = { create, gaps, labelSelection, scatterplot, strayed };`;
 let script;
 
 test.beforeAll(async () => {
@@ -73,15 +81,22 @@ test("labels are beside dots that the page's CSS moves", async ({ page }) => {
     circle:nth-of-type(1) { translate: 40px 10px }
     circle:nth-of-type(2) { transform-box: fill-box; transform-origin: center; transform: scale(2) }
     circle:nth-of-type(3) { transform-origin: 60px 40px; transform: rotate(5deg) }`);
-  const gaps = await page.evaluate(() => {
-    const { svg } = globalThis.t.scatterplot(["Rome", "Oslo", "Bern"]);
-    const dots = [...svg.querySelectorAll("circle")].map((c) => c.getBoundingClientRect());
-    return [...svg.querySelectorAll(".la-label")].map((t) => {
-      const [a, b] = [dots[t.dataset.id], t.getBoundingClientRect()];
-      return Math.hypot(Math.max(b.left - a.right, 0, a.left - b.right), Math.max(b.top - a.bottom, 0, a.top - b.bottom));
-    });
-  });
+  const gaps = await page.evaluate(() => globalThis.t.gaps(globalThis.t.scatterplot(["Rome", "Oslo", "Bern"]).svg));
   expect(gaps).toHaveLength(3);
+  expect(Math.max(...gaps)).toBeLessThan(6);
+});
+
+test("labels in a group of the caller are beside their dots, wherever that group is", async ({ page }) => {
+  await open(page);
+  const gaps = await page.evaluate(() => {
+    const svg = globalThis.t.create("svg").attr("viewBox", "0 0 300 200").attr("width", 600);
+    document.body.append(svg.node());
+    const plot = svg.append("g").attr("transform", "translate(40,30) rotate(5)");
+    const dots = plot.selectAll("circle").data(["Rome", "Oslo"]).join("circle").attr("cx", (_, i) => 60 + 120 * i).attr("cy", 60).attr("r", 4);
+    globalThis.t.labelSelection(dots, (d) => d, { container: plot.append("g").node() });
+    return globalThis.t.gaps(svg.node());
+  });
+  expect(gaps).toHaveLength(2);
   expect(Math.max(...gaps)).toBeLessThan(6);
 });
 

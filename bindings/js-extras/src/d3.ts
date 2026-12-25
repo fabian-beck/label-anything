@@ -24,7 +24,7 @@ import { andThen, resolveEngine, type AnyEngine, type AsyncEngine, type Engine }
 import { numericWeight, type CssFont } from "./measure.js";
 import { buildProblem, idOf, itemExtras, labelOf, lineAnchor, placeOptionsOf, resolveFont, usableLine, type FontOptions, type Label, type LabelOptions } from "./options.js";
 import { renderLabels, type RenderOptions } from "./render.js";
-import { inverseTransform, markBoxes, markLine, snapshotSvg, SVG_NS, viewBoxMatrix } from "./svg.js";
+import { inverseTransform, markBoxes, markLine, snapshotSvg, SVG_NS, transformFrom, viewBoxMatrix } from "./svg.js";
 
 /**
  * The parts of a d3 selection used here. `nodes()` may hold entries that are not elements
@@ -156,7 +156,9 @@ export function labelSelection<D>(
   const result = engine.place(problem, placeOptionsOf(opts));
   return andThen(result, (r) => {
     if (opts.draw !== false) {
-      const t = inverseTransform(viewBoxMatrix(scene, svg.getAttribute("preserveAspectRatio")));
+      // the labels are in px of the drawing, wherever the container is
+      const parent: Element | null = container.parentElement;
+      const t = (parent === svg ? "" : transformFrom(parent, svg)) + inverseTransform(viewBoxMatrix(scene, svg.getAttribute("preserveAspectRatio")));
       if (t) container.setAttribute("transform", t);
       else container.removeAttribute("transform");
       container.replaceChildren(); // each call draws its labels anew
