@@ -242,7 +242,9 @@ export class Overlay<D> {
     const doc = config.container.ownerDocument;
     this.svg = doc.createElementNS(SVG_NS, "svg") as SVGSVGElement;
     this.svg.setAttribute("class", `${config.render?.className ?? "la"}-overlay`);
-    this.svg.setAttribute("style", "position:absolute;left:0;top:0;overflow:visible;pointer-events:none");
+    // Set by the attribute `style`, a content security policy could forbid it. A contrast theme
+    // would force the colour of the text, and leave that of its halo.
+    this.svg.style.cssText = "position:absolute;left:0;top:0;overflow:visible;pointer-events:none;forced-color-adjust:none";
     this.group = doc.createElementNS(SVG_NS, "g") as SVGGElement;
     this.svg.appendChild(this.group);
     config.container.appendChild(this.svg);

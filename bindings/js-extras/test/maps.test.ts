@@ -521,6 +521,21 @@ describe("MapLibre labels", () => {
     expectTypeOf<Position>().toExtend<ReturnType<NonNullable<MapLibreLabelOptions<object>["lngLat"]>>>();
   });
 
+  it("styles its drawing in a way that a strict Content Security Policy allows, and keeps the halo's contrast in forced colours", () => {
+    const attribute = vi.spyOn(Element.prototype, "setAttribute");
+    const css = vi.spyOn(CSSStyleDeclaration.prototype, "cssText", "set");
+    const map = fakeMap();
+    const labels = labelMapLibre(map, towns, { engine: fakeEngine(), lngLat: (d) => [d.lng, d.lat], text: "name", measure: false });
+    // (`style-src` without 'unsafe-inline' forbids the attribute, not the property)
+    expect(attribute.mock.calls.filter(([name]) => name === "style")).toEqual([]);
+    expect(map.getCanvasContainer().querySelector("svg")!.style.position).toBe("absolute");
+    // (jsdom does not know this property)
+    expect(css.mock.calls.join()).toContain("forced-color-adjust:none");
+    attribute.mockRestore();
+    css.mockRestore();
+    labels.remove();
+  });
+
   it("moves the fading label of a row that has left the data along with the map", () => {
     const map = fakeMap();
     const labels = labelMapLibre(map, towns, { engine: fakeEngine(), lngLat: (d) => [d.lng, d.lat], text: (d) => d.name, id: (d) => d.id, measure: false });
