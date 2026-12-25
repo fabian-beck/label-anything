@@ -41,7 +41,7 @@ type Geometry =
   | { type: "MultiPolygon"; coordinates: Position[][][] }
   | { type: "GeometryCollection"; geometries: Geometry[] };
 
-type Feature = { layer?: { id: string }; geometry: Geometry };
+type Feature = { layer?: { id: string; paint?: object }; geometry: Geometry };
 type Point = [number, number];
 type Area = { shape: "polygon"; points: Point[]; holes: Point[][]; x: number; y: number };
 
@@ -91,7 +91,11 @@ export interface MapLibreLabelOptions<D> extends LabelOptions<D>, Omit<RenderOpt
   pin?: boolean;
   /** Style layers whose rendered features are obstacles (class = layer id). */
   avoidLayers?: string[];
-  /** Stroke width of the line features of `avoidLayers` (px, default 2) and radius of their point features (default 3). */
+  /**
+   * The width in px of the line features of `avoidLayers` and the radius of their point
+   * features. Default: as the layer draws them (`line-width`, `circle-radius`). Of a symbol
+   * the map gives only the point, which counts with a radius of 5.
+   */
   lineWidth?: number;
   pointRadius?: number;
   /** Further obstacles in container px. */
@@ -135,7 +139,7 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
   const query = (box: [Point, Point]) => (layers.length ? (map.queryRenderedFeatures?.(box, { layers }) ?? []) : []);
   const avoided = () => {
     const [w, h] = size(), m = marksMargin(overscan) ?? 0;
-    return featureObstacles(map, query([[-m, -m], [w + m, h + m]]), options.lineWidth ?? 2, options.pointRadius ?? 3);
+    return query([[-m, -m], [w + m, h + m]]).map((f) => obstacleOf(f, obstacleClass(f.layer?.id, "features"), source.project, options.lineWidth, options.pointRadius));
   };
   /** What a solve depends on that the map can change without a move. */
   const state = (vector: VectorLayer[]) => JSON.stringify([vector, ...(overlay.positions() ?? [])]);
@@ -195,60 +199,54 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
   };
 }
 
-/** Rendered features as obstacles, those of a style layer in one class. */
-function featureObstacles(map: MapLibreLike, features: Feature[], lineWidth: number, pointRadius: number): VectorLayer[] {
-  const byClass = new Map<string, { polylines: Point[][]; shapes: Area[]; points: Point[] }>();
-  const project = (c: Position): Point => {
-    const p = map.project([c[0]!, c[1]!]);
-    return [p.x, p.y];
-  };
+/** A rendered feature as an obstacle: a line as wide as it is drawn, a point as large. */
+function obstacleOf(f: Feature, cls: string, project: (c: Position) => Point, lineWidth?: number, pointRadius?: number): VectorLayer {
+  const points: Point[] = [], polylines: Point[][] = [], shapes: Area[] = [];
   /** An area; its holes are free, as the islands of a lake. */
   const area = ([outer, ...holes]: Position[][]): Area[] => {
     const ring = (r: Position[]) => r.slice(0, -1).map(project);
     if (!outer || outer.length < 4) return [];
     return [{ shape: "polygon", points: ring(outer), holes: holes.filter((r) => r.length >= 4).map(ring), x: 0, y: 0 }];
   };
-  const add = (cls: string, g: Geometry) => {
-    let e = byClass.get(cls);
-    if (!e) byClass.set(cls, (e = { polylines: [], shapes: [], points: [] }));
+  const add = (g: Geometry): void => {
     switch (g.type) {
       case "Point":
-        e.points.push(project(g.coordinates));
+        points.push(project(g.coordinates));
         break;
       case "MultiPoint":
-        for (const c of g.coordinates) e.points.push(project(c));
+        points.push(...g.coordinates.map(project));
         break;
       case "LineString":
-        if (g.coordinates.length >= 2) e.polylines.push(g.coordinates.map(project));
+        if (g.coordinates.length >= 2) polylines.push(g.coordinates.map(project));
         break;
       case "MultiLineString":
-        for (const l of g.coordinates) if (l.length >= 2) e.polylines.push(l.map(project));
+        polylines.push(...g.coordinates.filter((l) => l.length >= 2).map((l) => l.map(project)));
         break;
       case "Polygon":
-        e.shapes.push(...area(g.coordinates));
+        shapes.push(...area(g.coordinates));
         break;
       case "MultiPolygon":
-        e.shapes.push(...g.coordinates.flatMap(area));
+        shapes.push(...g.coordinates.flatMap(area));
         break;
       case "GeometryCollection":
-        for (const sub of g.geometries) add(cls, sub);
+        g.geometries.forEach(add);
         break;
     }
   };
-  for (const f of features) add(obstacleClass(f.layer?.id, "features"), f.geometry);
-  const out: VectorLayer[] = [];
-  for (const [cls, e] of byClass) {
-    const layer: VectorLayer = { class: cls };
-    if (e.polylines.length) {
-      layer.polylines = e.polylines;
-      layer.width = lineWidth;
-    }
-    if (e.shapes.length) layer.shapes = e.shapes;
-    if (e.points.length) {
-      layer.points = e.points;
-      layer.r = pointRadius;
-    }
-    out.push(layer);
-  }
-  return out;
+  add(f.geometry);
+  /** A value of the layer's `paint` as the map has evaluated it for the feature. */
+  const px = (key: string, unset: number): number => {
+    const v = (f.layer?.paint as Record<string, unknown> | undefined)?.[key];
+    return typeof v === "number" ? v : unset;
+  };
+  const gap = px("line-gap-width", 0);
+  const width = px("line-width", 1);
+  return {
+    class: cls,
+    points,
+    r: pointRadius ?? px("circle-radius", 5) + px("circle-stroke-width", 0),
+    polylines,
+    width: lineWidth ?? (gap ? gap + 2 * width : width),
+    shapes,
+  };
 }

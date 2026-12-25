@@ -413,8 +413,8 @@ describe("label transitions", () => {
   });
 });
 
-type Feature = { layer: { id: string; paint?: Record<string, unknown> }; geometry: Exclude<Geometry, GeometryCollection> };
-const road: Feature = { layer: { id: "roads" }, geometry: { type: "LineString", coordinates: [[10, 49.7], [12, 49.7]] } };
+type Feature = { layer: { id: string; paint?: object }; geometry: Exclude<Geometry, GeometryCollection> };
+const road: Feature = { layer: { id: "roads", paint: { "line-width": 2 } }, geometry: { type: "LineString", coordinates: [[10, 49.7], [12, 49.7]] } };
 
 /** A fake map: Web Mercator-free linear projection with a movable offset; `features` are rendered. */
 function fakeMap(features: Feature[] = [road]) {
@@ -584,6 +584,24 @@ describe("avoided layers of MapLibre", () => {
     const pier: Station = { name: "Pier", at: [12.9, 48.5] }; // 40 px beyond the right edge
     const { boxes } = labeled(map, [pier], { avoidLayers: ["water"], avoid: { label: { water: "hard" } } });
     expect(boxes()).toEqual({});
+  });
+
+  it("takes features as large as they are drawn", () => {
+    // each north of a station, where its label stands: 14 px high, 4 px from the point
+    const station: Station = { name: "Mole", at: [10.5, 49] };
+    const line: Geometry = { type: "LineString", coordinates: [[9, 49.26], [12, 49.26]] };
+    const point: Geometry = { type: "Point", coordinates: [10.5, 49.32] };
+    const north = (geometry: Feature["geometry"], paint: object, options = {}) => {
+      const { boxes } = labeled(fakeMap([{ layer: { id: "avoid", paint }, geometry }]), [station], { avoidLayers: ["avoid"], avoid: { label: { avoid: "hard" } }, ...options });
+      return boxes()["Mole"]!.y < 90;
+    };
+    expect(north(line, { "line-width": 1 })).toBe(true);
+    expect(north(line, { "line-width": 20 })).toBe(false);
+    expect(north(line, { "line-width": 3, "line-gap-width": 14 })).toBe(false);
+    expect(north(line, { "line-width": 20 }, { lineWidth: 2 })).toBe(true);
+    expect(north(point, { "circle-radius": 4 })).toBe(true);
+    expect(north(point, { "circle-radius": 12, "circle-stroke-width": 6 })).toBe(false);
+    expect(north(point, { "circle-radius": 18 }, { pointRadius: 3 })).toBe(true);
   });
 
   it("solves again when features come after the map has stopped, and moves the labels that are on them", () => {
