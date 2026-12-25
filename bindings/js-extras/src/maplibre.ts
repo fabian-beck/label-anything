@@ -29,7 +29,7 @@
  */
 import type { LabelProblem, LabelResult, VectorLayer } from "@label-anything/core";
 import type { LabelOptions, Mark, Overscan } from "./options.js";
-import { marksMargin, resolveFont, resolveOverscan } from "./options.js";
+import { avoidByClass, classesOf, marksMargin, resolveFont, resolveOverscan } from "./options.js";
 import { mapItems, mapPositions, Overlay, setRows, type MapRows } from "./overlay.js";
 import type { RenderOptions } from "./render.js";
 
@@ -110,7 +110,7 @@ export interface MapLibreLabelOptions<D> extends LabelOptions<D>, Omit<RenderOpt
   /** Further obstacles in container px. */
   obstacles?: (map: MapLibreLike) => NonNullable<LabelProblem["obstacles"]> | undefined;
   /**
-   * Transition time in ms (default 300, or 0 for a user who prefers reduced motion): labels
+   * Transition time in ms (default 300, or 1 for a user who prefers reduced motion): labels
    * glide into new places and fade in and out; 0: none. After a move of the map they do so all
    * at once, after `setData` and `update` once the change has held (points that keep moving
    * stay calm).
@@ -159,11 +159,9 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
     if (!vector.length) return extra;
     return { ...extra, vector: [...(extra?.vector ?? []), ...vector] };
   };
-  const { label, leader } = options.avoid ?? {};
-  const byClass = (costs: object) => Object.fromEntries(Object.entries(costs).map(([id, cost]) => [classes.get(id) ?? id, cost]));
   const overlay = new Overlay<D>({
     container: map.getCanvasContainer(),
-    options: { ...options, avoid: { ...options.avoid, ...(label && { label: byClass(label) }), ...(leader && { leader: byClass(leader) }) } },
+    options: { ...options, avoid: avoidByClass(options.avoid, classes) },
     font,
     render: { halo: "white", ...options },
     size,
@@ -207,19 +205,6 @@ export function labelMapLibre<D>(map: MapLibreLike, data: readonly D[], options:
       return overlay.result;
     },
   };
-}
-
-/** A class for each style layer: its id, changed where that is no class name or has another meaning in `avoid`. */
-function classesOf(ids: string[]): Map<string, string> {
-  const taken = new Set(["items", "labels", "leaders", "canvas_edge", "own_mark", "lower_items"]);
-  const classes = new Map<string, string>();
-  for (const id of ids) {
-    let name = id.replace(/[^A-Za-z0-9_.:-]/g, "_").replace(/^(?![A-Za-z_])/, "_");
-    while (taken.has(name)) name += "_";
-    taken.add(name);
-    classes.set(id, name);
-  }
-  return classes;
 }
 
 /**

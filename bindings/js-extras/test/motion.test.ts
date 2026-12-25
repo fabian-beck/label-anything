@@ -1,5 +1,5 @@
 import type { LabelResult } from "@label-anything/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { LabelMotion } from "../src/motion.js";
 import type { Anchors } from "../src/stable.js";
 
@@ -428,6 +428,25 @@ describe("LabelMotion", () => {
     m.target(result(lab("a", [12, 0, 30, 14], [10, 7], text("1204", "alternative:0"))), undefined, 2000);
     expect(drawn(2399)).toBe("queue 1204");
     expect(drawn(2400)).toBe("1204");
+  });
+
+  it("changes each label from one frame to the next for a user who prefers reduced motion, with the same delays", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(prefers-reduced-motion: reduce)" }));
+    const m = new LabelMotion();
+    vi.unstubAllGlobals();
+    const anchors = at(["a", 10, 5], ["b", 80, 5], ["c", 150, 5]);
+    const [a, b, c] = [lab("a", [12, 0, 30, 10], [10, 5], rank(0)), lab("b", [82, 0, 30, 10], [80, 5], rank(1)), lab("c", [152, 0, 30, 10], [150, 5], rank(2))];
+    m.target(result(a, b), anchors, 0);
+    m.target(result({ ...a, box: { x: 12, y: 8, w: 30, h: 10 } }, c), anchors, 100);
+    const drawn = [116, 340, 360, 590, 610, 620].map((t) => {
+      const f = m.frame(anchors, t);
+      expect(f.opacity.size).toBe(0);
+      return [boxOf(f, "a")!.y, ...idsOf(f).sort()].join(" ");
+    });
+    expect(drawn).toEqual(["0 a b", "0 a b", "0 a b c", "0 a b c", "8 a c", "8 a c"]);
+    // two labels that meet while the view moves are not drawn over each other
+    const near = at(["a", 10, 5], ["c", 12, 13]);
+    expect([700, 860, 880].map((t) => idsOf(m.frame(near, t)).length)).toEqual([2, 2, 1]);
   });
 
   it("draws every solve as it is with duration 0, and uses the solve's anchors without placement anchors", () => {
