@@ -262,7 +262,13 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   `background="svg"` it tells the dots of a bubble chart from other ink. Labels keep out of
   legends, insets, colorbars and neighbouring panels, and formulas are measured as drawn.
   The seaborn helper finds the dots of strip and swarm plots, and lines told apart by dashes or
-  width. What the engine warns of is a Python warning at the line that called the helper.
+  width. The Plotly helper works on date axes too, and gives axes the ranges that the browser
+  shows, also those that match or have a fixed aspect; beside bars, heatmaps, stacked traces
+  and error bars it asks for the range instead of guessing one. Its labels keep off the
+  figure's annotations, reference lines and bubbles, are measured with their markup as shown,
+  and those of lines have the line's colour. It warns when the legend will shift the plot area
+  in the browser. What the engine warns of is a Python warning at the line that called the
+  helper.
 - JavaScript and TypeScript: `@label-anything/core` (pure TypeScript, the same placements as
   the Rust engine; `/lean` without the bundled fonts, SVG and rasters is half the size),
   `@label-anything/wasm` (the Rust engine as WebAssembly, without dependencies: it installs

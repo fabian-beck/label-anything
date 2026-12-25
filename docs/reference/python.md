@@ -13,14 +13,16 @@ with `import label_anything as la`.
 mixed with `la.Area(polygon)`, labeled inside the area, and `la.Line(points, width=...)`,
 labeled along the line ([shapes](../tutorials/shapes.md),
 [node-link diagrams](../tutorials/node-link.md)). Both also take a geometry of shapely,
-GeoPandas or GeoJSON, in canvas pixels or with a `transform`. Of a multi-part one they take
-the largest polygon, with its holes, or the longest line.
+GeoPandas or GeoJSON, in canvas pixels or with a `transform`. Of a multi-part one or a
+collection they take the largest polygon, with its holes, or the longest line.
 
-**Labels** are strings or `la.Text`, `la.Icon`, `la.Box` and `la.Composite` objects.
+**Labels** are strings or `la.Text`, `la.Icon`, `la.Box` and `la.Composite` objects. A
+missing one (`None`, NaN, `NA`) counts as blank: its anchor is an unlabeled point.
 
 **Per-item keywords** take one entry per anchor: `ids`, `attrs`, `marks`, `required`,
-`groups`, `keep_with`, `svg_ids`, `item_placement`, and `priority` or `tiers` as lists of
-numbers. `attrs` is a list of dicts, a dict of columns or a DataFrame.
+`groups`, `keep_with`, `svg_ids`, `item_placement`, `regions` as a list of
+[home regions](avoidance.md#regions), and `priority` or `tiers` as lists of numbers. `attrs`
+is a list of dicts, a dict of columns or a DataFrame.
 
 Attribute values may be NumPy scalars, dates and durations:
 
@@ -152,6 +154,11 @@ With a `priority`, an important label may
 important ones, which then have no label. `avoid={"lower_items": "hard"}` keeps every point
 in view.
 
+Of thousands of points, pass only the candidates for a label. The others are obstacles as
+part of the chart, and the call takes a fraction of the time.
+
+The helpers give the `warnings` of the result as Python warnings.
+
 The examples read `points.csv` from [`examples/tutorials/data`](gh:examples/tutorials/data).
 
 ### matplotlib
@@ -169,11 +176,15 @@ Its own options (all others go to `la.place`):
   font, measured with the figure's renderer (`measure=False`: the bundled font);
 * `marker_size` (points², as in `scatter(s=)`; one number or one per point): the markers
   the labels avoid;
-* `avoid_texts` (default `True`): make the figure's visible texts and legends hard
-  obstacles;
+* `avoid_texts` (default `True`): make the figure's visible texts hard obstacles;
 * `draw` (default `True`): add the artists, or only solve;
-* `text_kw`, `leader_kw`: extra properties of the `Text` and `Line2D` artists;
+* `text_kw`, `leader_kw`: extra properties of the `Text` and `Line2D` artists; the pad of a
+  `bbox` counts as part of the label;
 * `preset` (default `"scatter"`).
+
+Legends and other axes in the region, such as insets and colorbars, are always hard
+obstacles, of the classes `legend` and `axes`. A label with a formula (`"$R_0 = 2.5$"`) is
+measured as matplotlib sets it, and never wrapped.
 
 It returns the `result`, in pixels from the top left corner of the `region`, and the artists
 it added: `texts`, `leaders`, and `by_id`, which lists those of each item, e.g. to colour a
@@ -181,6 +192,17 @@ label: `for a in out.by_id["Cuba"]: a.set_color("red")`. The artists are in data
 so any savefig dpi works, but changing the axes' size or scale afterwards moves the points
 away from their labels. A second call adds a second set of labels; remove
 the first with the `remove()` of what the call returned.
+
+In a figure with a layout engine (`layout="constrained"`), the labels are not part of the
+layout. To save such a figure with `bbox_inches="tight"` and labels in the margins, add
+`bbox_extra_artists=out.artists`.
+
+The call fixes the limits of the axes, and so those of all panels that share them. Plot into
+every panel before you label the first:
+
+```python
+--8<-- "examples/tutorials/python/helpers_panels.py:panels"
+```
 
 `label_lines(ax, **opts)` labels the lines of an axes along them, instead of a legend. Each
 label is in its line's colour, turned to the line's direction, where the line is straight
@@ -192,11 +214,11 @@ enough and nothing is in the way.
 
 ![Three lines labeled along them by the matplotlib helper](../assets/figures/matplotlib-lines.png){ width="560" }
 
-By default it labels the `Line2D` artists of the axes that have a label, as a legend would.
-Of a line with gaps (NaN), the longest run is labeled. Its options:
+By default it labels the lines and error bars that a legend would list, and keeps off the
+other lines. Of a line with gaps (NaN), the longest run is labeled. Its options:
 
-* `lines=` takes the artists to label, or `(N, 2)` arrays of data coordinates with
-  `labels=`;
+* `lines=` takes the lines to label as artists, or as `(N, 2)` arrays of data coordinates
+  with `labels=`;
 * `linewidth` (points) overrides the stroke the labels keep clear of;
 * `avoid` starts with little weight on ink (0.1), so that a confidence band does not push
   the labels off their lines;
@@ -204,43 +226,62 @@ Of a line with gaps (NaN), the longest run is labeled. Its options:
   keeps the labels upright, and `internal="prefer"` puts them on their
   lines (give them a background with `text_kw={"bbox": ...}`).
 
+To write the names at the common end of the lines instead, label their last points:
+`label_points` with `region="figure"`, `position_order=["right"]`, `fan="always"` and
+`leaders={"max_length": "20em"}`.
+
 ### Plotly
 
 `label_anything_extras.plotly.label_points(fig, x, y, labels, **opts)` adds layout
 annotations and leader shapes. It computes them from the figure's size, margins, axis
-domains and ranges, and fixes those in the layout. It supports linear and log axes. Other
-scatter traces on the same axes are obstacles.
+domains and ranges, and fixes those in the layout. The axes are linear, log or date axes,
+and `x` and `y` are in their units.
 
 ```python
 --8<-- "examples/tutorials/python/helpers_plotly.py:plotly"
 ```
 
+* An axis without a range gets one that shows its scatter traces. For bars, heatmaps and
+  other traces, stacked traces and error bars, set the ranges first: the helper does not know
+  how far they reach, and raises an error.
+* The scatter traces of these axes and the lines of shapes, such as `add_hline`, are
+  obstacles unless `avoid_traces=False`. So are the figure's annotations, also those of
+  earlier calls; `avoid={"text": "ignore"}` lets labels cover them.
+* Markup such as `<i>` and `<sub>` is measured as Plotly shows it. A label with markup is
+  never wrapped.
+
 Its own options are `xref`/`yref` or `row`/`col`, `font_size` (px), `marker_size` (marker
-diameter in px), `avoid_traces`, `add`, `annotation_kw`, `line_kw` and `preset` (default
-`"scatter"`).
+diameter in px; by default that of the marker at the point), `avoid_traces`, `add`,
+`annotation_kw`, `line_kw` and `preset` (default `"scatter"`).
 
 `label_anything_extras.plotly.label_lines(fig, **opts)` labels the named line traces of
 these axes along their lines: one annotation per trace, with `textangle`, in the trace's
-line colour. `traces=` (traces or their indices) and `labels=` choose them. The other
-options are those of `label_points`, without `marker_size`.
+line colour. `fig.update_layout(showlegend=False)` hides the legend that they replace.
+`traces=` (traces or their indices) and `labels=` choose them. The other options are those of
+`label_points`, without `marker_size`.
 
 ### seaborn
 
 `label_anything_extras.seaborn.label_points(ax, data=df, x=..., y=..., label=...)` takes
 column names, like seaborn's axes-level functions. `priority="pop"` ranks the points by
-that column.
+that column. Where `stripplot` and `swarmplot` spread the dots of a category, the labels go
+to the dots as drawn.
 
 ```python
 --8<-- "examples/tutorials/python/helpers_seaborn.py:seaborn"
 ```
 
 `label_anything_extras.seaborn.label_lines(ax)` labels the lines of a `lineplot` with the
-names of their `hue` levels, and removes the legend they came from. With `lines=` and
-`labels=`, it is the matplotlib helper.
+names of their `hue`, `style` or `size` levels, and removes the legend they came from. With
+`lines=` and `labels=`, it is the matplotlib helper.
 
 ### Limitations
 
 * The Plotly helper measures text with the bundled font, not the browser's. It assumes the
-  figure is shown at the size it sets. Legends that widen the margins shift the plot area.
+  figure is shown at the size it sets.
+* In the browser, Plotly narrows the plot area for a legend, a colour bar or long tick labels
+  that do not fit into the margins, and labels may then overlap. Set wide enough margins
+  before you label, such as `fig.update_layout(margin_r=200)`. The helper warns of a legend
+  on the right only.
 * The matplotlib helper draws text labels and the text parts of composites. You draw icons
   and boxes from the result.
