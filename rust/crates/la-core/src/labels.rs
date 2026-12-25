@@ -170,7 +170,7 @@ impl<'a> Measurer<'a> {
     /// The outline of a text for leaders (spec §7), relative to its box's top left: the
     /// convex hull of the cells of the glyphs of its `lines` ([`la_text::Font::ink_cells`]),
     /// each line from its start (`x_offsets`) on its baseline (`baselines`), grown by
-    /// [`INK_GAP`]. `None` when a line is measured with full shaping, the font has no glyph
+    /// `INK_GAP`. `None` when a line is measured with full shaping, the font has no glyph
     /// bounds, or no glyph has an outline. For text the fonts measure, not the host.
     pub fn text_outline(
         &self,
