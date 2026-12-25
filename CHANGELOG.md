@@ -127,7 +127,9 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   leaders: the ladder's `distant` steps and fans still did.
 - The label of a group (`item.group`) keeps its place in a warm start. Its box was moved by
   the distance from the group's first member to the middle of the group, so that the label
-  drifted from solve to solve although nothing had changed.
+  drifted from solve to solve although nothing had changed. It keeps the leaders to its
+  members too, which were gone after a warm start, and each starts at the member's own mark:
+  that of the first member started at the outline of the whole group.
 - Fewer options: those that no one needs to set, or that another one covers, are gone, in
   every binding too. A problem that sets one is rejected; results with the default options
   are the same. What to write instead:

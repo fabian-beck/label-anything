@@ -5,7 +5,7 @@ use crate::env::Env;
 use crate::geom::{Rect, EPS, P};
 use crate::labels::Variant;
 use crate::math::{clampf, maxf, minf};
-use crate::model::opts::RegionMode;
+use crate::model::opts::{Attach, RegionMode};
 use crate::model::{Item, Model};
 use crate::obstacles::{AvoidW, Obstacles, OwnMark, PointsRule};
 
@@ -712,10 +712,10 @@ impl<'a> Evaluator<'a> {
         }
         let segs: Vec<(P, P)> = l.segments().collect();
         let n_main = l.pts.len().saturating_sub(1);
-        // a leader from the tip of an icon or from inside the mark leaves it on its first
-        // segment
-        let leaves =
-            item.tip || (model.starts_inside(item) && l.member.unwrap_or(i as u32) == i as u32);
+        // the mark it starts at: that of a group's member, or the item's. A leader from the tip
+        // of an icon or from inside the mark leaves it on its first segment
+        let (anchor, mark, tip) = model.leader_mark(i, l.member);
+        let leaves = tip || model.leaders.attach == Attach::Center;
         for (k, &(a, b)) in segs.iter().enumerate() {
             // not through the own shape (skip a tiny start piece for tips/boundary starts)
             let a2 = if k == 0 {
@@ -723,7 +723,7 @@ impl<'a> Evaluator<'a> {
             } else {
                 a
             };
-            if (!leaves || k > 0) && item.shape.dist_segment(a2, b) <= EPS {
+            if (!leaves || k > 0) && mark.dist_segment(a2, b) <= EPS {
                 acc.violate(Block::Items);
             }
             // not into the own label except at the port (underline is on the label edge)
@@ -744,13 +744,7 @@ impl<'a> Evaluator<'a> {
         self.buf.clear();
         obs.item_index.query(&bb, &mut self.buf);
         let clearance = item.len.clearance;
-        let (anchor, own_box) = match l.member {
-            Some(m) => (
-                model.items[m as usize].anchor,
-                model.items[m as usize].shape.bbox(),
-            ),
-            None => (item.anchor, item.shape.bbox()),
-        };
+        let own_box = mark.bbox();
         let start = l.pts[0];
         for &j in &self.buf {
             let j = j as usize;

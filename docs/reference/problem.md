@@ -123,7 +123,7 @@ Without `canvas`, the canvas is:
 | `label` | text, icon, box or composite ([labels](#labels)) |
 | `attrs` | free data for priority terms and expressions |
 | `priority`, `tier`, `required` | an explicit score; a tier; `required`: never omitted while a non-required label is placed |
-| `group` | items with the same group share one label with fan leaders, for example coincident points |
+| `group` | items with the same group share one label, for example coincident points. A distant label has a leader to each of them, a boundary label one for all, and a label beside or between them none: for points that lie apart, set `models: ["distant"]` |
 | `keep_with` | all or none: a set name shared by the members, or a list of item ids |
 | `svg_id` | the SVG element that draws the item (with `obstacles.svg.auto_mark_items`) |
 | `region` | the item's home on the [region map](avoidance.md#regions), when it is not the region under its anchor |

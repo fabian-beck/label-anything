@@ -317,6 +317,14 @@ CASES["group-fan"] = case(
      "items": [pt("g1", 150, 100, "Cluster", group="c"), pt("g2", 153, 101, "Cluster", group="c"),
                pt("g3", 151, 104, "Cluster", group="c")]},
     {"placed_min": 1, "reasons": {"g2": "grouped", "g3": "grouped"}})
+CASES["group-ring"] = case(
+    "the label of a group reaches the members behind the others, from their own marks",
+    {"canvas": {"width": 400, "height": 300}, "placement": {"models": ["distant"]},
+     "items": [pt(f"g{i}", 200 + x, 150 + y, "Eight in a ring", group="r")
+               for i, (x, y) in enumerate([(22, 0), (16, 16), (0, 22), (-16, 16), (-22, 0), (-16, -16), (0, -22), (16, -16)])]},
+    {"placed": 1, "model": {"g0": "distant"}, "reasons": {f"g{i}": "grouped" for i in range(1, 8)}},
+    "The leaders of the members on the far side cross the hull of the group, which is the mark of "
+    "its label, not theirs (spec §7).")
 
 CASES["blank-label"] = case(
     "an item with a blank label is not labeled; a group takes the text of the members that have one",

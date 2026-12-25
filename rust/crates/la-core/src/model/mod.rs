@@ -642,6 +642,9 @@ pub struct Item {
     pub line: Option<Line>,
     /// Leaders attach at the tip (icon marks).
     pub tip: bool,
+    /// The representative of a group: its own anchor, mark and `tip`. The three above are
+    /// the group's.
+    pub own: Option<(P, Shape, bool)>,
     pub label: LabelSpec,
     pub font: FontSel,
     pub len: ItemLengths,
@@ -911,6 +914,16 @@ impl Model {
             .unwrap_or(&[])
     }
 
+    /// The anchor, the mark and the `tip` that a leader of item `i` belongs to: those of the
+    /// group's `member` it goes to, or the item's.
+    pub fn leader_mark(&self, i: usize, member: Option<u32>) -> (P, &Shape, bool) {
+        let it = &self.items[member.map_or(i, |m| m as usize)];
+        match &it.own {
+            Some((anchor, shape, tip)) if member.is_some() => (*anchor, shape, *tip),
+            _ => (it.anchor, &it.shape, it.tip),
+        }
+    }
+
     /// Whether the item's leaders start inside its mark, at the reference point (`attach:
     /// center` of a mark that is no icon): the first segment crosses the mark.
     pub fn starts_inside(&self, item: &Item) -> bool {
@@ -1133,8 +1146,8 @@ fn resolve_groups(m: &mut Model) {
             t
         };
         let r = &mut m.items[*rep];
+        r.own = Some((r.anchor, std::mem::replace(&mut r.shape, shape), r.tip));
         r.anchor = centroid;
-        r.shape = shape;
         r.tip = false;
         if let LabelSpec::Text(t) = &mut r.label {
             // (a representative without a text of its own takes the others')
@@ -2585,6 +2598,7 @@ fn build_item(
         area,
         line,
         tip,
+        own: None,
         label,
         font,
         len,

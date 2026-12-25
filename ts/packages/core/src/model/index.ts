@@ -575,6 +575,12 @@ export class Item {
   /** Cache of {@link pole}. */
   private poleCache: P | null = null;
 
+  /**
+   * The representative of a group: its own anchor, mark and `tip`. `anchor`, `shape` and
+   * `tip` are the group's.
+   */
+  own: readonly [P, Shape, boolean] | null = null;
+
   /** The scale of the item's font class (1 without one). */
   classScale = 1;
 
@@ -821,6 +827,15 @@ export class Model {
   }
 
   /**
+   * The anchor, the mark and the `tip` that a leader of item `i` belongs to: those of the
+   * group's `member` it goes to, or the item's.
+   */
+  leaderMark(i: number, member: number | null): readonly [P, Shape, boolean] {
+    const it = this.items[member ?? i]!;
+    return member !== null && it.own !== null ? it.own : [it.anchor, it.shape, it.tip];
+  }
+
+  /**
    * Whether the item's leaders start inside its mark, at the reference point (`attach:
    * center` of a mark that is no icon): the first segment crosses the mark.
    */
@@ -1038,6 +1053,7 @@ function resolveGroups(m: Model): void {
       if (!BLANK.test(s) && !texts.includes(s)) texts.push(s);
     }
     const r = m.items[rep]!;
+    r.own = [r.anchor, r.shape, r.tip];
     r.anchor = centroid;
     r.shape = shape;
     r.tip = false;

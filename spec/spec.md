@@ -1201,8 +1201,9 @@ Filtering while generating (ADR placement/ladder), always exact:
   and the entry has no `leaders`), moved like the box, when it still starts where the
   item's leaders start (§7, `attach`) and ends on the box (both within 0.5 px) and, for
   `angles` and `elbow`, its first segment is within 0.5° of an allowed direction; with
-  the `baseline` port (not `orthogonal`) it gets the variant's underline; not for the
-  representative of a group (ADR motion/warm-starts). With `curved` there is none.
+  the `baseline` port (not `orthogonal`) it gets the variant's underline (ADR
+  motion/warm-starts). With `curved` there is none. The label of a group gets the leaders
+  of its members (§7), whatever the style.
 * Nudges: for the warm-start box of the level-0 variant that lies on a slider path (its
   center within 0.75 px of the path of §6.2 over the item's allowed gaps, chained
   through consecutive gaps, curved stretches followed by their chords between the
@@ -1357,7 +1358,8 @@ The reported cost (§11) has no disorder.
 * Start: on the item's true boundary toward the port (`boundary_point`, §3.3), `anchor_gap`
   outside (or at the icon tip; `attach: center` uses the reference point). A leader never
   passes through its own mark, but for the first segment of one that starts at the reference
-  point.
+  point. A distant label of a group (`item.group`) has a leader for each member, straight from
+  the member's own mark to the point of the label box nearest to it.
 * `straight`: one segment start → port.
 * `angles`: as straight, but distant candidates are generated along the allowed rays,
   so the segment direction is one of `leaders.angles`.
