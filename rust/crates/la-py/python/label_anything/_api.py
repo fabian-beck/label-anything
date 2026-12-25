@@ -14,7 +14,7 @@ from ._background import RawRaster, raw_raster
 from ._json import dumps
 from ._types import Candidate, FontSpec, JSONDict, Length
 from .labels import FontLike, LeadersLike, WrapLike
-from .problem import Problem, apply_priority_fn, is_number_list, is_tier_list
+from .problem import Problem, apply_priority_fn, is_priority_list, is_tier_list
 from .result import Report, Result
 
 __all__ = ["place", "place_problem", "render_svg", "validate"]
@@ -177,7 +177,9 @@ def render_svg(problem: ProblemLike, result: Union[Result, Mapping[str, Any], st
 def _split_per_item(priority: Any, tiers: Any) -> tuple[Any, Any, Any, Any]:
     """(problem-level priority, per-item priorities, tier rules, per-item tiers)."""
     per_prio = None
-    if priority is not None and is_number_list(priority):
+    if isinstance(priority, Iterator):
+        priority = list(priority)
+    if is_priority_list(priority):
         per_prio, priority = priority, None
     per_tier = None
     if isinstance(tiers, Iterator):

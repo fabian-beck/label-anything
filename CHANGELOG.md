@@ -270,7 +270,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
   annotations, reference lines and bubbles, are measured with their markup as shown, and
   those of lines have the line's colour. It warns when the legend will shift the plot area
   in the browser. What the engine warns of is a Python warning at the line that called the
-  helper.
+  helper. The numbers of a `priority` list may be in strings, as `csv` reads them, and the error
+  about one that is no number names its item.
 - JavaScript and TypeScript: `@label-anything/core` (pure TypeScript, the same placements as
   the Rust engine; `/lean` without the bundled fonts, SVG and rasters is half the size),
   `@label-anything/wasm` (the Rust engine as WebAssembly, without dependencies: it installs

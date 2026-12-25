@@ -190,6 +190,13 @@ def test_priority_forms() -> None:
     items = res.problem["items"]
     assert items[0]["priority"] == 0.5 and "priority" not in items[1]
     assert items[1]["tier"] == 3 and "tier" not in items[0]
+    # numbers as a CSV file has them, from a generator
+    res = la.place([(1, 1), (50, 50)], ["a", "b"], canvas=(100, 100), priority=(v for v in ["7", True]))
+    assert [it["priority"] for it in res.problem["items"]] == [7.0, 1.0]
+    with pytest.raises(la.ValidationError, match=r"/items/1/priority: expected a number \(got 'high'\)"):
+        la.place([(1, 1), (50, 50)], ["a", "b"], canvas=(100, 100), priority=[1, "high"])
+    with pytest.raises(TypeError, match=r"one number per item or a callable \(got 5\)"):
+        la.Problem(priority=5)
     rules = la.place([(1, 1)], ["a"], canvas=(100, 100), tiers=[("attrs.x == 1", 2)]).problem["priority"]
     assert rules == {"tiers": [{"where": "attrs.x == 1", "tier": 2}]}
 

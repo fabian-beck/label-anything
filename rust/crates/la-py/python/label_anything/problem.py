@@ -273,19 +273,11 @@ def tier_rules(tiers: Any) -> List[JSONDict]:
     return out
 
 
-def is_number_list(v: Any) -> bool:
-    """A sequence of numbers or ``None`` (an explicit value per item)."""
-    if isinstance(v, (str, bytes, Mapping, Priority)) or callable(v):
+def is_priority_list(v: Any) -> bool:
+    """A sequence with the priority of each item, not one of terms."""
+    if isinstance(v, (str, bytes, Mapping, Priority)) or callable(v) or not isinstance(v, Iterable):
         return False
-    if not isinstance(v, Iterable):
-        return False
-    if hasattr(v, "dtype"):  # NumPy array
-        return getattr(v.dtype, "kind", "") in "iuf"
-    vals = list(v)
-    return all(
-        x is None or (isinstance(x, (int, float)) and not isinstance(x, bool)) or hasattr(x, "item")
-        for x in vals
-    ) and not all(isinstance(x, Mapping) for x in vals[:1])
+    return not any(isinstance(x, Mapping) for x in v)
 
 
 def is_tier_list(v: Any) -> bool:
@@ -763,10 +755,15 @@ class Problem:
         elif callable(spec):
             self._priority_fn = spec
             pr.pop("terms", None)
-        elif is_number_list(spec):
+        elif is_priority_list(spec):
             self._per_item("priority", spec)
-        else:
+        elif isinstance(spec, Iterable):
             pr["terms"] = [dict(t) for t in spec]
+        else:
+            raise TypeError(
+                "priority takes a Priority, an attribute name, one number per item or a callable "
+                f"(got {spec!r})"
+            )
         return self
 
     def _per_item(self, key: str, values: Any) -> None:
