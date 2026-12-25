@@ -31,7 +31,8 @@ const STEPS: usize = 8;
 const ROUNDS: usize = 3;
 
 /// A leader as its neighbours see it: direction, length, and the label edge it ends on, left
-/// (`true`) or right, with its x (none for the middle of a top or bottom edge).
+/// (`true`) or right, with its x (none for the middle of a top or bottom edge); on a round
+/// label, the edge of the half it ends on.
 #[derive(Clone, Copy)]
 struct Ray {
     dir: P,
@@ -41,10 +42,11 @@ struct Ray {
 
 impl Ray {
     fn of(l: &Leader, r: &Rect) -> Ray {
-        let x = l.port.x;
-        let edge = if (x - r.x0).abs() <= EPS {
+        let (x, m) = (l.port.x, r.center().x);
+        let round = r.inflate(-EPS).contains_point(l.port);
+        let edge = if (x - r.x0).abs() <= EPS || (round && x < m - EPS) {
             Some((true, r.x0))
-        } else if (x - r.x1).abs() <= EPS {
+        } else if (x - r.x1).abs() <= EPS || (round && x > m + EPS) {
             Some((false, r.x1))
         } else {
             None
@@ -182,7 +184,6 @@ fn better_place<'a>(
     let ray = Ray::of(&was.leaders[0], &was.rect);
     let disorder = |r: &Ray| near.iter().map(|o| r.disorder(o, em)).sum::<f64>();
     let v = &s.variants[i][was.variant as usize];
-    let (hw, hh) = (v.w * 0.5, v.h * 0.5);
     let (variant, level) = (was.variant, was.level);
     // no farther than distant labels go, or than this one is
     let least = len.min_distance;
@@ -197,15 +198,20 @@ fn better_place<'a>(
         let start = leader_start(model, item, p + u);
         let from = ring_start(model, item, u);
         let steps = (0..=STEPS).map(|k| least + (most - least) * k as f64 / STEPS as f64);
+        // (a leader ends inside the edges of the box of a round label)
+        let (r, _) = attach_label(P::new(0.0, 0.0), u, v, model.leaders.port);
         let lines = near.iter().filter_map(|o| match o.edge {
-            Some((left, x)) if left == (u.x > 0.0) => Some((x - from.x) / u.x),
+            Some((left, x)) if left == (u.x > 0.0) => {
+                let edge = if left { r.x0 } else { r.x1 };
+                Some((x - edge - from.x) / u.x)
+            }
             _ => None,
         });
         for run in steps.chain(lines) {
             if !(run > 0.0 && run >= least && run >= len.leader_min && run <= most + 1e-9) {
                 continue;
             }
-            let (rect, port) = attach_label(from + u * run, u, hw, hh, model.leaders.port);
+            let (rect, port) = attach_label(from + u * run, u, v, model.leaders.port);
             let l = Leader::new(vec![start, port], model.leaders.style);
             let extra = disorder(&Ray::of(&l, &rect));
             // (the least the leader costs, whatever is around)

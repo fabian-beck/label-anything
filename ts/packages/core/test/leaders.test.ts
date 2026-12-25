@@ -1,11 +1,11 @@
 // Port of the unit tests of rust/crates/la-core/src/leaders.rs.
 import { describe, expect, it } from "vitest";
-import { Kind, Leader, startReach } from "../src/candidates.js";
+import { Kind, Leader, labelShape, startReach } from "../src/candidates.js";
 import { cosDeg } from "../src/detmath.js";
 import { BasicEnv } from "../src/env.js";
-import { P } from "../src/geom/index.js";
+import { P, Rect, dirOf } from "../src/geom/index.js";
 import { leadersConflict, leadersParallel } from "../src/leaders.js";
-import { LeaderStyle } from "../src/model/index.js";
+import { type LabelShape, LeaderStyle } from "../src/model/index.js";
 import { solveWith } from "../src/place.js";
 
 function leader(pts: [number, number][]): Leader {
@@ -151,5 +151,92 @@ describe("leaders", () => {
     });
     // passed back, the label keeps them
     expect(place({ ...problem, warm_start: r }).placements[0]!.leaders).toEqual(leaders);
+  });
+
+  it("leaders_end_on_the_shape_of_their_label", () => {
+    const triangle = [
+      [13, 0],
+      [26, 26],
+      [0, 26],
+    ];
+    const shapes: [string, LabelShape][] = [
+      ["circle", { kind: "circle" }],
+      ["rounded:6", { kind: "rounded", r: 6 }],
+      ["polygon", { kind: "polygon", pts: triangle.map(([x, y]) => new P(x!, y!)) }],
+    ];
+    type Placement = { leader?: { port: [number, number] }; box: { x: number; y: number } };
+    let checked = 0;
+    for (const [name, shape] of shapes) {
+      for (const style of ["straight", "orthogonal", "elbow", "curved"]) {
+        for (const placement of [
+          { models: ["distant"] },
+          { models: ["boundary"] },
+          { fan: "always", position_order: ["right"] },
+        ]) {
+          const label = { type: "box", width: 26, height: 26, padding: 0, shape: name, polygon: triangle };
+          const r = solveWith(
+            {
+              canvas: { width: 300, height: 200 },
+              placement,
+              leaders: { style },
+              items: Array.from({ length: 6 }, (_, k) => ({ anchor: { type: "point", x: 150, y: 90 + 4 * k }, label })),
+            },
+            new BasicEnv(),
+          ) as { placements: Placement[] };
+          for (const { leader, box } of r.placements) {
+            if (!leader) continue;
+            const s = labelShape(new Rect(box.x, box.y, box.x + 26, box.y + 26), shape)!;
+            const d = s.signedDistance(new P(...leader.port));
+            expect(Math.abs(d), `${name} ${style} ${JSON.stringify(placement)}`).toBeLessThan(0.02);
+            checked++;
+          }
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(100);
+  });
+
+  it("elbows_bend_at_the_listed_angle_next_to_their_direction", () => {
+    const eighths = Array.from({ length: 8 }, (_, k) => 45 * k);
+    let bent = 0;
+    for (const [sides, angles] of [
+      [["left", "right"], eighths],
+      [["left", "right"], [30, 150, 210, 330]],
+      [["left", "right"], [20, 70, 110, 160, 200, 250, 290, 340]],
+      [["top", "bottom"], eighths],
+    ] as const) {
+      const r = solveWith(
+        {
+          canvas: { width: 500, height: 300 },
+          placement: { models: ["boundary"], boundary: { sides } },
+          leaders: { style: "elbow", angles },
+          items: Array.from({ length: 12 }, (_, k) => ({
+            anchor: { type: "point", x: 150 + ((37 * k) % 200), y: 100 + ((23 * k) % 100) },
+            label: { type: "box", width: 40, height: 14 },
+          })),
+        },
+        new BasicEnv(),
+      ) as { placements: { leader?: { points: [number, number][] } }[] };
+      for (const { leader } of r.placements) {
+        if (!leader) continue;
+        const pts = leader.points.map(([x, y]) => new P(x, y));
+        const slope = (d: P): number => Math.abs(sides[0] === "left" ? d.y / d.x : d.x / d.y);
+        const need = pts[pts.length - 1]!.sub(pts[0]!);
+        const next = Math.min(
+          ...angles
+            .map(dirOf)
+            .filter((u) => u.x * need.x > 1e-9 && u.y * need.y > 1e-9 && slope(u) > slope(need))
+            .map(slope),
+        );
+        if (next === Infinity || slope(need) < 1e-9) {
+          expect(pts.length).toBe(2);
+        } else {
+          expect(pts.length).toBe(3);
+          expect(slope(pts[1]!.sub(pts[0]!))).toBeCloseTo(next, 6);
+          bent++;
+        }
+      }
+    }
+    expect(bent).toBeGreaterThan(20);
   });
 });

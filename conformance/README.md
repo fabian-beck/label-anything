@@ -91,8 +91,9 @@ points at the offending property; for `required` at the missing property (e.g.
     "text_align": { "a": "center" },   // text.align, and every line starts where that puts it:
                                        // centered in the box, or flush with the text block's
                                        // left (start) or right (end) edge (± 1e-6)
-    "font": { "a": { "size": 15, "weight": 700, "class": 0 } },  // text.font_size (± 1e-6),
-                                       // text.font_weight, priority.font_class (null: none)
+    "font": { "a": { "size": 15, "weight": 700, "family": "default", "class": 0 } },
+                                       // text.font_size (± 1e-6), font_weight, font_family,
+                                       // priority.font_class (null: none)
     "warnings": [ { "pointer": "/items/0/label", "code": "missing_glyphs" } ],  // all of them
     "box": { "a": { "x": 10, "y": 20, "w": 30, "h": 16, "tol": 0.01 } }
   }

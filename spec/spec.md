@@ -660,7 +660,8 @@ without a map every home is open space and the terms of regions (§8) are 0.
   metrics; none: the built-in measurement). A text (or an alternative) longer than 10 000
   code points is a validation error (`limit`).
 * `icon`, `box`: fixed `width × height`; `shape` (`rect`, `rounded:r`, `circle`,
-  `polygon` with `polygon` points) is used for exact collision tests.
+  `polygon` with `polygon` points) is used for exact collision tests and is where leaders
+  end (§7).
 * `composite`: parts laid out in a `row` (default) or `column`, `gap` (default 0)
   between consecutive parts, aligned `center` (default), `start` or `end` across the main
   axis. Icon and box parts use their `width × height`, and so does a text part that has
@@ -691,7 +692,8 @@ padding, the left edge of the text block.
 Fonts: the bundled Noto Sans subset (Regular 400, Bold 700, families `default` and
 `Noto Sans`) or fonts supplied in `font.file` / registered through the API: TrueType,
 OpenType (CFF) or the first font of a collection; WOFF2 only in Rust with the `woff2`
-feature. A request `(family, weight, style)` resolves to the family compared ASCII
+feature. A file belongs to its `family`: a font that names another one does not inherit the
+`file` of `defaults.font` (or, in a part of a `composite`, of the label). A request `(family, weight, style)` resolves to the family compared ASCII
 case-insensitively, else to the first registered name of the comma-separated list it may be
 (the names without the white space and quotes around them), else `default`, else the first
 registered family; within it to the requested style if it has one (else the other); then to
@@ -911,7 +913,7 @@ styles: of the seeds no farther from the reference point than `max_distance` plu
 larger side of the mark's bounding box, whose clearance is at least the label's
 half-height and that lie farther than that from the reference point, the 8 best by
 `clearance − 0.01 · distance` (ties in row-major order); the label is centred on the seed,
-and its leader ends at the point of the box nearest to its start (with the baseline port,
+and its leader ends at the point of the label nearest to its start (with the baseline port,
 §7, on the side edge facing the item). An item whose `position_order` lists fewer than the
 8 fixed positions keeps its distant labels on those sides: only directions (and seeds,
 seen from the reference point) within 22.5° of a listed position's direction are used
@@ -954,14 +956,24 @@ it in that frame.
 
 **Places.** Per direction, the samples are the pole of inaccessibility and the points of
 a grid (spacing = label height, at least 4 px, and at least √(w · h / 65536) and
-max(w, h) / 65536 for a polygon whose bounding box is w × h; from the bounding box's top-left corner plus half the label
-size) where the
-label box grown by `inner_padding` lies inside the polygon. When some sample fits but the
-grid's samples lie in fewer than three rows (their centers less than 1.5 spacings apart
-vertically) or columns (horizontally), the grid is refined: after the grid, for each of its
-points in order, the points half a spacing below it (fewer than three rows), to its right
-(fewer than three columns) and below to its right (both) are sampled, in this order, within
-the grid's bounds. Each has a **lack**:
+max(w, h) / 65536 for a polygon whose bounding box is w × h; from the bounding box's
+top-left corner plus half the label size) where the label box grown by `inner_padding` lies
+inside the polygon.
+
+* When no sample fits, the **narrow places** between the grid's points are searched. With
+  `s` half the spacing, each point of the grid is the top-left corner of a square of side
+  `2s`. A square is kept when the label, smaller by `s` on every side (no side below 0),
+  fits at its middle: else the label fits nowhere in the square. The samples are the middles
+  of the kept squares where the label itself fits; without any, `s` halves, each kept square
+  is split into its quarters (top left, top right, bottom left, bottom right), and so on
+  while `s` ≥ 0.5 px and 1 to 65536 squares are left.
+* When a sample fits but the grid's samples lie in fewer than three rows (their centers less
+  than 1.5 spacings apart vertically) or columns (horizontally), the grid is refined: after
+  the grid, for each of its points in order, the points half a spacing below it (fewer than
+  three rows), to its right (fewer than three columns) and below to its right (both) are
+  sampled, in this order, within the grid's bounds.
+
+Each has a **lack**:
 
 ```
 lack = max(0, 1 − room / em) + |center − pole| / R
@@ -1019,8 +1031,12 @@ at arc length `L / 2`. The line is not an obstacle of other labels: a host that 
 labels kept off it lists it in `obstacles` as well.
 
 **Places.** A label of size `w × h` centered at arc length `s` lies over the **stretch**
-of the line between the arc lengths `max(0, s − w/2)` and `min(L, s + w/2)`. The places
-are spread over a **range** `[r₀, r₁]` of the line. It is the whole line `[0, L]`, but for a
+of the line between the arc lengths `max(0, s − t)` and `min(L, s + t)`. `t` is `w/2`, or
+more where the line winds, so that the ends of the stretch are the label's width apart: if
+they are nearer to each other than `0.999 · w` with `t = w/2` and at least `w` apart with
+`t = w`, `t` is the upper end of the interval `[w/2, w]` after 12 bisections, each keeping
+the upper half where the ends are nearer than `w` for its middle, else the lower half. The
+places are spread over a **range** `[r₀, r₁]` of the line. It is the whole line `[0, L]`, but for a
 line that runs out of its view (§2.3: its bounding box does not lie in it) the longest piece
 of the line in the view, if that is at least `w` long, else the longest piece in the view
 grown by `h + g` on every side (`g` as below: beside a line there, the label can still be in
@@ -1048,8 +1064,8 @@ how far the label reaches from its center towards the line: `h/2` for a turned l
 
 **Bend.** The offsets `(p − a) · n` of the stretch's ends and of the line's points between
 them have a least value `d₀` and a largest `d₁`; the **bend** is `d₁ − d₀`. A place with
-a bend of more than `h` (+ 10⁻⁹) is not used, nor is a place whose chord is shorter than
-0.9 times the stretch's length.
+a bend of more than `h` (+ 10⁻⁹) is not used, nor is one where the line folds: its chord is
+shorter than 0.9 times `w`, or times the stretch's length where that is shorter.
 
 **Positions.** With `c₀` the middle of the chord and `g = width/2 + placement.offset`:
 
@@ -1116,13 +1132,17 @@ its models or from the ladder (reason `no_feasible_candidate` when no variant ha
 place, §9.3). The dot is the item's mark (`items`, §4.4) in every case.
 
 **Warm start.** The warm-start box of a line item (§6.7), turned by the `rotation` it
-came with, is an internal candidate when it still lies along the line. With `s` the arc
-length of the line's point nearest to the box's center (the first on ties) clamped to
-`[w/2, L − w/2]` (`L / 2` when `L < w`), the stretch at `s`, and `t = 1 + h/4` px: a turned
-box must be within 5° of the chord's angle (`min(|Δ|, 180 − |Δ|) ≤ 5`) and be text that
-can be turned; `n` is the normal of the box's rotation (turned) or of the chord
-(upright), `e` as above; `d₀` and `d₁` are the least and the largest offset of the
-stretch from the box's center along `n`; the bend `d₁ − d₀` is at most `h + t`. The box is
+came with, is an internal candidate when it still lies along the line. Its arc length `s` is
+that of the line's point nearest to the box's center `c` (the first on ties), corrected once,
+as that point is not beside the middle of the chord where the line bends: by
+`(c − c₀) · (cos α, sin α)` for the stretch there, added where the line runs as the label
+reads and subtracted where it runs the other way. Both are clamped to `[w/2, L − w/2]`
+(`L / 2` when `L < w`). With the stretch at `s` and `t = 1 + h/4` px: `n` is the normal of
+the box's rotation (turned; it must be text that can be turned) or of the chord (upright),
+`e` as above; `d₀` and `d₁` are the least and the largest offset of the stretch from the
+box's center along `n`; the bend `d₁ − d₀` is at most `h + t`, and that of a turned box more
+than 5° off the chord's angle (`min(|Δ|, 180 − |Δ|) > 5`) at most `t` more than the
+stretch's own. The box is
 on the line when `|(d₀ + d₁)/2| ≤ t`, above it when `|d₀ − (g + e)| ≤ t`, below it when
 `|d₁ + g + e| ≤ t` (the first that holds, if the item has that position), and beside the
 line it keeps `max(g − t, 0)` from the whole line. A box that fails is no candidate at
@@ -1363,9 +1383,10 @@ at the cost of their *disorder* (ADR placement/alignment).
 * **Disorder** of a leader against a neighbour's, for their directions `u`, `v` (unit
   vectors start → port) and lengths `a`, `b`:
   `1.5 · min(1, 2(1 − u·v)) + 0.75 · min(1, 8((a − b)/(a + b))²) + 0.75` — the last term not
-  when both leaders end on the left, or both on the right edge of their labels and these
-  edges are at most 0.05 em apart in x: such labels stand on one line. A label's disorder is
-  the sum over its neighbours.
+  when both leaders end on the left, or both on the right edge of their labels (inside the
+  box of a label with a shape, §7: on that half of it) and these edges are at most 0.05 em
+  apart in x: such labels stand on one line. A label's disorder is the sum over its
+  neighbours.
 * **Places.** For each of 32 evenly spaced directions `u` from 0° (`angles`: the directions
   of §6.4) that the item's positions allow (§6.4), a leader from its start (§7) of length
   `d₀ + k(d₁ − d₀)/8` for `k = 0 … 8`, then of the length at which the label's edge comes to
@@ -1391,23 +1412,37 @@ The reported cost (§11) has no disorder.
   outside (or at the icon tip; `attach: center` uses the reference point). A leader never
   passes through its own mark, but for the first segment of one that starts at the reference
   point. A distant label of a group (`item.group`) has a leader for each member, straight from
-  the member's own mark to the point of the label box nearest to it.
+  the member's own mark to the point of the label nearest to it.
 * `straight`: one segment start → port.
 * `angles`: as straight, but distant candidates are generated along the allowed rays,
-  so the segment direction is one of `leaders.angles`.
+  so the segment direction is one of `leaders.angles`. Boundary labels, whose ports are
+  given, have straight leaders in any direction.
 * `orthogonal`: `po` (one bend: vertical then horizontal, or horizontal then vertical)
   or straight when aligned. Boundary and fan labels get `po` leaders too: parallel to
   the side up to the label's row (left, right) or column (top, bottom), then straight
   into the label. Minimal bends first.
 * `elbow`: a first segment at an allowed angle, then horizontal into the label's side
-  center.
+  center. The leader of a boundary or fan label bends in the label's row (left, right) or
+  column (top, bottom) and goes from there straight into the label. Its first segment takes
+  the allowed angle, none parallel to the side, that brings it closest to the port and not
+  up to it; when there is none, the leader is straight.
 * `curved`: quadratic Bézier, flattened for collision tests (reported in `curve`).
-* `port`: `nearest` = point of the label box closest to the leader's previous point;
+* `port`: `nearest` = point of the label closest to the leader's previous point;
   `side-center` = midpoint of the side facing the anchor; `baseline` = the point of the
   side edge facing the leader at the height of an underline below the first text line,
   which continues the leader to the far end of that line (the underline is part of the
   leader; straight, angles and elbow leaders — curved and orthogonal leaders keep their
   own ports, and labels without text use `side-center`).
+* **Labels with a shape** (§5.1) have their port on it. With the `nearest` port, a label
+  attached in direction `u` (§6.4) has the middle of its box at
+  `port + u · r + (sign(u.x) · a, sign(u.y) · b)` (`sign` is 0 up to 1e−9): `r` is the radius
+  of its corners, `a` and `b` half its width and height less `r`; a box has `r = 0`, and a
+  circle, inscribed in its box, `a = b = 0`. A polygon is attached where the ray from the
+  middle of its box in direction `−u` leaves it for the last time (one that misses it: at the
+  point of its outline closest to that middle). A leader made for a side of the box goes
+  straight on to the shape, up to 0.01 px. If it would miss the shape, a leader of one
+  segment ends at the point of the shape closest to its end on the box; one of the `angles`
+  style stays on the box.
 * In the tests against obstacle classes a leader is a stroke 1 px wide.
 * Leaders never enter their own label except at the port, never pass through other
   labels (with `avoid.leader.labels` hard), and never cross other leaders (with
@@ -1681,11 +1716,11 @@ Pinned labels (`warm_start.pin`, whatever `weights.stability`; ADR motion/pinned
   rounds: each item takes its own in its turn, in total order). The priority repair may
   remove a pinned label like any label of lower priority (it is then no longer pinned),
   and the `regions` class and `placement.own_nearest` reject its box like any other. The
-  warm-start box of a line item (§6.5a) that no longer lies along the line as a warm start must is **re-seated**:
-  its candidate is the label of §6.5a at the point of the line nearest to the box's centre
-  (clamped to keep the label on the line), on the line, above or below it, whichever of
-  the places there has its centre nearest across the line to the box's centre (the first
-  on ties); none when that stretch is no place (its bend or chord) or has none.
+  warm-start box of a line item (§6.5a) that no longer lies along the line as a warm start
+  must is **re-seated**: its candidate is the label of §6.5a at the arc length found there
+  for the box, on the line, above or below it, whichever of the places there has its centre
+  nearest across the line to the box's centre (the first on ties); none when that stretch is
+  no place (its bend or chord) or has none.
 * The bands then run for the other items as always.
 * When a label is pinned, the solve ends after the greedy pass with the priority repair
   (§10.3) alone, where no pinned label counts as removable (with `pin: true`): an item

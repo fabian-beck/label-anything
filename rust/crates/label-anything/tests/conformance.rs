@@ -391,10 +391,10 @@ fn check_place(name: &str, problem: &Value, exp: &Value) -> Vec<String> {
                     f.push(format!("font.{id}.size: expected {size}, got {got}"));
                 }
             }
-            if let Some(w) = want.get("weight") {
-                let got = &p["text"]["font_weight"];
-                if got != w {
-                    f.push(format!("font.{id}.weight: expected {w}, got {got}"));
+            for key in ["weight", "family"] {
+                let got = &p["text"][format!("font_{key}")];
+                if let Some(w) = want.get(key).filter(|w| *w != got) {
+                    f.push(format!("font.{id}.{key}: expected {w}, got {got}"));
                 }
             }
             if let Some(c) = want.get("class") {

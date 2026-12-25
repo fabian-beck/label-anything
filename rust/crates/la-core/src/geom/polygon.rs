@@ -218,23 +218,30 @@ pub fn exit_ray(rings: &[Vec<P>], even_odd: bool, o: P, d: P, far: f64) -> f64 {
 /// or, if it misses the polygon, the boundary point nearest to `o`.
 pub fn last_crossing(rings: &[Vec<P>], o: P, d: P) -> P {
     let mut far = -1.0;
-    let (mut best, mut near) = (f64::INFINITY, o);
     for (a, b) in edges(rings) {
         // on which side of the ray's line the ends lie
         let (u, v) = (d.cross(a - o), d.cross(b - o));
         if (u > 0.0) != (v > 0.0) {
             far = maxf(far, d.dot(a + (b - a) * (u / (u - v)) - o));
         }
-        let c = closest_on_seg(o, a, b);
-        if o.dist(c) < best {
-            (best, near) = (o.dist(c), c);
-        }
     }
     if far >= 0.0 {
         o + d * far
     } else {
-        near
+        closest_point(rings, o)
     }
+}
+
+/// The point of the boundary nearest to `p`.
+pub fn closest_point(rings: &[Vec<P>], p: P) -> P {
+    let (mut best, mut near) = (f64::INFINITY, p);
+    for (a, b) in edges(rings) {
+        let c = closest_on_seg(p, a, b);
+        if p.dist(c) < best {
+            (best, near) = (p.dist(c), c);
+        }
+    }
+    near
 }
 
 /// Distance from `p` to the polygon boundary (unsigned).

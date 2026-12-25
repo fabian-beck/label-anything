@@ -1,0 +1,128 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 300
+    },
+    "placement": {
+      "fallback": "none"
+    },
+    "items": [
+      {
+        "id": "boot",
+        "anchor": {
+          "type": "area",
+          "polygon": [
+            [
+              100,
+              40
+            ],
+            [
+              130,
+              40
+            ],
+            [
+              130,
+              150
+            ],
+            [
+              230,
+              150
+            ],
+            [
+              230,
+              170
+            ],
+            [
+              100,
+              170
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "Boot",
+          "width": 70,
+          "height": 14,
+          "padding": 0
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "boot",
+        "placed": true,
+        "box": {
+          "x": 103.5,
+          "y": 152.875,
+          "w": 70.0,
+          "h": 14.0
+        },
+        "anchor": [
+          115.234375,
+          154.765625
+        ],
+        "anchor_side": "internal",
+        "model": "internal",
+        "text": {
+          "lines": [
+            "Boot"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            11.200000000000001
+          ],
+          "line_widths": [
+            70.0
+          ],
+          "x_offset": 0.0,
+          "x_offsets": [
+            0.0
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.23086341111737962,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        }
+      }
+    ],
+    "stats": {
+      "placed": 1,
+      "total": 1,
+      "placed_weighted": 1.0,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "greedy",
+      "iterations": 0,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 4,
+      "omission_order": [],
+      "priority_inversions": 0,
+      "total_cost": 0.23086341111737962,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 134,
+        "rows": 100,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

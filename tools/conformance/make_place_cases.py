@@ -609,6 +609,22 @@ CASES["leader-beside-letters"] = case(
     "The labels of `leader-past-empty-corner`, with a's point 1 px higher: its leader would pass "
     "less than 0.05 em from the g.")
 
+CASES["leader-to-shapes"] = case(
+    "a leader ends on the shape of its label, not on the box around it",
+    {"canvas": {"width": 280, "height": 120}, "leaders": {"style": "angles", "angles": [45]},
+     "placement": {"models": ["distant"], "min_distance": 20, "max_distance": 20},
+     "items": [
+         {**pt("circle", 40, 90, ""), "label": {"type": "box", "width": 26, "height": 26, "padding": 0, "shape": "circle"}},
+         {**pt("diamond", 120, 90, ""), "label": {"type": "box", "width": 30, "height": 30, "padding": 0, "shape": "polygon",
+                                                  "polygon": [[15, 0], [30, 15], [15, 30], [0, 15]]}},
+         {**pt("rounded", 200, 90, ""), "label": {"type": "box", "width": 40, "height": 22, "padding": 0, "shape": "rounded:6"}}]},
+    {"placed": 3, "max_bends": 0,
+     "box": {"circle": {"x": 52.809, "y": 51.191, "w": 26, "h": 26, "tol": 0.001},
+             "diamond": {"x": 129.117, "y": 50.883, "w": 30, "h": 30, "tol": 0.001},
+             "rounded": {"x": 214.86, "y": 53.14, "w": 40, "h": 22, "tol": 0.001}}},
+    "Each leader ends 23.5 px from its point (mark 2, gap 1.5, distance 20): on the line to the "
+    "middle of the circle and of the diamond, and squarely on the round corner.")
+
 CASES["boundary-labels"] = case(
     "boundary model: labels in the margins with leaders",
     {"canvas": {"width": 400, "height": 240}, "placement": {"models": ["boundary"],
@@ -860,6 +876,16 @@ CASES["area-fallback-none"] = case(
     "beside a point in it, where the warm start has it, nor on a leader (the distant model); "
     "the item that sets fallback point for itself is labeled beside its area.")
 
+CASES["area-narrow-place"] = case(
+    "a label that fits its area only just is found between the points of the sampling grid",
+    {"canvas": {"width": 400, "height": 300}, "placement": {"fallback": "none"},
+     "items": [{**_area("boot", [[100, 40], [130, 40], [130, 150], [230, 150], [230, 170], [100, 170]], "Boot"),
+                "label": {"type": "text", "text": "Boot", "width": 70, "height": 14, "padding": 0}}]},
+    {"placed": 1, "model": {"boot": "internal"}, "rotation": {"boot": 0},
+     "box": {"boot": {"x": 103.5, "y": 153, "w": 70, "h": 14, "tol": 0.7}}},
+    "The label and the inner padding of 2.4 px around it fit into the lower part, 20 px high, with "
+    "1.2 px to spare: the rows of the sampling grid, 14 px apart, miss it (spec §6.5, narrow places).")
+
 CASES["area-upright-preferred"] = case(
     "a label with room inside its slanted area stays upright",
     {"canvas": {"width": 400, "height": 300},
@@ -1056,6 +1082,16 @@ CASES["line-bent"] = case(
     "Every 60 px of the zigzag bend by more than the label's 14 px or fold to a chord of a "
     "third of their length: the item is point-like, a dot halfway along the line (spec §6.5a).")
 
+CASES["line-winding"] = case(
+    "a river that winds along a straight course is labeled along its course",
+    {"canvas": {"width": 400, "height": 300}, "placement": {"fallback": "none"},
+     "items": [_sized("river", [[50 + 3 * k, 148 if k % 2 == 0 else 152] for k in range(101)])]},
+    {"placed": 1, "model": {"river": "internal"}, "anchor_side": {"river": "top"},
+     "box": {"river": {"x": 170, "y": 132.5, "w": 60, "h": 14, "tol": 0.01}}},
+    "60 px of the river lead only 36 px on, but the 100 px under the label lead from one end of the "
+    "label to the other and bend by 4 px: the stretch is as long as it takes, up to twice the "
+    "label's width (spec §6.5a).")
+
 CASES["line-short"] = case(
     "a line shorter than its label is labeled at its middle",
     {"canvas": {"width": 400, "height": 300}, "items": [_sized("stub", [[190, 150], [210, 150]])]},
@@ -1180,6 +1216,20 @@ CASES["boundary-column-straightened"] = case(
              "c": {"x": 210.952, "y": 133.58, "w": 81.048, "h": 12.84, "tol": 0.01}}},
     "The wall keeps `Be` off the line, 292 − 81.048 (the widest label) = 210.952: it stays at "
     "the edge, and the other two leave it.")
+
+CASES["boundary-elbow-angles"] = case(
+    "the elbow of a boundary leader bends at a listed angle",
+    {"canvas": {"width": 220, "height": 120},
+     "placement": {"models": ["boundary"], "boundary": {"sides": ["right"], "align": "spread"}},
+     "leaders": {"style": "elbow", "angles": [30, 330]},
+     "avoid": {"leader": {"wall": "hard"}},
+     "obstacles": {"vector": [{"class": "wall", "rects": [[84, 20, 8, 20], [84, 80, 8, 20]]}]},
+     "items": [pt("up", 60, 58, "Bow"), pt("down", 60, 62, "Keel")]},
+    {"placed": 2, "max_bends": 1,
+     "box": {"up": {"x": 184.148, "y": 25.856, "w": 27.852, "h": 12.288, "tol": 0.01},
+             "down": {"x": 184.148, "y": 81.58, "w": 27.66, "h": 12.84, "tol": 0.01}}},
+    "At 30° the leaders reach the labels' rows (y = 32 and 88) past the walls; at 45° they would "
+    "bend in front of them, and the labels would not stand in the rows.")
 
 # --- backgrounds and coordinates ------------------------------------------------------
 CASES["svg-background"] = case(
@@ -1936,6 +1986,16 @@ CASES["shrink-needs-a-text"] = case(
     {"placed": 0, "reasons": {"box": "no_feasible_candidate"}},
     "Shrunk to 0.7 the box would fit on the canvas.")
 
+FONT = "data:font/ttf;base64," + base64.b64encode((ROOT / "conformance/text/fonts/synthetic-kern.ttf").read_bytes()).decode()
+CASES["font-families"] = case(
+    "a font file belongs to its family",
+    {"canvas": {"width": 300, "height": 60}, "defaults": {"font": {"family": "Main", "file": FONT}},
+     "items": [pt(id_, 50 + 65 * k, 30, "AVA", label={"type": "text", "text": "AVA", "font": font}) for k, (id_, font) in enumerate({
+         "main": {}, "same": {"family": "main", "weight": 700}, "other": {"family": "Other"}, "named": {"family": "Named", "file": FONT}}.items())]},
+    {"placed": 4, "font": {"main": {"family": "Main"}, "same": {"family": "Main"}, "other": {"family": "Other"}, "named": {"family": "Named"}},
+     "warnings": [{"pointer": "/items/2/label/font/family", "code": "unknown_font"}]},
+    "Other is not measured with the file of Main, and no label takes the family of another.")
+
 CASES["prefix-window"] = case(
     "a point out of the window does not end the prefix",
     {"canvas": {"width": 200, "height": 100, "overscan": 0}, "priority": {"omission": "prefix"},
@@ -2300,6 +2360,22 @@ CASES["pin-yield-line"] = case(
     "(its gap grew with the scale), so it is re-seated at the point of the line nearest to its centre, "
     "above it, turned as the line runs there (spec §10.1). Placed anew it would stand 1.7 px "
     "farther along.")
+
+CASES["pin-yield-bent-line"] = case(
+    "pin yield: the label of a line that bends under it stays though the line's places are new",
+    {"canvas": {"width": 400, "height": 300}, "placement": {"fallback": "none"},
+     "items": [{**_sized("brook", [[150, 150], [158, 140], [162, 134], [176, 142], [188, 134], [204, 146], [254, 156]]),
+                "label": {"type": "text", "text": "Brook", "width": 40, "height": 14, "padding": 0}}],
+     "warm_start": {"pin": "yield", "placements": [
+         {"id": "brook", "placed": True, "rotation": 14.64748566156954,
+          "box": {"x": 161.6878631454941, "y": 145.27214267313803, "w": 40, "h": 14}}]}},
+    {"placed": 1, "model": {"brook": "internal"}, "anchor_side": {"brook": "bottom"},
+     "rotation": {"brook": 14.64748566156954},
+     "box": {"brook": {"x": 161.6878631454941, "y": 145.27214267313803, "w": 40, "h": 14, "tol": 1e-6}}},
+    PIN_ABOUT + " The label got its place when the line ended at (204, 146). It still lies at the line, "
+    "but the line's point nearest to its centre is not the middle of the stretch it stands at, and the "
+    "stretch runs in another direction a few px along the line: it bends too much for a direction "
+    "known to 5° (spec §6.5a, warm start).")
 
 CASES["pin-not-this-label"] = case(
     "pin: a label whose placement says pin: false is placed like in a solve without the pin",
