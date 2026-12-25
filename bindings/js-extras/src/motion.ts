@@ -5,7 +5,8 @@
  * * a shown label that the solver moved stays where it is until the new place has held
  *   for `moveDelay`, so a label moves at most about once per `moveDelay`, and not at all
  *   when the solver soon puts it back; it moves at once when a label shown at its new
- *   place needs the room or when it covers the anchor of another item (a dragged node);
+ *   place needs the room, when it covers the anchor of another item (a dragged node) or
+ *   when its text has changed;
  * * a label that moves a little glides to its new place; one that jumps further (to the
  *   other side of its point, onto a leader) fades out where it is and fades in at the new
  *   place instead of sweeping across the drawing;
@@ -67,8 +68,8 @@ export interface MotionOptions {
   holdTime?: number;
   /**
    * A shown label that the solver moved stays where it is until the new place has held
-   * this long (ms; default 500), unless a label at its new place needs the room or it
-   * covers the anchor of another item.
+   * this long (ms; default 500), unless a label at its new place needs the room, it covers
+   * the anchor of another item or its text has changed.
    */
   moveDelay?: number;
   /** Of two labels that meet, the less important one fades out (default `true`). */
@@ -175,6 +176,16 @@ function targetOf(p: Placement, anchors: Anchors | undefined): Target {
 function inFrame(l: { fixed: boolean }, o: Pt, t: Target): Pt {
   if (l.fixed === t.fixed) return o;
   return t.fixed ? [o[0] + t.a[0], o[1] + t.a[1]] : [o[0] - t.a[0], o[1] - t.a[1]];
+}
+
+/** The texts of a label or of its parts, line by line. */
+const linesOf = (p: Placement): string => (p.parts ?? [p]).map((q) => q.text?.lines.join("\n")).join("\n");
+
+/** Whether the text of an item has changed, not only how the solver wraps or shortens it. */
+function reworded(p: Placement, q: Placement): boolean {
+  const word = (r: Placement) => linesOf(r).replace(/\s/g, "");
+  const own = (r: Placement) => (r.parts ?? [r]).every((s) => !s.text || s.text.used === "original");
+  return own(p) && own(q) && word(p) !== word(q);
 }
 
 const rankOf = (p: Placement): number => p.priority?.rank ?? Number.POSITIVE_INFINITY;
@@ -461,14 +472,18 @@ export class LabelMotion {
     }
   }
 
-  /** A place from the solver: taken at once, or after `moveDelay` while the label is shown. */
+  /**
+   * A place from the solver: taken at once, or after `moveDelay` while the label is shown,
+   * unless it says something else by now.
+   */
   #offer(l: Label, t: Target, now: number): void {
     const same =
       l.fixed === t.fixed &&
       Math.hypot(t.tOff[0] - l.tOff[0], t.tOff[1] - l.tOff[1]) <= 0.5 &&
       Math.abs(t.tSize[0] - l.tSize[0]) <= 0.5 &&
       Math.abs(t.tSize[1] - l.tSize[1]) <= 0.5;
-    if (same || l.next || l.opacity <= 0 || (this.#moveDelay === 0 && this.#heldSince === Infinity)) {
+    const delay = reworded(l.p, t.p) ? 0 : this.#moveDelay;
+    if (same || l.next || l.opacity <= 0 || (delay === 0 && this.#heldSince === Infinity)) {
       l.pend = null;
       this.#retarget(l, t, now);
       return;
@@ -516,6 +531,7 @@ export class LabelMotion {
       l.old = null;
       l.oldOpacity = 0;
     }
+    const relined = linesOf(l.p) !== linesOf(t.p);
     l.p = t.p;
     l.a = t.a;
     // into the frame of the new place (to or from a column)
@@ -523,6 +539,14 @@ export class LabelMotion {
     l.fixed = t.fixed;
     l.tOff = t.tOff;
     l.tSize = t.tSize;
+    if (!relined) return; // `frame` scales the text with the size
+    // other lines have their size at once: the box grows or shrinks away from the point
+    for (const i of [0, 1] as const) {
+      const at = ((l.fixed ? l.a[i] : 0) - l.off[i]) / (l.size[i] || 1);
+      l.off[i] += (l.size[i] - l.tSize[i]) * Math.min(Math.max(at, 0), 1);
+    }
+    l.size = [...l.tSize];
+    l.vsize = [0, 0];
   }
 
   /** The opacity a label is heading for at `now`, and since when (ms). */

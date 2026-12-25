@@ -381,6 +381,31 @@ describe("LabelMotion", () => {
     expect(m.frame(undefined, 2000).result.placements[0]!.text).toEqual(small);
   });
 
+  it("draws a label that is wrapped anew in its type size, and keeps it at its point", () => {
+    const m = new LabelMotion({ duration: 300, moveDelay: 0 });
+    const text = (...lines: string[]) => ({ lines, used: "original" as const, baseline_offsets: lines.map((_, i) => 10 + 14 * i), font_size: 12 });
+    // left of its point at (100, 50): one line, then two
+    m.target(result(lab("a", [28, 43, 70, 14], [100, 50], { text: text("Dmitri Smith") })), undefined, 0);
+    m.target(result(lab("a", [58, 36, 40, 28], [100, 50], { text: text("Dmitri", "Smith") })), undefined, 1000);
+    for (const t of [1000, 1050, 1150, 2000]) {
+      const p = m.frame(undefined, t).result.placements[0]!;
+      expect(p.text!.font_size).toBe(12);
+      expect(p.box).toEqual({ x: 58, y: 36, w: 40, h: 28 });
+    }
+  });
+
+  it("shows a changed text at once, and another variant of the same text after the move delay", () => {
+    const m = new LabelMotion({ duration: 300, moveDelay: 400 });
+    const text = (line: string, used = "original") => ({ text: { lines: [line], used, baseline_offsets: [10], font_size: 12 } as Placement["text"] });
+    const drawn = (now: number) => m.frame(undefined, now).result.placements[0]!.text!.lines[0];
+    m.target(result(lab("a", [12, 0, 50, 14], [10, 7], text("queue 98"))), undefined, 0);
+    m.target(result(lab("a", [12, 0, 62, 14], [10, 7], text("queue 1204"))), undefined, 1000);
+    expect(drawn(1000)).toBe("queue 1204");
+    m.target(result(lab("a", [12, 0, 30, 14], [10, 7], text("1204", "alternative:0"))), undefined, 2000);
+    expect(drawn(2399)).toBe("queue 1204");
+    expect(drawn(2400)).toBe("1204");
+  });
+
   it("draws every solve as it is with duration 0, and uses the solve's anchors without placement anchors", () => {
     const m = new LabelMotion({ duration: 0 });
     const bare = (x: number): Placement => ({ id: "a", placed: true, box: { x, y: 0, w: 10, h: 10 } }) as Placement;
