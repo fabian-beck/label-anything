@@ -33,6 +33,11 @@ const VISIT_STEPS = 5000;
 const ITEM_STEPS = 10000;
 /** Steps of a visit's attempts that remove a label. */
 const REMOVE_STEPS = 2000;
+/**
+ * With `prefix` omission an item without a label may take this many times as many of each:
+ * every later label depends on it.
+ */
+const PREFIX_SHARE = 10;
 
 /** Steps charged for generating all places of an item (about the time they take). */
 const COMPLETE_STEPS = 1000;
@@ -116,7 +121,8 @@ interface Item {
   /** The changes up to its last visit, when that found nothing (else -1), and the visit's depth. */
   tried: number;
   triedDepth: number;
-  stepsLeft: number;
+  /** Steps its visits took. */
+  steps: number;
   /** Its label stays: that of a fan, which one move would break up. */
   fixed: boolean;
 }
@@ -176,7 +182,7 @@ export class Search {
       area: Rect.EMPTY,
       tried: -1,
       triedDepth: 0,
-      stepsLeft: ITEM_STEPS,
+      steps: 0,
       fixed: c >= 0 && s.cands[c]!.kind === Kind.Fan,
     }));
     this.reach = s.state.leaderReach(rules) + s.state.marginMax() + 2 * EPS;
@@ -205,7 +211,7 @@ export class Search {
         const open = placed
           ? !it.fixed
           : s.pri.setOf[i]! < 0 && (r === null || r === Reason.OmittedByPriority || r === Reason.NoFeasibleCandidate);
-        if (open && !this.settled(it, depth)) {
+        if (open && !this.settled(s, i, depth)) {
           if (deadlineMs > 0 && envNow(s.env) > deadlineMs) {
             s.timeGuardHit = true;
             return;
@@ -245,12 +251,18 @@ export class Search {
     }
   }
 
+  /** How many times the usual steps item `i` may take. */
+  private share(s: Solve, i: number): number {
+    return s.model.omission === Omission.Prefix && s.state.placed[i]! < 0 ? PREFIX_SHARE : 1;
+  }
+
   /**
-   * Whether a visit of item `it` would find nothing: nothing changed near its places since
+   * Whether a visit of item `i` would find nothing: nothing changed near its places since
    * a visit as deep.
    */
-  private settled(it: Item, depth: number): boolean {
-    if (it.stepsLeft === 0) return true;
+  private settled(s: Solve, i: number, depth: number): boolean {
+    const it = this.items[i]!;
+    if (it.steps >= ITEM_STEPS * this.share(s, i)) return true;
     if (it.tried < 0 || it.triedDepth < depth) return false;
     return this.nextChange(it.tried, it.area) === this.changes.length;
   }
@@ -312,7 +324,8 @@ export class Search {
     steps: number,
   ): Chain | null {
     const it = this.items[this.root]!;
-    const most = Math.min(steps, this.stepsLeft, it.stepsLeft);
+    const share = this.share(s, this.root);
+    const most = Math.min(steps * share, Math.max(ITEM_STEPS * share - it.steps, 0), this.stepsLeft);
     this.left = most;
     this.remove = remove;
     this.chain = [move(this.root, UNDECIDED)];
@@ -320,7 +333,7 @@ export class Search {
     const found = this.place(s, 0, limit, depth);
     const used = most - this.left;
     this.spend(used);
-    it.stepsLeft -= used;
+    it.steps += used;
     if (found === null) return null;
     if (out >= 0) found[1].push(move(out, REMOVED));
     return found[1];

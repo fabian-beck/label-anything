@@ -1,0 +1,142 @@
+{
+  "kind": "place",
+  "name": "prefix omission: three labels move aside for the item that would end the order",
+  "problem": {
+    "canvas": {
+      "width": 260,
+      "height": 100
+    },
+    "priority": {
+      "omission": "prefix"
+    },
+    "items": [
+      {
+        "id": "Tegucigalpa",
+        "anchor": {
+          "type": "point",
+          "x": 86,
+          "y": 29,
+          "mark": {
+            "shape": "circle",
+            "r": 3
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Tegucigalpa"
+        },
+        "priority": 7.0
+      },
+      {
+        "id": "Kuala Lumpur",
+        "anchor": {
+          "type": "point",
+          "x": 189,
+          "y": 76,
+          "mark": {
+            "shape": "circle",
+            "r": 3
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Kuala Lumpur"
+        },
+        "priority": 6.0
+      },
+      {
+        "id": "Ljubljana",
+        "anchor": {
+          "type": "point",
+          "x": 223,
+          "y": 87,
+          "mark": {
+            "shape": "circle",
+            "r": 3
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Ljubljana"
+        },
+        "priority": 5.0
+      },
+      {
+        "id": "Rio de Janeiro",
+        "anchor": {
+          "type": "point",
+          "x": 114,
+          "y": 44,
+          "mark": {
+            "shape": "circle",
+            "r": 3
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Rio de Janeiro"
+        },
+        "priority": 4.0
+      },
+      {
+        "id": "Johannesburg",
+        "anchor": {
+          "type": "point",
+          "x": 208,
+          "y": 86,
+          "mark": {
+            "shape": "circle",
+            "r": 3
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Johannesburg"
+        },
+        "priority": 3.0
+      },
+      {
+        "id": "Quito",
+        "anchor": {
+          "type": "point",
+          "x": 234,
+          "y": 76,
+          "mark": {
+            "shape": "circle",
+            "r": 3
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Quito"
+        },
+        "priority": 2.0
+      },
+      {
+        "id": "Port Moresby",
+        "anchor": {
+          "type": "point",
+          "x": 129,
+          "y": 32,
+          "mark": {
+            "shape": "circle",
+            "r": 3
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Port Moresby"
+        },
+        "priority": 1.0
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "prefix": true,
+    "placed": 7
+  }
+}

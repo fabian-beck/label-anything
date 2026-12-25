@@ -122,6 +122,18 @@ CASES["prefix-ladder"] = case(
                pt("t2", 60, 130, "Gamma", priority=1.0)]},
     {"prefix": True, "placed": 3, "text_lines": {"t1": ["Federal Republic", "of Germany"]}})
 
+# Port Moresby fits when Ljubljana, Johannesburg and Kuala Lumpur all move, which takes more
+# steps than a visit has in the other modes (spec §10.2)
+CASES["prefix-long-chain"] = case(
+    "prefix omission: three labels move aside for the item that would end the order",
+    {"canvas": {"width": 260, "height": 100}, "priority": {"omission": "prefix"},
+     "items": [pt(name, x, y, name, priority=7.0 - k, anchor={
+         "type": "point", "x": x, "y": y, "mark": {"shape": "circle", "r": 3}}) for k, (name, x, y) in enumerate((
+         ("Tegucigalpa", 86, 29), ("Kuala Lumpur", 189, 76), ("Ljubljana", 223, 87),
+         ("Rio de Janeiro", 114, 44), ("Johannesburg", 208, 86), ("Quito", 234, 76),
+         ("Port Moresby", 129, 32)))]},
+    {"prefix": True, "placed": 7})
+
 # low has only distant candidates, generated once high's label fills the canvas: every one is
 # dropped while generated (spec §6.7) but statically fine, and counts for the explanation (the
 # strips beside high's label, 8.3 px wide, are too narrow even for low's shrunk label)

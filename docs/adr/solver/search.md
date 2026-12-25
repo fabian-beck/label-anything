@@ -24,6 +24,9 @@ three moves that make room.
 - **Twice**: columns and the priority repair follow the search (ADR
   placement/columns, priority/repair). When they change a label, the search runs once more. It
   moves no label out of a built column.
+- **More steps where all depends on one item**: with `prefix` omission the item that ends the
+  order may take ten times the usual steps, since no later label is placed without its own. In
+  800 problems this gave 1.4 % more labels, and never fewer.
 - **`solver.effort`** is the one option for quality against time: `low` leaves out the local
   search, `medium` is the default, `high` tries twice as many leader directions. The counts
   of slider positions, rings and directions are constants.

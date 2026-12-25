@@ -22,6 +22,9 @@ const VISIT_STEPS: u64 = 5_000;
 const ITEM_STEPS: u64 = 10_000;
 /// Steps of a visit's attempts that remove a label.
 const REMOVE_STEPS: u64 = 2_000;
+/// With `prefix` omission an item without a label may take this many times as many of each:
+/// every later label depends on it.
+const PREFIX_SHARE: u64 = 10;
 
 /// Steps charged for generating all places of an item (about the time they take).
 const COMPLETE_STEPS: u64 = 1_000;
@@ -108,7 +111,8 @@ struct Item {
     area: Rect,
     /// The changes up to its last visit, when that found nothing, and the visit's depth.
     tried: Option<(usize, u32)>,
-    steps_left: u64,
+    /// Steps its visits took.
+    steps: u64,
     /// Its label stays: that of a fan, which one move would break up.
     fixed: bool,
 }
@@ -124,7 +128,7 @@ impl Item {
         complete: false,
         area: Rect::EMPTY,
         tried: None,
-        steps_left: ITEM_STEPS,
+        steps: 0,
         fixed: false,
     };
 }
@@ -223,7 +227,7 @@ impl Search {
                                 | Some(Reason::NoFeasibleCandidate)
                         )
                 };
-                if open && !self.settled(i, depth) {
+                if open && !self.settled(s, i, depth) {
                     if deadline_ms > 0.0 && s.env.now_ms() > deadline_ms {
                         s.time_guard_hit = true;
                         return;
@@ -263,12 +267,22 @@ impl Search {
         self.changes.extend(s.state.mark_bbox(i).map(|r| (i, r)));
     }
 
+    /// How many times the usual steps item `i` may take.
+    fn share(s: &Solve, i: usize) -> u64 {
+        if s.model.omission == Omission::Prefix && s.state.placed[i].is_none() {
+            PREFIX_SHARE
+        } else {
+            1
+        }
+    }
+
     /// Whether a visit of item `i` would find nothing: nothing changed near its places
     /// since a visit as deep.
-    fn settled(&self, i: usize, depth: u32) -> bool {
+    fn settled(&self, s: &Solve, i: usize, depth: u32) -> bool {
         let it = &self.items[i];
         let still = |v: usize| !self.changes[v..].iter().any(|(_, r)| r.touches(&it.area));
-        it.steps_left == 0 || it.tried.is_some_and(|(v, d)| d >= depth && still(v))
+        it.steps >= ITEM_STEPS * Self::share(s, i)
+            || it.tried.is_some_and(|(v, d)| d >= depth && still(v))
     }
 
     /// Move the label of item `i` to a cheaper place, or give it one, with moves nested up
@@ -317,8 +331,9 @@ impl Search {
         out: Option<usize>,
         steps: u64,
     ) -> Option<Chain> {
-        let own = self.items[self.root].steps_left;
-        let most = steps.min(self.steps_left).min(own);
+        let (own, share) = (self.items[self.root].steps, Self::share(s, self.root));
+        let most = (steps * share).min((ITEM_STEPS * share).saturating_sub(own));
+        let most = most.min(self.steps_left);
         self.left = most;
         self.remove = remove;
         self.chain.clear();
@@ -331,7 +346,7 @@ impl Search {
         let found = self.place(s, 0, limit, depth);
         let used = most - self.left;
         self.spend(used);
-        self.items[self.root].steps_left -= used;
+        self.items[self.root].steps += used;
         found.map(|(_, mut chain)| {
             chain.extend(removed);
             chain
