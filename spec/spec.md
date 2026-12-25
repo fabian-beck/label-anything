@@ -516,13 +516,13 @@ Newton steps `y = y − ((y·y)·y − u) / ((3·y)·y)` and return `y·2^(−k)
   integer; the Rec. 709 luma is `n / 2 550 000`), `v = (2 550 000 − n) / 2 550 000`, or
   `n / 2 550 000` with `cost.invert` (one division).
 * `classmap`: the palette is the `classmap` object in document order (key order is
-  significant). A pixel composited over the background colour (`ink.background`) is
-  skipped if its distance to the background is ≤ `ink.threshold`. Otherwise it goes to
+  significant). A pixel composited over the background colour (`ink.background`) goes to
   the entry with the smallest distance among those within `classmap_tolerance`
-  (`≤`; ties → first listed); an `"ignore"` entry drops it; without a match it goes to
-  `ink` if `unmatched` is `"ink"`. The chosen class gets `v = 1`. One coverage grid is
-  produced per class with non-zero coverage, in palette order of first occurrence,
-  followed by `ink` for unmatched pixels if `ink` is not a palette class.
+  (`≤`; ties → first listed); an `"ignore"` entry drops it. A pixel without a match is
+  background, and dropped, if its distance to the background colour is ≤ `ink.threshold`;
+  else it goes to `ink` if `unmatched` is `"ink"`. The chosen class gets `v = 1`. One
+  coverage grid is produced per class with non-zero coverage, in palette order of first
+  occurrence, followed by `ink` for unmatched pixels if `ink` is not a palette class.
 * `saliency`, on the integers `n` of `cost`: Sobel `gx`, `gy` with replicate-clamped
   neighbours (exact), `G = sqrt(gx·gx + gy·gy)`; the 5×5 window clipped to the image has
   `k` pixels with sum `S`, `C = |k·n − S| / k`; `v = (G / max G + C / max C) / 2` with the
@@ -936,7 +936,8 @@ like items without a label (§6.8; ADR placement/leader-search).
 ### 6.5 Area anchors
 
 The label of an area anchor lies inside the polygon, where it has room, and not beside a
-point (ADR placement/areas). Area polygons are not obstacles of other labels.
+point (ADR placement/areas). Area polygons are not obstacles of other labels. One without an
+area (0, or less than 10⁻¹² of its bounding box) is an error (`invalid_value`).
 
 **Directions.** A label is upright or, with a `placement.rotation` (per item:
 `items[].placement.rotation`; 45° for areas when `null`) above 0, **turned**
@@ -1556,8 +1557,9 @@ lower index first; `id`: code-point order; `anchor_x`: smaller x first, then ind
   either where those placed items use it up.
 * `prefix`: the placed set is a prefix of the total order, apart from items unlabeled
   for a reason of their own, which do not end it: members of a group label (`item.group`, reason
-  `grouped`) and, with a soft or ignored `avoid.label.lower_items`, items whose mark a
-  placed label of higher key covers (§4.4: no candidate is left them). Items after the
+  `grouped`), points out of a window (`outside`, §2.3) and, with a soft or ignored
+  `avoid.label.lower_items`, items whose mark a placed label of higher key covers (§4.4: no
+  candidate is left them). Items after the
   first other omitted item are omitted with reason `omitted_by_priority`.
   `stats.priority_inversions` counts the placed items after it.
 
@@ -1607,7 +1609,7 @@ most important labels first.
   the class size and make no text of the label smaller than `degrade_options.min_font_size`.
   In em it refers to the size before a smaller class: with `m` em and class scale `c < 1`,
   the factors `f, f², …` stop at `m / c`. In px it is the size drawn: a label whose smallest
-  text has that size keeps it.
+  text has that size keeps it. A label without a text keeps its size, too.
 * `placements[].priority.font_class` reports the class index; `text.font_size` and
   `text.font_weight` the size and weight drawn.
 

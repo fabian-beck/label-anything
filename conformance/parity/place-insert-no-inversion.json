@@ -2623,8 +2623,7 @@
         "blocked_by": [
           "i26",
           "i37",
-          "i28",
-          "i35"
+          "i28"
         ],
         "priority": {
           "tier": 0,
@@ -3209,40 +3208,32 @@
       },
       {
         "id": "i35",
-        "placed": true,
-        "box": {
-          "x": 240.64725192004312,
-          "y": 195.16052606301358,
-          "w": 15.682453298429152,
-          "h": 15.502329667890706
-        },
-        "anchor": [
-          256.64422300558937,
-          192.17705852312196
+        "placed": false,
+        "reason": "omitted_by_priority",
+        "blocking": [
+          "items",
+          "labels",
+          "leaders"
         ],
-        "anchor_side": "bottom-left",
-        "model": "slider",
-        "parts": [
-          {
-            "type": "box",
-            "box": {
-              "x": 241.94775192004312,
-              "y": 196.46102606301358,
-              "w": 13.081453298429182,
-              "h": 12.901329667890707
-            }
-          }
-        ],
-        "leader": null,
-        "cost": 1.095955831977422,
-        "degrade_steps": [
-          "shrink:0.7225"
+        "blocked_by": [
+          "i41",
+          "i3",
+          "i37",
+          "i28"
         ],
         "priority": {
           "tier": 0,
           "score": 0.0,
           "rank": 43
-        }
+        },
+        "degrade_steps": [
+          "alternatives",
+          "wrap",
+          "distant",
+          "distant:2",
+          "shrink:0.85",
+          "omit"
+        ]
       },
       {
         "id": "i36",
@@ -3524,8 +3515,7 @@
           "i26",
           "i37",
           "i14",
-          "i28",
-          "i35"
+          "i28"
         ],
         "priority": {
           "tier": 1,
@@ -3740,9 +3730,9 @@
       }
     ],
     "stats": {
-      "placed": 25,
+      "placed": 24,
       "total": 44,
-      "placed_weighted": 0.6537081868683293,
+      "placed_weighted": 0.6383109710735891,
       "required_placed": true,
       "hard_violations": 0,
       "leader_crossings": 0,
@@ -3750,8 +3740,9 @@
       "iterations": 7500,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 3722,
+      "candidates": 3692,
       "omission_order": [
+        "i35",
         "i32",
         "i17",
         "i10",
@@ -3773,10 +3764,10 @@
         "i40"
       ],
       "priority_inversions": 0,
-      "total_cost": 80.07007925580847,
+      "total_cost": 78.97412342383105,
       "degraded": {
         "distant": 10,
-        "shrunk": 2,
+        "shrunk": 1,
         "wrapped": 1
       },
       "grid": {

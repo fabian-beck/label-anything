@@ -88,7 +88,7 @@ fn push_in(shape: &Shape, o: f64, c: P, hw: f64, hh: f64) -> P {
 
 /// The warm-start box of an item as a candidate of variant `vi` (whose size must match),
 /// so that an unchanged position costs no stability penalty (spec §8): with the leader or
-/// stub it came with (see [`warm_leader`], [`WarmLeader`]); without one, a slider-kind
+/// stub it came with (see `warm_leader`, [`WarmLeader`]); without one, a slider-kind
 /// candidate on the side its center points to when it touches the inflated mark (gap
 /// ≤ offset + 1 px), else a distant candidate with a straight leader (straight style, within
 /// the leader length limits). `None` when neither applies.

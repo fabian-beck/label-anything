@@ -43,7 +43,7 @@ export type Mode =
       readonly unmatchedInk: boolean;
       /** Background colour; `null`/omitted estimates it. */
       readonly background?: Rgb | null;
-      /** Pixels within this OKLab distance of the background are skipped (default 0.12). */
+      /** Unmatched pixels within this OKLab distance of the background are background (default 0.12). */
       readonly inkThreshold: number;
     }
   | {
@@ -265,7 +265,6 @@ function classmap(
   const labelOf = (r: number, g: number, b: number, a: number): number => {
     if (a === 255) oklabInto(r, g, b, lab);
     else oklabInto(composite(r, bg[0], a), composite(g, bg[1], a), composite(b, bg[2], a), lab);
-    if (oklabDistance(lab, bgLab) <= inkThreshold) return NONE;
     let best = NONE;
     let bestD = 0;
     for (let k = 0; k < palLab.length; k++) {
@@ -275,7 +274,8 @@ function classmap(
         bestD = dk;
       }
     }
-    return best === NONE ? unmatched : entryClass[best]!;
+    if (best !== NONE) return entryClass[best]!;
+    return oklabDistance(lab, bgLab) <= inkThreshold ? NONE : unmatched;
   };
   const memo = new ColorMemo();
   const { keys, vals } = memo;

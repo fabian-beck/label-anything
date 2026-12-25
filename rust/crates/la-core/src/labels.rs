@@ -677,27 +677,19 @@ fn truncated(m: &Measurer, spec: &TextSpec, text: &str, pad: f64, scale: f64) ->
     out
 }
 
-fn fixed_variant(
-    kind: FixedKind,
-    w: f64,
-    h: f64,
-    shape: &LabelShape,
-    pad: f64,
-    scale: f64,
-) -> Variant {
-    let p = pad * scale;
+fn fixed_variant(kind: FixedKind, w: f64, h: f64, shape: &LabelShape, p: f64) -> Variant {
+    // The collision shape is relative to the padded box: a circle icon becomes the
+    // circle inscribed in the box, a rounded box keeps its radius grown by the padding.
     let shape = match shape {
-        LabelShape::Polygon(pts) => LabelShape::Polygon(
-            pts.iter()
-                .map(|q| *q * scale + crate::geom::P::new(p, p))
-                .collect(),
-        ),
-        LabelShape::Rounded(r) => LabelShape::Rounded(r * scale),
+        LabelShape::Polygon(pts) => {
+            LabelShape::Polygon(pts.iter().map(|q| *q + P::new(p, p)).collect())
+        }
+        LabelShape::Rounded(r) => LabelShape::Rounded(r + p),
         s => s.clone(),
     };
     Variant {
-        w: w * scale + 2.0 * p,
-        h: h * scale + 2.0 * p,
+        w: w + 2.0 * p,
+        h: h + 2.0 * p,
         level: 0,
         penalty: 0.0,
         text: None,
@@ -707,18 +699,13 @@ fn fixed_variant(
             } else {
                 PartKind::Box
             },
-            rect: Rect::new(p, p, p + w * scale, p + h * scale),
+            rect: Rect::new(p, p, p + w, p + h),
             text: None,
         }],
-        // The collision shape is relative to the padded box: a circle icon becomes the
-        // circle inscribed in the box, a rounded box keeps its radius grown by the padding.
-        shape: match shape {
-            LabelShape::Rounded(r) => LabelShape::Rounded(r + p),
-            s => s,
-        },
+        shape,
         ink: None,
         steps: vec![],
-        scale,
+        scale: 1.0,
     }
 }
 
@@ -839,7 +826,7 @@ pub fn base_variants(m: &Measurer, item: &Item) -> Vec<Variant> {
                 .unwrap_or(own)
         }
         LabelSpec::Fixed { kind, w, h, shape } => {
-            vec![fixed_variant(*kind, *w, *h, shape, pad, 1.0)]
+            vec![fixed_variant(*kind, *w, *h, shape, pad)]
         }
         LabelSpec::Composite {
             row,
@@ -909,11 +896,15 @@ pub fn ladder_variants(
         }
         (Step::Truncate, LabelSpec::Text(spec)) => dedup(truncated(m, spec, &spec.text, pad, 1.0)),
         (Step::Shrink(f), _) => {
+            // (a label without a text keeps its size)
+            let Some(size) = smallest_font(&item.label) else {
+                return vec![];
+            };
             // no text below min_font_size: em of its size before a smaller font class, or px
             // (spec §9.4)
             let min_scale = match options.min_font_size {
                 Length::Em(m) => m / item.class_scale.min(1.0),
-                Length::Px(px) => smallest_font(&item.label).map_or(0.0, |size| px / size),
+                Length::Px(px) => px / size,
             };
             let mut out = Vec::new();
             let mut s = *f;
@@ -1063,7 +1054,7 @@ fn rescale(m: &Measurer, item: &Item, v: &Variant, s: f64) -> Option<Variant> {
                 t.truncated,
             ))
         }
-        LabelSpec::Fixed { kind, w, h, shape } => Some(fixed_variant(*kind, *w, *h, shape, pad, s)),
+        LabelSpec::Fixed { .. } => None,
         LabelSpec::Composite {
             row,
             gap,

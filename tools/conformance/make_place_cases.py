@@ -1889,6 +1889,20 @@ CASES["hard-class-raster-and-vector"] = case(
     "The wall above the canvas is a vector, where the grid with the raster's share of the class ends. "
     "The one label would stand on it, the other's leader would cross it.")
 
+CASES["shrink-needs-a-text"] = case(
+    "the shrink steps leave a label without a text as it is",
+    {"canvas": {"width": 60, "height": 60}, "degrade": ["shrink:0.7", "omit"],
+     "degrade_options": {"min_font_size": 8},
+     "items": [pt("box", 30, 30, "x", label={"type": "box", "width": 70, "height": 24})]},
+    {"placed": 0, "reasons": {"box": "no_feasible_candidate"}},
+    "Shrunk to 0.7 the box would fit on the canvas.")
+
+CASES["prefix-window"] = case(
+    "a point out of the window does not end the prefix",
+    {"canvas": {"width": 200, "height": 100, "overscan": 0}, "priority": {"omission": "prefix"},
+     "items": [pt("out", 100, -300, "Alpha", priority=3), pt("in", 100, 50, "Beta")]},
+    {"placed_ids": ["in"], "reasons": {"out": "outside"}})
+
 CASES["contrast-border"] = case(
     "a label does not straddle the edge between a black raster and the white canvas",
     {"canvas": {"width": 300, "height": 120}, "obstacles": {"raster": BLACK_STRIP},

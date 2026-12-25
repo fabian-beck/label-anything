@@ -67,7 +67,7 @@ is where to look when a label takes a place you did not expect.
 | `distant` | places on leaders, even if `distant` is not in `placement.models` |
 | `distant:f` | places on leaders up to f × `placement.max_distance` away |
 | `boundary` | places in the canvas margins |
-| `shrink:f` | the font scaled by f, f², … down to `degrade_options.min_font_size`: a size in px, or in em of the size the text has (default `"0.7em"`) |
+| `shrink:f` | the font scaled by f, f², … down to `degrade_options.min_font_size`: a size in px, or in em of the size the text has (default `"0.7em"`). An icon or a box without a text keeps its size |
 | `omit` | nothing more: the label is omitted, with its reason |
 
 The default ladder is `["alternatives", "wrap", "distant", "distant:2", "omit"]`. Each step

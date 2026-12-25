@@ -24,6 +24,7 @@ import { compareCodePoints } from "./expr/index.js";
 import { attrNamesOf, checkExpr } from "./expr-check.js";
 import { PRESETS, PROBLEM_SCHEMA } from "./generated/spec-data.js";
 import { type JsonObject, asU64, errorMessage, fmtF64, get, isObject } from "./json.js";
+import { maxf, minf } from "./math.js";
 
 /** One validation error or warning. */
 export class Issue {
@@ -837,16 +838,7 @@ function semantic(p: unknown, errors: Issue[], warnings: Issue[]): void {
               ys.push(q[1]);
             }
           }
-          const n = xs.length;
-          let a = 0;
-          for (let k = 0; k < n; k++) {
-            const x0 = xs[k]!;
-            const y0 = ys[k]!;
-            const x1 = xs[(k + 1) % n]!;
-            const y1 = ys[(k + 1) % n]!;
-            a += x0 * y1 - x1 * y0;
-          }
-          if (n >= 3 && Math.abs(a) < 1e-12) {
+          if (xs.length >= 3 && isFlat(xs, ys)) {
             errors.push(new Issue(`/items/${i}/anchor/polygon`, "invalid_value", "area polygon has zero area"));
           }
         }
@@ -974,6 +966,27 @@ function checkLabel(label: unknown, base: string, errors: Issue[]): void {
   if (Array.isArray(alternatives)) {
     for (let k = 0; k < alternatives.length; k++) checkText(`${base}/alternatives/${k}`, alternatives[k]);
   }
+}
+
+/**
+ * Whether a polygon has no area to speak of in the box around it (spec §6.5), in whatever
+ * units it is given.
+ */
+function isFlat(xs: readonly number[], ys: readonly number[]): boolean {
+  const n = xs.length;
+  let [x0, y0, x1, y1] = [0, 0, 0, 0];
+  let twice = 0;
+  for (let k = 0; k < n; k++) {
+    const px = xs[k]! - xs[0]!;
+    const py = ys[k]! - ys[0]!;
+    const j = (k + 1) % n;
+    x0 = minf(x0, px);
+    y0 = minf(y0, py);
+    x1 = maxf(x1, px);
+    y1 = maxf(y1, py);
+    twice += px * (ys[j]! - ys[0]!) - (xs[j]! - xs[0]!) * py;
+  }
+  return twice === 0 || Math.abs(twice) < 1e-12 * ((x1 - x0) * (y1 - y0));
 }
 
 /**

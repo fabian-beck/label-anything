@@ -891,11 +891,11 @@ impl<'a> Solve<'a> {
     }
 
     /// With `prefix` omission (spec §9.2): whether item `i` keeps the prefix going — it is
-    /// placed, merged into a group label, or has no candidate because a placed label of a
-    /// more important item covers its mark (§4.4).
+    /// placed, merged into a group label, out of the window, or has no candidate because a
+    /// placed label of a more important item covers its mark (§4.4).
     pub fn in_prefix(&mut self, i: usize) -> bool {
         self.state.placed[i].is_some()
-            || self.reasons[i] == Some(Reason::Grouped)
+            || matches!(self.reasons[i], Some(Reason::Grouped | Reason::Outside))
             || self.state.mark_covered(i, &self.cands)
     }
 
