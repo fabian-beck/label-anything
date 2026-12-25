@@ -136,5 +136,5 @@ directly, not through JSON:
 
 Other languages take pixels, too: `PlaceOptions.raster` in
 [JavaScript](../reference/javascript.md), `backgroundPixels(...)` in
-[Java](../reference/java.md), and the `rgba` pointer of `la_place_json` in
-[C](../reference/c-go.md).
+[Java](../reference/java.md), and `la_options.pixels` in
+[C](../reference/c-go.md#raster-pixels).

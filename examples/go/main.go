@@ -1,7 +1,7 @@
 // Label Anything from Go via cgo.
 //
 //	cargo build --release -p label-anything-capi --manifest-path rust/Cargo.toml
-//	cd examples/go && LD_LIBRARY_PATH=../../rust/target/release go run .
+//	cd examples/go && go run .
 //
 // The cgo directives below point at the header and the library inside this repository;
 // for an installed library, replace them with your include and library paths.
@@ -9,7 +9,7 @@ package main
 
 /*
 #cgo CFLAGS: -I${SRCDIR}/../../rust/crates/la-capi/include
-#cgo LDFLAGS: -L${SRCDIR}/../../rust/target/release -llabelanything
+#cgo LDFLAGS: ${SRCDIR}/../../rust/target/release/liblabelanything.a -lm -lpthread -ldl
 #include <stdlib.h>
 #include "label_anything.h"
 */
@@ -30,7 +30,7 @@ func Place(problem any) (map[string]any, error) {
 	cs := C.CString(string(in))
 	defer C.free(unsafe.Pointer(cs))
 	var out *C.char
-	rc := C.la_place_json(cs, nil, 0, 0, &out)
+	rc := C.la_place_json(cs, nil, &out)
 	defer C.la_free(out)
 	text := C.GoString(out)
 	if rc != C.LA_OK {

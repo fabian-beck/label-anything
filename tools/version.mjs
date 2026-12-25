@@ -40,6 +40,10 @@ const PLACES = [
   ["ts/packages/wasm-adapter/src/api.ts", String.raw`(VERSION = ")(${V})`, 1],
   ["ts/packages/wasm-adapter/test/init-browser.test.ts", String.raw`(VERSION\)\.toBe\(")(${V})`, 1],
   ["ts/packages/wasm-adapter/browser/smoke.pw.mjs", String.raw`(version\)\.toBe\(")(${V})`, 1],
+  // C: the constant, and the shared library's name on Linux, which `build.rs` sets
+  ["rust/crates/la-capi/include/label_anything.h", String.raw`(LA_VERSION ")(${V})`, 1],
+  ...[".github/workflows/ci.yml", "docs/reference/c-go.md"].map((f) => [
+    f, String.raw`(liblabelanything\.so\.)(${V})`, null]),
   // Python helpers (the wheel takes its version from the crate); they need the engine at
   // their own version
   ["bindings/python-extras/pyproject.toml", String.raw`(^version = ")(${V})`, 1],

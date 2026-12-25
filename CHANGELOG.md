@@ -56,7 +56,8 @@ The first release, 0.1.0. Nothing is published to a package registry yet.
 ### Options that are gone
 
 Problems written for an earlier state of the repository may set options that no longer
-exist. Such a problem is rejected.
+exist. Such a problem is rejected. In the JavaScript helpers, `canvasPadding` replaces
+`padding`; in C, `la_place_json` takes the pixels in a `la_options`.
 
 <details>
 <summary>What to write instead</summary>

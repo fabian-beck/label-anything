@@ -76,7 +76,8 @@ mix in the meantime.
   the machine that builds it only. A release needs the library built for every platform
   and collected into one JAR.
 * **Binaries of the command line** and of `liblabelanything` attached to the GitHub
-  release.
+  release. On Linux, programs look for the shared library under its name with the version,
+  `liblabelanything.so.X.Y.Z`; the linker looks for `liblabelanything.so`, a link to it.
 
 Wheels, JARs and binaries contain the code of other crates, whose licenses ask for a notice
 in every copy. Put the output of `node tools/check-licenses.mjs --notices <crate>` into each of

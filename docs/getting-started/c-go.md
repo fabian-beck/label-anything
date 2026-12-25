@@ -11,14 +11,12 @@ In a clone of the repository (Rust ≥ 1.88):
 ```sh
 cargo build --release --manifest-path rust/Cargo.toml -p label-anything-capi
 cc -std=c99 main.c -Irust/crates/la-capi/include \
-    -Lrust/target/release -llabelanything -o main
-LD_LIBRARY_PATH=rust/target/release ./main    # macOS: DYLD_LIBRARY_PATH
+    rust/target/release/liblabelanything.a -lm -lpthread -ldl -o main
+./main
 ```
 
-The library is in `rust/target/release`: `liblabelanything.so` (Linux), `.dylib` (macOS)
-or `labelanything.dll` (Windows), and a static one.
-[Linking](../reference/c-go.md#linking) says how a program finds it without
-`LD_LIBRARY_PATH`.
+This links the static library, for Linux. [Linking](../reference/c-go.md#linking) has the
+other platforms and the shared library.
 
 ## C
 
@@ -31,7 +29,8 @@ This is `main.c`:
 ```
 
 `la_place_json` returns `LA_OK` and the result, or an error code and a JSON array of the
-errors. Free every string it returns with `la_free`.
+errors. Free every string it returns with `la_free`. The second argument is for
+[options](../reference/c-go.md#options), such as a time limit.
 
 ## Go
 
@@ -58,8 +57,7 @@ Build and run it (cgo needs a C compiler):
 
 ```sh
 cd examples/tutorials/go
-go build -o la-basics ./basics
-LD_LIBRARY_PATH=../../../rust/target/release ./la-basics
+go run ./basics
 ```
 
 ## What comes back
@@ -72,5 +70,5 @@ An omitted label has a `reason` instead ([the result format](../reference/result
 
 * [Tutorials](../tutorials/index.md), starting with
   [the outliers of a chart](../tutorials/outliers.md).
-* [The C API](../reference/c-go.md): every function, linking, threads, raster pixels and
-  your own Go module.
+* [The C API](../reference/c-go.md): every function and option, linking, threads, raster
+  pixels and your own Go module.

@@ -89,7 +89,7 @@ then without heatmaps, boxes and raster backgrounds:
 | Python | `la.place(..., debug_svg=True)`, then `res.to_svg("overlay.svg")` | `res.to_svg(path)`, `la.render_svg(problem, result)` |
 | JavaScript | `output.debug_svg`, `result.debug_svg` | `renderDebugSvg(problem, result)` |
 | Java | `.debugSvg(true)`, `result.debugSvg()` | `LabelAnything.renderSvg(problem, result)` |
-| C | `output.debug_svg` in the problem | `la_render_svg(problem, result, &svg)` |
+| C | `output.debug_svg` in the problem | `la_render_svg(problem, result, NULL, &svg)` |
 
 Each kind of content is an SVG group that a viewer can hide, such as `heatmap-<class>`,
 `candidates` or `unplaced`. The group `stats` has the run time in it: leave it out if a test

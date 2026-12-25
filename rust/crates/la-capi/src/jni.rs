@@ -23,13 +23,14 @@
 //! append-only since JNI 1.1), so the feature adds no dependency.
 
 use crate::{
-    error_json, pixel_memory, place_text, render_text, validate_text, validate_unreadable,
-    LA_ERROR, LA_INVALID,
+    error_json, pixel_memory, place_text, render_text, validate_text, validate_unreadable, wrong,
+    Options, DEFAULT_OPTIONS, LA_ERROR, LA_INVALID,
 };
-use label_anything::RgbaImage;
+use label_anything::{NativeEnv, RgbaImage};
 use std::ffi::c_void;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr::null_mut;
+use std::time::Instant;
 
 type JObject = *mut c_void;
 type JInt = i32;
@@ -222,47 +223,41 @@ pub unsafe extern "system" fn Java_io_github_fabianbeck_labelanything_JniNative_
         let mut img = None;
         if width > 0 && height > 0 && !(rgba_direct.is_null() && rgba_array.is_null()) {
             let (width, height) = (width as u32, height as u32);
-            let (mut data, len) = match pixel_memory(width, height) {
-                Ok(memory) => memory,
-                Err(e) => return Out::Reply(LA_ERROR, e),
-            };
             if !rgba_direct.is_null() {
-                let Some((addr, cap)) = jni.direct_buffer(rgba_direct) else {
-                    return Out::Reply(
-                        LA_ERROR,
-                        error_json(
-                            "invalid_value",
-                            "the rgba buffer is not a direct ByteBuffer",
-                        ),
-                    );
+                let Some((pixels, size)) = jni.direct_buffer(rgba_direct) else {
+                    return Out::Reply(LA_ERROR, wrong("the rgba buffer is not direct"));
                 };
-                if (cap as u64) < len as u64 {
-                    return Out::Reply(
-                        LA_ERROR,
-                        error_json(
-                            "invalid_value",
-                            &format!("the rgba buffer holds {cap} bytes, {width}x{height}x4 = {len} needed"),
-                        ),
-                    );
+                let options = Options {
+                    pixels,
+                    pixels_size: size as usize,
+                    width,
+                    height,
+                    ..DEFAULT_OPTIONS
+                };
+                // SAFETY: the JVM guarantees `size` readable bytes at `pixels` while the
+                // buffer is reachable (it is an argument of this call)
+                match options.image() {
+                    Ok(image) => img = image,
+                    Err(e) => return Out::Reply(LA_ERROR, e),
                 }
-                // SAFETY: the JVM guarantees `cap` readable bytes at `addr` while the
-                // buffer is reachable (it is an argument of this call); `len <= cap`.
-                data.extend_from_slice(std::slice::from_raw_parts(addr, len));
             } else {
+                let (memory, len) = match pixel_memory(width, height) {
+                    Ok(memory) => memory,
+                    Err(e) => return Out::Reply(LA_ERROR, e),
+                };
                 // (the JVM throws for a length that no array has)
                 let n = JInt::try_from(len).unwrap_or(JInt::MAX);
-                match jni.read_region(rgba_array, rgba_offset, n, data) {
-                    Some(d) => data = d,
-                    None => return Out::Pending,
-                }
+                let Some(data) = jni.read_region(rgba_array, rgba_offset, n, memory) else {
+                    return Out::Pending;
+                };
+                img = Some(RgbaImage {
+                    width,
+                    height,
+                    data,
+                });
             }
-            img = Some(RgbaImage {
-                width,
-                height,
-                data,
-            });
         }
-        let (code, out) = place_text(&text, img);
+        let (code, out) = place_text(&text, &DEFAULT_OPTIONS.env(Instant::now(), img));
         Out::Reply(code, out)
     })
 }
@@ -314,7 +309,7 @@ pub unsafe extern "system" fn Java_io_github_fabianbeck_labelanything_JniNative_
             Ok(t) => t,
             Err(out) => return out,
         };
-        let (code, out) = render_text(&p, &r);
+        let (code, out) = render_text(&p, &r, &NativeEnv::new());
         Out::Reply(code, out)
     })
 }

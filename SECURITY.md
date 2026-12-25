@@ -25,12 +25,13 @@ SVG backgrounds, raster images and font files. For all of them, in every package
 are paths the engine reads. Before you solve problems from an untrusted source:
 
 * Rust: solve with `NativeEnv::without_files()`;
+* C: pass the option `LA_NO_FILES`;
 * JavaScript (`@label-anything/core`, `@label-anything/wasm`): files are read only
   through the `readFile` option; leave it out;
 * the HTTP server (`label-anything serve`) reads files only with `--allow-files`, and never
   for a request from a web page (one with an `Origin` header);
-* Python, Java and the C ABI always read the files a problem names: reject problems that
-  name files (or validate the paths) before you pass them on.
+* Python and Java always read the files a problem names: reject problems that name files
+  (or validate the paths) before you pass them on.
 
 **The HTTP server has no authentication** and allows requests from any origin. It is made
 for the local machine and for trusted networks. It limits the size of a request

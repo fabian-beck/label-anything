@@ -5,14 +5,14 @@
 
 The C library of [Label Anything](https://fabian-beck.github.io/label-anything/), a
 label placement engine for charts, maps and diagrams. A call takes the problem as JSON
-text, optionally with a background image as raw RGBA pixels, and returns the result as
-JSON text.
+text, optionally with a background image as raw pixels, and returns the result as JSON
+text.
 
 ```c
 #include "label_anything.h"
 
 char *result = NULL;
-int32_t rc = la_place_json(problem_json, NULL, 0, 0, &result); /* LA_OK, LA_INVALID, LA_ERROR */
+int32_t rc = la_place_json(problem_json, NULL, &result); /* LA_OK, LA_INVALID, LA_ERROR */
 puts(result);    /* the result, or a JSON array of errors */
 la_free(result);
 ```

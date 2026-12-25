@@ -131,13 +131,14 @@ class RasterPixelsIT {
     assertSameResult(LabelAnything.placeJson(p.toPortableJson()), r.json(), "two rasters");
   }
 
+  /** {@link Pixels#of} makes none; the library checks the bytes, too. */
   @Test
-  void aRasterThatTheMemoryCannotHoldIsAnError() {
+  void aBufferThatIsTooSmallIsAnError() {
     Pixels huge = new Pixels(Integer.MAX_VALUE, 1 << 29, ByteBuffer.allocateDirect(4), null, 0);
     LabelProblem p = problem(new Raster(Map.of(), huge));
     var e = assertThrows(LabelAnythingException.class, () -> LabelAnything.place(p));
     assertEquals(LabelAnythingException.ERROR, e.code());
-    assertEquals("limit", e.issues().get(0).code(), e.getMessage());
+    assertEquals("invalid_value", e.issues().get(0).code(), e.getMessage());
   }
 
   /** The overlay shows no raster, but without a canvas it has the raster's size. */

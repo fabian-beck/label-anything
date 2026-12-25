@@ -1,10 +1,11 @@
-/* Label Anything from C: place two labels and print the result. Raster pixels by pointer
- * and the debug overlay: examples/tutorials/c/basics.c; linking and threads:
- * docs/getting-started/c-go.md.
+/* Label Anything from C: place two labels and print the result. Options, raster pixels and
+ * the debug overlay: examples/tutorials/c/basics.c; linking and threads:
+ * docs/reference/c-go.md.
  *
  *   cargo build --release -p label-anything-capi --manifest-path rust/Cargo.toml
- *   cc examples/c/main.c -Irust/crates/la-capi/include -Lrust/target/release -llabelanything -o /tmp/la-c
- *   LD_LIBRARY_PATH=rust/target/release /tmp/la-c
+ *   cc examples/c/main.c -Irust/crates/la-capi/include \
+ *      rust/target/release/liblabelanything.a -lm -lpthread -ldl -o /tmp/la-c
+ *   /tmp/la-c
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,7 +17,7 @@ int main(void) {
         "{\"id\":\"a\",\"anchor\":{\"type\":\"point\",\"x\":120,\"y\":80},\"label\":{\"type\":\"text\",\"text\":\"Alpha\"}},"
         "{\"id\":\"b\",\"anchor\":{\"type\":\"point\",\"x\":126,\"y\":84},\"label\":{\"type\":\"text\",\"text\":\"Beta\"}}]}";
     char *result = NULL;
-    int rc = la_place_json(problem, NULL, 0, 0, &result);
+    int rc = la_place_json(problem, NULL, &result);
     printf("label-anything %s, rc=%d\n%s\n", la_version(), rc, result);
     la_free(result);
     if (rc != LA_OK) {
