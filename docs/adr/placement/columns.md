@@ -28,6 +28,8 @@ a column: a candidate is one label, and a column is a joint decision.
   laid out as one (spec §6.8), so that their labels end on one line. A column then takes
   in the labels that stand in a row with it on leaders of their own: a fan gathers the
   items without a label, and what the search labeled beside them stood on other lines.
+  The last repair comes after the rows: a label that moves into a column can leave the
+  only place of an item without one.
 - A column keeps every hard rule and inverts no priority. The local search leaves a
   built column as it is and makes room around it.
 

@@ -189,6 +189,11 @@ pub fn place_validated(
             solver::repair::boundary_fill(&mut s);
             built = Some(s.state.placed.clone());
         }
+        // (without a search this repair is the last of the solve: the rows come before it,
+        // for a label that a row moves leaves a place free)
+        if !search && !pinned {
+            solver::fan::row_pass(&mut s);
+        }
         solver::repair::priority_repair(&mut s, (!search).then_some(deadline));
         if !search || s.state.placed == searched {
             break;
@@ -196,10 +201,8 @@ pub fn place_validated(
         local.follow(&s, &searched);
     }
     s.iterations = local.steps;
-    if !pinned {
-        solver::fan::row_pass(&mut s);
-    }
     if search {
+        solver::fan::row_pass(&mut s);
         solver::align::align_pass(&mut s);
         solver::repair::priority_repair(&mut s, Some(deadline));
     }

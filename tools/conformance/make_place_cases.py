@@ -1825,6 +1825,32 @@ CASES["fan-row-line"] = case(
     "lower pair's. The pairs' columns share a line, but each is a column of its own, in a row "
     "with nothing: the three keep their lines (spec §6.8).")
 
+_CLUSTER = [("ANS5", 533.141, 489.008, 1.62, 2), ("LSC0", 544.002, 569.581, 2.32, 14),
+            ("JUL7", 545.573, 497.099, 2.28, 13), ("CJC9", 554.281, 535.428, 2.28, 13),
+            ("LPB8", 559.251, 501.876, 3.34, 51), ("CZS8", 532.822, 461.091, 1.62, 2),
+            ("ERN9", 551.087, 456.072, 1.62, 2), ("IQQ1", 551.798, 529.38, 2.51, 19),
+            ("PEM3", 553.653, 482.05, 1.93, 6), ("AYP8", 529.458, 484.77, 1.8, 4),
+            ("CUZ2", 542.394, 488.674, 2.61, 22), ("IQQ8", 550.493, 522.083, 2.51, 19),
+            ("PEM1", 552.036, 482.832, 1.93, 6), ("TPP9", 520.042, 454.526, 2.24, 12),
+            ("PCL9", 527.041, 460.193, 2.24, 12), ("ANF7", 551.747, 542.989, 2.61, 22),
+            ("CJC4", 557.174, 531.029, 2.28, 13), ("JUL9", 550.678, 500.004, 2.28, 13),
+            ("LSC9", 544.696, 569.599, 2.32, 14), ("LPB0", 559.039, 502.566, 3.34, 51)]
+CASES["fan-row-low"] = case(
+    "without a search the rows are joined before the repair, which fills the place a label left",
+    {"canvas": {"width": 1800, "height": 710}, "preset": "map", "defaults": {"font": {"size": 9}},
+     "solver": {"effort": "low"},
+     "priority": {"terms": [{"expr": "log1p(attrs.routes)", "normalize": "minmax"}]},
+     "items": [{"id": i, "anchor": {"type": "point", "x": x, "y": y, "mark": {"shape": "circle", "r": r}},
+                "label": {"type": "text", "text": i[:3]}, "attrs": {"routes": n}}
+               for i, x, y, r, n in _CLUSTER]},
+    {"placed": 19, "unplaced_ids": ["JUL9"], "model": {"PEM3": "fan", "ERN9": "adjacent"},
+     "box": {"ERN9": {"x": 552.943, "y": 445.089, "w": 20.142, "h": 9.126, "tol": 0.01}}},
+    "Twenty airports of a crowded map, with effort `low`: no search. The greedy pass gives PEM3 a "
+    "label on a leader, which stands where the only place of ERN9 is, a less important item. A "
+    "fan column beside it takes PEM3's label in (spec §6.8), and the place is free. The one "
+    "repair of the solve comes after that and gives ERN9 its label (spec §10.3); before the "
+    "rows it would have found no place, and the result would leave one free.")
+
 CASES["fan-max-labels"] = case(
     "fan labels keep to the label budget",
     {"canvas": {"width": 320, "height": 200}, "placement": {"position_order": ["right"]},

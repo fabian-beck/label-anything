@@ -159,14 +159,17 @@ function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: Budget
       repair.boundaryFill(s);
       built = s.state.placed.slice();
     }
+    // (without a search this repair is the last of the solve: the rows come before it, for
+    // a label that a row moves leaves a place free)
+    if (!search && !pinned) rowPass(s);
     phase("repair");
     repair.priorityRepair(s, search ? null : deadline);
     if (!search || same(searched)) break;
     ls.follow(s, searched);
   }
   s.iterations = ls.steps;
-  if (!pinned) rowPass(s);
   if (search) {
+    rowPass(s);
     phase("align");
     alignPass(s);
     phase("repair");

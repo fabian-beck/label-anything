@@ -263,7 +263,8 @@ function beside(p: Column, q: Column): boolean {
  * crowd after crowd gets a column as far out as its own leaders need, and a row of them
  * has a ragged edge. So has a column with the labels that found a place with a leader
  * beside it: it takes them in. A pass of its own after the search and the other columns,
- * so that it moves labels and costs none.
+ * so that it moves labels and costs none. A label that has left its place can leave room
+ * for an item without one: the last repair comes after this pass.
  */
 export function rowPass(s: Solve): void {
   // (no fans, no rows of them: a warm start can bring fan labels where there are none)
