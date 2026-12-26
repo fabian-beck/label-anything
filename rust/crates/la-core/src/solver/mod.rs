@@ -740,10 +740,12 @@ impl<'a> Solve<'a> {
             (kept, dropped, pruned)
         });
         self.cancelled |= generated.len() < n;
-        // room for the candidates of all items at once, and for half as many again: the
-        // leaders, the ladder and the search add theirs later
+        // room for the candidates of all items at once: what the list would have after
+        // growing for each of them, a power of two, so that it is no larger when the
+        // leaders, the ladder and the search add theirs
         let total: usize = generated.iter().map(|g| g.0.len()).sum();
-        self.cands.reserve(total + total / 2 + n);
+        let room = (self.cands.len() + total).next_power_of_two();
+        self.cands.reserve_exact(room - self.cands.len());
         for (i, ((kept, dropped, pruned), warm)) in generated.into_iter().zip(warm).enumerate() {
             let warm = warm.filter(|c| !out_of_sight(&model.items[i], c, kept.iter()));
             self.pruned[i] = pruned;
