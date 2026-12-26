@@ -1,0 +1,130 @@
+{
+  "kind": "place",
+  "name": "on a warm start the label in an area goes with the polygon, not with the own part",
+  "$comment": "The warm start is the result of this problem with the province 10 px narrower, from x = 120: the land's label stood in the land's own part, the strip on the left, around its pole, (80.4, 80.4). The strip is now 70 px wide and its pole lies at (75.2, 75.2). The land has not moved: its label in the area was reported with the polygon's pole, (200, 150), and keeps its place; with the own part's pole it would move 5.2 px up and to the left. The province's pole has moved from x = 234 to 229, and its label with it (spec §6.7, §11).",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 300
+    },
+    "items": [
+      {
+        "id": "land",
+        "anchor": {
+          "type": "area",
+          "polygon": [
+            [
+              40.0,
+              40.0
+            ],
+            [
+              360.0,
+              40.0
+            ],
+            [
+              360.0,
+              260.0
+            ],
+            [
+              40.0,
+              260.0
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "Land"
+        }
+      },
+      {
+        "id": "south",
+        "anchor": {
+          "type": "area",
+          "polygon": [
+            [
+              110,
+              52
+            ],
+            [
+              348,
+              52
+            ],
+            [
+              348,
+              248
+            ],
+            [
+              110,
+              248
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "South"
+        }
+      }
+    ],
+    "warm_start": {
+      "placements": [
+        {
+          "id": "land",
+          "placed": true,
+          "model": "internal",
+          "anchor": [
+            200,
+            150
+          ],
+          "box": {
+            "x": 64.683,
+            "y": 73.971,
+            "w": 31.416,
+            "h": 12.84
+          }
+        },
+        {
+          "id": "south",
+          "placed": true,
+          "model": "internal",
+          "anchor": [
+            234,
+            150
+          ],
+          "box": {
+            "x": 215.694,
+            "y": 143.58,
+            "w": 36.612,
+            "h": 12.84
+          }
+        }
+      ]
+    }
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 2,
+    "model": {
+      "land": "internal",
+      "south": "internal"
+    },
+    "box": {
+      "land": {
+        "x": 64.683,
+        "y": 73.971,
+        "w": 31.416,
+        "h": 12.84,
+        "tol": 0.01
+      },
+      "south": {
+        "x": 210.694,
+        "y": 143.58,
+        "w": 36.612,
+        "h": 12.84,
+        "tol": 0.01
+      }
+    }
+  }
+}

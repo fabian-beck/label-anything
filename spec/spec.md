@@ -1334,9 +1334,9 @@ Filtering while generating (ADR placement/ladder), always exact:
 
   A `warm_start` entry with an `anchor` (the anchor point it was placed for, as a result
   reports it) is first moved by the item's anchor movement: `box + (reference − anchor)`,
-  the reference point of §11 (for the label of a group, the mean of its members' anchors);
-  a boundary label by the part of it along its side alone, so that its column stays in the
-  margin.
+  the reference point of §11 (for the label of a group, the mean of its members' anchors;
+  for an entry of `model` `internal`, the point that such a label reports); a boundary
+  label by the part of it along its side alone, so that its column stays in the margin.
   The same box can become a candidate of a ladder variant (§10.1). For an area or a line
   that runs out of its view (§6.5, §6.5a) it is none when it does not touch the view while
   one of the item's statically feasible candidates so far lies in it.
@@ -2058,8 +2058,11 @@ omitted label have (`placed`). `cost` is the final
 total cost of the label (static + dynamic). `stats.hard_violations` and
 `stats.leader_crossings` are computed by the independent verification pass. A placed
 label reports `anchor`, its item's reference point in canvas px (point items: the
-anchor; area items: the pole of their own part or else of their polygon, §6.5; line items: the point halfway along
-the line, §6.5a; used by `warm_start`, §6.7). A turned label (§6.5, §6.5a) reports
+anchor; area items: the pole of their own part or else of their polygon, §6.5; line
+items: the point halfway along the line, §6.5a; used by `warm_start`, §6.7). The label
+of an area item in its area (`model: internal`) reports the polygon's pole also where
+the item has an own part: the smaller areas move that part's pole, and the label goes
+with the polygon. A turned label (§6.5, §6.5a) reports
 `rotation`, in degrees clockwise on screen (from −90° to 90°; down to −100° for a label
 along a steep line), and as `box` the label before it is turned about the box's
 center: a host draws the text in `box` as for any label and turns it

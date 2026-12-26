@@ -1,6 +1,6 @@
 //! Building the result JSON (spec §11, `result.v1.json`).
 
-use crate::candidates::{Block, Cand, Leader};
+use crate::candidates::{Block, Cand, Kind, Leader};
 use crate::cost::{Breakdown, Evaluator};
 use crate::labels::{texts, TextLayout, Variant};
 use crate::model::{FontSel, LabelSpec};
@@ -269,7 +269,7 @@ pub fn build(
                 if let Some(t) = &c.turn {
                     put(&mut m, "rotation", json!(t.angle));
                 }
-                let a = item.shape.reference();
+                let a = item.reported(c.kind == Kind::Internal);
                 put(&mut m, "anchor", json!([a.x, a.y]));
                 put(&mut m, "anchor_side", json!(c.side.name()));
                 put(&mut m, "model", json!(c.kind.name()));

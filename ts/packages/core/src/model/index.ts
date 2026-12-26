@@ -766,6 +766,17 @@ export class Item {
   }
 
   /**
+   * The point that a label of the item is reported with and that it moves with on a warm
+   * start (spec §11): the reference point. A label in its area (`internal`) goes with the
+   * polygon: where an own part has the reference point, which the smaller areas move, such
+   * a label has the polygon's pole.
+   */
+  reported(internal: boolean): P {
+    const a = this.area;
+    return a !== null && internal && a.own !== null && this.own === null ? a.pole : this.shape.reference();
+  }
+
+  /**
    * The pole of inaccessibility of the mark (polygon marks; the reference point of other
    * shapes), computed once.
    */
@@ -1699,11 +1710,15 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
 
   // --- warm start ---
   // a box that comes with the anchor it was placed for moves with the item's anchor
-  // (spec §6.7): the previous result can be passed as it is
-  const refs = new Map<string, P>();
-  for (const it of items) refs.set(it.id, it.shape.reference());
+  // (spec §6.7): the previous result can be passed as it is. The anchor is the one that a
+  // label beside the item and one in its area are reported with
+  const refs = new Map<string, [beside: P, inside: P]>();
+  for (const it of items) refs.set(it.id, [it.reported(false), it.reported(true)]);
   // (a group's label is placed for, and reported with, the middle of its members)
-  for (const [rep, members] of groupsOf(items)) refs.set(items[rep]!.id, centroidOf(items, members));
+  for (const [rep, members] of groupsOf(items)) {
+    const middle = centroidOf(items, members);
+    refs.set(items[rep]!.id, [middle, middle]);
+  }
   const leaders = LeaderOpts.from(o);
   const warm = new Map<string, Rect | null>();
   const warmLeaders = new Map<string, WarmLeader>();
@@ -1724,11 +1739,12 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
       if (x !== null && y !== null && w !== null && h !== null) rect = Rect.xywh(x, y, w, h);
     }
     const leader = rect === null ? null : warmLeaderOf(p, rect, leaders.style);
+    const model = asStr(get(p, "model"));
     const av = get(p, "anchor");
     const a = av === undefined ? null : pointsOfSingle(av);
     const r = refs.get(id);
     if (rect !== null && a !== null && r !== undefined) {
-      let d = r.sub(a);
+      let d = r[model === "internal" ? 1 : 0].sub(a);
       if (Number.isFinite(d.x) && Number.isFinite(d.y)) {
         // (a column stays in its margin: its labels move along it)
         if (leader?.kind === "column") d = leader.side <= 1 ? new P(0, d.y) : new P(d.x, 0);
@@ -1744,7 +1760,6 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
     const rot = asF64(get(p, "rotation"));
     if (placed && rect !== null && rot !== null && rot !== 0 && Math.abs(rot) <= 100.0) warmRotation.set(id, rot);
     if (get(p, "pin") === false) warmFree.add(id);
-    const model = asStr(get(p, "model"));
     if (model !== null && model !== "internal") warmApart.add(id);
     warm.set(id, placed ? rect : null);
   }

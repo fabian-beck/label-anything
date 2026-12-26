@@ -873,6 +873,17 @@ impl Item {
         self.class_scale *= f;
     }
 
+    /// The point that a label of the item is reported with and that it moves with on a
+    /// warm start (spec §11): the reference point. A label in its area (`internal`) goes
+    /// with the polygon: where an own part has the reference point, which the smaller
+    /// areas move, such a label has the polygon's pole.
+    pub fn reported(&self, internal: bool) -> P {
+        match &self.area {
+            Some(a) if internal && a.own.is_some() && self.own.is_none() => a.pole,
+            _ => self.shape.reference(),
+        }
+    }
+
     /// The pole of inaccessibility of the mark (polygon marks; the reference point of
     /// other shapes), computed once.
     pub fn pole(&self) -> P {
@@ -2107,14 +2118,16 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
 
     // --- warm start ---
     // a box that comes with the anchor it was placed for moves with the item's anchor
-    // (spec §6.7): the previous result can be passed as it is
-    let mut refs: BTreeMap<&str, P> = items
+    // (spec §6.7): the previous result can be passed as it is. The anchor is the one that
+    // a label beside the item and one in its area are reported with
+    let mut refs: BTreeMap<&str, (P, P)> = items
         .iter()
-        .map(|it| (it.id.as_str(), it.shape.reference()))
+        .map(|it| (it.id.as_str(), (it.reported(false), it.reported(true))))
         .collect();
     // (a group's label is placed for, and reported with, the middle of its members)
     for (rep, members) in groups_of(&items) {
-        refs.insert(&items[rep].id, centroid_of(&items, &members));
+        let middle = centroid_of(&items, &members);
+        refs.insert(&items[rep].id, (middle, middle));
     }
     let leaders = LeaderOpts::from(&o);
     let mut warm = BTreeMap::new();
@@ -2138,11 +2151,12 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
                 ))
             });
             let mut leader = b.and_then(|b| WarmLeader::of(p, &b, leaders.style));
+            let model = p.get("model").and_then(|v| v.as_str());
             let shift = p
                 .get("anchor")
                 .and_then(points_of_single)
                 .zip(refs.get(id))
-                .map(|(a, r)| *r - a)
+                .map(|(a, r)| if model == Some("internal") { r.1 } else { r.0 } - a)
                 .filter(|d| d.x.is_finite() && d.y.is_finite())
                 // (a column stays in its margin: its labels move along it)
                 .map(|d| match leader {
@@ -2173,7 +2187,6 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
             if p.get("pin").and_then(|v| v.as_bool()) == Some(false) {
                 warm_free.insert(id.to_string());
             }
-            let model = p.get("model").and_then(|v| v.as_str());
             if model.is_some_and(|m| m != "internal") {
                 warm_apart.insert(id.to_string());
             }

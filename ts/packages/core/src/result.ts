@@ -16,6 +16,7 @@ import {
   BLOCK_REGIONS,
   type Block,
   type Cand,
+  Kind,
   type Leader,
   kindName,
   sideName,
@@ -231,7 +232,7 @@ export function build(s: Solve, ver: Verification, phases: readonly [string, num
       const ub = c.upright();
       m.box = boxJson(ub.x0, ub.y0, ub.w(), ub.h());
       if (c.turn !== null) m.rotation = num(c.turn.angle);
-      const a = item.shape.reference();
+      const a = item.reported(c.kind === Kind.Internal);
       m.anchor = [a.x, a.y];
       m.anchor_side = sideName(c.side);
       m.model = kindName(c.kind);

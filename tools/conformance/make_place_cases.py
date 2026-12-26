@@ -1164,6 +1164,27 @@ CASES["area-own-part-budget"] = case(
     "the land's search would cut out 66 polygons, more than the 64 left. The land has no own "
     "part: its label is centered on its pole, (200, 150), not in the notch.")
 
+CASES["area-own-part-warm"] = case(
+    "on a warm start the label in an area goes with the polygon, not with the own part",
+    {"canvas": {"width": 400, "height": 300},
+     "items": [_area("land", _slab(200, 150, 320, 220, 0), "Land"),
+               _area("south", [[110, 52], [348, 52], [348, 248], [110, 248]], "South")],
+     "warm_start": {"placements": [
+         {"id": "land", "placed": True, "model": "internal", "anchor": [200, 150],
+          "box": {"x": 64.683, "y": 73.971, "w": 31.416, "h": 12.84}},
+         {"id": "south", "placed": True, "model": "internal", "anchor": [234, 150],
+          "box": {"x": 215.694, "y": 143.58, "w": 36.612, "h": 12.84}}]}},
+    {"placed": 2, "model": {"land": "internal", "south": "internal"},
+     "box": {"land": {"x": 64.683, "y": 73.971, "w": 31.416, "h": 12.84, "tol": 0.01},
+             "south": {"x": 210.694, "y": 143.58, "w": 36.612, "h": 12.84, "tol": 0.01}}},
+    "The warm start is the result of this problem with the province 10 px narrower, from "
+    "x = 120: the land's label stood in the land's own part, the strip on the left, around "
+    "its pole, (80.4, 80.4). The strip is now 70 px wide and its pole lies at (75.2, 75.2). "
+    "The land has not moved: its label in the area was reported with the polygon's pole, "
+    "(200, 150), and keeps its place; with the own part's pole it would move 5.2 px up and "
+    "to the left. The province's pole has moved from x = 234 to 229, and its label with it "
+    "(spec §6.7, §11).")
+
 # --- line labels (spec §6.5a) -------------------------------------------------------------
 def _sized(id_, points, text="Line", **anchor):
     """A line with a label of 60 × 14 px."""
