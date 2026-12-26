@@ -209,34 +209,17 @@ export class Measurer {
     lines: readonly string[],
     baselines: readonly number[],
     xOffsets: readonly number[],
-  ): P[] | null {
+  ): Ink | null {
+    for (const line of lines) {
+      if (this.shaping === "full" || (this.shaping === "auto" && needsComplexShaping(line))) return null;
+    }
     const size = font.size * scale;
     const f = this.fontOf(font);
-    const corners: P[] = [];
-    const n = Math.min(lines.length, baselines.length, xOffsets.length);
-    for (let i = 0; i < n; i++) {
-      const line = lines[i]!;
-      if (this.shaping === "full" || (this.shaping === "auto" && needsComplexShaping(line))) return null;
-      const cells = f.inkCells(line, size);
-      if (cells === null) return null;
-      const base = baselines[i]!;
-      const x = xOffsets[i]!;
-      for (const [x0, x1, up, down] of cells) {
-        const top = base - up;
-        const bottom = base + down;
-        const k = corners.length;
-        if (k > 0 && corners[k - 2]!.x === x + x0) {
-          // where two cells meet, only the outer corners count
-          if (top < corners[k - 2]!.y) corners[k - 2] = new P(x + x0, top);
-          if (bottom > corners[k - 1]!.y) corners[k - 1] = new P(x + x0, bottom);
-        } else {
-          corners.push(new P(x + x0, top), new P(x + x0, bottom));
-        }
-        corners.push(new P(x + x1, top), new P(x + x1, bottom));
-      }
-    }
-    const hull = convexHull(corners);
-    return hull.length >= 3 ? hull : null;
+    let found: readonly P[] | null | undefined;
+    return () => {
+      if (found === undefined) found = outline(f, size, lines, baselines, xOffsets);
+      return found;
+    };
   }
 
   /** `[ascent, descent]` in px, both positive, and whether the host measured them. */
@@ -250,6 +233,44 @@ export class Measurer {
     const upm = f.unitsPerEm;
     return [(f.ascender * size) / upm, (-f.descender * size) / upm, false];
   }
+}
+
+/**
+ * The outline of a text ({@link Measurer.textOutline}), found when it is first asked for: few
+ * labels have a leader through their box. Null: the text has none.
+ */
+export type Ink = () => readonly P[] | null;
+
+function outline(
+  f: Font,
+  size: number,
+  lines: readonly string[],
+  baselines: readonly number[],
+  xOffsets: readonly number[],
+): readonly P[] | null {
+  const corners: P[] = [];
+  const n = Math.min(lines.length, baselines.length, xOffsets.length);
+  for (let i = 0; i < n; i++) {
+    const cells = f.inkCells(lines[i]!, size);
+    if (cells === null) return null;
+    const base = baselines[i]!;
+    const x = xOffsets[i]!;
+    for (const [x0, x1, up, down] of cells) {
+      const top = base - up;
+      const bottom = base + down;
+      const k = corners.length;
+      if (k > 0 && corners[k - 2]!.x === x + x0) {
+        // where two cells meet, only the outer corners count
+        if (top < corners[k - 2]!.y) corners[k - 2] = new P(x + x0, top);
+        if (bottom > corners[k - 1]!.y) corners[k - 1] = new P(x + x0, bottom);
+      } else {
+        corners.push(new P(x + x0, top), new P(x + x0, bottom));
+      }
+      corners.push(new P(x + x1, top), new P(x + x1, bottom));
+    }
+  }
+  const hull = convexHull(corners);
+  return hull.length >= 3 ? hull : null;
 }
 
 /** Resolved text of a variant. */
@@ -329,7 +350,7 @@ export class Variant {
      * The outline of its text that leaders keep out of (spec §7), relative to the box's top
      * left ({@link Measurer.textOutline}); null: they keep out of the whole box.
      */
-    public ink: readonly P[] | null,
+    public ink: Ink | null,
     /** Degradation steps this variant embodies (for `degrade_steps`). */
     public steps: string[],
     public scale: number,

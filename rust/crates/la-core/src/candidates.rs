@@ -3,7 +3,7 @@
 
 use crate::geom::shape::Shape;
 use crate::geom::{Rect, P};
-use crate::labels::Variant;
+use crate::labels::{Ink, Variant};
 use crate::math::minf;
 use crate::model::opts::{LeaderStyle, Pos};
 use std::sync::Arc;
@@ -222,7 +222,7 @@ pub struct Cand {
     /// The outline of the label's text relative to the box's top-left corner
     /// ([`Variant::ink`]); other labels' leaders may cross the box outside it. `None`:
     /// the box itself.
-    pub ink: Option<Arc<[P]>>,
+    pub ink: Option<Arc<Ink>>,
     /// A warm-start candidate: the previous box (at any size) or a nudge of it; it keeps
     /// [`WARM_MARGIN`] of the margin.
     pub warm: bool,
@@ -360,9 +360,12 @@ impl Cand {
         if let (None, Some(ink)) = (&self.turn, &self.ink) {
             if !(l.stub && gap > crate::geom::EPS) {
                 let o = P::new(self.rect.x0, self.rect.y0);
+                // (the outline is found for the first leader through the box)
                 return l.segments().any(|(a, b)| {
                     crate::geom::seg_overlaps_rect(a, b, &self.rect)
-                        && crate::geom::seg_overlaps_convex(a - o, b - o, ink)
+                        && ink
+                            .as_deref()
+                            .is_none_or(|ink| crate::geom::seg_overlaps_convex(a - o, b - o, ink))
                 });
             }
         }
@@ -491,14 +494,14 @@ mod tests {
         let corner = leader((130.0, 25.0), (145.0, 40.0), false);
         let middle = leader((120.0, 25.0), (120.0, 45.0), false);
         assert!(c.leader_hits(&corner, 2.0) && c.leader_hits(&middle, 2.0));
-        let cells: Arc<[P]> = polygon_hull(&[
+        let cells = polygon_hull(&[
             (0.0, 0.0),
             (8.0, 0.0),
             (40.0, 6.0),
             (40.0, 10.0),
             (0.0, 10.0),
         ]);
-        c.ink = Some(cells);
+        c.ink = Some(Arc::new(Ink::new(Box::new(|| Some(cells)))));
         assert!(!c.leader_hits(&corner, 2.0));
         assert!(c.leader_hits(&middle, 2.0));
         // a stub keeps the margin from the box
@@ -506,7 +509,7 @@ mod tests {
         assert!(!c.leader_hits(&leader((141.0, 25.0), (141.0, 45.0), false), 2.0));
     }
 
-    fn polygon_hull(pts: &[(f64, f64)]) -> Arc<[P]> {
+    fn polygon_hull(pts: &[(f64, f64)]) -> Box<[P]> {
         let pts: Vec<P> = pts.iter().map(|&(x, y)| P::new(x, y)).collect();
         crate::geom::polygon::convex_hull(&pts).into()
     }

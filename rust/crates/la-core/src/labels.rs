@@ -10,7 +10,7 @@ use crate::model::{
 use crate::units::Length;
 use crate::validate::Issue;
 use la_text::{FontBook, WrapOptions};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 /// Load the font files referenced by the items into a font book (bundled fonts first).
 /// Returns `None` when no item references a font file. Font families named `default` that
@@ -20,7 +20,7 @@ pub fn user_fonts(
     model: &mut crate::model::Model,
     problem: &serde_json::Value,
     env: &dyn Env,
-) -> Result<Option<FontBook>, (String, String)> {
+) -> Result<Option<Arc<FontBook>>, (String, String)> {
     use crate::model::{LabelSpec, PartSpec};
     let mut book: Option<FontBook> = None;
     let mut loaded: Vec<(String, String)> = Vec::new(); // (file, family)
@@ -59,7 +59,7 @@ pub fn user_fonts(
             loaded.push((file, family));
         }
     }
-    Ok(book)
+    Ok(book.map(Arc::new))
 }
 
 /// The content of a `font.file`: a path or a data URL.
@@ -92,7 +92,7 @@ fn font_file_ptr(item: &serde_json::Value, i: usize, part: Option<usize>, file: 
 
 /// Text measurement with the host callback first, then the font book.
 pub struct Measurer<'a> {
-    pub fonts: &'a FontBook,
+    pub fonts: &'a Arc<FontBook>,
     pub env: &'a dyn Env,
     /// "auto" | "simple" | "full"
     pub shaping: &'a str,
@@ -177,31 +177,35 @@ impl<'a> Measurer<'a> {
         lines: &[String],
         baselines: &[f64],
         x_offsets: &[f64],
-    ) -> Option<Arc<[P]>> {
-        let size = font.spec(scale).size;
-        let f = self
-            .fonts
-            .font(self.fonts.resolve(&font.family, font.weight, font.italic));
-        let mut corners: Vec<P> = Vec::new();
-        for ((line, &base), &x) in lines.iter().zip(baselines).zip(x_offsets) {
-            if self.full_shaping(line) {
-                return None;
-            }
-            for (x0, x1, up, down) in f.ink_cells(line, size)? {
-                let (top, bottom) = (base - up, base + down);
-                match corners.last_chunk_mut::<2>() {
-                    // where two cells meet, only the outer corners count
-                    Some([a, b]) if a.x == x + x0 => {
-                        a.y = minf(a.y, top);
-                        b.y = maxf(b.y, bottom);
-                    }
-                    _ => corners.extend([P::new(x + x0, top), P::new(x + x0, bottom)]),
-                }
-                corners.extend([P::new(x + x1, top), P::new(x + x1, bottom)]);
-            }
+    ) -> Option<Arc<Ink>> {
+        if lines.iter().any(|l| self.full_shaping(l)) {
+            return None;
         }
-        let hull = convex_hull(&corners);
-        (hull.len() >= 3).then(|| hull.into())
+        let size = font.spec(scale).size;
+        let fonts = Arc::clone(self.fonts);
+        let id = fonts.resolve(&font.family, font.weight, font.italic);
+        let (lines, baselines, x_offsets) =
+            (lines.to_vec(), baselines.to_vec(), x_offsets.to_vec());
+        Some(Arc::new(LazyLock::new(Box::new(move || {
+            let f = fonts.font(id);
+            let mut corners: Vec<P> = Vec::new();
+            for ((line, &base), &x) in lines.iter().zip(&baselines).zip(&x_offsets) {
+                for (x0, x1, up, down) in f.ink_cells(line, size)? {
+                    let (top, bottom) = (base - up, base + down);
+                    match corners.last_chunk_mut::<2>() {
+                        // where two cells meet, only the outer corners count
+                        Some([a, b]) if a.x == x + x0 => {
+                            a.y = minf(a.y, top);
+                            b.y = maxf(b.y, bottom);
+                        }
+                        _ => corners.extend([P::new(x + x0, top), P::new(x + x0, bottom)]),
+                    }
+                    corners.extend([P::new(x + x1, top), P::new(x + x1, bottom)]);
+                }
+            }
+            let hull = convex_hull(&corners);
+            (hull.len() >= 3).then(|| hull.into())
+        }))))
     }
 
     /// (ascent, descent) in px, both positive, and whether the host measured them.
@@ -221,6 +225,10 @@ impl<'a> Measurer<'a> {
         )
     }
 }
+
+/// The outline of a text ([`Measurer::text_outline`]), found when it is first asked for:
+/// few labels have a leader through their box. `None`: the text has none.
+pub type Ink = LazyLock<Option<Box<[P]>>, Box<dyn FnOnce() -> Option<Box<[P]>> + Send>>;
 
 /// Resolved text of a variant.
 #[derive(Clone, Debug, PartialEq)]
@@ -268,7 +276,7 @@ pub struct PartLayout {
 }
 
 /// One concrete label shape (spec §5.4).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Variant {
     /// Box size including padding.
     pub w: f64,
@@ -282,7 +290,7 @@ pub struct Variant {
     pub shape: LabelShape,
     /// The outline of its text that leaders keep out of (spec §7), relative to the box's
     /// top left ([`Measurer::text_outline`]); `None`: they keep out of the whole box.
-    pub ink: Option<Arc<[P]>>,
+    pub ink: Option<Arc<Ink>>,
     /// Degradation steps this variant embodies (for `degrade_steps`).
     pub steps: Vec<String>,
     pub scale: f64,

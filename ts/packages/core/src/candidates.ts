@@ -8,7 +8,7 @@
 
 import { EPS, P, Rect, bboxOf, distSegRect, segOverlapsConvexXY, segOverlapsRect } from "./geom/index.js";
 import { RoundRectShape, Shape, shapesOverlap } from "./geom/shape.js";
-import type { Variant } from "./labels.js";
+import type { Ink, Variant } from "./labels.js";
 import { ceilFast, clampf, minf } from "./math.js";
 import { type LabelShape, type LeaderStyle, Pos, posName } from "./model/index.js";
 
@@ -212,7 +212,7 @@ export class Cand {
    * ({@link Variant.ink}); other labels' leaders may cross the box outside it. Null: the box
    * itself.
    */
-  ink: readonly P[] | null = null;
+  ink: Ink | null = null;
   /**
    * A warm-start candidate: the previous box (at any size) or a nudge of it; it keeps
    * {@link WARM_MARGIN} of the margin.
@@ -346,7 +346,10 @@ export class Cand {
         for (let k = 0; k < l.segCount(); k++) {
           const a = l.segA(k);
           const b = l.segB(k);
-          if (segOverlapsRect(a, b, r) && segOverlapsConvexXY(a.x - r.x0, a.y - r.y0, b.x - r.x0, b.y - r.y0, ink)) return true;
+          if (!segOverlapsRect(a, b, r)) continue;
+          // (the outline is found for the first leader through the box)
+          const hull = ink();
+          if (hull === null || segOverlapsConvexXY(a.x - r.x0, a.y - r.y0, b.x - r.x0, b.y - r.y0, hull)) return true;
         }
         return false;
       }

@@ -107,7 +107,7 @@ pub fn place_validated(
     let owned_fonts = labels::user_fonts(&mut m, problem, env).map_err(|(p, msg)| PlaceError {
         errors: vec![Issue::new(p, "invalid_value", msg)],
     })?;
-    let fonts: &la_text::FontBook = match &owned_fonts {
+    let fonts = match &owned_fonts {
         Some(b) => b,
         None => crate::fonts::bundled_fonts(),
     };
