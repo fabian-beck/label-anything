@@ -819,7 +819,7 @@ export class Europe implements Example {
     const count = (k: number, one: string, many: string) => (k ? [`${k} ${k === 1 ? one : many}`] : []);
     const parts = [...count(n.country, "country", "countries"), ...count(n.capital, "capital", "capitals"), ...count(n.city, "other city", "other cities"), ...count(n.river, "river", "rivers")];
     const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : (parts[0] ?? "nothing");
-    this.#stage.caption.textContent = `${this.#whole(this.#solved!) ? "Europe" : "A part of Europe"} with ${list} named (Natural Earth).`;
+    this.#stage.caption.textContent = `${this.#whole(this.#solved!) ? "Europe" : "A part of Europe"} with ${list} named (borders and rivers: Natural Earth).`;
   }
 
   solved(result: LabelResult, solve: Solve): void {
