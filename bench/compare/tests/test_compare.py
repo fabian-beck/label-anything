@@ -28,7 +28,7 @@ def built(tmp_path_factory) -> Path:
         n = problems.build(root)
     except (FileNotFoundError, SystemExit) as e:  # the data is fetched by `python -m bench.scenarios fetch`
         pytest.skip(f"scenario data not fetched: {e}")
-    assert n == 12
+    assert n == 14
     return root
 
 
@@ -38,9 +38,10 @@ def test_problems_are_the_task_every_tool_supports(built):
     assert validate_problems.main(["--root", str(built), "--quiet"]) == 0  # valid against problem.v1
     found = run.discover(built)
     # by group, and in each from a few labels among few points to many in a crowd
-    assert [p["name"] for p in found] == ["gapminder-2005", "metrics-30", "metrics-100", "volcano-50",
-                                          "movies-umap-50", "income-beeswarm", "life-expectancy-62", "phillips-curve",
-                                          "airports-world-100", "airports-europe-100", "lesmis", "flare-imports"]
+    assert [p["name"] for p in found] == ["antibiotics-16", "gapminder-2005", "metrics-30", "metrics-100",
+                                          "volcano-50", "movies-umap-50", "income-beeswarm", "life-expectancy-62",
+                                          "phillips-curve", "airports-world-100", "airports-europe-100",
+                                          "airports-world-300", "lesmis", "flare-imports"]
     for p in found:
         pr = read_json(p["problem"])
         # nothing but data and the two settings that fix the task: no preset, no tuning
@@ -56,6 +57,9 @@ def test_problems_are_the_task_every_tool_supports(built):
             assert "\n" not in it["label"]["text"] and "priority" in it
             prios.append(it["priority"])
         assert len(set(prios)) > 1
+        x, y, w, h = pr["canvas"].get("region", [0, 0, pr["canvas"]["width"], pr["canvas"]["height"]])
+        for it in pr["items"]:  # every named point is in the picture
+            assert x <= it["anchor"]["x"] <= x + w and y <= it["anchor"]["y"] <= y + h, (p["name"], it["id"])
         assert p["truth"].exists() and p["background_svg"].exists()
 
 
