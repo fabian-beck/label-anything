@@ -49,6 +49,8 @@ def ladder() -> list[str]:
 FIXED = {"placement": {"internal": "never"}, "degrade": ladder()}
 """The two settings every problem carries (see the module text)."""
 GREY = "#8d98a3"
+GRAM_COLORS = {"positive": "#4f6fae", "negative": "#c0504d"}
+"""The Gram staining of the bacteria: drawn by the renderer, read by no tool."""
 
 
 def problem(width: float, height: float, font_size: float, items: list[dict],
@@ -81,6 +83,31 @@ def backdrop(sc: Scene, pts=(), r: float = 0.0, fill: str = GREY, opacity: float
 # ---------------------------------------------------------------------------
 # charts
 # ---------------------------------------------------------------------------
+def antibiotics(wr: Writer) -> None:
+    """A small chart with few points and long names (vega-datasets ``burtin.json``): the doses of two antibiotics
+    that stop each of 16 bacteria. Bacteria that respond alike lie close together, so their names compete for the same
+    space although most of the plot is empty. The priority is a bacterium's distance from its neighbors, as for the
+    software metrics."""
+    M = load_module("01", "metrics")
+    tgz = fetch.ensure("vega-datasets-3.2.1", verbose=False)
+    rows = json.loads(fetch.read_tar_member(tgz, "package/data/burtin.json"))
+    W, H = 560.0, 420.0  # a figure in a column of text
+    plot = (70.0, 20.0, W - 20.0, H - 55.0)
+    ax = Axes(*plot, (0.0005, 2000.0), (0.0005, 100.0), xlog=True, ylog=True)
+    pos = [ax.px(q["Penicillin"], q["Neomycin"]) for q in rows]
+    iso = M.knn_outlierness(pos, 5)
+    items = [point_item(q["Bacteria"], *xy, 4.0, q["Bacteria"], v, GRAM_COLORS[q["Gram_Staining"]])
+             for q, xy, v in zip(rows, pos, iso)]
+    items.sort(key=lambda it: (-it["priority"], it["id"]))
+    sc = Scene(W, H, background="#ffffff")
+    ax.decorate(sc, xlabel="Minimum inhibitory concentration of penicillin (log scale)",
+                ylabel="Minimum inhibitory concentration of neomycin (log scale)", size=10.0)
+    wr.config(f"antibiotics-{len(items)}", problem(W, H, 11.0, items, plot), **backdrop(sc), kind="scatterplot",
+              title=f"Antibiotics: {len(items)} bacteria",
+              description=f"The lowest concentrations of penicillin and of neomycin that stop each of {len(items)} "
+                          "bacteria, blue if Gram-positive and red if Gram-negative; every one is named.")
+
+
 METRICS_N = (30, 100)
 VOLCANO_N = (50,)
 GAPMINDER_N = 20
@@ -363,7 +390,8 @@ def phillips(wr: Writer) -> None:
 # ---------------------------------------------------------------------------
 def airports(wr: Writer) -> None:
     """The busiest airports of the world and of a window on Europe (the data of scenario 05: routes of June 2014), the
-    others as dots."""
+    others as dots. The map of the world comes twice, with 100 and with 300 airports: the same picture shows how a tool
+    copes with more labels."""
     A = load_module("05", "airports")
     B = load_module("05", "build")
     aps = [a for a in A.load_airports() if A.WORLD.lat1 + 0.5 <= a.lat <= A.WORLD.lat0 - 0.5]
@@ -380,11 +408,15 @@ def airports(wr: Writer) -> None:
                   description=description)
 
     world = Equirect(-180.0, 180.0, 84.0, -58.0, 2160.0, 852.0)
-    vis = [a for a in aps if B.in_window(a, world, world.width, world.height)]
-    config("airports-world-100", world, vis, 100, lambda a: a.code, 8.0, 30.0, 0.35,
-           "The world's 100 busiest airports",
-           f"IATA codes of the 100 airports with the most routes in 2014; the other {len(vis) - 100:,} airports are "
-           "dots.")
+    world_vis = [a for a in aps if B.in_window(a, world, world.width, world.height)]
+
+    def of_world(n):
+        config(f"airports-world-{n}", world, world_vis, n, lambda a: a.code, 8.0, 30.0, 0.35,
+               f"The world's {n} busiest airports",
+               f"IATA codes of the {n} airports with the most routes in 2014; the other {len(world_vis) - n:,} "
+               "airports are dots.")
+
+    of_world(100)
     eu = Equirect(-12.0, 32.0, 61.0, 35.0, 1320.0, 780.0)
     vis = [a for a in aps if B.in_window(a, eu, eu.width, eu.height)]
     cities: dict[str, int] = {}
@@ -395,6 +427,7 @@ def airports(wr: Writer) -> None:
            "The 100 busiest airports in and around Europe",
            f"City names of the 100 airports on this map with the most routes in 2014; the other {len(vis) - 100:,} are "
            "dots.")
+    of_world(300)
 
 
 # ---------------------------------------------------------------------------
@@ -451,9 +484,10 @@ def flare(wr: Writer) -> None:
 
 GROUPS = (
     # each group from the few labels among few points to the many in a crowd: the charts start with the scatterplots by
-    # how crowded the labeled points are (a bubble chart, outliers of a scatterplot, genes and films inside a
-    # dense cloud, a beeswarm with every dot named), then the charts whose labels go with lines (the ends of lines, the points of a path)
-    ("charts", "Charts", (gapminder, metrics, volcano, movies, beeswarm, life_lines, phillips),
+    # how crowded the labeled points are (a small chart, a bubble chart, outliers of a scatterplot, genes and
+    # films inside a dense cloud, a beeswarm with every dot named), then the charts whose labels go with lines (the ends
+    # of lines, the points of a path)
+    ("charts", "Charts", (antibiotics, gapminder, metrics, volcano, movies, beeswarm, life_lines, phillips),
      ["react-native-0.63.5", "galaxy-volcano-input", "vega-datasets-3.2.1", "bls-employment-us", "bls-cpi-us"]),
     ("maps", "Maps", (airports,),
      ["openflights-airports", "openflights-routes", "ne-50m-countries", "ne-50m-disputed"]),

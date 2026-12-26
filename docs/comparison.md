@@ -42,9 +42,9 @@ What each tool is and how it was configured, by the rules under [Settings](#sett
 The data come from [Gapminder](https://www.gapminder.org/data/)
 ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), React Native's sources, the test data of
 Galaxy's volcano plot tool, the U.S. Bureau of Labor Statistics, OpenFlights.org (ODbL, routes of
-2014), Natural Earth, Donald Knuth's Stanford GraphBase (*Les Misérables*) and the Flare toolkit.
-Those of Gapminder, the films and the two networks are taken from vega-datasets. All are used
-under [these licenses](gh:bench/README.md#data-sources-and-licenses).
+2014), Natural Earth, Will Burtin's chart of antibiotics (1951), Donald Knuth's Stanford GraphBase
+(*Les Misérables*) and the Flare toolkit. Those of Gapminder, the antibiotics, the films and the
+two networks are taken from vega-datasets. All are used under [these licenses](gh:bench/README.md#data-sources-and-licenses).
 
 ## Results by measure
 
