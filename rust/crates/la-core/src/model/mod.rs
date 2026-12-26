@@ -278,7 +278,7 @@ fn area_poles(items: &[Value], to_px: &Affine) -> Vec<Option<Poled>> {
             Some((polygon::area(rings, false), i, bb))
         })
         .collect();
-    order.sort_by(|a, b| crate::math::cmp_f64(a.0, b.0));
+    crate::sort::sort_by(&mut order, |a, b| crate::math::cmp_f64(a.0, b.0));
     let rings_of = |k: &Sized| areas[k.1].as_ref().map(|a| &a.0);
     let mut own: Vec<(usize, P, f64)> = Vec::new();
     for (at, &(size, i, bb)) in order.iter().enumerate() {
