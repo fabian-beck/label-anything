@@ -20,7 +20,9 @@ a column: a candidate is one label, and a column is a joint decision.
   mends the columns there are, as a new column would move all its labels.
 - **Rows**: each crowd's column stands as far out as its own leaders need. When all labels
   are placed, the columns of a side that stand close together beside the same marks are
-  laid out as one (spec §6.8), so that their labels end on one line.
+  laid out as one (spec §6.8), so that their labels end on one line. A column then takes
+  in the labels that stand in a row with it on leaders of their own: a fan gathers the
+  items without a label, and what the search labeled beside them stood on other lines.
 - A column keeps every hard rule and inverts no priority. The local search leaves a
   built column as it is and makes room around it.
 
@@ -28,13 +30,17 @@ a column: a candidate is one label, and a column is a joint decision.
 Line charts gain most: the unemployment chart of the benchmark labeled all 14 line ends
 instead of 10. A crowd surrounded by other marks gets no column, because its leaders would
 cross them. The slope chart of the gallery has one column on its left, where it had four on
-lines up to 22 px apart.
+lines up to 22 px apart. The unemployment chart has one column of eleven, where two labels
+stood on leaders below a column of nine, 13 px nearer the lines.
 
 ## Alternatives
 - **Rows joined while the fans are built**: the same pictures on the benchmark, but the
   search then works around the longer leaders. The last pass moves labels and costs none.
 - **Columns in a row however far apart**: a small crowd far from a large one gets leaders
   several times as long as it needs.
+- **The align pass moves a label onto a column's line** (§6.10, with fan labels as
+  neighbours): it reaches the line, but the label hangs by a corner on its leader, out of
+  the column's order, and where no place on the line is free it stops half-way.
 - **Matching a fan's labels to its slots by total leader length**: it changed no picture;
   the anchors' vertical order is as good. Boundary columns, far from their anchors, need it.
 - **Shrunk labels in a column at full size only** (with the ladder step `shrink`): line

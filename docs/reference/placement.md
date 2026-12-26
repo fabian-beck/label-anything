@@ -87,7 +87,8 @@ Where marks crowd, as at the ends of a bundle of lines, there is hardly room bes
 them. The engine can stack the labels of such a crowd in a column beside it, with leaders
 that fan out. `placement.fan` says when: `"auto"` (default) if this places more labels,
 `"always"` for every crowd of two or more items, `"off"` never. Columns that stand close
-together beside the same marks, as along the axis of a slope chart, share one line.
+together beside the same marks, as along the axis of a slope chart, share one line, and a
+label that found a place with a leader beside a column joins it.
 
 ## The solver
 

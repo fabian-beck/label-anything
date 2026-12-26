@@ -1267,9 +1267,17 @@ font size.
   of their members; so do two columns that stand in a row with a third. In the order of
   their first members (by index), the members of each row of two or more columns, at most
   40, are laid out as one column (Layout above, without the repair), which replaces their
-  labels when no member fails and the priority rule above allows it. The pass has a work
-  budget of its own, as large as the fans', and is left out in a pinned solve (§10.1),
-  after a cancellation and after the time guard.
+  labels when no member fails and the priority rule above allows it. Then each column of
+  the side, in that order, takes in the labels with a leader beside it. A placed label of
+  the `distant` model on that side that is upright and has one leader, of an item that
+  takes part in fans, counts as a column of its own here; the column's row is the column,
+  the labels that stand in a row with it and those that stand in a row with one of these.
+  A row of two or more, at most 40 members, is laid out as one column, which replaces
+  their labels as before. When a label taken in fails, the row is found again without it;
+  when a member of the column fails, the column takes in none. A label that has joined a
+  column joins no other. The pass has a work budget of its own, as large as the fans',
+  and is left out in a pinned solve (§10.1), after a cancellation and after the time
+  guard.
 
 ### 6.9 Stubs
 
@@ -1753,8 +1761,9 @@ finds no candidate, the labels removed for the others come back, too, and when a
 places a label, all items are visited once more. After the repair the removal test of §9.2
 finds no inversion.
 
-Then the fan columns that stand in a row are joined (§6.8), and the align pass (§6.10)
-brings neighbouring leaders in line; in a problem with
+Then the fan columns that stand in a row are joined and take in the labels with a leader
+beside them (§6.8), and the align pass (§6.10) brings neighbouring leaders in line; in a
+problem with
 `keep_with` sets the repair follows once more, as the pass may leave an omitted set places
 that it did not have. Last, all hard constraints are re-verified exactly. A violation found
 here is a bug; the offending lower-key label is removed and the item reported as omitted.

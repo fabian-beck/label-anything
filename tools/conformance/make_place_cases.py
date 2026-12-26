@@ -1103,6 +1103,55 @@ CASES["fan-row-apart"] = case(
     "columns, more than three label heights. They are no row, and the upper column keeps its "
     "short leaders (spec §6.8).")
 
+_COLUMN = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]
+_FANNED = {n.lower(): "fan" for n in _COLUMN}
+
+
+def _column_and(ys):
+    """Five ends 3 px apart, which get a column, and the ends at `ys` below them."""
+    return {"canvas": {"width": 320, "height": 320}, "placement": {"position_order": ["right"]},
+            "items": [pt(n.lower(), 150, 88 + 3 * k, n) for k, n in enumerate(_COLUMN)]
+            + [pt(n.lower(), 150, y, n) for n, y in zip(["Eta", "Theta", "Iota", "Kappa"], ys)]}
+
+
+CASES["fan-join"] = case(
+    "a fan column takes in the labels with a leader that stand in a row with it",
+    _column_and([142, 156, 174, 192]),
+    {"placed": 9, "inside_canvas": True,
+     "model": {**_FANNED, "eta": "adjacent", "theta": "fan", "iota": "adjacent", "kappa": "fan"},
+     "box": {"epsilon": {"x": 182.278, "y": 122.478, "w": 44.268, "h": 15.6, "tol": 0.01},
+             "theta": {"x": 182.278, "y": 149.58, "w": 35.52, "h": 12.84, "tol": 0.01},
+             "kappa": {"x": 182.278, "y": 184.476, "w": 39.252, "h": 15.048, "tol": 0.01}}},
+    "Five ends 3 px apart get a column (x = 182.278, its last label ends at y = 138.078). Of "
+    "the four ends below them the search labels eta and iota beside their ends, theta and kappa "
+    "with leaders. Theta's label (y = 149.58 to 162.42) is 11.5 px from the column's labels, "
+    "less than three label heights (46.8 px): a row. Kappa's (from y = 200.228) is 62.2 px from "
+    "them, but 37.8 px from theta's, less than three of its heights (45.1 px): a row with "
+    "theta. The column takes both in, at the heights of their ends, and the column stays on "
+    "its line (spec §6.8).")
+
+CASES["fan-join-fails"] = case(
+    "a label that fails in the column stays where it is, and the others join",
+    _column_and([142, 156, 174, 186]),
+    {"placed": 9, "inside_canvas": True,
+     "model": {**_FANNED, "eta": "adjacent", "theta": "fan", "iota": "adjacent", "kappa": "distant"},
+     "box": {"theta": {"x": 182.278, "y": 149.58, "w": 35.52, "h": 12.84, "tol": 0.01},
+             "kappa": {"x": 169.863, "y": 194.228, "w": 39.252, "h": 15.048, "tol": 0.01}}},
+    "The ends of `fan-join` with kappa's 6 px higher. In the column its label would stand at "
+    "y = 178.476, 3.3 px from iota's label beside its end: less than the label gap (4.8 px). It "
+    "fails and keeps its place; the row is found again without it, and theta joins the column "
+    "(spec §6.8).")
+
+CASES["fan-join-apart"] = case(
+    "a label with a leader farther from the column than three label heights keeps its place",
+    _column_and([164, 178]),
+    {"placed": 7, "inside_canvas": True,
+     "model": {**_FANNED, "eta": "adjacent", "theta": "distant"},
+     "box": {"theta": {"x": 169.863, "y": 186.228, "w": 35.52, "h": 12.84, "tol": 0.01}}},
+    "Two ends below the column of `fan-join`: eta gets a label beside its end, theta one with a "
+    "leader, from y = 186.228: 48.2 px from the column's labels, more than three label heights "
+    "(46.8 px). It is no row; 2 px higher, theta joins (spec §6.8).")
+
 CASES["fan-max-labels"] = case(
     "fan labels keep to the label budget",
     {"canvas": {"width": 320, "height": 200}, "placement": {"position_order": ["right"]},

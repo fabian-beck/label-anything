@@ -1,0 +1,161 @@
+{
+  "kind": "place",
+  "name": "a label that fails in the column stays where it is, and the others join",
+  "$comment": "The ends of `fan-join` with kappa's 6 px higher. In the column its label would stand at y = 178.476, 3.3 px from iota's label beside its end: less than the label gap (4.8 px). It fails and keeps its place; the row is found again without it, and theta joins the column (spec §6.8).",
+  "problem": {
+    "canvas": {
+      "width": 320,
+      "height": 320
+    },
+    "placement": {
+      "position_order": [
+        "right"
+      ]
+    },
+    "items": [
+      {
+        "id": "alpha",
+        "anchor": {
+          "type": "point",
+          "x": 150,
+          "y": 88
+        },
+        "label": {
+          "type": "text",
+          "text": "Alpha"
+        }
+      },
+      {
+        "id": "beta",
+        "anchor": {
+          "type": "point",
+          "x": 150,
+          "y": 91
+        },
+        "label": {
+          "type": "text",
+          "text": "Beta"
+        }
+      },
+      {
+        "id": "gamma",
+        "anchor": {
+          "type": "point",
+          "x": 150,
+          "y": 94
+        },
+        "label": {
+          "type": "text",
+          "text": "Gamma"
+        }
+      },
+      {
+        "id": "delta",
+        "anchor": {
+          "type": "point",
+          "x": 150,
+          "y": 97
+        },
+        "label": {
+          "type": "text",
+          "text": "Delta"
+        }
+      },
+      {
+        "id": "epsilon",
+        "anchor": {
+          "type": "point",
+          "x": 150,
+          "y": 100
+        },
+        "label": {
+          "type": "text",
+          "text": "Epsilon"
+        }
+      },
+      {
+        "id": "eta",
+        "anchor": {
+          "type": "point",
+          "x": 150,
+          "y": 142
+        },
+        "label": {
+          "type": "text",
+          "text": "Eta"
+        }
+      },
+      {
+        "id": "theta",
+        "anchor": {
+          "type": "point",
+          "x": 150,
+          "y": 156
+        },
+        "label": {
+          "type": "text",
+          "text": "Theta"
+        }
+      },
+      {
+        "id": "iota",
+        "anchor": {
+          "type": "point",
+          "x": 150,
+          "y": 174
+        },
+        "label": {
+          "type": "text",
+          "text": "Iota"
+        }
+      },
+      {
+        "id": "kappa",
+        "anchor": {
+          "type": "point",
+          "x": 150,
+          "y": 186
+        },
+        "label": {
+          "type": "text",
+          "text": "Kappa"
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 9,
+    "inside_canvas": true,
+    "model": {
+      "alpha": "fan",
+      "beta": "fan",
+      "gamma": "fan",
+      "delta": "fan",
+      "epsilon": "fan",
+      "eta": "adjacent",
+      "theta": "fan",
+      "iota": "adjacent",
+      "kappa": "distant"
+    },
+    "box": {
+      "theta": {
+        "x": 182.278,
+        "y": 149.58,
+        "w": 35.52,
+        "h": 12.84,
+        "tol": 0.01
+      },
+      "kappa": {
+        "x": 169.863,
+        "y": 194.228,
+        "w": 39.252,
+        "h": 15.048,
+        "tol": 0.01
+      }
+    }
+  }
+}

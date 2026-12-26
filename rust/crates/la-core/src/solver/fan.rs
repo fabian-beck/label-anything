@@ -17,7 +17,8 @@
 //! inverts priorities: an omitted item that would become placeable once less important
 //! labels were removed. When all labels are placed, the columns of a side that stand in a
 //! row, close together beside the same marks, are laid out as one, so that their labels
-//! share a line ([`row_pass`]).
+//! share a line, and a column takes in the labels with a leader that stand in a row with it
+//! ([`row_pass`]).
 //!
 //! Fan leaders are built like boundary leaders (straight, or per the `orthogonal`, `elbow`
 //! style) and keep to `leaders.max_length`; the `angles` style, whose leaders run along the
@@ -168,29 +169,30 @@ struct Column {
     row: usize,
 }
 
-/// The columns of one side that stand in a row become one column, on one line (spec §6.8):
-/// crowd after crowd gets a column as far out as its own leaders need, and a row of them
-/// has a ragged edge. A pass of its own after the search and the other columns, so that it
-/// moves labels and costs none.
-pub fn row_pass(s: &mut Solve) {
-    if s.cancelled || s.time_guard_hit {
-        return;
-    }
-    let Some(area) = slot_area(s.model, s.obs) else {
-        return;
-    };
-    let items = &s.model.items;
-    let mut work = WORK_MIN.max(WORK_PER_ITEM * items.len());
-    for right in [true, false] {
+impl Column {
+    /// The columns of the fan labels on a side or, each a column of its own (`alone`), the
+    /// labels with a leader there that may join one: of the items that take part in fans.
+    fn of_side(s: &Solve, right: bool, alone: bool) -> Vec<Column> {
         let mut cols: Vec<Column> = Vec::new();
-        for (i, it) in items.iter().enumerate() {
+        for (i, it) in s.model.items.iter().enumerate() {
             let Some(c) = s.state.placed[i] else { continue };
             let c = &s.cands[c as usize];
-            if c.kind != Kind::Fan || (c.rect.center().x >= it.anchor.x) != right {
+            let of_kind = if alone {
+                c.kind == Kind::Distant
+                    && c.leaders.len() == 1
+                    && c.turn.is_none()
+                    && s.pri.set_of[i].is_none()
+                    && !it.extended()
+                    && s.model.group_rep(i).is_none()
+            } else {
+                c.kind == Kind::Fan
+            };
+            if !of_kind || (c.rect.center().x >= it.anchor.x) != right {
                 continue;
             }
             let x = if right { c.rect.x0 } else { c.rect.x1 };
-            let at = cols.iter().position(|k| k.x == x).unwrap_or_else(|| {
+            let known = cols.iter().position(|k| !alone && k.x == x);
+            let at = known.unwrap_or_else(|| {
                 cols.push(Column {
                     x,
                     members: Vec::new(),
@@ -209,19 +211,39 @@ pub fn row_pass(s: &mut Solve) {
             k.h = k.h.max(c.rect.h());
             k.em = k.em.max(it.em());
         }
-        // two columns stand in a row when they are close and beside the same marks; so do
-        // two that stand in a row with a third
+        cols
+    }
+
+    /// Whether the two stand in a row: close to each other, beside the same marks.
+    fn beside(&self, q: &Column) -> bool {
+        let em = self.em.max(q.em);
+        let gap = maxf(q.ys.0 - self.ys.1, self.ys.0 - q.ys.1);
+        gap <= ROW_GAP * self.h.max(q.h)
+            && self.strip.1 >= q.strip.0 - em
+            && self.strip.0 <= q.strip.1 + em
+    }
+}
+
+/// The columns of one side that stand in a row become one column, on one line (spec §6.8):
+/// crowd after crowd gets a column as far out as its own leaders need, and a row of them
+/// has a ragged edge. So has a column with the labels that found a place with a leader
+/// beside it: it takes them in. A pass of its own after the search and the other columns,
+/// so that it moves labels and costs none.
+pub fn row_pass(s: &mut Solve) {
+    if s.cancelled || s.time_guard_hit {
+        return;
+    }
+    let Some(area) = slot_area(s.model, s.obs) else {
+        return;
+    };
+    let mut work = WORK_MIN.max(WORK_PER_ITEM * s.model.items.len());
+    for right in [true, false] {
+        let mut cols = Column::of_side(s, right, false);
+        // (so do two columns that stand in a row with a third)
         for a in 0..cols.len() {
             for b in a + 1..cols.len() {
-                let (p, q) = (&cols[a], &cols[b]);
-                let em = p.em.max(q.em);
-                let gap = maxf(q.ys.0 - p.ys.1, p.ys.0 - q.ys.1);
-                if p.row != q.row
-                    && gap <= ROW_GAP * p.h.max(q.h)
-                    && p.strip.1 >= q.strip.0 - em
-                    && p.strip.0 <= q.strip.1 + em
-                {
-                    let (from, to) = (p.row.max(q.row), p.row.min(q.row));
+                if cols[a].row != cols[b].row && cols[a].beside(&cols[b]) {
+                    let (from, to) = (cols[a].row.max(cols[b].row), cols[a].row.min(cols[b].row));
                     for k in cols.iter_mut().filter(|k| k.row == from) {
                         k.row = to;
                     }
@@ -247,6 +269,44 @@ pub fn row_pass(s: &mut Solve) {
                 let cost = cands.iter().map(|(_, c)| c.cost).sum();
                 let added = Vec::new();
                 apply_unless_inverting(s, Plan { cands, added, cost }, &omitted(s));
+            }
+        }
+        // a column takes in the labels with a leader that stand in a row with it, or with
+        // one of them; one that fails in it stays where it is
+        let mut alone = Column::of_side(s, right, true);
+        for col in Column::of_side(s, right, false) {
+            let mut out: Vec<usize> = Vec::new();
+            loop {
+                let mut row: Vec<&Column> = vec![&col];
+                let mut rest: Vec<&Column> = (alone.iter())
+                    .filter(|l| !out.contains(&l.members[0]))
+                    .collect();
+                while let Some(at) = rest.iter().position(|l| row.iter().any(|k| k.beside(l))) {
+                    row.push(rest.remove(at));
+                }
+                let members: Vec<usize> =
+                    row.iter().flat_map(|k| k.members.iter().copied()).collect();
+                if row.len() < 2 || members.len() > MAX_COLUMN {
+                    break;
+                }
+                if work == 0 || s.poll_cancel() {
+                    return;
+                }
+                let laid = sized(s, &mut work, &members, |s, full| {
+                    layout(s, &area, &members, right, full, |_, _| false)
+                });
+                match laid {
+                    Ok(cands) => {
+                        let cost = cands.iter().map(|(_, c)| c.cost).sum();
+                        let added = Vec::new();
+                        if apply_unless_inverting(s, Plan { cands, added, cost }, &omitted(s)) {
+                            alone.retain(|l| !members.contains(&l.members[0]));
+                        }
+                        break;
+                    }
+                    Err(Misfit::Fails(k)) if !col.members.contains(&k) => out.push(k),
+                    Err(_) => break,
+                }
             }
         }
     }

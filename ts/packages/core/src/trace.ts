@@ -159,7 +159,7 @@ export type TraceEvent = Base &
         cost: number;
       }
     | {
-        /** A pass changed the placement (`what`: `fan`, `boundary`, `fill`, `repair`, `align`). */
+        /** A pass changed the placement (`what`: `fan`, `row`, `join`, `boundary`, `fill`, `repair`, `align`). */
         type: "pass";
         phase: TracePhase;
         what: string;

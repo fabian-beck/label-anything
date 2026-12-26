@@ -18,7 +18,8 @@
  * inverts priorities: an omitted item that would become placeable once less important
  * labels were removed. When all labels are placed, the columns of a side that stand in a
  * row, close together beside the same marks, are laid out as one, so that their labels
- * share a line ({@link rowPass}).
+ * share a line, and a column takes in the labels with a leader that stand in a row with it
+ * ({@link rowPass}).
  *
  * Fan leaders are built like boundary leaders (straight, or per the `orthogonal`, `elbow`
  * style) and keep to `leaders.max_length`; the `angles` style, whose leaders run along the
@@ -159,50 +160,77 @@ interface Column {
 }
 
 /**
+ * The columns of the fan labels on a side or, each a column of its own (`alone`), the labels
+ * with a leader there that may join one: of the items that take part in fans.
+ */
+function columnsOf(s: Solve, right: boolean, alone: boolean): Column[] {
+  const items = s.model.items;
+  const cols: Column[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const p = s.state.placed[i]!;
+    if (p < 0) continue;
+    const c = s.cands[p]!;
+    const it = items[i]!;
+    const ofKind = alone
+      ? c.kind === Kind.Distant && c.leaders.length === 1 && c.turn === null && s.pri.setOf[i]! < 0 && !it.extended() && s.model.groupRep(i) === null
+      : c.kind === Kind.Fan;
+    if (!ofKind || (c.rect.center().x >= it.anchor.x) !== right) continue;
+    const x = right ? c.rect.x0 : c.rect.x1;
+    let k = alone ? undefined : cols.find((q) => q.x === x);
+    if (k === undefined) {
+      k = { x, members: [], sx0: Infinity, sx1: -Infinity, y0: Infinity, y1: -Infinity, h: 0, em: 0, row: cols.length };
+      cols.push(k);
+    }
+    const b = it.shape.bbox();
+    k.members.push(i);
+    k.sx0 = minf(k.sx0, b.x0);
+    k.sx1 = maxf(k.sx1, b.x1);
+    k.y0 = minf(k.y0, c.rect.y0);
+    k.y1 = maxf(k.y1, c.rect.y1);
+    k.h = maxf(k.h, c.rect.h());
+    k.em = maxf(k.em, it.em());
+  }
+  return cols;
+}
+
+/** Whether two columns stand in a row: close to each other, beside the same marks. */
+function beside(p: Column, q: Column): boolean {
+  const em = maxf(p.em, q.em);
+  const gap = maxf(q.y0 - p.y1, p.y0 - q.y1);
+  return gap <= ROW_GAP * maxf(p.h, q.h) && p.sx1 >= q.sx0 - em && p.sx0 <= q.sx1 + em;
+}
+
+/**
  * The columns of one side that stand in a row become one column, on one line (spec §6.8):
  * crowd after crowd gets a column as far out as its own leaders need, and a row of them
- * has a ragged edge. A pass of its own after the search and the other columns, so that it
- * moves labels and costs none.
+ * has a ragged edge. So has a column with the labels that found a place with a leader
+ * beside it: it takes them in. A pass of its own after the search and the other columns,
+ * so that it moves labels and costs none.
  */
 export function rowPass(s: Solve): void {
   if (s.cancelled || s.timeGuardHit) return;
   const area = slotArea(s.model, s.obs);
   if (area === null) return;
-  const items = s.model.items;
-  const pass = { work: Math.max(WORK_MIN, WORK_PER_ITEM * items.length) };
+  const pass = { work: Math.max(WORK_MIN, WORK_PER_ITEM * s.model.items.length) };
   let traced = false;
+  // (a trace has the phase only where a row is joined)
+  const apply = (what: string, members: number[], cands: [number, Cand][]): boolean => {
+    let cost = 0;
+    for (const [, c] of cands) cost += c.cost;
+    if (s.trace !== null && !traced) s.trace.phase("fan");
+    traced = true;
+    const kept = applyUnlessInverting(s, { cands, added: [], cost }, omitted(s));
+    if (s.trace !== null) s.trace.pass("fan", what, members, kept, true);
+    return kept;
+  };
   for (const right of [true, false]) {
-    const cols: Column[] = [];
-    for (let i = 0; i < items.length; i++) {
-      const p = s.state.placed[i]!;
-      if (p < 0) continue;
-      const c = s.cands[p]!;
-      const it = items[i]!;
-      if (c.kind !== Kind.Fan || (c.rect.center().x >= it.anchor.x) !== right) continue;
-      const x = right ? c.rect.x0 : c.rect.x1;
-      let k = cols.find((q) => q.x === x);
-      if (k === undefined) {
-        k = { x, members: [], sx0: Infinity, sx1: -Infinity, y0: Infinity, y1: -Infinity, h: 0, em: 0, row: cols.length };
-        cols.push(k);
-      }
-      const b = it.shape.bbox();
-      k.members.push(i);
-      k.sx0 = minf(k.sx0, b.x0);
-      k.sx1 = maxf(k.sx1, b.x1);
-      k.y0 = minf(k.y0, c.rect.y0);
-      k.y1 = maxf(k.y1, c.rect.y1);
-      k.h = maxf(k.h, c.rect.h());
-      k.em = maxf(k.em, it.em());
-    }
-    // two columns stand in a row when they are close and beside the same marks; so do two
-    // that stand in a row with a third
+    const cols = columnsOf(s, right, false);
+    // (so do two columns that stand in a row with a third)
     for (let a = 0; a < cols.length; a++) {
       for (let b = a + 1; b < cols.length; b++) {
         const p = cols[a]!;
         const q = cols[b]!;
-        const em = maxf(p.em, q.em);
-        const gap = maxf(q.y0 - p.y1, p.y0 - q.y1);
-        if (p.row !== q.row && gap <= ROW_GAP * maxf(p.h, q.h) && p.sx1 >= q.sx0 - em && p.sx0 <= q.sx1 + em) {
+        if (p.row !== q.row && beside(p, q)) {
           const from = Math.max(p.row, q.row);
           const to = Math.min(p.row, q.row);
           for (const k of cols) if (k.row === from) k.row = to;
@@ -216,14 +244,32 @@ export function rowPass(s: Solve): void {
       if (members.length > MAX_COLUMN) continue;
       if (pass.work === 0 || s.pollCancel()) return;
       const r = sized(s, pass, members, (full) => layout(s, area, members, right, full, () => false));
-      if (!fits(r)) continue;
-      let cost = 0;
-      for (const [, c] of r.cands) cost += c.cost;
-      // (a trace has the phase only where a row is joined)
-      if (s.trace !== null && !traced) s.trace.phase("fan");
-      traced = true;
-      const kept = applyUnlessInverting(s, { cands: r.cands, added: [], cost }, omitted(s));
-      if (s.trace !== null) s.trace.pass("fan", "row", members, kept, true);
+      if (fits(r)) apply("row", members, r.cands);
+    }
+    // a column takes in the labels with a leader that stand in a row with it, or with one
+    // of them; one that fails in it stays where it is
+    let alone = columnsOf(s, right, true);
+    for (const col of columnsOf(s, right, false)) {
+      const out: number[] = [];
+      for (;;) {
+        const row: Column[] = [col];
+        const rest = alone.filter((l) => !out.includes(l.members[0]!));
+        for (;;) {
+          const at = rest.findIndex((l) => row.some((k) => beside(k, l)));
+          if (at < 0) break;
+          row.push(...rest.splice(at, 1));
+        }
+        const members = row.flatMap((k) => k.members);
+        if (row.length < 2 || members.length > MAX_COLUMN) break;
+        if (pass.work === 0 || s.pollCancel()) return;
+        const r = sized(s, pass, members, (full) => layout(s, area, members, right, full, () => false));
+        if (fits(r)) {
+          if (apply("join", members, r.cands)) alone = alone.filter((l) => !members.includes(l.members[0]!));
+          break;
+        }
+        if (r.fails < 0 || col.members.includes(r.fails)) break;
+        out.push(r.fails);
+      }
     }
   }
 }

@@ -356,10 +356,10 @@ function phaseIntro(ex: Explained, k: number, phase: string): Narration {
       };
     case "fan":
       // (the columns of a side that stand in a row are joined at the end)
-      if (events.some((e) => e.type === "pass" && e.what === "row")) {
+      if (events.some((e) => e.type === "pass" && (e.what === "row" || e.what === "join"))) {
         return {
           title: "Fan columns in a row",
-          html: "<p>Each crowd got its column as far out as its own leaders need. Columns that stand close together beside the same marks now become one, so that their labels share a line.</p>",
+          html: "<p>Each crowd got its column as far out as its own leaders need. Columns that stand close together beside the same marks now become one, so that their labels share a line. A column also takes in the labels that found a place with a leader beside it.</p>",
         };
       }
       return {
@@ -441,6 +441,13 @@ function narratePass(ex: Explained, e: Extract<TraceEvent, { type: "pass" }>): N
         title: e.kept ? "Columns joined" : "Columns joined, undone",
         html: e.kept
           ? `<p>The columns of ${names(ex, e.items)} stand in a row. They become one column, so that their labels share a line.</p>`
+          : `<p>One column for ${names(ex, e.items)} was tried and undone: a less important label would have kept out a more important one.</p>`,
+      };
+    case "join":
+      return {
+        title: e.kept ? "A column takes labels in" : "A column takes labels in, undone",
+        html: e.kept
+          ? `<p>Labels with a leader stand in a row with a column. They join it: the labels of ${names(ex, e.items)} share a line now.</p>`
           : `<p>One column for ${names(ex, e.items)} was tried and undone: a less important label would have kept out a more important one.</p>`,
       };
     case "boundary":
