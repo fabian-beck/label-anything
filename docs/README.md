@@ -46,6 +46,23 @@ A page is good when a reader who came with a question leaves understanding the a
 * **Read it as a newcomer before you merge it**: someone who knows only the pages before
   it. Where they would stop and wonder, the page needs work.
 
+## Improving the phrasing with a model
+
+`tools/docs/rephrase.py` lets an OpenAI model improve the phrasing of a page, by the rules
+above. It rewrites paragraphs, list items and tables, and leaves headings, code and included
+files alone. A new text that loses a code span, a link, a number or a bold term, or that a
+second request finds to say something else, is not taken.
+
+```sh
+python3 tools/docs/rephrase.py --estimate docs/tutorials/*.md         # the cost, without a key
+OPENAI_API_KEY=… python3 tools/docs/rephrase.py docs/tutorials/priority.md
+git diff --word-diff docs/tutorials/priority.md
+```
+
+Go page by page: read the diff against the program or the option that the page describes,
+drop what is not better (`git checkout -p`), build the site and commit. The script does not
+touch a page with changes that are not committed.
+
 ## Building it
 
 ```sh
