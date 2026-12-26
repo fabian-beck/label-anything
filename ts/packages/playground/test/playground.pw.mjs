@@ -282,6 +282,18 @@ test("the world map is a window on the map: labels are cut at its border, none m
   expect(errors).toEqual([]);
 });
 
+test("on a phone the world map has fewer and smaller names", async ({ page }) => {
+  const names = () => page.evaluate(() => globalThis.playground.result.placements.map((p) => p.text?.font_size ?? 0));
+  await open(page, "map");
+  const desktop = await names();
+  await page.setViewportSize({ width: 390, height: 780 });
+  await open(page, "map");
+  const phone = await names();
+  expect(phone.length).toBeLessThan(0.7 * desktop.length);
+  expect(Math.max(...phone)).toBeLessThan(11);
+  expect(Math.max(...desktop)).toBeGreaterThan(18);
+});
+
 for (const scene of ["map", "atlas"]) {
   test(`${scene}: a pinch on a touchpad zooms fast, and zoomed out again the labels are those of before`, async ({ page }) => {
     const errors = await open(page, scene);

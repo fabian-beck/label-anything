@@ -27,7 +27,9 @@ directory:
   (`docs/_overrides/home.html`).
 * `dist/showcase.js` (`src/showcase/`): the live examples of the home page. Each figure
   marked `data-la-example` (`docs/index.md`) shows
-  its static picture until the script has solved the example in the browser.
+  its static picture until the script has solved the example in the browser. Shown narrower than
+  600 px, an example has a compact design (`fit` in `stage.ts`): fewer and smaller names, and the
+  chart and the graph upright.
 
 `src/showcase/economies.ts` and `europe.ts` are ports of `examples/showcase/economies.py`
 and `europe.py`: a change to one of those scripts needs the same change in its port (the

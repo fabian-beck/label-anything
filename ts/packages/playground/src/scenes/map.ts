@@ -50,11 +50,21 @@ interface Flight {
 }
 
 /** The type size of the countries' names (px), and the classes of the most important ones. */
-const FONT_SIZE = 11.5;
-const SIZES = [
-  { share: 0.04, scale: 1.6, weight: 700 },
-  { share: 0.2, scale: 1.25, weight: 400 },
-];
+const TYPE = {
+  size: 11.5,
+  classes: [{ share: 0.04, scale: 1.6, weight: 700 }, { share: 0.2, scale: 1.25, weight: 400 }],
+  distance: "5em",
+  leader: "6em",
+};
+/** The same on a phone, where the whole world is as wide as a few names. */
+const SMALL_TYPE: typeof TYPE = {
+  size: 9,
+  classes: [{ share: 0.04, scale: 1.15, weight: 700 }],
+  distance: "3em",
+  leader: "4em",
+};
+/** Narrower than this (px), a view is a phone's: it has the small type, and half as many names. */
+const SMALL_VIEW = 600;
 
 const AIRLINES = ["LH", "AF", "BA", "KL", "UA", "DL", "AA", "QF", "SQ", "EK", "NH", "TK", "QR", "LX", "IB", "AZ", "CX", "AC", "ET", "LA"];
 
@@ -83,7 +93,7 @@ export class MapScene implements Scene {
     {
       key: "named", label: "Countries with a name", kind: "segmented",
       options: [{ value: 20, label: "20" }, { value: 40, label: "40" }, { value: 80, label: "80" }, { value: 240, label: "all" }],
-      hint: "On the whole map; twice as many when zoomed in twofold. Others are named where the name fits inside",
+      hint: "On the whole map (half as many on a phone); twice as many when zoomed in twofold. Others are named where the name fits inside",
     },
     { key: "abbrev", label: "Abbreviations", kind: "toggle", hint: "Such as Ger. and Zimb., where the full name does not fit" },
     {
@@ -251,13 +261,21 @@ export class MapScene implements Scene {
     return this.params.window !== false;
   }
 
+  get #small(): boolean {
+    return this.#v.w < SMALL_VIEW;
+  }
+
+  get #type(): typeof TYPE {
+    return this.#small ? SMALL_TYPE : TYPE;
+  }
+
   options() {
     return {
       preset: "map" as const,
       ...(this.#window ? { canvas: this.#v.canvas() } : {}),
-      placement: { models: ["internal", "adjacent", "slider", "distant"] as ("internal" | "adjacent" | "slider" | "distant")[], position_order: "cartographic" as const, max_distance: "5em" },
-      leaders: { style: "straight" as const, max_length: "6em" },
-      defaults: { font: { size: FONT_SIZE } },
+      placement: { models: ["internal", "adjacent", "slider", "distant"] as ("internal" | "adjacent" | "slider" | "distant")[], position_order: "cartographic" as const, max_distance: this.#type.distance },
+      leaders: { style: "straight" as const, max_length: this.#type.leader },
+      defaults: { font: { size: this.#type.size } },
     };
   }
 
@@ -277,11 +295,12 @@ export class MapScene implements Scene {
     if (this.#rankedBy === key) return;
     this.#rankedBy = key;
     this.#fonts.clear();
+    const { size, classes } = this.#type;
     const ranked = [...this.#countries].sort((a, b) => this.#score(b) - this.#score(a));
     ranked.forEach((c, i) => {
-      const cls = SIZES.find((k) => i < Math.ceil(k.share * ranked.length));
-      if (cls) this.#fonts.set(c.id, { size: round2(FONT_SIZE * cls.scale), weight: cls.weight });
-      const [w, h] = [0.55 * FONT_SIZE * (cls?.scale ?? 1) * c.name.length, 1.3 * FONT_SIZE * (cls?.scale ?? 1)];
+      const cls = classes.find((k) => i < Math.ceil(k.share * ranked.length));
+      if (cls) this.#fonts.set(c.id, { size: round2(size * cls.scale), weight: cls.weight });
+      const [w, h] = [0.55 * size * (cls?.scale ?? 1) * c.name.length, 1.3 * size * (cls?.scale ?? 1)];
       const xs = (c.main[0] ?? []).map((p) => p[0]);
       const fits = Math.max((1.2 * w) / (Math.max(...xs) - Math.min(...xs)), Math.sqrt((3 * w * h) / Math.abs(ringArea(c.main[0] ?? []))));
       this.#from.set(c.id, { rank: i, fits });
@@ -295,7 +314,7 @@ export class MapScene implements Scene {
   #named(c: Country): boolean {
     const k = this.#v.levelScale;
     const from = this.#from.get(c.id)!;
-    return from.rank < Number(this.params.named) * k || from.fits <= k;
+    return from.rank < Number(this.params.named) * (this.#small ? 0.5 : 1) * k || from.fits <= k;
   }
 
   items(): Item[] {
