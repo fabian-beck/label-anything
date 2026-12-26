@@ -366,9 +366,9 @@ pub fn boundary_fill(s: &mut Solve) {
                 if work == 0 || s.poll_cancel() {
                     return;
                 }
-                let laid = sized(s, &mut work, &trial, |s, full| {
+                let laid = sized(s, &mut work, &trial, &|s, full| {
                     let cands = column_cands(s, &area, side, &trial, full);
-                    fit(s, cands, |s, k| {
+                    fit(s, cands, &|s, k| {
                         capable[k] && !trial.contains(&k) && movable(s, k)
                     })
                 });

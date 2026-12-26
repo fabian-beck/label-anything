@@ -27,7 +27,7 @@
 //! Items that may not get leaders (neither their models nor the ladder have `distant` or
 //! `boundary`), items kept with another, area anchors and grouped items stay out.
 
-use super::column::{fit, sized, stack, Misfit, WORK_MIN, WORK_PER_ITEM};
+use super::column::{fit, sized, stack, Laid, Misfit, WORK_MIN, WORK_PER_ITEM};
 use super::{verify, Reason, Solve};
 use crate::boundary::{boundary_leader, slot_area};
 use crate::candidates::{Cand, Kind, Side};
@@ -279,8 +279,8 @@ pub fn row_pass(s: &mut Solve) {
             if work == 0 || s.poll_cancel() {
                 return;
             }
-            let laid = sized(s, &mut work, &members, |s, full| {
-                layout(s, &area, &members, right, full, |_, _| false)
+            let laid = sized(s, &mut work, &members, &|s, full| {
+                layout(s, &area, &members, right, full, &|_, _| false)
             });
             if let Ok(cands) = laid {
                 let cost = |(_, c): &(usize, Cand)| c.cost + s.state.cover_cost(c);
@@ -310,8 +310,8 @@ pub fn row_pass(s: &mut Solve) {
                 if work == 0 || s.poll_cancel() {
                     return;
                 }
-                let laid = sized(s, &mut work, &members, |s, full| {
-                    layout(s, &area, &members, right, full, |_, _| false)
+                let laid = sized(s, &mut work, &members, &|s, full| {
+                    layout(s, &area, &members, right, full, &|_, _| false)
                 });
                 match laid {
                     Ok(cands) => {
@@ -442,7 +442,7 @@ fn column(
         let (side, v) = (usize::from(right), s.column_variant(j, true));
         let known = s.fan_level[j][side].filter(|&(of, _)| of == v);
         let level = known.unwrap_or_else(|| {
-            let alone = layout(s, area, &[j], right, true, |_, _| true);
+            let alone = layout(s, area, &[j], right, true, &|_, _| true);
             (v, matches!(alone, Ok(_) | Err(Misfit::Joins(_))))
         });
         s.fan_level[j][side] = Some(level);
@@ -491,8 +491,8 @@ fn column(
                     b.x1 >= sx0 - em && b.x0 <= sx1 + em
                 }
         };
-        let laid = sized(s, &mut pass.work, &members, |s, full| {
-            layout(s, area, &members, right, full, joins)
+        let laid = sized(s, &mut pass.work, &members, &|s, full| {
+            layout(s, area, &members, right, full, &joins)
         });
         match laid {
             // too tall: the lowest-priority member without a label leaves
@@ -549,8 +549,8 @@ fn layout(
     members: &[usize],
     right: bool,
     full: bool,
-    joins: impl Fn(&Solve, usize) -> bool,
-) -> Result<Vec<(usize, Cand)>, Misfit> {
+    joins: &dyn Fn(&Solve, usize) -> bool,
+) -> Laid {
     let model = s.model;
     let items = &model.items;
     let mut order: Vec<usize> = members.to_vec();
