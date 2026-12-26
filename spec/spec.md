@@ -1251,6 +1251,19 @@ font size.
   sees to the sets.
 * **Work.** At most `max(20000, 20 × n_items)` label evaluations in all (one per label
   of each laid-out column).
+* **Rows.** Each crowd's column stands as far out as its own leaders need, so the columns
+  beside one row of marks stand on different lines. After the last columns and repairs
+  (§10.3) the columns of each side are joined, the right side first. A column is the
+  labels of model `fan` on a side (center x ≥ the anchor's: right) with the same near
+  side. Two columns stand in a **row** when the gap between the vertical extents of their
+  labels' boxes is at most 3 times the tallest label of the two columns, and the gap
+  between the horizontal extents of their members' mark boxes is at most the largest `em`
+  of their members; so do two columns that stand in a row with a third. In the order of
+  their first members (by index), the members of each row of two or more columns, at most
+  40, are laid out as one column (Layout above, without the repair), which replaces their
+  labels when no member fails and the priority rule above allows it. The pass has a work
+  budget of its own, as large as the fans', and is left out in a pinned solve (§10.1),
+  after a cancellation and after the time guard.
 
 ### 6.9 Stubs
 
@@ -1734,7 +1747,8 @@ finds no candidate, the labels removed for the others come back, too, and when a
 places a label, all items are visited once more. After the repair the removal test of §9.2
 finds no inversion.
 
-Then the align pass (§6.10) brings neighbouring leaders in line; in a problem with
+Then the fan columns that stand in a row are joined (§6.8), and the align pass (§6.10)
+brings neighbouring leaders in line; in a problem with
 `keep_with` sets the repair follows once more, as the pass may leave an omitted set places
 that it did not have. Last, all hard constraints are re-verified exactly. A violation found
 here is a bug; the offending lower-key label is removed and the item reported as omitted.

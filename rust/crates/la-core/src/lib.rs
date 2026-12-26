@@ -221,6 +221,9 @@ pub fn place_validated(
         local.follow(&s, &searched);
     }
     s.iterations = local.steps;
+    if !pinned {
+        solver::fan::row_pass(&mut s);
+    }
     if search {
         solver::align::align_pass(&mut s);
         if !pri.sets.is_empty() {

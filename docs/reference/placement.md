@@ -86,7 +86,8 @@ your problem can still set each of them. No level changes the font size.
 Where marks crowd, as at the ends of a bundle of lines, there is hardly room beside each of
 them. The engine can stack the labels of such a crowd in a column beside it, with leaders
 that fan out. `placement.fan` says when: `"auto"` (default) if this places more labels,
-`"always"` for every crowd of two or more items, `"off"` never.
+`"always"` for every crowd of two or more items, `"off"` never. Columns that stand close
+together beside the same marks, as along the axis of a slope chart, share one line.
 
 ## The solver
 

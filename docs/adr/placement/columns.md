@@ -18,15 +18,23 @@ a column: a candidate is one label, and a column is a joint decision.
 - **Fans first**: a first pass of fans comes before the local search, which would look in
   vain for room there. With a warm start there is only the second one: the search first
   mends the columns there are, as a new column would move all its labels.
+- **Rows**: each crowd's column stands as far out as its own leaders need. When all labels
+  are placed, the columns of a side that stand close together beside the same marks are
+  laid out as one (spec §6.8), so that their labels end on one line.
 - A column keeps every hard rule and inverts no priority. The local search leaves a
   built column as it is and makes room around it.
 
 ## Consequences
 Line charts gain most: the unemployment chart of the benchmark labeled all 14 line ends
 instead of 10. A crowd surrounded by other marks gets no column, because its leaders would
-cross them.
+cross them. The slope chart of the gallery has one column on its left, where it had four on
+lines up to 22 px apart.
 
 ## Alternatives
+- **Rows joined while the fans are built**: the same pictures on the benchmark, but the
+  search then works around the longer leaders. The last pass moves labels and costs none.
+- **Columns in a row however far apart**: a small crowd far from a large one gets leaders
+  several times as long as it needs.
 - **Matching a fan's labels to its slots by total leader length**: it changed no picture;
   the anchors' vertical order is as good. Boundary columns, far from their anchors, need it.
 - **Shrunk labels in a column at full size only** (with the ladder step `shrink`): line

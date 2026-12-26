@@ -1070,6 +1070,39 @@ CASES["fan-always"] = case(
     "the labels' spacing (0.4 em = 4.8 px): centers 63.628 "
     "and 82.372.")
 
+_UPPER = ["Alpha", "Beta"]
+_LOWER = ["Gamma", "Delta", "Epsilon", "Zeta", "Eta", "Theta"]
+_ROWS = [n.lower() for n in _UPPER + _LOWER]
+CASES["fan-row"] = case(
+    "fan columns that stand in a row share one line",
+    {"canvas": {"width": 320, "height": 260}, "placement": {"fan": "always", "position_order": ["right"]},
+     "items": [pt(n.lower(), 150, 40 + 6 * k, n) for k, n in enumerate(_UPPER)]
+     + [pt(n.lower(), 150, 130 + 3 * k, n) for k, n in enumerate(_LOWER)]},
+    {"placed": 8, "inside_canvas": True, "model": {k: "fan" for k in _ROWS},
+     "box": {"alpha": {"x": 189.662, "y": 25.828, "w": 35.892, "h": 15.6, "tol": 0.01},
+             "beta": {"x": 189.662, "y": 46.228, "w": 29.232, "h": 12.288, "tol": 0.01},
+             "gamma": {"x": 189.662, "y": 86.134, "w": 48.24, "h": 12.408, "tol": 0.01},
+             "theta": {"x": 189.662, "y": 175.558, "w": 35.52, "h": 12.84, "tol": 0.01}}},
+    "Two crowds of ends beside one axis, with `always`. Each gets its column: the upper one at "
+    "the least run of 1.5 em (x = 170), the lower one, six ends 3 px apart, as far out as its "
+    "steepest leader needs (x = 189.662). Between beta's label and gamma's are 27.6 px, less "
+    "than three label heights (46.8 px): the columns stand in a row and are laid out as one, "
+    "on the line of the lower one, their slots as they were (spec §6.8).")
+
+CASES["fan-row-apart"] = case(
+    "fan columns farther apart than three label heights keep their lines",
+    {"canvas": {"width": 320, "height": 260}, "placement": {"fan": "always", "position_order": ["right"]},
+     "items": [pt(n.lower(), 150, 40 + 6 * k, n) for k, n in enumerate(_UPPER)]
+     + [pt(n.lower(), 150, 160 + 3 * k, n) for k, n in enumerate(_LOWER)]},
+    {"placed": 8, "inside_canvas": True, "model": {k: "fan" for k in _ROWS},
+     "box": {"alpha": {"x": 170.0, "y": 25.828, "w": 35.892, "h": 15.6, "tol": 0.01},
+             "beta": {"x": 170.0, "y": 46.228, "w": 29.232, "h": 12.288, "tol": 0.01},
+             "gamma": {"x": 189.662, "y": 116.134, "w": 48.24, "h": 12.408, "tol": 0.01},
+             "theta": {"x": 189.662, "y": 205.558, "w": 35.52, "h": 12.84, "tol": 0.01}}},
+    "The ends of `fan-row` with the lower crowd 30 px farther down: 57.6 px between the two "
+    "columns, more than three label heights. They are no row, and the upper column keeps its "
+    "short leaders (spec §6.8).")
+
 CASES["fan-max-labels"] = case(
     "fan labels keep to the label budget",
     {"canvas": {"width": 320, "height": 200}, "placement": {"position_order": ["right"]},

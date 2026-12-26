@@ -16,7 +16,9 @@
  * The column is applied when it places more labels (`always`: at least as many, in a
  * column of two or more), within the label budget (`priority.budget`), and unless it
  * inverts priorities: an omitted item that would become placeable once less important
- * labels were removed.
+ * labels were removed. When all labels are placed, the columns of a side that stand in a
+ * row, close together beside the same marks, are laid out as one, so that their labels
+ * share a line ({@link rowPass}).
  *
  * Fan leaders are built like boundary leaders (straight, or per the `orthogonal`, `elbow`
  * style) and keep to `leaders.max_length`; the `angles` style, whose leaders run along the
@@ -45,6 +47,8 @@ export const MAX_COLUMN = 40;
  */
 export const RUN_PER_RISE = 1.0;
 export const MIN_RUN_EM = 1.5;
+/** Columns of one side stand in a row when they are at most this many label heights apart. */
+export const ROW_GAP = 3.0;
 
 /** A column: its candidates and the members it gives a label. */
 export interface Plan {
@@ -133,6 +137,93 @@ export function fanPass(s: Solve): void {
       if (s.trace !== null) s.trace.pass("fan", "fan", best[1].cands.map(([j]) => j), kept, true);
       const done = best[0];
       for (let k = sides.length - 1; k >= 0; k--) if (sides[k] === done) sides.splice(k, 1);
+    }
+  }
+}
+
+/**
+ * A column as the pass left it: the line of its labels' near sides, its members, the strip
+ * of their marks, the extent of its labels, the tallest of them and the largest type.
+ */
+interface Column {
+  x: number;
+  members: number[];
+  sx0: number;
+  sx1: number;
+  y0: number;
+  y1: number;
+  h: number;
+  em: number;
+  /** The row it stands in: the first column of that row. */
+  row: number;
+}
+
+/**
+ * The columns of one side that stand in a row become one column, on one line (spec §6.8):
+ * crowd after crowd gets a column as far out as its own leaders need, and a row of them
+ * has a ragged edge. A pass of its own after the search and the other columns, so that it
+ * moves labels and costs none.
+ */
+export function rowPass(s: Solve): void {
+  if (s.cancelled || s.timeGuardHit) return;
+  const area = slotArea(s.model, s.obs);
+  if (area === null) return;
+  const items = s.model.items;
+  const pass = { work: Math.max(WORK_MIN, WORK_PER_ITEM * items.length) };
+  let traced = false;
+  for (const right of [true, false]) {
+    const cols: Column[] = [];
+    for (let i = 0; i < items.length; i++) {
+      const p = s.state.placed[i]!;
+      if (p < 0) continue;
+      const c = s.cands[p]!;
+      const it = items[i]!;
+      if (c.kind !== Kind.Fan || (c.rect.center().x >= it.anchor.x) !== right) continue;
+      const x = right ? c.rect.x0 : c.rect.x1;
+      let k = cols.find((q) => q.x === x);
+      if (k === undefined) {
+        k = { x, members: [], sx0: Infinity, sx1: -Infinity, y0: Infinity, y1: -Infinity, h: 0, em: 0, row: cols.length };
+        cols.push(k);
+      }
+      const b = it.shape.bbox();
+      k.members.push(i);
+      k.sx0 = minf(k.sx0, b.x0);
+      k.sx1 = maxf(k.sx1, b.x1);
+      k.y0 = minf(k.y0, c.rect.y0);
+      k.y1 = maxf(k.y1, c.rect.y1);
+      k.h = maxf(k.h, c.rect.h());
+      k.em = maxf(k.em, it.em());
+    }
+    // two columns stand in a row when they are close and beside the same marks; so do two
+    // that stand in a row with a third
+    for (let a = 0; a < cols.length; a++) {
+      for (let b = a + 1; b < cols.length; b++) {
+        const p = cols[a]!;
+        const q = cols[b]!;
+        const em = maxf(p.em, q.em);
+        const gap = maxf(q.y0 - p.y1, p.y0 - q.y1);
+        if (p.row !== q.row && gap <= ROW_GAP * maxf(p.h, q.h) && p.sx1 >= q.sx0 - em && p.sx0 <= q.sx1 + em) {
+          const from = Math.max(p.row, q.row);
+          const to = Math.min(p.row, q.row);
+          for (const k of cols) if (k.row === from) k.row = to;
+        }
+      }
+    }
+    for (let row = 0; row < cols.length; row++) {
+      const ofRow = cols.filter((k) => k.row === row);
+      if (ofRow.length < 2) continue;
+      const members = ofRow.flatMap((k) => k.members);
+      if (members.length > MAX_COLUMN) continue;
+      if (pass.work === 0 || s.pollCancel()) return;
+      const r = sized(s, pass, members, (full) => layout(s, area, members, right, full, () => false));
+      if (!fits(r)) continue;
+      let cost = 0;
+      for (const [, c] of r.cands) cost += c.cost;
+      // (a trace has the phase only where a row is joined)
+      if (s.trace !== null && !traced) s.trace.phase("fan");
+      traced = true;
+      const kept = applyUnlessInverting(s, { cands: r.cands, added: [], cost }, omitted(s));
+      if (s.trace !== null) s.trace.pass("fan", "row", members, kept, true);
     }
   }
 }

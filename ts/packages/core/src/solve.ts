@@ -22,7 +22,7 @@ import { compute, fontClasses } from "./priority.js";
 import { type DebugData, debugSvg } from "./render.js";
 import { build as buildResult } from "./result.js";
 import { alignPass } from "./solver/align.js";
-import { fanPass } from "./solver/fan.js";
+import { fanPass, rowPass } from "./solver/fan.js";
 import * as greedy from "./solver/greedy.js";
 import { Solve } from "./solver/index.js";
 import * as local from "./solver/local.js";
@@ -178,6 +178,7 @@ function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: Budget
     ls.follow(s, searched);
   }
   s.iterations = ls.steps;
+  if (!pinned) rowPass(s);
   if (search) {
     phase("align");
     alignPass(s);

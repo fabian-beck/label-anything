@@ -355,6 +355,13 @@ function phaseIntro(ex: Explained, k: number, phase: string): Narration {
           : "<p>An early label may stand in the only place that a later one has. So the search now visits the items one by one. A label moves to a cheaper place if there is one. An item without a label gets one if the labels in the way can <i>move aside</i>, which may make others move in turn.</p><p>Every move lowers the cost or adds a label, and a label gives way only to a more important one. Nothing is random: the same problem always gives the same picture.</p>",
       };
     case "fan":
+      // (the columns of a side that stand in a row are joined at the end)
+      if (events.some((e) => e.type === "pass" && e.what === "row")) {
+        return {
+          title: "Fan columns in a row",
+          html: "<p>Each crowd got its column as far out as its own leaders need. Columns that stand close together beside the same marks now become one, so that their labels share a line.</p>",
+        };
+      }
       return {
         title: "Fan labels",
         html: `<p>Where marks crowd and labels are missing, the labels of the crowd can go into a column beside it, on leaders that fan out.</p>${events.some((e) => e.type === "pass") ? "" : "<p>No crowd needed a column here.</p>"}`,
@@ -428,6 +435,13 @@ function narratePass(ex: Explained, e: Extract<TraceEvent, { type: "pass" }>): N
         html: e.kept
           ? `<p>The labels of ${names(ex, e.items)} go into a column, on leaders that fan out. More of them have a label now.</p>`
           : `<p>A column for ${names(ex, e.items)} was tried and undone: a less important label would have kept out a more important one.</p>`,
+      };
+    case "row":
+      return {
+        title: e.kept ? "Columns joined" : "Columns joined, undone",
+        html: e.kept
+          ? `<p>The columns of ${names(ex, e.items)} stand in a row. They become one column, so that their labels share a line.</p>`
+          : `<p>One column for ${names(ex, e.items)} was tried and undone: a less important label would have kept out a more important one.</p>`,
       };
     case "boundary":
       return { title: "Column restacked", html: `<p>The column of ${names(ex, e.items)} is stacked anew, at a lower cost.</p>` };
