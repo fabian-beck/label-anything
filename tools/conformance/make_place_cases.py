@@ -1688,6 +1688,37 @@ CASES["fan-row-apart"] = case(
     "columns, more than three label heights. They are no row, and the upper column keeps its "
     "short leaders (spec §6.8).")
 
+
+def _fanned(id_, box, start, port):
+    """The label of a fan column as a warm start has it."""
+    return {"id": id_, "placed": True, "model": "fan", "box": dict(zip("xywh", box)),
+            "leader": {"points": [list(start), list(port)], "style": "straight"}}
+
+
+CASES["fan-row-off"] = case(
+    "without fans, the fan columns of a warm start are no row",
+    {"canvas": {"width": 320, "height": 260}, "placement": {"fan": "off", "position_order": ["right"]},
+     "items": [pt(n.lower(), 150, 40 + 6 * k, n) for k, n in enumerate(_UPPER)]
+     + [pt(n.lower(), 150, 130 + 3 * k, n) for k, n in enumerate(_LOWER)],
+     "warm_start": {"placements": [
+         _fanned("alpha", (170.0, 25.828, 35.892, 15.6), (153.335, 38.938), (170.0, 33.628)),
+         _fanned("beta", (170.0, 46.228, 29.232, 12.288), (153.335, 47.062), (170.0, 52.372)),
+         _fanned("gamma", (189.662, 86.134, 48.24, 12.408), (152.538, 127.59), (189.662, 92.338)),
+         _fanned("delta", (189.662, 103.342, 33.288, 12.84), (153.02, 131.231), (189.662, 109.762)),
+         _fanned("epsilon", (189.662, 120.982, 44.268, 15.6), (153.443, 135.373), (189.662, 128.782)),
+         _fanned("zeta", (189.662, 141.382, 28.296, 12.288), (153.422, 139.736), (189.662, 147.526)),
+         _fanned("eta", (189.662, 158.47, 21.336, 12.288), (153.041, 143.734), (189.662, 164.614)),
+         _fanned("theta", (189.662, 175.558, 35.52, 12.84), (152.56, 147.387), (189.662, 181.978))]}},
+    {"placed": 8, "model": {k: "fan" for k in _ROWS},
+     "box": {"alpha": {"x": 170.0, "y": 25.828, "w": 35.892, "h": 15.6, "tol": 0.01},
+             "beta": {"x": 170.0, "y": 46.228, "w": 29.232, "h": 12.288, "tol": 0.01},
+             "gamma": {"x": 189.662, "y": 86.134, "w": 48.24, "h": 12.408, "tol": 0.01},
+             "theta": {"x": 189.662, "y": 175.558, "w": 35.52, "h": 12.84, "tol": 0.01}}},
+    "The warm start has the labels of `fan-row` in their two columns, each on its own line, "
+    "as an earlier solve with fans left them; this one has none (`placement.fan` off). The "
+    "labels keep their places: no pass lays out fan columns, and none puts them on one line "
+    "(spec §6.8).")
+
 _COLUMN = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]
 _FANNED = {n.lower(): "fan" for n in _COLUMN}
 
@@ -1726,6 +1757,22 @@ CASES["fan-join-fails"] = case(
     "y = 178.476, 3.3 px from iota's label beside its end: less than the label gap (4.8 px). It "
     "fails and keeps its place; the row is found again without it, and theta joins the column "
     "(spec §6.8).")
+
+_BELOW_ONLY = _column_and([142, 156, 174, 192])
+_BELOW_ONLY["items"][6]["placement"] = {"position_order": ["bottom"]}
+CASES["fan-join-side"] = case(
+    "a label that may not stand on the column's side of its end joins no column",
+    {**_BELOW_ONLY, "obstacles": {"vector": [{"class": "wall", "rects": [[0, 0, 146, 320]]}]},
+     "avoid": {"label": {"wall": "hard"}}},
+    {"placed": 8, "unplaced_ids": ["iota"], "inside_canvas": True,
+     "model": {**_FANNED, "eta": "adjacent", "theta": "distant", "kappa": "distant"},
+     "box": {"theta": {"x": 158.228, "y": 175.863, "w": 35.52, "h": 12.84, "tol": 0.01},
+             "kappa": {"x": 169.863, "y": 200.228, "w": 39.252, "h": 15.048, "tol": 0.01}}},
+    "The ends of `fan-join` with a wall on their left, and theta's label may stand below its "
+    "end only (its position_order). It stands on a leader, below and to the right of the end, "
+    "in a row with the column. A label in a column on the right stands to the right of its "
+    "end, where theta's may not: it joins none, and kappa's label, 62.2 px from the column's, "
+    "is in a row with none without it (spec §6.8).")
 
 CASES["fan-join-apart"] = case(
     "a label with a leader farther from the column than three label heights keeps its place",
