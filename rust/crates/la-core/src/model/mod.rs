@@ -252,8 +252,13 @@ type Poled = (Rings, P, f64, Option<(P, f64)>);
 
 /// The polygons of the area items among `items` with their poles (spec §6.5). A pole in
 /// the polygon of a smaller one would point at that item: such an item has an own part,
-/// what the smaller ones leave of it, when the dot has room there.
-fn area_poles(items: &[Value], to_px: &Affine) -> Vec<Option<Poled>> {
+/// what the smaller ones leave of it, when the dot has room there, in the view of the
+/// item, which `view` gives for the pole of a polygon.
+fn area_poles(
+    items: &[Value],
+    to_px: &Affine,
+    view: &dyn Fn(Option<P>) -> Option<Rect>,
+) -> Vec<Option<Poled>> {
     let ring = |v: &Value| -> Vec<P> { points_of(v).into_iter().map(|p| to_px.apply(p)).collect() };
     let mut areas: Vec<Option<Poled>> = (items.iter())
         .map(|it| {
@@ -296,7 +301,10 @@ fn area_poles(items: &[Value], to_px: &Affine) -> Vec<Option<Poled>> {
         let near = smaller.iter().filter(|k| k.2.touches(&bb));
         let cut: Vec<&Rings> = near.filter_map(rings_of).collect();
         let (p, dist) = polygon::polylabel_without(rings, false, &cut, 0.5);
-        if dist >= OWN_PART_MIN {
+        // (a view that cuts the polygon may cut off that pole: the dot would be out of
+        // sight and beyond a hard canvas edge no leader would reach it)
+        let dot = Rect::from_center(p, OWN_PART_MIN, OWN_PART_MIN);
+        if dist >= OWN_PART_MIN && view(Some(*pole)).is_none_or(|v| v.contains_rect(&dot)) {
             own.push((i, p, dist));
         }
     }
@@ -1541,6 +1549,52 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
         to_px = to_px.then(&Affine([1.0, 0.0, 0.0, -1.0, 0.0, h]));
     }
 
+    // --- label area and views ---
+    // a window (spec §2.3): the canvas shows part of a larger drawing, and the working
+    // extent reaches `canvas.overscan` beyond its edges
+    let overscan = match problem.get("canvas") {
+        Some(_) => Length::from_value(&o.get("canvas.overscan"))
+            .map(|l| crate::math::maxf(l.px(default_em), 0.0)),
+        None => None,
+    };
+    let around = canvas.map(|c| c.inflate(overscan.unwrap_or(0.0)));
+    let allow_outside = o.bool("canvas.allow_outside");
+    let pad = o.length("canvas.padding").px(default_em);
+    let region = problem
+        .pointer("/canvas/region")
+        .and_then(|r| r.as_array())
+        .and_then(|r| {
+            let v: Vec<f64> = r.iter().filter_map(|x| x.as_f64()).collect();
+            (v.len() == 4).then(|| Rect::xywh(v[0], v[1], v[2], v[3]))
+        });
+    // the canvas bounds the labels and the leaders, unless it is a window: then only a
+    // region bounds the labels (the drawing's own bounds)
+    let window = overscan.is_some();
+    let label_area = match (canvas, allow_outside) {
+        (Some(_), false) if window => region.map(|r| r.inflate(-pad)),
+        (Some(c), false) => {
+            let base = region.unwrap_or(c);
+            Some(base.inflate(-pad))
+        }
+        _ => None,
+    };
+    let leader_area = if allow_outside || window {
+        None
+    } else {
+        canvas
+    };
+    // the view that an area with this pole or a line runs out of (spec §2.3)
+    let hard_edge = o.map("avoid.label").get("canvas_edge") == Some(&Value::from("hard"));
+    let bounds = label_area.filter(|_| hard_edge);
+    let view_of = |pole: Option<P>| -> Option<Rect> {
+        let near = around.filter(|e| pole.is_some_and(|p| e.contains_point(p)));
+        match (near.or(canvas).filter(|_| window), bounds) {
+            (Some(s), Some(b)) => Some(s.intersection(&b)),
+            (Some(r), None) | (None, Some(r)) => Some(r),
+            (None, None) => None,
+        }
+    };
+
     // --- items ---
     let mut curve_points = path::MAX_CURVE_POINTS;
     let items_json: &[Value] = problem
@@ -1558,7 +1612,7 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
             .unwrap_or(false)
     });
     let item_defaults = ItemDefaults::new(&o);
-    let areas = area_poles(items_json, &to_px);
+    let areas = area_poles(items_json, &to_px, &view_of);
     for (i, (it, area)) in items_json.iter().zip(areas).enumerate() {
         let ptr = format!("/items/{i}");
         let item = build_item(
@@ -1944,13 +1998,6 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
     }
 
     // --- extent ---
-    // a window (spec §2.3): the canvas shows part of a larger drawing, and the working
-    // extent reaches `canvas.overscan` beyond its edges
-    let overscan = match problem.get("canvas") {
-        Some(_) => Length::from_value(&o.get("canvas.overscan"))
-            .map(|l| crate::math::maxf(l.px(default_em), 0.0)),
-        None => None,
-    };
     // the outer rings of the ladder's `distant:f` steps reach f times as far (spec §6.4)
     let reach = o
         .strings("degrade")
@@ -1961,8 +2008,8 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
         })
         .fold(1.0, crate::math::maxf);
     let max_dist_global = o.length("placement.max_distance").px(default_em) * reach;
-    let extent = match canvas {
-        Some(c) => c.inflate(overscan.unwrap_or(0.0)),
+    let extent = match around {
+        Some(e) => e,
         None => {
             let mut bb = Rect::EMPTY;
             for it in &items {
@@ -1985,42 +2032,10 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
         }
     };
 
-    // --- label area ---
-    let allow_outside = o.bool("canvas.allow_outside");
-    let pad = o.length("canvas.padding").px(default_em);
-    let region = problem
-        .pointer("/canvas/region")
-        .and_then(|r| r.as_array())
-        .and_then(|r| {
-            let v: Vec<f64> = r.iter().filter_map(|x| x.as_f64()).collect();
-            (v.len() == 4).then(|| Rect::xywh(v[0], v[1], v[2], v[3]))
-        });
-    // the canvas bounds the labels and the leaders, unless it is a window: then only a
-    // region bounds the labels (the drawing's own bounds)
-    let window = overscan.is_some();
-    let label_area = match (canvas, allow_outside) {
-        (Some(_), false) if window => region.map(|r| r.inflate(-pad)),
-        (Some(c), false) => {
-            let base = region.unwrap_or(c);
-            Some(base.inflate(-pad))
-        }
-        _ => None,
-    };
-    let leader_area = if allow_outside || window {
-        None
-    } else {
-        canvas
-    };
-    // the views that areas and lines run out of (spec §2.3)
-    let hard_edge = o.map("avoid.label").get("canvas_edge") == Some(&Value::from("hard"));
-    let bounds = label_area.filter(|_| hard_edge);
+    // --- the views that areas and lines run out of (spec §2.3) ---
     for it in &mut items {
-        let near = (it.area.as_ref()).is_some_and(|a| extent.contains_point(a.pole));
-        let shown = if near { Some(extent) } else { canvas };
-        let view = match (shown.filter(|_| window), bounds) {
-            (Some(s), Some(b)) => s.intersection(&b),
-            (Some(r), None) | (None, Some(r)) => r,
-            (None, None) => continue,
+        let Some(view) = view_of(it.area.as_ref().map(|a| a.pole)) else {
+            continue;
         };
         if let Some(a) = &mut it.area {
             a.part = a.part_in(&view);

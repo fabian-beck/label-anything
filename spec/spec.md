@@ -1023,7 +1023,7 @@ inside) of a point from the boundaries of the polygon and of the smaller ones, a
 refinement steps at most. Where it is 2 px or more from the own part's boundary, the room
 of a dot, it is the item's reference point, and it is the pole of each label that has room
 there: one whose half height plus `inner_padding` is at most that distance. Other labels
-keep to the polygon's pole.
+keep to the polygon's pole. A view may cut the own part's pole off (*In view*).
 
 **Directions.** A label is upright or, with a `placement.rotation` (per item:
 `items[].placement.rotation`; 45° for areas when `null`) above 0, **turned**
@@ -1081,11 +1081,14 @@ counts as inside; an edge from `a` to `b` is cut at `a + (b − a) · (side − 
 the other coordinate), rings left with fewer than 3 vertices dropped. The part keeps the
 polygon's pole, `R` and main axis when the bounding box of the polygon's largest circle
 (about the pole, up to the boundary) lies in the view: no larger one fits in the part. Else
-it has its own. Likewise the part has the pole of the polygon's own part (*Pole*) when the
-bounding box of that pole's circle (up to the own part's boundary) lies in the view, and
-else none: its labels then keep to the part's pole. A label that fits nowhere in the part
-has one place per direction, its pole in the polygon, if it fits there in the polygon: out
-of sight in a window, infeasible beyond a hard canvas edge (`canvas_edge`).
+it has its own. The pole of the polygon's own part (*Pole*) counts while the room of the
+dot there, the bounding box of the circle of 2 px about it, lies in the view. Else the item
+has none, as without smaller areas: the dot would stand out of sight, and beyond a hard
+canvas edge no leader would reach it. The part has that pole when the bounding box of its
+whole circle (up to the own part's boundary) lies in the view, and else none: its labels
+then keep to the part's pole. A label that fits nowhere in the part has one place per
+direction, its pole in the polygon, if it fits there in the polygon: out of sight in a
+window, infeasible beyond a hard canvas edge (`canvas_edge`).
 
 **Cost.** An area label has no gap to its mark; its `w_distance` term is `w_distance ·
 lack`. A turned label adds to the shape penalty (§5.4).

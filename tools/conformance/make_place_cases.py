@@ -1091,11 +1091,13 @@ CASES["area-upright-preferred"] = case(
 # A land and a province that covers it but for a square notch of `side` px in the middle of
 # its upper edge. The land's pole, (200, 150), lies in the province; the notch is the land's
 # own part, and its middle, (200, 40 + side / 2), is side / 2 from its sides (spec §6.5).
-def _notched(side, **problem):
+# All of it lies `up` px higher.
+def _notched(side, up=0, **problem):
     a, b = 200 - side / 2, 200 + side / 2
     province = [[40, 40], [a, 40], [a, 40 + side], [b, 40 + side], [b, 40], [360, 40], [360, 260], [40, 260]]
+    land, province = ([[x, y - up] for x, y in ring] for ring in (_slab(200, 150, 320, 220, 0), province))
     return {"canvas": {"width": 400, "height": 300}, **problem,
-            "items": [_area("land", _slab(200, 150, 320, 220, 0), "Land"), _area("south", province, "South")]}
+            "items": [_area("land", land, "Land"), _area("south", province, "South")]}
 
 
 CASES["area-own-part"] = case(
@@ -1132,6 +1134,14 @@ CASES["area-own-part-small"] = case(
      "box": {"land": {"x": 219.863, "y": 128.932, "w": 31.416, "h": 12.84, "tol": 0.01}}},
     "The middle of the notch is 1.5 px from its sides, less than the 2 px of a dot: the "
     "land's leader starts at its pole, (200, 150).")
+
+CASES["area-own-part-out-of-view"] = case(
+    "an own part beyond the canvas edge is none",
+    _notched(40, up=90, placement={"models": ["distant"]}),
+    {"placed": 2, "has_leader": {"land": True, "south": True},
+     "box": {"land": {"x": 219.863, "y": 38.932, "w": 31.416, "h": 12.84, "tol": 0.01}}},
+    "The picture ends 90 px lower than in the cases before: the notch, 40 px wide, lies above "
+    "the canvas, where no leader may go. The land's leader starts at its pole, (200, 60).")
 
 # --- line labels (spec §6.5a) -------------------------------------------------------------
 def _sized(id_, points, text="Line", **anchor):

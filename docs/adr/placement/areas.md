@@ -27,7 +27,8 @@ that is not drawn. A slanted area narrower than its label gets no label inside.
   costs like a worse label shape, so an upright label with 1 em of room is never turned.
 - **The own part**: an area whose pole lies in a smaller area is pointed at in what the
   smaller areas leave of it, where a dot has room. Its label goes there too when it is no
-  higher than that part.
+  higher than that part. Not where the canvas edge or a window cuts that place off: the
+  dot would be out of sight.
 
 ## Consequences
 Area labels avoid marks and labels inside their area instead of leaving it, and slanted

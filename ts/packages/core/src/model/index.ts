@@ -238,9 +238,10 @@ type Poled = [rings: Rings, pole: P, dist: number, own: [P, number] | null];
 /**
  * The polygons of the area items among `items` with their poles (spec §6.5). A pole in the
  * polygon of a smaller one would point at that item: such an item has an own part, what
- * the smaller ones leave of it, when the dot has room there.
+ * the smaller ones leave of it, when the dot has room there, in the view of the item,
+ * which `view` gives for the pole of a polygon.
  */
-function areaPoles(items: readonly unknown[], toPx: Affine): (Poled | null)[] {
+function areaPoles(items: readonly unknown[], toPx: Affine, view: (pole: P | null) => Rect | null): (Poled | null)[] {
   const areas = items.map((it): Poled | null => {
     const a = get(it, "anchor") ?? null;
     if (asStr(get(a, "type")) !== "area") return null;
@@ -274,7 +275,11 @@ function areaPoles(items: readonly unknown[], toPx: Affine): (Poled | null)[] {
       if (k[2].touches(bb)) cut.push(areas[k[1]]![0]);
     }
     const own = polylabelWithout(rings, false, cut, 0.5);
-    if (own[1] >= OWN_PART_MIN) area[3] = own;
+    // (a view that cuts the polygon may cut off that pole: the dot would be out of sight
+    // and beyond a hard canvas edge no leader would reach it)
+    const seen = view(pole);
+    const dot = Rect.fromCenter(own[0], OWN_PART_MIN, OWN_PART_MIN);
+    if (own[1] >= OWN_PART_MIN && (seen === null || seen.containsRect(dot))) area[3] = own;
   });
   return areas;
 }
@@ -1399,6 +1404,37 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
     toPx = toPx.then(new Affine([1, 0, 0, -1, 0, h]));
   }
 
+  // --- label area and views ---
+  // a window (spec §2.3): the canvas shows part of a larger drawing, and the working
+  // extent reaches `canvas.overscan` beyond its edges
+  const overscanLen = get(problem, "canvas") !== undefined ? Length.fromValue(o.get("canvas.overscan")) : null;
+  const overscan = overscanLen === null ? null : maxf(overscanLen.px(defaultEm), 0);
+  const around = canvas !== null ? canvas.inflate(overscan ?? 0) : null;
+  const allowOutside = o.bool("canvas.allow_outside");
+  const pad = o.length("canvas.padding").px(defaultEm);
+  let region: Rect | null = null;
+  const rv = asArray(get(get(problem, "canvas"), "region"));
+  if (rv !== null) {
+    const v = rv.filter((x): x is number => typeof x === "number");
+    if (v.length === 4) region = Rect.xywh(v[0]!, v[1]!, v[2]!, v[3]!);
+  }
+  // the canvas bounds the labels and the leaders, unless it is a window: then only a
+  // region bounds the labels (the drawing's own bounds)
+  const window = overscan !== null;
+  let labelArea: Rect | null = null;
+  if (canvas !== null && !allowOutside) {
+    if (window) labelArea = region !== null ? region.inflate(-pad) : null;
+    else labelArea = (region ?? canvas).inflate(-pad);
+  }
+  const leaderArea = allowOutside || window ? null : canvas;
+  // the view that an area with this pole or a line runs out of (spec §2.3)
+  const bounds = get(o.map("avoid.label"), "canvas_edge") === "hard" ? labelArea : null;
+  const viewOf = (pole: P | null): Rect | null => {
+    const near = around !== null && pole !== null && around.containsPoint(pole);
+    const shown = !window ? null : near ? around : canvas;
+    return shown !== null && bounds !== null ? shown.intersection(bounds) : (shown ?? bounds);
+  };
+
   // --- items ---
   const itemsJson = itemsOf(get(problem, "items"));
   const globalModels = Models.fromNames(o.strings("placement.models"));
@@ -1408,7 +1444,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   const curvePoints: CurvePoints = { left: MAX_CURVE_POINTS };
   const autoMarks = svgList.some((s) => asBool(sourceOpt(s, "obstacles.svg", "auto_mark_items")) ?? false);
   const defs = itemDefaults(o);
-  const areas = areaPoles(itemsJson, toPx);
+  const areas = areaPoles(itemsJson, toPx, viewOf);
   for (let i = 0; i < itemsJson.length; i++) {
     allItems.push(
       buildItem(i, itemsJson[i], areas[i]!, `/items/${i}`, defs, defaultFont, toPx, svgs, autoMarks, usedSvgIds, globalModels, curvePoints, warnings),
@@ -1592,10 +1628,6 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   }
 
   // --- extent ---
-  // a window (spec §2.3): the canvas shows part of a larger drawing, and the working
-  // extent reaches `canvas.overscan` beyond its edges
-  const overscanLen = get(problem, "canvas") !== undefined ? Length.fromValue(o.get("canvas.overscan")) : null;
-  const overscan = overscanLen === null ? null : maxf(overscanLen.px(defaultEm), 0);
   // the outer rings of the ladder's `distant:f` steps reach f times as far (spec §6.4)
   let reach = 1;
   for (const s of o.strings("degrade")) {
@@ -1604,7 +1636,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   }
   const maxDistGlobal = o.length("placement.max_distance").px(defaultEm) * reach;
   let extent: Rect;
-  if (canvas !== null) extent = canvas.inflate(overscan ?? 0);
+  if (around !== null) extent = around;
   else {
     let bb = Rect.EMPTY;
     for (const it of items) {
@@ -1618,30 +1650,9 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
     extent = bb.inflate(grow);
   }
 
-  // --- label area ---
-  const allowOutside = o.bool("canvas.allow_outside");
-  const pad = o.length("canvas.padding").px(defaultEm);
-  let region: Rect | null = null;
-  const rv = asArray(get(get(problem, "canvas"), "region"));
-  if (rv !== null) {
-    const v = rv.filter((x): x is number => typeof x === "number");
-    if (v.length === 4) region = Rect.xywh(v[0]!, v[1]!, v[2]!, v[3]!);
-  }
-  // the canvas bounds the labels and the leaders, unless it is a window: then only a
-  // region bounds the labels (the drawing's own bounds)
-  const window = overscan !== null;
-  let labelArea: Rect | null = null;
-  if (canvas !== null && !allowOutside) {
-    if (window) labelArea = region !== null ? region.inflate(-pad) : null;
-    else labelArea = (region ?? canvas).inflate(-pad);
-  }
-  const leaderArea = allowOutside || window ? null : canvas;
-  // the views that areas and lines run out of (spec §2.3)
-  const bounds = get(o.map("avoid.label"), "canvas_edge") === "hard" ? labelArea : null;
+  // --- the views that areas and lines run out of (spec §2.3) ---
   for (const it of items) {
-    const near = it.area !== null && extent.containsPoint(it.area.pole);
-    const shown = !window ? null : near ? extent : canvas;
-    const view = shown !== null && bounds !== null ? shown.intersection(bounds) : (shown ?? bounds);
+    const view = viewOf(it.area !== null ? it.area.pole : null);
     if (view === null) continue;
     if (it.area !== null) it.area.part = partIn(it.area, view);
     const runsOut = it.area !== null ? it.area.part !== null : it.line !== null && !view.containsRect(it.line.bbox());
