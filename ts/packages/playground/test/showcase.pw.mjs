@@ -167,6 +167,21 @@ test("on a phone the type is as large as on a desktop, and fewer labels are show
   for (const { id, box } of names) expect(box.x + box.w <= 200 || box.x >= 760, `${id} is beside the photograph`).toBe(true);
   expect(Math.min(...(await type("retina")))).toBeGreaterThan(9);
 
+  // every example but the photograph has a design for a phone: few names, none smaller than can be read
+  await open(page, "europe");
+  const map = await state(page, "europe");
+  expectDisjoint(map.placed);
+  expect(map.total).toBeLessThan(80);
+  expect(map.placed.filter((p) => p.leader)).toEqual([]);
+  const sizes = await type("europe");
+  expect(Math.min(...sizes)).toBeGreaterThan(6.5);
+  expect(Math.max(...sizes)).toBeLessThan(12);
+  await open(page, "modules");
+  const graph = await state(page, "modules");
+  expectDisjoint(graph.placed);
+  expect(graph.placed.length).toBeLessThan(40);
+  expect(graph.placed.length).toBeGreaterThan(10);
+
   await open(page, "economies");
   const phone = (await state(page, "economies")).placed;
   expectDisjoint(phone);
@@ -175,6 +190,11 @@ test("on a phone the type is as large as on a desktop, and fewer labels are show
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect.poll(async () => (await state(page, "economies")).placed.length).toBeGreaterThan(3 * phone.length);
   expect(Math.min(...(await type("economies")))).toBeGreaterThan(9);
+  // and the design is the one of the static figure again
+  await page.setViewportSize({ width: 375, height: 740 });
+  await open(page, "modules");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(() => page.evaluate(() => globalThis.labelAnythingShowcase.examples.modules.problem())).toEqual(committed("modules"));
 });
 
 test("hovering a mark or a label makes it stand out and names it, also without a label", async ({ page }) => {

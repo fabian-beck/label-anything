@@ -29,6 +29,11 @@ its border is drawn and what lies beyond it is named.
 warm-started, and `LabelMotion` with its defaults between them. It lasts at most 15 s, rests
 where there is something to read, and starts over without a jump (or fades).
 
+**On a phone** the page shows pictures of its own, 400 px wide: the same data with fewer names, or
+turned upright. `build.py` runs every module twice and writes them to `bench/out/phone`; what
+differs is in the modules as `S.pick(page, phone)`. Look at both after a change, the page also at
+390 px.
+
 **Data.** Those of scenarios 01 to 09, the playground's `atlas.json`, and the stars of d3-celestial
 ([LICENSE.md](LICENSE.md)); the curves of `phases` are published equations. The Monaco extract ends
 at the national border. The map is turned so that the country fills the rectangle; the

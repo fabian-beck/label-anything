@@ -113,7 +113,9 @@ if (problems.length > 0) {
 }
 
 if (next !== null) {
-  texts.set("CITATION.cff", read("CITATION.cff").replace(/^date-released: .*$/m, `date-released: ${date}`));
+  // the date is in the file from the first release on
+  const undated = read("CITATION.cff").replace(/^date-released: .*\n/m, "");
+  texts.set("CITATION.cff", undated.replace(/^version: .*$/m, `$&\ndate-released: ${date}`));
   let changed = 0;
   for (const [file, text] of texts) {
     if (text === readFileSync(join(root, file), "utf8")) continue;

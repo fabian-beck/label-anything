@@ -39,6 +39,11 @@ def layout(G, size: tuple[float, float], margin: float, half, ticks: int = 300, 
     return N.separate(pos, {n: half(n) for n in nodes}, W, H, margin, gap=gap)
 
 
+def upright(G, size: tuple[float, float], *args, **kw) -> dict:
+    """``layout`` with its longer axis vertical."""
+    return {n: (y, x) for n, (x, y) in layout(G, size[::-1], *args, **kw).items()}
+
+
 def group_colors(groups: Counter) -> dict:
     """The largest groups in the data colours, the others in grey."""
     ranked = sorted(groups, key=lambda g: (-groups[g], str(g)))
@@ -53,15 +58,16 @@ def lesmis():
 def characters(wr: Writer) -> None:
     """Every node labeled, also in the dense middle, where names go out on leaders."""
     G, color = lesmis()
-    radius = {n: round(3 + 1.3 * math.sqrt(G.degree(n)), 2) for n in G}
-    pos = layout(G, S.WIDE, 44, lambda n: (radius[n] + 5, radius[n] + 5))
-    sc = S.scene(S.WIDE)
+    size = S.pick(S.WIDE, (400.0, 600.0))
+    radius = {n: round(S.pick(3, 2) + S.pick(1.3, 0.9) * math.sqrt(G.degree(n)), 2) for n in G}
+    pos = S.pick(layout, upright)(G, size, S.pick(44, 24), lambda n: (radius[n] + 5, radius[n] + 5))
+    sc = S.scene(size)
     for a, b in sorted(G.edges()):
         sc.polyline([pos[a], pos[b]], "edge", "lines", stroke="#cfd4da",
                     width=round(0.6 + 0.3 * math.sqrt(G.edges[a, b]["weight"]), 1))
     items = [S.point(G.nodes[n]["name"], *pos[n], radius[n], N.display_name(G.nodes[n]["name"]),
                      color=color[G.nodes[n]["group"]], degree=G.degree(n)) for n in sorted(G)]
-    p = S.problem(S.WIDE, "graph", items, font=11.5,
+    p = S.problem(size, "graph", items, font=S.pick(11.5, 10),
                   priority={"terms": [{"attr": "degree"}],
                             "font_classes": [{"first": 6, "scale": 1.2, "weight": "bold"}, {"scale": 1.0}]},
                   obstacles={"vector": sc.vector_layers()}, leaders={"style": "straight"})
@@ -77,7 +83,7 @@ def ties(wr: Writer) -> None:
     T.add_edges_from((a, b, d) for a, b, d in G.edges(data=True) if d["weight"] >= 8)
     T = T.subgraph(max(nx.connected_components(T), key=len)).copy()
     radius = {n: round(4 + 1.6 * math.sqrt(T.degree(n)), 2) for n in T}
-    pos = layout(T, S.HALF, 48, lambda n: (radius[n] + 14, radius[n] + 10), charge=-400.0, distance=70.0)
+    pos = layout(T, S.HALF, S.pick(48, 34), lambda n: (radius[n] + 14, radius[n] + 10), charge=-400.0, distance=70.0)
     sc = S.scene(S.HALF)
     items = [S.point(G.nodes[n]["name"], *pos[n], radius[n], N.display_name(G.nodes[n]["name"]),
                      color=color[G.nodes[n]["group"]], importance=100 + T.degree(n)) for n in sorted(T)]
@@ -91,7 +97,7 @@ def ties(wr: Writer) -> None:
                           "anchor": {"type": "line", "points": line, "width": w},
                           "label": {"type": "text", "text": str(v), "font": {"size": 10.5}},
                           "attrs": {"importance": v, "ink": S.MUTED}})
-    p = S.problem(S.HALF, "graph", items, font=12.5,
+    p = S.problem(S.HALF, "graph", items, font=S.pick(12.5, 11),
                   priority={"terms": [{"attr": "importance", "normalize": "none"}]},
                   obstacles={"vector": sc.vector_layers()}, leaders={"style": "straight"})
     wr.config("ties", p, svg=sc.svg(), png=png_bytes(sc.png()),
@@ -104,9 +110,9 @@ def imports(wr: Writer) -> None:
     F = N.flare()
     F = F.subgraph(max(nx.connected_components(F), key=len)).copy()
     classes = [n for n in F if F.nodes[n]["name"][0].isupper()]  # not the operators named "or", "add", …
-    named = set(sorted(classes, key=lambda n: (-F.degree(n), F.nodes[n]["name"], n))[:22])
-    radius = {n: round(1.6 + 0.75 * math.sqrt(F.degree(n)), 2) for n in F}
-    pos = layout(F, S.HALF, 22, lambda n: (radius[n], radius[n]), charge=-150.0, gap=2.0)
+    named = set(sorted(classes, key=lambda n: (-F.degree(n), F.nodes[n]["name"], n))[:S.pick(22, 12)])
+    radius = {n: round(S.pick(1.6, 1.1) + S.pick(0.75, 0.5) * math.sqrt(F.degree(n)), 2) for n in F}
+    pos = layout(F, S.HALF, S.pick(22, 12), lambda n: (radius[n], radius[n]), charge=-150.0, gap=2.0)
     sc = S.scene(S.HALF)
     for a, b in sorted(F.edges()):
         sc.polyline([pos[a], pos[b]], "edge", "lines", stroke="#dfe3e7", width=0.6)

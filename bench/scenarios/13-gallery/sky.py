@@ -30,7 +30,7 @@ def project(q) -> tuple[float, float] | None:
     c = math.sin(d0) * math.sin(d) + math.cos(d0) * math.cos(d) * math.cos(a - a0)
     if c < 0:
         return None
-    k = 2 * SCALE / (1 + c)
+    k = 2 * S.pick(SCALE, 0.62 * SCALE) / (1 + c)
     return (S.WIDE[0] / 2 - k * math.cos(d) * math.sin(a - a0),
             S.WIDE[1] / 2 - k * (math.cos(d0) * math.sin(d) - math.sin(d0) * math.cos(d) * math.cos(a - a0)))
 
@@ -67,9 +67,9 @@ def stars(wr: Writer) -> None:
         q, mag = project(f["geometry"]["coordinates"]), f["properties"]["mag"]
         if not inside(q):
             continue
-        r, c = max(0.7, 5.6 - 0.95 * (mag + 1.5)), color(float(f["properties"]["bv"] or 0.4))
+        r, c = S.pick(1.0, 0.8) * max(0.7, 5.6 - 0.95 * (mag + 1.5)), color(float(f["properties"]["bv"] or 0.4))
         name = names.get(str(f["id"]), {}).get("name")
-        if name and name not in seen and mag <= 4.0 and inside(q, 6):
+        if name and name not in seen and mag <= S.pick(4.0, 2.8) and inside(q, 6):
             seen.add(name)  # (the data give two stars in Gemini the name Propus: the brighter one has it)
             items.append(S.point(f"{name} {f['id']}", *q, r, name, color=c, brightness=round(6 - mag, 2)))
         else:
@@ -80,12 +80,13 @@ def stars(wr: Writer) -> None:
             ring = [[round(q[0] + 70 * math.cos(k * math.pi / 12), 2), round(q[1] + 42 * math.sin(k * math.pi / 12), 2)]
                     for k in range(24)]
             items.append({"id": f"constellation {f['id']}", "anchor": {"type": "area", "polygon": ring},
-                          "label": {"type": "text", "text": f["properties"]["name"].upper(), "font": {"size": 12.5}},
+                          "label": {"type": "text", "text": f["properties"]["name"].upper(), "font": {"size": S.pick(12.5, 10)}},
                           "placement": {"fallback": "none"},
                           "attrs": {"ink": NAME, "brightness": 4.6}})
-    sc.rect(0, H - 30, 480, 30, "strip", "text", fill=NIGHT)
-    sc.text(12, H - 11, "The sky around Orion. Large: bright. Stars: XHIP catalogue via d3-celestial.", "note", "text",
-            size=11, fill=NOTE)
+    sc.rect(0, H - 30, S.pick(480, 270), 30, "strip", "text", fill=NIGHT)
+    sc.text(12, H - 11, "The sky around Orion. " + S.pick("Large: bright. Stars: XHIP catalogue via d3-celestial.",
+                                                       "Stars: XHIP via d3-celestial."), "note", "text",
+            size=S.pick(11, 9.5), fill=NOTE)
     p = S.problem(S.WIDE, "map", items, font=11.5, priority={"terms": [{"attr": "brightness"}]},
                   placement={"rotation": 0},
                   obstacles={"svg": svg_source(sc)})

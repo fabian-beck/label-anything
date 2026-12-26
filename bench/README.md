@@ -250,7 +250,8 @@ times in `results.json` (`perf`). Compare times from the same machine only.
 The documentation's Gallery page ([`docs/gallery.md`](../docs/gallery.md)) shows the problems
 of scenario 13, solved by the engine and drawn as a host would draw them (`bench/picture.py`,
 and `bench/motion.py` for the animations, whose labels `LabelMotion` of the JavaScript helpers
-moves between the solves); `bench/gallery.py` lists them with their titles:
+moves between the solves); `bench/gallery.py` lists them with their titles. A phone gets pictures
+of its own, from the problems in `bench/out/phone`:
 
 ```sh
 npm ci && npm run build

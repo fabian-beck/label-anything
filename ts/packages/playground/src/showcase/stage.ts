@@ -8,7 +8,7 @@
 import type { LabelProblem, LabelResult, RgbaPixels } from "@label-anything/core";
 import { LabelMemory, LabelMotion, renderLabels, type Anchors, type MotionFrame, type MotionOptions, type Pin, type RenderOptions } from "@label-anything/extras";
 import type { WorkerEngine } from "@label-anything/extras/worker";
-import { html, svg, type Pt } from "./util.js";
+import { html, set, svg, type Pt } from "./util.js";
 
 export type Placement = LabelResult["placements"][number];
 
@@ -46,6 +46,12 @@ export interface Example {
   readonly motion?: MotionOptions;
   /** On a narrow screen: how much larger the type gets at most, and the width at which labels then wrap. */
   readonly narrow?: { type: number; width: number };
+  /**
+   * Suits the drawing to the width it is shown at, in px of the screen: below `COMPACT` a
+   * design for a phone, with less in it (`width` and `height` can then be others). Called
+   * before `mount` and when the width changes; true: the drawing is another one now.
+   */
+  fit?(shown: number): boolean;
   /** Draws the picture and writes the caption: what the drawing shows, its choices among the words. */
   mount(stage: Stage): void;
   /** The problem of the current state; `rest`: nothing moves, so the solve may take its time. */
@@ -72,6 +78,9 @@ export interface Example {
   /** Items whose labels stay readable while an item is hovered (its neighbours in a graph). */
   related?(id: string): ReadonlySet<string>;
 }
+
+/** Shown narrower than this (px of the screen), an example has its compact design. */
+export const COMPACT = 600;
 
 const BUDGET_MOVING = 8; // ms of the Rust core; the TypeScript worker scales it
 
@@ -135,6 +144,7 @@ export class Stage {
     this.#engine = engine;
     this.#motion = new LabelMotion({ ...ex.motion, ...(this.reduced && { duration: 0 }) });
 
+    ex.fit?.(this.#width);
     this.root = html("div", `la-example la-example--${ex.name}`);
     this.root.hidden = true;
     this.frameEl = html("div", "la-example__stage", undefined, this.root);
@@ -168,12 +178,23 @@ export class Stage {
       if (this.hoverId !== null && !this.svg.contains(ev.target as Node)) this.setHover(null);
     });
     this.request(true);
-    new ResizeObserver(() => this.#scale() !== this.#k && this.request(true, true)).observe(figure.parentElement!);
+    new ResizeObserver(() => {
+      if (this.#ex.fit?.(this.#width)) {
+        this.setHover(null);
+        set(this.svg, { viewBox: `0 0 ${ex.width} ${ex.height}` });
+        this.request(true, true);
+      } else if (this.#scale() !== this.#k) this.request(true, true);
+    }).observe(figure.parentElement!);
   }
 
-  /** How much larger than drawn the type is: as much as the picture is shown narrower (its slide may be hidden). */
+  /** The width the drawing is shown at, in px of the screen: its slide's, which may be hidden. */
+  get #width(): number {
+    return this.#figure.parentElement!.clientWidth || this.#ex.width;
+  }
+
+  /** How much larger than drawn the type is: as much as the picture is shown narrower. */
   #scale(): number {
-    const k = this.#ex.width / (this.#figure.parentElement!.clientWidth || this.#ex.width);
+    const k = this.#ex.width / this.#width;
     return Math.max(1, Math.min(k, this.#ex.narrow?.type ?? k));
   }
 
@@ -355,7 +376,10 @@ export class Stage {
     const animating = this.#ex.frame?.(now) ?? false;
     if (this.result) {
       const f = this.#motion.frame(this.#ex.anchors());
-      renderLabels(this.labels, f.result, { ...this.#ex.render, opacity: f.opacity, leaderOpacity: f.leaderOpacity });
+      // halos and leaders keep their width on the screen, as the type does
+      const { haloWidth, leaderWidth } = this.#ex.render;
+      const lines = { ...(haloWidth && { haloWidth: haloWidth * this.#k }), ...(leaderWidth && { leaderWidth: leaderWidth * this.#k }) };
+      renderLabels(this.labels, f.result, { ...this.#ex.render, ...lines, opacity: f.opacity, leaderOpacity: f.leaderOpacity });
       this.#shown = f.result.placements;
       this.#ex.drawn?.(f);
       this.#markHover();

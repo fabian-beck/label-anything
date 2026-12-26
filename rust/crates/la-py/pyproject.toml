@@ -10,7 +10,7 @@ requires-python = ">=3.9"
 # OFL-1.1: the wheel embeds the metrics of the bundled font
 license = "MIT AND OFL-1.1"
 license-files = ["LICENSE", "NOTICE", "OFL.txt"]
-authors = [{ name = "Label Anything contributors" }]
+authors = [{ name = "Fabian Beck" }]
 keywords = ["label-placement", "labeling", "visualization", "leader-lines", "cartography", "matplotlib", "plotly"]
 classifiers = [
     "Development Status :: 3 - Alpha",

@@ -9,7 +9,7 @@ license = "MIT"
 repository = "https://github.com/fabian-beck/label-anything"
 homepage = "https://fabian-beck.github.io/label-anything/"
 rust-version = "1.88"
-authors = ["Label Anything contributors"]
+authors = ["Fabian Beck"]
 keywords = ["label-placement", "labeling", "visualization", "leader-lines", "cartography"]
 categories = ["visualization", "graphics", "algorithms"]
 

@@ -1,6 +1,6 @@
 {
  "license": "CC0-1.0",
- "note": "Hand-made annotation polygons in the original image's pixel coordinates (Label Anything contributors, dedicated to the public domain under CC0 1.0).",
+ "note": "Annotation polygons in the original image's pixel coordinates, made for this repository and dedicated to the public domain under CC0 1.0.",
  "images": {
   "astronaut": {
    "file": "skimage/data/astronaut.png",
