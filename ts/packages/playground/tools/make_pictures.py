@@ -61,7 +61,7 @@ def main() -> None:
         out.append({"id": key, "title": TITLES[key], "file": name, "size": list(size), "credit": CREDITS[key], "parts": parts})
         print(f"{name}: {size[0]}x{size[1]}, {(OUT / name).stat().st_size / 1024:.0f} KB, {len(parts)} parts")
     meta = {
-        "note": "Images: scikit-image sample data (public domain / CC0). Polygons: Label Anything contributors, CC0 1.0 (bench/scenarios/08-illustration/polygons.json).",
+        "note": "Images: scikit-image sample data (public domain / CC0). Polygons: made for this repository, CC0 1.0 (bench/scenarios/08-illustration/polygons.json).",
         "pictures": out,
     }
     (OUT / "pictures.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
