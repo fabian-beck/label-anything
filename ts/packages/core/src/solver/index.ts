@@ -104,6 +104,12 @@ export class Solve {
   /** The warm-start candidate of each item (see `warmCandidate`). */
   warmCand: (number | null)[];
   /**
+   * Whether each item can take the fan slot level with its anchor on the left and on the
+   * right (two entries an item), for the variant it was last asked with: twice the variant,
+   * plus 1 if it can; -1 = not asked (see `column` of the fan pass).
+   */
+  fanLevel: Int32Array;
+  /**
    * Items whose label is pinned to its warm-start box (`warm_start.pin`, spec §10.1):
    * nothing moves or removes it.
    */
@@ -190,6 +196,7 @@ export class Solve {
     this.distantPending = new Array<boolean>(n).fill(false);
     this.besideKept = new Array<boolean>(n).fill(false);
     this.warmCand = new Array<number | null>(n).fill(null);
+    this.fanLevel = new Int32Array(2 * n).fill(-1);
     this.pinned = new Array<boolean>(n).fill(false);
     this.warmLadder = new Array<number | null | undefined>(n).fill(undefined);
     this.warmBox = new Array<[number, Rect] | null>(n).fill(null);

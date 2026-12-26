@@ -96,9 +96,9 @@ export function fanPass(s: Solve): void {
     );
   }
   const pass: Pass = { always: mode === FanMode.Always, excluded, work: Math.max(WORK_MIN, WORK_PER_ITEM * n) };
-  // anchors by height, for the crowd queries
+  // the anchors of the items that may join a crowd by height, for the crowd queries
   const byY: number[] = [];
-  for (let i = 0; i < n; i++) byY.push(i);
+  for (let i = 0; i < n; i++) if (!excluded[i]!) byY.push(i);
   byY.sort((a, b) => cmpF64(model.items[a]!.anchor.y, model.items[b]!.anchor.y) || a - b);
   const ys = byY.map((i) => model.items[i]!.anchor.y);
   const height: number[] = [];
@@ -106,6 +106,8 @@ export function fanPass(s: Solve): void {
   let maxH = 0;
   for (const h of height) maxH = maxf(maxH, h);
   const seeded = new Array<boolean>(n).fill(false);
+  // (made for the first column: many passes have none)
+  let out: Omitted | null = null;
   for (const seed of s.pri.order.slice()) {
     if (seeded[seed]! || pass.excluded[seed]!) continue;
     if (!pass.always && !fallbackLabel(s, seed)) {
@@ -118,7 +120,7 @@ export function fanPass(s: Solve): void {
       }
     }
     if (pass.work === 0 || s.pollCancel()) return;
-    const crowd = crowdOf(s, seed, byY, ys, height, maxH, pass.excluded);
+    const crowd = crowdOf(s, seed, byY, ys, height, maxH);
     for (const j of crowd) seeded[j] = true;
     if (crowd.length < 2) continue;
     const positions = model.items[seed]!.positions;
@@ -134,7 +136,8 @@ export function fanPass(s: Solve): void {
         if (p !== null && (best === null || betterPlan(s, p, best[1]))) best = [right, p];
       }
       if (best === null) break;
-      const kept = applyUnlessInverting(s, best[1], omitted(s));
+      out ??= omitted(s);
+      const kept = applyUnlessInverting(s, best[1], out);
       if (s.trace !== null) s.trace.pass("fan", "fan", best[1].cands.map(([j]) => j), kept, true);
       const done = best[0];
       for (let k = sides.length - 1; k >= 0; k--) if (sides[k] === done) sides.splice(k, 1);
@@ -310,9 +313,9 @@ export function lowerBound(ys: readonly number[], t: number): number {
 }
 
 /**
- * The crowd of `seed`: items within one label height vertically (half of each item's
- * height) and one em horizontally (between the marks' boxes) of a member, gathered
- * breadth first, nearest first, at most MAX_CROWD.
+ * The crowd of `seed`: items (of `byY`, with their anchors' heights `ys`) within one label
+ * height vertically (half of each item's height) and one em horizontally (between the
+ * marks' boxes) of a member, gathered breadth first, nearest first, at most MAX_CROWD.
  */
 function crowdOf(
   s: Solve,
@@ -321,10 +324,11 @@ function crowdOf(
   ys: readonly number[],
   height: readonly number[],
   maxH: number,
-  excluded: readonly boolean[],
 ): number[] {
   const items = s.model.items;
   const crowd = [seed];
+  const inside = new Uint8Array(items.length);
+  inside[seed] = 1;
   let k = 0;
   while (k < crowd.length && crowd.length < MAX_CROWD) {
     const a = crowd[k]!;
@@ -333,24 +337,24 @@ function crowdOf(
     const ba = items[a]!.shape.bbox();
     const reach = (height[a]! + maxH) * 0.5;
     const near: [number, number][] = [];
-    for (let q = lowerBound(ys, pa.y - reach); q < byY.length; q++) {
-      const j = byY[q]!;
-      const pj = items[j]!.anchor;
-      if (pj.y > pa.y + reach) break;
-      if (excluded[j]! || crowd.includes(j)) continue;
+    const beside = (j: number): boolean => {
       const bj = items[j]!.shape.bbox();
       const dx = maxf(maxf(bj.x0, ba.x0) - minf(bj.x1, ba.x1), 0);
-      if (
-        Math.abs(pj.y - pa.y) <= (height[a]! + height[j]!) * 0.5 &&
-        dx <= maxf(items[a]!.em(), items[j]!.em())
-      ) {
-        near.push([pa.dist(pj), j]);
+      return dx <= maxf(items[a]!.em(), items[j]!.em());
+    };
+    for (let q = lowerBound(ys, pa.y - reach); q < byY.length; q++) {
+      const y = ys[q]!;
+      if (y > pa.y + reach) break;
+      const j = byY[q]!;
+      if (inside[j] === 0 && Math.abs(y - pa.y) <= (height[a]! + height[j]!) * 0.5 && beside(j)) {
+        near.push([pa.dist(items[j]!.anchor), j]);
       }
     }
     near.sort((x, y) => cmpF64(x[0], y[0]) || x[1] - y[1]);
     for (const [, j] of near) {
       if (crowd.length === MAX_CROWD) break;
       crowd.push(j);
+      inside[j] = 1;
     }
   }
   return crowd;
@@ -376,8 +380,14 @@ function column(s: Solve, pass: Pass, area: Rect, crowd: readonly number[], righ
       continue;
     }
     pass.work = Math.max(0, pass.work - 1);
-    const r = layout(s, area, [j], right, true, () => true);
-    if (r.joins >= 0 || fits(r)) members.push(j);
+    // (no placed label has a part in the answer: it holds for the solve)
+    const at = 2 * j + (right ? 1 : 0);
+    const v = s.columnVariant(j, true);
+    if (s.fanLevel[at]! >> 1 !== v) {
+      const alone = layout(s, area, [j], right, true, () => true);
+      s.fanLevel[at] = 2 * v + (alone.joins >= 0 || fits(alone) ? 1 : 0);
+    }
+    if ((s.fanLevel[at]! & 1) === 1) members.push(j);
   }
   // the crowd's strip: labels in the way join the column only for items standing in it
   let sx0 = Infinity;

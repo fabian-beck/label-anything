@@ -95,8 +95,8 @@ pub fn fan_pass(s: &mut Solve) {
             .collect(),
         work: WORK_MIN.max(WORK_PER_ITEM * n),
     };
-    // anchors by height, for the crowd queries
-    let mut by_y: Vec<usize> = (0..n).collect();
+    // the anchors of the items that may join a crowd by height, for the crowd queries
+    let mut by_y: Vec<usize> = (0..n).filter(|&i| !pass.excluded[i]).collect();
     crate::sort::sort_by(&mut by_y, |&a, &b| {
         crate::math::cmp_f64(model.items[a].anchor.y, model.items[b].anchor.y).then(a.cmp(&b))
     });
@@ -106,6 +106,8 @@ pub fn fan_pass(s: &mut Solve) {
         .collect();
     let max_h = height.iter().copied().fold(0.0, f64::max);
     let mut seeded = vec![false; n];
+    // (made for the first column: many passes have none)
+    let mut omitted = None;
     for seed in s.pri.order.clone() {
         if seeded[seed] || pass.excluded[seed] {
             continue;
@@ -123,7 +125,7 @@ pub fn fan_pass(s: &mut Solve) {
         if pass.work == 0 || s.poll_cancel() {
             return;
         }
-        let crowd = crowd_of(s, seed, &by_y, &ys, &height, max_h, &pass.excluded);
+        let crowd = crowd_of(s, seed, &by_y, &ys, &height, max_h);
         for &j in &crowd {
             seeded[j] = true;
         }
@@ -150,7 +152,8 @@ pub fn fan_pass(s: &mut Solve) {
                 }
             }
             let Some((right, plan)) = best else { break };
-            apply_unless_inverting(s, plan, &mut omitted(s));
+            let omitted = omitted.get_or_insert_with(|| self::omitted(s));
+            apply_unless_inverting(s, plan, omitted);
             sides.retain(|&x| x != right);
         }
     }
@@ -338,9 +341,9 @@ fn better_plan(s: &Solve, a: &Plan, b: &Plan) -> bool {
     a.cost < b.cost
 }
 
-/// The crowd of `seed`: items within one label height vertically (half of each item's
-/// height) and one em horizontally (between the marks' boxes) of a member, gathered
-/// breadth first, nearest first, at most MAX_CROWD.
+/// The crowd of `seed`: items (of `by_y`, with their anchors' heights `ys`) within one label
+/// height vertically (half of each item's height) and one em horizontally (between the
+/// marks' boxes) of a member, gathered breadth first, nearest first, at most MAX_CROWD.
 fn crowd_of(
     s: &Solve,
     seed: usize,
@@ -348,10 +351,11 @@ fn crowd_of(
     ys: &[f64],
     height: &[f64],
     max_h: f64,
-    excluded: &[bool],
 ) -> Vec<usize> {
     let items = &s.model.items;
     let mut crowd = vec![seed];
+    let mut inside = vec![false; items.len()];
+    inside[seed] = true;
     let mut k = 0;
     while k < crowd.len() && crowd.len() < MAX_CROWD {
         let a = crowd[k];
@@ -361,20 +365,18 @@ fn crowd_of(
         let reach = (height[a] + max_h) * 0.5;
         let lo = ys.partition_point(|&y| y < pa.y - reach);
         let mut near: Vec<(f64, usize)> = Vec::new();
-        for &j in &by_y[lo..] {
-            let pj = items[j].anchor;
-            if pj.y > pa.y + reach {
-                break;
-            }
-            if excluded[j] || crowd.contains(&j) {
-                continue;
-            }
+        let level = |j: usize, y: f64| (y - pa.y).abs() <= (height[a] + height[j]) * 0.5;
+        let beside = |j: usize| {
             let bj = items[j].shape.bbox();
             let dx = (bj.x0.max(ba.x0) - bj.x1.min(ba.x1)).max(0.0);
-            if (pj.y - pa.y).abs() <= (height[a] + height[j]) * 0.5
-                && dx <= items[a].em().max(items[j].em())
-            {
-                near.push((pa.dist(pj), j));
+            dx <= items[a].em().max(items[j].em())
+        };
+        for (&j, &y) in by_y[lo..].iter().zip(&ys[lo..]) {
+            if y > pa.y + reach {
+                break;
+            }
+            if !inside[j] && level(j, y) && beside(j) {
+                near.push((pa.dist(items[j].anchor), j));
             }
         }
         crate::sort::sort_by(&mut near, |x, y| {
@@ -385,6 +387,7 @@ fn crowd_of(
                 break;
             }
             crowd.push(j);
+            inside[j] = true;
         }
     }
     crowd
@@ -420,9 +423,16 @@ fn column(
             continue;
         }
         pass.work = pass.work.saturating_sub(1);
-        match layout(s, area, &[j], right, true, |_, _| true) {
-            Ok(_) | Err(Misfit::Joins(_)) => members.push(j),
-            Err(Misfit::Fails(_)) => {}
+        // (no placed label has a part in the answer: it holds for the solve)
+        let (side, v) = (usize::from(right), s.column_variant(j, true));
+        let known = s.fan_level[j][side].filter(|&(of, _)| of == v);
+        let level = known.unwrap_or_else(|| {
+            let alone = layout(s, area, &[j], right, true, |_, _| true);
+            (v, !matches!(alone, Err(Misfit::Fails(_))))
+        });
+        s.fan_level[j][side] = Some(level);
+        if level.1 {
+            members.push(j);
         }
     }
     // the crowd's strip: labels in the way join the column only for items standing in it

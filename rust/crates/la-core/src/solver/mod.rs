@@ -126,6 +126,9 @@ pub struct Solve<'a> {
     pub label_dropped: Vec<bool>,
     /// The warm-start candidate of each item (see `warm_candidate`).
     pub warm_cand: Vec<Option<u32>>,
+    /// Whether each item can take the fan slot level with its anchor on the left and on the
+    /// right, for the variant it was last asked with (see `fan::column`).
+    pub fan_level: Vec<[Option<(usize, bool)>; 2]>,
     /// Items whose label is pinned to its warm-start box (`warm_start.pin`, spec §10.1):
     /// nothing moves or removes it.
     pub pinned: Vec<bool>,
@@ -208,6 +211,7 @@ impl<'a> Solve<'a> {
             distant_pending: vec![false; n],
             beside_kept: vec![false; n],
             warm_cand: vec![None; n],
+            fan_level: vec![[None; 2]; n],
             pinned: vec![false; n],
             warm_ladder: vec![None; n],
             warm_box: vec![None; n],
