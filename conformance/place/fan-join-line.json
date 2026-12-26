@@ -1,0 +1,130 @@
+{
+  "kind": "place",
+  "name": "labels on one line that are far apart are columns of their own, and take in what is beside them",
+  "$comment": "Two pairs of ends 340 px apart, with `always`: each gets a column at the least run of 1.5 em, so that both stand on the line x = 170. Between them theta's label stands on a leader, 163.7 px below the upper column's labels and 130.8 px above the lower one's: more than three label heights (46.8 px) from either. The two columns are not one column that reaches from the first label to the last: theta's label is beside none and keeps its place (spec §6.8).",
+  "problem": {
+    "canvas": {
+      "width": 320,
+      "height": 440
+    },
+    "placement": {
+      "fan": "always",
+      "position_order": [
+        "right"
+      ]
+    },
+    "items": [
+      {
+        "id": "a1",
+        "anchor": {
+          "type": "point",
+          "x": 150,
+          "y": 40
+        },
+        "label": {
+          "type": "text",
+          "text": "Alpha"
+        }
+      },
+      {
+        "id": "a2",
+        "anchor": {
+          "type": "point",
+          "x": 150,
+          "y": 46
+        },
+        "label": {
+          "type": "text",
+          "text": "Beta"
+        }
+      },
+      {
+        "id": "eta",
+        "anchor": {
+          "type": "point",
+          "x": 150,
+          "y": 200
+        },
+        "label": {
+          "type": "text",
+          "text": "I"
+        }
+      },
+      {
+        "id": "theta",
+        "anchor": {
+          "type": "point",
+          "x": 150,
+          "y": 214
+        },
+        "label": {
+          "type": "text",
+          "text": "Theta"
+        }
+      },
+      {
+        "id": "b1",
+        "anchor": {
+          "type": "point",
+          "x": 150,
+          "y": 380
+        },
+        "label": {
+          "type": "text",
+          "text": "Alpha"
+        }
+      },
+      {
+        "id": "b2",
+        "anchor": {
+          "type": "point",
+          "x": 150,
+          "y": 386
+        },
+        "label": {
+          "type": "text",
+          "text": "Beta"
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 6,
+    "inside_canvas": true,
+    "model": {
+      "a1": "fan",
+      "a2": "fan",
+      "b1": "fan",
+      "b2": "fan",
+      "eta": "adjacent",
+      "theta": "distant"
+    },
+    "box": {
+      "a1": {
+        "x": 170.0,
+        "y": 25.828,
+        "w": 35.892,
+        "h": 15.6,
+        "tol": 0.01
+      },
+      "b1": {
+        "x": 170.0,
+        "y": 365.828,
+        "w": 35.892,
+        "h": 15.6,
+        "tol": 0.01
+      },
+      "theta": {
+        "x": 169.863,
+        "y": 222.228,
+        "w": 35.52,
+        "h": 12.84,
+        "tol": 0.01
+      }
+    }
+  }
+}

@@ -513,6 +513,13 @@ pub fn adjacent(
     }
     let it = item.index as u32;
     let st = support_table(item, supports);
+    // (room for all of them at once)
+    let sliders = if models.has(Models::SLIDER) {
+        8 * SLIDER_POSITIONS
+    } else {
+        0
+    };
+    out.reserve(item.positions.len() + sliders);
     if models.has(Models::ADJACENT) {
         for (r, &p) in item.positions.iter().enumerate() {
             let a = p.angular_index();
@@ -1087,21 +1094,24 @@ impl AreaFrame<'_> {
 pub fn area(item: &Item, vi: usize, v: &Variant, rank: f64, out: &mut Vec<Cand>) {
     let Some(area) = &item.area else { return };
     let (hw, hh) = (v.w * 0.5, v.h * 0.5);
+    let pad = item.len.inner_padding;
     let place = |a: &crate::model::Area, pole_only: bool, out: &mut Vec<Cand>| {
-        let places = |shape| {
+        // the label's pole (spec §6.5), and that pole in the frame of a direction
+        let center = a.center(hh + pad);
+        let places = |shape, pole: P| {
             let f = AreaFrame {
                 shape,
-                pole: a.pole,
+                pole,
                 radius: a.radius,
                 em: item.em(),
                 hw,
                 hh,
-                pad: item.len.inner_padding,
+                pad,
             };
             if !pole_only {
                 f.places()
-            } else if f.fits(a.pole) {
-                vec![(a.pole, f.lack(a.pole))]
+            } else if f.fits(pole) {
+                vec![(pole, f.lack(pole))]
             } else {
                 Vec::new()
             }
@@ -1119,13 +1129,14 @@ pub fn area(item: &Item, vi: usize, v: &Variant, rank: f64, out: &mut Vec<Cand>)
             cd.inside = lack;
             cd
         };
-        for (c, g) in places(&a.shape) {
+        for (c, g) in places(&a.shape, center) {
             out.push(cand(Rect::from_center(c, hw, hh), g));
         }
         let Some(t) = a.turn.as_ref().filter(|_| can_turn(v)) else {
             return;
         };
-        for (c, g) in places(&t.shape) {
+        let back = a.pole + (center - a.pole).unrotate(t.cos, t.sin);
+        for (c, g) in places(&t.shape, back) {
             let c = a.pole + (c - a.pole).rotate(t.cos, t.sin);
             let (bbox, turn, shape) = Turn::of(c, hw, hh, t.angle, t.cos, t.sin);
             let mut cd = cand(bbox, g);
@@ -1173,8 +1184,9 @@ fn area_warm(
         hh,
         pad: item.len.inner_padding,
     };
+    let pole = area.center(hh + item.len.inner_padding);
     if angle == 0.0 {
-        let f = frame(&area.shape, area.pole);
+        let f = frame(&area.shape, pole);
         if !f.fits(c) {
             return None;
         }
@@ -1198,7 +1210,7 @@ fn area_warm(
         false,
         back(area.pole),
     );
-    let f = frame(&turned, back(area.pole));
+    let f = frame(&turned, back(pole));
     if !f.fits(c) {
         return None;
     }

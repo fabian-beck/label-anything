@@ -88,7 +88,7 @@ export function inversions(s: Solve): number {
   const holders = s.budgetHolders();
   const buf: number[] = [];
   // (a `keep_with` set once)
-  for (let h = 0; h < n; h++) if (s.pri.unit(h)[0] === h && inverted(s, h, holders, buf)) count += 1;
+  for (let h = 0; h < n; h++) if (s.pri.unit(h)[0] === h && inverted(s, h, holders, null, buf)) count += 1;
   return count;
 }
 
@@ -97,9 +97,16 @@ export function inversions(s: Solve): number {
  * labels of strictly lower key keep one of its usable candidates from it, by standing in
  * its way or by their share of the budget: the removal test of strict
  * omission (spec §9.2). A `keep_with` set is tested as a whole, by any of its members.
- * `holders`: `Solve.budgetHolders`.
+ * `holders`: `Solve.budgetHolders`. With `only`, the test of an item is made over these of
+ * its candidates.
  */
-export function inverted(s: Solve, h: number, holders: readonly number[], buf: number[]): boolean {
+export function inverted(
+  s: Solve,
+  h: number,
+  holders: readonly number[],
+  only: readonly number[] | null,
+  buf: number[],
+): boolean {
   const unit = s.pri.unit(h);
   if (!unit.every((m) => lacksPlace(s, m))) return false;
   if (unit.length > 1) {
@@ -107,7 +114,7 @@ export function inverted(s: Solve, h: number, holders: readonly number[], buf: n
     return places !== null && places[1].length > 0;
   }
   const below = s.budgetBelow(h, holders);
-  for (const c of s.byItem[h]!.slice()) {
+  for (const c of only ?? s.byItem[h]!.slice()) {
     // placeable once the (strictly) lower-key labels in its way are removed
     if (overLower(s, h, c, buf) && (buf.length > 0 || !s.budgetAllows()) && s.budgetAllows(below.length)) return true;
   }

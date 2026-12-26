@@ -1088,6 +1088,103 @@ CASES["area-upright-preferred"] = case(
     "Turning costs a quarter of weights.shape per 45°: a label that has 1 em of room around "
     "it upright gains nothing from it.")
 
+# A land and a province that covers it but for a square notch of `side` px in the middle of
+# its upper edge. The land's pole, (200, 150), lies in the province; the notch is the land's
+# own part, and its middle, (200, 40 + side / 2), is side / 2 from its sides (spec §6.5).
+# All of it lies `up` px higher.
+def _notched(side, up=0, **problem):
+    a, b = 200 - side / 2, 200 + side / 2
+    province = [[40, 40], [a, 40], [a, 40 + side], [b, 40 + side], [b, 40], [360, 40], [360, 260], [40, 260]]
+    land, province = ([[x, y - up] for x, y in ring] for ring in (_slab(200, 150, 320, 220, 0), province))
+    return {"canvas": {"width": 400, "height": 300}, **problem,
+            "items": [_area("land", land, "Land"), _area("south", province, "South")]}
+
+
+CASES["area-own-part"] = case(
+    "the label of an area around a smaller one stands in its own part",
+    _notched(40),
+    {"placed": 2, "model": {"land": "internal", "south": "internal"},
+     "box": {"land": {"x": 184.292, "y": 53.58, "w": 31.416, "h": 12.84, "tol": 0.5}}},
+    "The middle of the notch, (200, 60), is 20 px from its sides: room for half the label's "
+    "height (6.42 px) with the inner padding. The label is centered there, as exactly as "
+    "the pole is found.")
+
+CASES["area-own-part-low"] = case(
+    "a label too high for the own part keeps to the middle of its area",
+    _notched(10),
+    {"placed": 2, "model": {"land": "internal", "south": "internal"},
+     "box": {"land": {"x": 184.292, "y": 143.58, "w": 31.416, "h": 12.84, "tol": 0.01}}},
+    "The middle of the notch is 5 px from its sides: room for a dot, not for half the "
+    "label's height. The label is centered on the land's pole, (200, 150), as the name of "
+    "a land is that its provinces cover but for a strip.")
+
+CASES["area-own-part-leader"] = case(
+    "the leader of an area around a smaller one leads to its own part",
+    _notched(10, placement={"models": ["distant"]}),
+    {"placed": 2, "has_leader": {"land": True, "south": True},
+     "box": {"land": {"x": 221.344, "y": 38.736, "w": 31.416, "h": 12.84, "tol": 0.5}}},
+    "The land's leader starts at the middle of the notch, (200, 45), not in the province: "
+    "its label stands 105 px above the place it has in the next case, as exactly as the "
+    "pole is found.")
+
+CASES["area-own-part-small"] = case(
+    "an own part without room for a dot is none",
+    _notched(3, placement={"models": ["distant"]}),
+    {"placed": 2, "has_leader": {"land": True, "south": True},
+     "box": {"land": {"x": 221.5, "y": 143.58, "w": 31.416, "h": 12.84, "tol": 0.01}}},
+    "The middle of the notch is 1.5 px from its sides, less than the 2 px of a dot: the "
+    "land's leader starts at its pole, (200, 150).")
+
+CASES["area-own-part-out-of-view"] = case(
+    "an own part beyond the canvas edge is none",
+    _notched(40, up=90, placement={"models": ["distant"]}),
+    {"placed": 2, "has_leader": {"land": True, "south": True},
+     "box": {"land": {"x": 221.5, "y": 53.58, "w": 31.416, "h": 12.84, "tol": 0.01}}},
+    "The picture ends 90 px lower than in the cases before: the notch, 40 px wide, lies above "
+    "the canvas, where no leader may go. The land's leader starts at its pole, (200, 60).")
+
+CASES["area-own-part-off-canvas"] = case(
+    "an own part beyond a soft canvas edge is none either",
+    _notched(40, up=90, placement={"models": ["distant"]}, avoid={"label": {"canvas_edge": 1}}),
+    {"placed": 2, "has_leader": {"land": True, "south": True},
+     "box": {"land": {"x": 221.5, "y": 53.58, "w": 31.416, "h": 12.84, "tol": 0.01}}},
+    "The case before with a canvas edge that costs and does not forbid: the land has no view "
+    "(spec §2.3), and its leader would start in the notch, 30 px above the canvas, where no "
+    "leader may go: no label. The canvas bounds the own part's pole as a view does, and the "
+    "leader starts at the land's pole, (200, 60).")
+
+CASES["area-own-part-budget"] = case(
+    "areas in one another by the dozen use up the budget of the own parts",
+    {**_notched(40), "items": _notched(40)["items"]
+     + [_area(f"s{k}", _slab(90, 220, 2 + 0.5 * k, 2 + 0.5 * k, 0), "") for k in range(65)]},
+    {"placed": 2, "model": {"land": "internal", "south": "internal"},
+     "box": {"land": {"x": 184.292, "y": 143.58, "w": 31.416, "h": 12.84, "tol": 0.01}}},
+    "The land and the province of `area-own-part`, and 65 squares without labels, each around "
+    "the smaller ones. Of the budget of 32 × 67 = 2144 the squares take 1 + 2 + … + 64 = 2080; "
+    "the land's search would cut out 66 polygons, more than the 64 left. The land has no own "
+    "part: its label is centered on its pole, (200, 150), not in the notch.")
+
+CASES["area-own-part-warm"] = case(
+    "on a warm start the label in an area goes with the polygon, not with the own part",
+    {"canvas": {"width": 400, "height": 300},
+     "items": [_area("land", _slab(200, 150, 320, 220, 0), "Land"),
+               _area("south", [[110, 52], [348, 52], [348, 248], [110, 248]], "South")],
+     "warm_start": {"placements": [
+         {"id": "land", "placed": True, "model": "internal", "anchor": [200, 150],
+          "box": {"x": 64.683, "y": 73.971, "w": 31.416, "h": 12.84}},
+         {"id": "south", "placed": True, "model": "internal", "anchor": [234, 150],
+          "box": {"x": 215.694, "y": 143.58, "w": 36.612, "h": 12.84}}]}},
+    {"placed": 2, "model": {"land": "internal", "south": "internal"},
+     "box": {"land": {"x": 64.683, "y": 73.971, "w": 31.416, "h": 12.84, "tol": 0.01},
+             "south": {"x": 210.694, "y": 143.58, "w": 36.612, "h": 12.84, "tol": 0.01}}},
+    "The warm start is the result of this problem with the province 10 px narrower, from "
+    "x = 120: the land's label stood in the land's own part, the strip on the left, around "
+    "its pole, (80.4, 80.4). The strip is now 70 px wide and its pole lies at (75.2, 75.2). "
+    "The land has not moved: its label in the area was reported with the polygon's pole, "
+    "(200, 150), and keeps its place; with the own part's pole it would move 5.2 px up and "
+    "to the left. The province's pole has moved from x = 234 to 229, and its label with it "
+    "(spec §6.7, §11).")
+
 # --- outside the area (spec §6.5) ---------------------------------------------------------
 def _rect(x, y, w, h):
     return [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]
@@ -1181,6 +1278,22 @@ CASES["area-beside-neighbour"] = case(
      "box": {"west": {"x": 90, "y": 93, "w": 60, "h": 14, "tol": 1}}},
     OUTSIDE + " There is no region map: the polygons of the area items stand for one (spec §4.8). The "
     "name of the west lies over its open side, and no more than a quarter in the east.")
+
+CASES["area-own-part-outside-warm"] = case(
+    "on a warm start the label over an area's edge goes with the polygon, not with the own part",
+    {"canvas": {"width": 300, "height": 200},
+     "items": [_named("land", _rect(120, 90, 40, 24)), _area("south", _rect(132, 90, 28, 24), "")],
+     "warm_start": {"placements": [
+         {"id": "land", "placed": True, "model": "adjacent", "anchor": [140, 102],
+          "box": {"x": 109.875, "y": 102.25, "w": 60, "h": 14}}]}},
+    {"placed": 1, "model": {"land": "adjacent"}, "has_leader": {"land": False}, "dot": {"land": False},
+     "box": {"land": {"x": 109.875, "y": 102.25, "w": 60, "h": 14, "tol": 0.01}}},
+    OUTSIDE + " The land's pole, (140, 102), lies in the province, which has no label, and the "
+    "strip on the left is the land's own part. The warm start is the result of this problem with "
+    "the province 4 px narrower, from x = 136: the own part's pole has moved from (128.1, 98.1) "
+    "to (126, 96). The land has not moved: its label over its edge has neither a leader nor a "
+    "dot, was reported with the polygon's pole and keeps its place; with the own part's pole it "
+    "would move 2.1 px up and to the left (spec §6.7, §11).")
 
 # --- line labels (spec §6.5a) -------------------------------------------------------------
 def _sized(id_, points, text="Line", **anchor):
@@ -1694,6 +1807,191 @@ CASES["fan-too-tall"] = case(
     {"placed_ids": [f"line {k + 1}" for k in range(15)], "unplaced_ids": ["line 16", "line 17", "line 18"]},
     "Eighteen ends at one point. In a column of 16 the outer leaders are longer than 10 em "
     "(leaders.max_length) however steep they are.")
+_UPPER = ["Alpha", "Beta"]
+_LOWER = ["Gamma", "Delta", "Epsilon", "Zeta", "Eta", "Theta"]
+_ROWS = [n.lower() for n in _UPPER + _LOWER]
+CASES["fan-row"] = case(
+    "fan columns that stand in a row share one line",
+    {"canvas": {"width": 320, "height": 260}, "placement": {"fan": "always", "position_order": ["right"]},
+     "items": [pt(n.lower(), 150, 40 + 6 * k, n) for k, n in enumerate(_UPPER)]
+     + [pt(n.lower(), 150, 130 + 3 * k, n) for k, n in enumerate(_LOWER)]},
+    {"placed": 8, "inside_canvas": True, "model": {k: "fan" for k in _ROWS},
+     "box": {"alpha": {"x": 189.662, "y": 25.828, "w": 35.892, "h": 15.6, "tol": 0.01},
+             "beta": {"x": 189.662, "y": 46.228, "w": 29.232, "h": 12.288, "tol": 0.01},
+             "gamma": {"x": 189.662, "y": 86.134, "w": 48.24, "h": 12.408, "tol": 0.01},
+             "theta": {"x": 189.662, "y": 175.558, "w": 35.52, "h": 12.84, "tol": 0.01}}},
+    "Two crowds of ends beside one axis, with `always`. Each gets its column: the upper one at "
+    "the least run of 1.5 em (x = 170), the lower one, six ends 3 px apart, as far out as its "
+    "steepest leader needs (x = 189.662). Between beta's label and gamma's are 27.6 px, less "
+    "than three label heights (46.8 px): the columns stand in a row and are laid out as one, "
+    "on the line of the lower one, their slots as they were (spec §6.8).")
+
+CASES["fan-row-apart"] = case(
+    "fan columns farther apart than three label heights keep their lines",
+    {"canvas": {"width": 320, "height": 260}, "placement": {"fan": "always", "position_order": ["right"]},
+     "items": [pt(n.lower(), 150, 40 + 6 * k, n) for k, n in enumerate(_UPPER)]
+     + [pt(n.lower(), 150, 160 + 3 * k, n) for k, n in enumerate(_LOWER)]},
+    {"placed": 8, "inside_canvas": True, "model": {k: "fan" for k in _ROWS},
+     "box": {"alpha": {"x": 170.0, "y": 25.828, "w": 35.892, "h": 15.6, "tol": 0.01},
+             "beta": {"x": 170.0, "y": 46.228, "w": 29.232, "h": 12.288, "tol": 0.01},
+             "gamma": {"x": 189.662, "y": 116.134, "w": 48.24, "h": 12.408, "tol": 0.01},
+             "theta": {"x": 189.662, "y": 205.558, "w": 35.52, "h": 12.84, "tol": 0.01}}},
+    "The ends of `fan-row` with the lower crowd 30 px farther down: 57.6 px between the two "
+    "columns, more than three label heights. They are no row, and the upper column keeps its "
+    "short leaders (spec §6.8).")
+
+
+def _fanned(id_, box, start, port):
+    """The label of a fan column as a warm start has it."""
+    return {"id": id_, "placed": True, "model": "fan", "box": dict(zip("xywh", box)),
+            "leader": {"points": [list(start), list(port)], "style": "straight"}}
+
+
+CASES["fan-row-off"] = case(
+    "without fans, the fan columns of a warm start are no row",
+    {"canvas": {"width": 320, "height": 260}, "placement": {"fan": "off", "position_order": ["right"]},
+     "items": [pt(n.lower(), 150, 40 + 6 * k, n) for k, n in enumerate(_UPPER)]
+     + [pt(n.lower(), 150, 130 + 3 * k, n) for k, n in enumerate(_LOWER)],
+     "warm_start": {"placements": [
+         _fanned("alpha", (170.0, 25.828, 35.892, 15.6), (153.335, 38.938), (170.0, 33.628)),
+         _fanned("beta", (170.0, 46.228, 29.232, 12.288), (153.335, 47.062), (170.0, 52.372)),
+         _fanned("gamma", (189.662, 86.134, 48.24, 12.408), (152.538, 127.59), (189.662, 92.338)),
+         _fanned("delta", (189.662, 103.342, 33.288, 12.84), (153.02, 131.231), (189.662, 109.762)),
+         _fanned("epsilon", (189.662, 120.982, 44.268, 15.6), (153.443, 135.373), (189.662, 128.782)),
+         _fanned("zeta", (189.662, 141.382, 28.296, 12.288), (153.422, 139.736), (189.662, 147.526)),
+         _fanned("eta", (189.662, 158.47, 21.336, 12.288), (153.041, 143.734), (189.662, 164.614)),
+         _fanned("theta", (189.662, 175.558, 35.52, 12.84), (152.56, 147.387), (189.662, 181.978))]}},
+    {"placed": 8, "model": {k: "fan" for k in _ROWS},
+     "box": {"alpha": {"x": 170.0, "y": 25.828, "w": 35.892, "h": 15.6, "tol": 0.01},
+             "beta": {"x": 170.0, "y": 46.228, "w": 29.232, "h": 12.288, "tol": 0.01},
+             "gamma": {"x": 189.662, "y": 86.134, "w": 48.24, "h": 12.408, "tol": 0.01},
+             "theta": {"x": 189.662, "y": 175.558, "w": 35.52, "h": 12.84, "tol": 0.01}}},
+    "The warm start has the labels of `fan-row` in their two columns, each on its own line, "
+    "as an earlier solve with fans left them; this one has none (`placement.fan` off). The "
+    "labels keep their places: no pass lays out fan columns, and none puts them on one line "
+    "(spec §6.8).")
+
+_COLUMN = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]
+_FANNED = {n.lower(): "fan" for n in _COLUMN}
+
+
+def _column_and(ys):
+    """Five ends 3 px apart, which get a column, and the ends at `ys` below them."""
+    return {"canvas": {"width": 320, "height": 320}, "placement": {"position_order": ["right"]},
+            "items": [pt(n.lower(), 150, 88 + 3 * k, n) for k, n in enumerate(_COLUMN)]
+            + [pt(n.lower(), 150, y, n) for n, y in zip(["Eta", "Theta", "Iota", "Kappa"], ys)]}
+
+
+CASES["fan-join"] = case(
+    "a fan column takes in the labels with a leader that stand in a row with it",
+    _column_and([142, 156, 174, 192]),
+    {"placed": 9, "inside_canvas": True,
+     "model": {**_FANNED, "eta": "adjacent", "theta": "fan", "iota": "adjacent", "kappa": "fan"},
+     "box": {"epsilon": {"x": 182.278, "y": 122.478, "w": 44.268, "h": 15.6, "tol": 0.01},
+             "theta": {"x": 182.278, "y": 149.58, "w": 35.52, "h": 12.84, "tol": 0.01},
+             "kappa": {"x": 182.278, "y": 184.476, "w": 39.252, "h": 15.048, "tol": 0.01}}},
+    "Five ends 3 px apart get a column (x = 182.278, its last label ends at y = 138.078). Of "
+    "the four ends below them the search labels eta and iota beside their ends, theta and kappa "
+    "with leaders. Theta's label (y = 149.58 to 162.42) is 11.5 px from the column's labels, "
+    "less than three label heights (46.8 px): a row. Kappa's (from y = 200.228) is 62.2 px from "
+    "them, but 37.8 px from theta's, less than three of its heights (45.1 px): a row with "
+    "theta. The column takes both in, at the heights of their ends, and the column stays on "
+    "its line (spec §6.8).")
+
+CASES["fan-join-fails"] = case(
+    "a label that fails in the column stays where it is, and the others join",
+    _column_and([142, 156, 174, 186]),
+    {"placed": 9, "inside_canvas": True,
+     "model": {**_FANNED, "eta": "adjacent", "theta": "fan", "iota": "adjacent", "kappa": "distant"},
+     "box": {"theta": {"x": 182.278, "y": 149.58, "w": 35.52, "h": 12.84, "tol": 0.01},
+             "kappa": {"x": 169.863, "y": 194.228, "w": 39.252, "h": 15.048, "tol": 0.01}}},
+    "The ends of `fan-join` with kappa's 6 px higher. In the column its label would stand at "
+    "y = 178.476, 3.3 px from iota's label beside its end: less than the label gap (4.8 px). It "
+    "fails and keeps its place; the row is found again without it, and theta joins the column "
+    "(spec §6.8).")
+
+_BELOW_ONLY = _column_and([142, 156, 174, 192])
+_BELOW_ONLY["items"][6]["placement"] = {"position_order": ["bottom"]}
+CASES["fan-join-side"] = case(
+    "a label that may not stand on the column's side of its end joins no column",
+    {**_BELOW_ONLY, "obstacles": {"vector": [{"class": "wall", "rects": [[0, 0, 146, 320]]}]},
+     "avoid": {"label": {"wall": "hard"}}},
+    {"placed": 8, "unplaced_ids": ["iota"], "inside_canvas": True,
+     "model": {**_FANNED, "eta": "adjacent", "theta": "distant", "kappa": "distant"},
+     "box": {"theta": {"x": 158.228, "y": 175.863, "w": 35.52, "h": 12.84, "tol": 0.01},
+             "kappa": {"x": 169.863, "y": 200.228, "w": 39.252, "h": 15.048, "tol": 0.01}}},
+    "The ends of `fan-join` with a wall on their left, and theta's label may stand below its "
+    "end only (its position_order). It stands on a leader, below and to the right of the end, "
+    "in a row with the column. A label in a column on the right stands to the right of its "
+    "end, where theta's may not: it joins none, and kappa's label, 62.2 px from the column's, "
+    "is in a row with none without it (spec §6.8).")
+
+CASES["fan-join-apart"] = case(
+    "a label with a leader farther from the column than three label heights keeps its place",
+    _column_and([164, 178]),
+    {"placed": 7, "inside_canvas": True,
+     "model": {**_FANNED, "eta": "adjacent", "theta": "distant"},
+     "box": {"theta": {"x": 169.863, "y": 186.228, "w": 35.52, "h": 12.84, "tol": 0.01}}},
+    "Two ends below the column of `fan-join`: eta gets a label beside its end, theta one with a "
+    "leader, from y = 186.228: 48.2 px from the column's labels, more than three label heights "
+    "(46.8 px). It is no row; 2 px higher, theta joins (spec §6.8).")
+
+_TWO_LINES = {"canvas": {"width": 320, "height": 440}, "placement": {"fan": "always", "position_order": ["right"]}}
+_TOP = [pt("a1", 150, 40, "Alpha"), pt("a2", 150, 46, "Beta")]
+_BOTTOM = [pt("b1", 150, 380, "Alpha"), pt("b2", 150, 386, "Beta")]
+_OUTER = {k: {"x": 170.0, "y": y, "w": 35.892, "h": 15.6, "tol": 0.01} for k, y in (("a1", 25.828), ("b1", 365.828))}
+CASES["fan-join-line"] = case(
+    "labels on one line that are far apart are columns of their own, and take in what is beside them",
+    {**_TWO_LINES, "items": _TOP + [pt("eta", 150, 200, "I"), pt("theta", 150, 214, "Theta")] + _BOTTOM},
+    {"placed": 6, "inside_canvas": True,
+     "model": {"a1": "fan", "a2": "fan", "b1": "fan", "b2": "fan", "eta": "adjacent", "theta": "distant"},
+     "box": {**_OUTER, "theta": {"x": 169.863, "y": 222.228, "w": 35.52, "h": 12.84, "tol": 0.01}}},
+    "Two pairs of ends 340 px apart, with `always`: each gets a column at the least run of 1.5 em, "
+    "so that both stand on the line x = 170. Between them theta's label stands on a leader, "
+    "163.7 px below the upper column's labels and 130.8 px above the lower one's: more than "
+    "three label heights (46.8 px) from either. The two columns are not one column that reaches "
+    "from the first label to the last: theta's label is beside none and keeps its place "
+    "(spec §6.8).")
+
+CASES["fan-row-line"] = case(
+    "two columns on one line are no row with a column between them that is far from both",
+    {**_TWO_LINES,
+     "items": _TOP + [pt(f"z{k}", 150, 200 + 3 * k, n) for k, n in enumerate(_COLUMN)] + _BOTTOM},
+    {"placed": 9, "inside_canvas": True,
+     "model": {k: "fan" for k in ["a1", "a2", "b1", "b2"] + [f"z{k}" for k in range(5)]},
+     "box": {**_OUTER, "z0": {"x": 182.278, "y": 162.142, "w": 35.892, "h": 15.6, "tol": 0.01},
+             "z4": {"x": 182.278, "y": 234.478, "w": 44.268, "h": 15.6, "tol": 0.01}}},
+    "The pairs of `fan-join-line` with five ends 3 px apart between them, whose column stands "
+    "farther out (x = 182.278): 103.6 px below the upper pair's labels and 115.8 px above the "
+    "lower pair's. The pairs' columns share a line, but each is a column of its own, in a row "
+    "with nothing: the three keep their lines (spec §6.8).")
+
+_CLUSTER = [("ANS5", 533.141, 489.008, 1.62, 2), ("LSC0", 544.002, 569.581, 2.32, 14),
+            ("JUL7", 545.573, 497.099, 2.28, 13), ("CJC9", 554.281, 535.428, 2.28, 13),
+            ("LPB8", 559.251, 501.876, 3.34, 51), ("CZS8", 532.822, 461.091, 1.62, 2),
+            ("ERN9", 551.087, 456.072, 1.62, 2), ("IQQ1", 551.798, 529.38, 2.51, 19),
+            ("PEM3", 553.653, 482.05, 1.93, 6), ("AYP8", 529.458, 484.77, 1.8, 4),
+            ("CUZ2", 542.394, 488.674, 2.61, 22), ("IQQ8", 550.493, 522.083, 2.51, 19),
+            ("PEM1", 552.036, 482.832, 1.93, 6), ("TPP9", 520.042, 454.526, 2.24, 12),
+            ("PCL9", 527.041, 460.193, 2.24, 12), ("ANF7", 551.747, 542.989, 2.61, 22),
+            ("CJC4", 557.174, 531.029, 2.28, 13), ("JUL9", 550.678, 500.004, 2.28, 13),
+            ("LSC9", 544.696, 569.599, 2.32, 14), ("LPB0", 559.039, 502.566, 3.34, 51)]
+CASES["fan-row-low"] = case(
+    "without a search the rows are joined before the repair, which fills the place a label left",
+    {"canvas": {"width": 1800, "height": 710}, "preset": "map", "defaults": {"font": {"size": 9}},
+     "solver": {"effort": "low"},
+     "priority": {"terms": [{"expr": "log1p(attrs.routes)", "normalize": "minmax"}]},
+     "items": [{"id": i, "anchor": {"type": "point", "x": x, "y": y, "mark": {"shape": "circle", "r": r}},
+                "label": {"type": "text", "text": i[:3]}, "attrs": {"routes": n}}
+               for i, x, y, r, n in _CLUSTER]},
+    {"placed": 19, "unplaced_ids": ["JUL9"], "model": {"PEM3": "fan", "ERN9": "adjacent"},
+     "box": {"ERN9": {"x": 552.943, "y": 445.089, "w": 20.142, "h": 9.126, "tol": 0.01}}},
+    "Twenty airports of a crowded map, with effort `low`: no search. The greedy pass gives PEM3 a "
+    "label on a leader, which stands where the only place of ERN9 is, a less important item. A "
+    "fan column beside it takes PEM3's label in (spec §6.8), and the place is free. The one "
+    "repair of the solve comes after that and gives ERN9 its label (spec §10.3); before the "
+    "rows it would have found no place, and the result would leave one free.")
+
 CASES["fan-max-labels"] = case(
     "fan labels keep to the label budget",
     {"canvas": {"width": 320, "height": 200}, "placement": {"position_order": ["right"]},
@@ -1767,40 +2065,41 @@ CASES["font-classes"] = case(
     "padding.")
 
 CASES["font-class-shrink-floor"] = case(
-    "the shrink step stops at min_font_size, in em of the size before a smaller font class",
-    {"canvas": {"width": 53, "height": 60, "padding": 0}, "defaults": {"font": {"size": 10}},
+    "the shrink step ends at min_font_size, in em of the size before a smaller font class",
+    {"canvas": {"width": 51, "height": 60, "padding": 0}, "defaults": {"font": {"size": 10}},
      "degrade": ["shrink:0.85", "omit"], "placement": {"models": ["adjacent"], "position_order": ["right"]},
      "priority": {"font_classes": [{"first": 1, "scale": 1}, {"scale": 0.9}]},
      "items": [pt("a", 10, 15, "Abcdefghij", priority=2), pt("b", 10, 45, "Abcdefghij", priority=1)]},
-    {"placed": 1, "placed_ids": ["a"], "unplaced_ids": ["b"], "reasons": {"b": "no_feasible_candidate"},
-     "font": {"a": {"size": 7.225, "class": 0}, "b": {"class": 1}}},
-    "The text fits the canvas only at 0.7225 of 10 px (0.85², the last shrink factor above "
-    "min_font_size 0.7em): a, in a class of scale 1, gets it; b's class (0.9) keeps it at or above "
-    "0.7 × 10 px, i.e. factors down to 0.7 / 0.9 = 0.778: 0.85 × 9 px is too wide.")
+    {"placed": 2, "font": {"a": {"size": 7, "class": 0}, "b": {"size": 7, "class": 1}}},
+    "The text fits the canvas at 7 px, not at 7.225 px (0.85² of 10 px). The next factor would "
+    "pass min_font_size (0.7em), so a, in a class of scale 1, gets the smallest size itself, "
+    "0.7 × 10 px. So does b: its class (0.9) makes it 9 px, and its limit is 0.7 em of the size "
+    "before the class, 7 px, not 6.3 px.")
 
 CASES["shrink-min-font-size"] = case(
     "the shrink step makes no text smaller than min_font_size",
-    {"canvas": {"width": 53, "height": 90, "padding": 0}, "defaults": {"font": {"size": 10}},
+    {"canvas": {"width": 51, "height": 90, "padding": 0}, "defaults": {"font": {"size": 10}},
      "degrade": ["shrink:0.85", "omit"], "degrade_options": {"min_font_size": 7},
      "placement": {"models": ["adjacent"], "position_order": ["right"]},
      "items": [pt("large", 10, 15, "Abcdefghij"),
                pt("small", 10, 45, "x", label={"type": "text", "text": "Abcdefghijkl", "font": {"size": 8}}),
                pt("mixed", 10, 75, "x", label={"type": "composite", "direction": "column", "parts": [
                    {"type": "text", "text": "Abcdefghij"}, {"type": "text", "text": "2015", "font": {"size": 7}}]})]},
-    {"placed": 1, "placed_ids": ["large"], "font": {"large": {"size": 7.225}}},
-    "At 0.7225 (0.85²) the text of 10 px fits, and 7.225 px is allowed. The one of 8 px would "
-    "need 6.8 px, and the composite's small line is at the limit already.")
+    {"placed": 1, "placed_ids": ["large"], "font": {"large": {"size": 7}}},
+    "At 0.7225 (0.85²) the text of 10 px is still too wide, and the next factor would make it "
+    "smaller than 7 px: it gets 7 px, where it fits. The one of 8 px may shrink to 7 px, too, "
+    "where it is too wide, and the composite's small line is at the limit already.")
 
 CASES["shrink-min-font-size-em"] = case(
     "min_font_size in em is a share of the size each label has",
-    {"canvas": {"width": 53, "height": 60, "padding": 0}, "defaults": {"font": {"size": 10}},
+    {"canvas": {"width": 50, "height": 60, "padding": 0}, "defaults": {"font": {"size": 10}},
      "degrade": ["shrink:0.85", "omit"], "degrade_options": {"min_font_size": "0.6em"},
      "placement": {"models": ["adjacent"], "position_order": ["right"]},
      "items": [pt("a", 10, 15, "Abcdefghijkl"),
                pt("b", 10, 45, "x", label={"type": "text", "text": "Abcdefghijklmnop", "font": {"size": 9}})]},
-    {"placed": 1, "placed_ids": ["a"], "font": {"a": {"size": 6.14125}}},
-    "At 0.614 (0.85³) the text of 10 px fits, and more than 60 % of its size is left. The longer "
-    "one of 9 px would need 0.522 (0.85⁴).")
+    {"placed": 1, "placed_ids": ["a"], "font": {"a": {"size": 6}}},
+    "At 0.614 (0.85³) the text of 10 px is still too wide; at 60 % of its size, 6 px, it fits. "
+    "The longer one of 9 px may shrink to 5.4 px, where it is too wide.")
 
 # --- own mark nearest, stubs -------------------------------------------------------------
 # Beta's mark overlaps Alpha's, so the label margin does not keep it from Alpha's label; above

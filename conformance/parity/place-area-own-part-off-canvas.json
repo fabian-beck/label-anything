@@ -1,0 +1,246 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 300
+    },
+    "placement": {
+      "models": [
+        "distant"
+      ]
+    },
+    "avoid": {
+      "label": {
+        "canvas_edge": 1
+      }
+    },
+    "items": [
+      {
+        "id": "land",
+        "anchor": {
+          "type": "area",
+          "polygon": [
+            [
+              40.0,
+              -50.0
+            ],
+            [
+              360.0,
+              -50.0
+            ],
+            [
+              360.0,
+              170.0
+            ],
+            [
+              40.0,
+              170.0
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "Land"
+        }
+      },
+      {
+        "id": "south",
+        "anchor": {
+          "type": "area",
+          "polygon": [
+            [
+              40,
+              -50
+            ],
+            [
+              180.0,
+              -50
+            ],
+            [
+              180.0,
+              -10
+            ],
+            [
+              220.0,
+              -10
+            ],
+            [
+              220.0,
+              -50
+            ],
+            [
+              360,
+              -50
+            ],
+            [
+              360,
+              170
+            ],
+            [
+              40,
+              170
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "South"
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "land",
+        "placed": true,
+        "box": {
+          "x": 221.5,
+          "y": 53.58,
+          "w": 31.415999999999997,
+          "h": 12.840000000000003
+        },
+        "anchor": [
+          200.0,
+          60.0
+        ],
+        "anchor_side": "distant",
+        "model": "distant",
+        "text": {
+          "lines": [
+            "Land"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            27.816
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              200.0,
+              60.0
+            ],
+            [
+              221.5,
+              60.0
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            221.5,
+            60.0
+          ]
+        },
+        "cost": 2.0479166666666666,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "south",
+        "placed": true,
+        "box": {
+          "x": 156.890625,
+          "y": 68.189375,
+          "w": 36.61200000000002,
+          "h": 12.840000000000003
+        },
+        "anchor": [
+          135.390625,
+          74.609375
+        ],
+        "anchor_side": "distant",
+        "model": "distant",
+        "text": {
+          "lines": [
+            "South"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            33.012
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              135.390625,
+              74.609375
+            ],
+            [
+              156.890625,
+              74.609375
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            156.890625,
+            74.609375
+          ]
+        },
+        "cost": 2.0479166666666666,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        }
+      }
+    ],
+    "stats": {
+      "placed": 2,
+      "total": 2,
+      "placed_weighted": 1.0,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 2000,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 254,
+      "omission_order": [],
+      "priority_inversions": 0,
+      "total_cost": 4.095833333333333,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 134,
+        "rows": 100,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

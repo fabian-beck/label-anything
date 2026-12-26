@@ -1,10 +1,10 @@
 {
   "kind": "place",
   "name": "the shrink step makes no text smaller than min_font_size",
-  "$comment": "At 0.7225 (0.85²) the text of 10 px fits, and 7.225 px is allowed. The one of 8 px would need 6.8 px, and the composite's small line is at the limit already.",
+  "$comment": "At 0.7225 (0.85²) the text of 10 px is still too wide, and the next factor would make it smaller than 7 px: it gets 7 px, where it fits. The one of 8 px may shrink to 7 px, too, where it is too wide, and the composite's small line is at the limit already.",
   "problem": {
     "canvas": {
-      "width": 53,
+      "width": 51,
       "height": 90,
       "padding": 0
     },
@@ -94,7 +94,7 @@
     ],
     "font": {
       "large": {
-        "size": 7.225
+        "size": 7
       }
     }
   }

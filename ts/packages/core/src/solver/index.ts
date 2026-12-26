@@ -130,6 +130,12 @@ export class Solve {
   /** The warm-start candidate of each item (see `warmCandidate`). */
   warmCand: (number | null)[];
   /**
+   * Whether each item can take the fan slot level with its anchor on the left and on the
+   * right (two entries an item), for the variant it was last asked with: twice the variant,
+   * plus 1 if it can; -1 = not asked (see `column` of the fan pass).
+   */
+  fanLevel: Int32Array;
+  /**
    * Items whose label is pinned to its warm-start box (`warm_start.pin`, spec §10.1):
    * nothing moves or removes it.
    */
@@ -221,6 +227,7 @@ export class Solve {
     this.pruned = new Array<boolean>(n).fill(false);
     this.first = new Int32Array(n).fill(-1);
     this.warmCand = new Array<number | null>(n).fill(null);
+    this.fanLevel = new Int32Array(2 * n).fill(-1);
     this.pinned = new Array<boolean>(n).fill(false);
     this.warmLadder = new Array<number | null | undefined>(n).fill(undefined);
     this.warmBox = new Array<[number, Rect] | null>(n).fill(null);
@@ -748,8 +755,9 @@ export class Solve {
       }
     }
     this.nLevel0 = this.cands.length;
+    // (the greedy pass, which alone asks this index, passes over an infeasible candidate)
     this.candIx = new StaticIndex(
-      this.cands.map((c) => c.bbox()),
+      this.cands.map((c) => (c.feasible ? c.bbox() : Rect.EMPTY)),
       this.model.extent,
       this.obs.indexCell,
     );

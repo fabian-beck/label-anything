@@ -2,10 +2,10 @@
 
 Scenario 05's airports at 10× density: every served airport plus 9 jittered
 copies (Gaussian jitter, σ = 0.6° in longitude and latitude, seed 10). A fixed
-random permutation (seed 10) of this pool gives nested problems of
-200, 500, 1000, 2000, 5000, 10000 and 20000 items on the same 1800 × 710 world
-canvas, so density grows with n (runtime curves). Labels are IATA codes; copies
-carry the code of their original. No background, no obstacles besides the items.
+random permutation (seed 10) of this pool gives nested problems of 200, 500 and
+1000 items on the same 1800 × 710 world canvas, so density grows with n (runtime
+curves). Labels are IATA codes; copies carry the code of their original. No
+background, no obstacles besides the items.
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from bench.scenarios import load_module  # noqa: E402
 
 A = load_module("05", "airports")
 SCENARIO = "10-stress"
-SIZES = [200, 500, 1000, 2000, 5000, 10000, 20000]
+SIZES = [200, 500, 1000]
 COPIES = 10
 SIGMA = 0.6
 

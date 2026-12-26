@@ -109,15 +109,11 @@ pub fn place_validated(
     let owned_fonts = labels::user_fonts(&mut m, problem, env).map_err(|(p, msg)| PlaceError {
         errors: vec![Issue::new(p, "invalid_value", msg)],
     })?;
-    let fonts: &la_text::FontBook = match &owned_fonts {
+    let fonts = match &owned_fonts {
         Some(b) => b,
         None => crate::fonts::bundled_fonts(),
     };
-    let measurer = labels::Measurer {
-        fonts,
-        env,
-        shaping: &m.shaping,
-    };
+    let measurer = labels::Measurer::new(fonts, env, &m.shaping);
     let mut font_warnings = labels::unknown_fonts(&measurer, problem, &m.items);
     font_warnings.extend(labels::missing_glyphs(&measurer, &m.items));
     let mut variants: Vec<Vec<labels::Variant>> = m
@@ -194,6 +190,11 @@ pub fn place_validated(
             solver::repair::boundary_fill(&mut s);
             built = Some(s.state.placed.clone());
         }
+        // (without a search this repair is the last of the solve: the rows come before it,
+        // for a label that a row moves leaves a place free)
+        if !search && !pinned {
+            solver::fan::row_pass(&mut s);
+        }
         solver::repair::priority_repair(&mut s, (!search).then_some(deadline));
         if !search || s.state.placed == searched {
             break;
@@ -202,6 +203,7 @@ pub fn place_validated(
     }
     s.iterations = local.steps;
     if search {
+        solver::fan::row_pass(&mut s);
         solver::align::align_pass(&mut s);
         solver::repair::priority_repair(&mut s, Some(deadline));
     }

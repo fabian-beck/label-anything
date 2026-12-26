@@ -45,7 +45,8 @@ describe("candidates", () => {
     const corner = leader([130, 25], [145, 40], false);
     const middle = leader([120, 25], [120, 45], false);
     expect(c.leaderHits(corner, 2) && c.leaderHits(middle, 2)).toBe(true);
-    c.ink = convexHull([new P(0, 0), new P(8, 0), new P(40, 6), new P(40, 10), new P(0, 10)]);
+    const cells = convexHull([new P(0, 0), new P(8, 0), new P(40, 6), new P(40, 10), new P(0, 10)]);
+    c.ink = () => cells;
     expect(c.leaderHits(corner, 2)).toBe(false);
     expect(c.leaderHits(middle, 2)).toBe(true);
     // a stub keeps the margin from the box

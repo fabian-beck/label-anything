@@ -165,6 +165,33 @@ impl StaticIndex {
 }
 
 impl StaticIndex {
+    /// The ids of [`StaticIndex::query`] that are `open`, in the same order: an id that is
+    /// not open costs no look at its box.
+    pub fn query_open(&self, r: &Rect, open: &[bool], out: &mut Vec<u32>) {
+        out.clear();
+        if self.boxes.is_empty() {
+            return;
+        }
+        let (c0, c1, r0, r1) = self.b.range(r);
+        for row in r0..=r1 {
+            let k0 = row * self.b.cols;
+            let cells = &self.offsets[k0 + c0..=k0 + c1 + 1];
+            for (col, w) in (c0..=c1).zip(cells.windows(2)) {
+                for e in &self.entries[w[0] as usize..w[1] as usize] {
+                    if open[e.id as usize]
+                        && (e.col as usize).max(c0) == col
+                        && (e.row as usize).max(r0) == row
+                        && self.boxes[e.id as usize].touches(r)
+                    {
+                        out.push(e.id);
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl StaticIndex {
     /// The first id, in the order of [`StaticIndex::query`], whose box touches `r` and for
     /// which `f` holds (`f` is called in that order until it holds).
     pub fn find(&self, r: &Rect, mut f: impl FnMut(u32) -> bool) -> Option<u32> {
@@ -413,9 +440,20 @@ mod tests {
             let r = Rect::xywh(x, y, f64::from(k % 9) * 11.0, f64::from(k % 4) * 17.0);
             ix.query(&r, &mut out);
             assert_eq!(ix.scan(&r).collect::<Vec<_>>(), out);
+            // and the open ones of them, for any choice of those
+            for step in [1, 2, 3, 7] {
+                let open: Vec<bool> = (0..ix.len()).map(|id| id % step == 0).collect();
+                let mut some = Vec::new();
+                ix.query_open(&r, &open, &mut some);
+                out.retain(|&id| open[id as usize]);
+                assert_eq!(some, out);
+                ix.query(&r, &mut out);
+            }
         }
         let empty = StaticIndex::new(vec![], &Rect::xywh(0.0, 0.0, 200.0, 200.0), 16.0);
         assert_eq!(empty.scan(&Rect::xywh(0.0, 0.0, 50.0, 50.0)).count(), 0);
+        empty.query_open(&Rect::xywh(0.0, 0.0, 50.0, 50.0), &[], &mut out);
+        assert!(out.is_empty());
     }
 
     #[test]

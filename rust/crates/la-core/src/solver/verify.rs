@@ -109,7 +109,7 @@ pub fn inversions(s: &mut Solve) -> usize {
     let mut buf = Vec::new();
     for h in 0..n {
         // (a `keep_with` set once)
-        if s.pri.unit(h)[0] == h && inverted(s, h, &holders, &mut buf) {
+        if s.pri.unit(h)[0] == h && inverted(s, h, &holders, None, &mut buf) {
             count += 1;
         }
     }
@@ -120,8 +120,15 @@ pub fn inversions(s: &mut Solve) -> usize {
 /// labels of strictly lower key keep one of its usable candidates from it, by standing in
 /// its way or by their share of the budget: the removal test of strict
 /// omission (spec §9.2). A `keep_with` set is tested as a whole, by any of its members.
-/// `holders`: [`Solve::budget_holders`].
-pub fn inverted(s: &mut Solve, h: usize, holders: &[u32], buf: &mut Vec<u32>) -> bool {
+/// `holders`: [`Solve::budget_holders`]. With `only`, the test of an item is made over
+/// these of its candidates.
+pub fn inverted(
+    s: &mut Solve,
+    h: usize,
+    holders: &[u32],
+    only: Option<&[u32]>,
+    buf: &mut Vec<u32>,
+) -> bool {
     let unit = s.pri.unit(h);
     if !unit.iter().all(|&m| lacks_place(s, m)) {
         return false;
@@ -130,7 +137,8 @@ pub fn inverted(s: &mut Solve, h: usize, holders: &[u32], buf: &mut Vec<u32>) ->
         return set_places(s, unit, holders, |_, _| true).is_some_and(|(_, out)| !out.is_empty());
     }
     let below = s.budget_below(h, holders);
-    for c in s.by_item[h].clone() {
+    let ids = only.map_or_else(|| s.by_item[h].clone(), <[u32]>::to_vec);
+    for c in ids {
         // placeable once the (strictly) lower-key labels in its way are removed
         if over_lower(s, h, c, buf)
             && (!buf.is_empty() || !s.budget_allows(0))

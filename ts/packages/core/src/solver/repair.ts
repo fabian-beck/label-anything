@@ -12,7 +12,7 @@ import { EPS, type Rect } from "../geom/index.js";
 import { cmpF64, len2d, maxf } from "../math.js";
 import { LeaderStyle, Models, Omission, labelGap } from "../model/index.js";
 import { WORK_MIN, WORK_PER_ITEM, fit, fits, hungarian, sized, stack } from "./column.js";
-import { applyUnlessInverting, omitted } from "./fan.js";
+import { type Omitted, applyUnlessInverting, omitted } from "./fan.js";
 import { Reason, type Solve } from "./index.js";
 import { lacksPlace, overLower, setPlaces } from "./unit.js";
 
@@ -252,6 +252,8 @@ export function boundaryFill(s: Solve): void {
     );
   }
   const pass = { work: Math.max(WORK_MIN, WORK_PER_ITEM * n) };
+  // (made for the first column that fits: most solves have none)
+  let out: Omitted | null = null;
   for (const sideName of model.placement.boundary.sides) {
     const side = sideCode(sideName);
     // a placed label that may move into the column: not internal, on the column's side
@@ -291,7 +293,8 @@ export function boundaryFill(s: Solve): void {
         if (fits(res)) {
           let cost = 0;
           for (const [, c] of res.cands) cost += c.cost;
-          if (applyUnlessInverting(s, { cands: res.cands, added: [u], cost }, omitted(s))) {
+          out ??= omitted(s);
+          if (applyUnlessInverting(s, { cands: res.cands, added: [u], cost }, out)) {
             members = trial;
             if (s.trace !== null) s.trace.pass("boundary", "fill", trial);
           }

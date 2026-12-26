@@ -110,7 +110,7 @@ pub fn align_pass(s: &mut Solve) {
         .collect();
     let mut ev = Evaluator::new(model, s.obs, s.env);
     // (the pass moves labels, so the same items stay without one)
-    let omitted = omitted(s);
+    let mut omitted = omitted(s);
     let mut open = vec![true; n];
     for _ in 0..ROUNDS {
         for &i in &order {
@@ -130,7 +130,7 @@ pub fn align_pass(s: &mut Solve) {
                 added: Vec::new(),
                 cost: 0.0,
             };
-            if apply_unless_inverting(s, plan, &omitted) {
+            if apply_unless_inverting(s, plan, &mut omitted) {
                 rays[i] = Some(ray);
                 for &j in &compared[i] {
                     open[j] = true;
@@ -194,6 +194,8 @@ fn better_place<'a>(
     let least = len.min_distance;
     let most = minf(maxf(len.max_distance, ray.len), len.leader_max);
     let mut limit = old + disorder(&ray) - 1e-6;
+    // what every place tried here costs besides its leader: its position and its variant
+    let fixed = maxf(w.position + w.shape * v.penalty, 0.0) - 1e-9;
     let mut best = None;
     let p = item.shape.reference();
     for &u in dirs {
@@ -217,14 +219,19 @@ fn better_place<'a>(
                 continue;
             }
             let (rect, port) = attach_label(from + u * run, u, v, model.leaders.port);
-            // the least the leader costs, whatever is around, without the disorder and with it
+            // the least the label costs there, whatever is around, without the disorder and
+            // with it
             let length = start.dist(port);
             let lead = w.leader + w.leader_length * length / em;
-            if length > len.leader_max + 1e-9 || lead >= limit || !area.contains_rect(&rect) {
+            if length > len.leader_max + 1e-9
+                || lead >= limit
+                || lead + fixed >= limit
+                || !area.contains_rect(&rect)
+            {
                 continue;
             }
             let extra = disorder(&Ray::new(start, port, length, &rect));
-            if lead + extra >= limit {
+            if lead + extra >= limit || lead + fixed + extra >= limit {
                 continue;
             }
             if s.state.box_taken(i, &rect, &s.cands, &s.obs.dynamic) {

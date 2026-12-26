@@ -23,11 +23,23 @@ import {
 } from "../env.js";
 import { Affine, P, Rect, bboxOf, clipSegRect, closestOnSeg, distSegRect, segInRect } from "../geom/index.js";
 import { type CurvePoints, MAX_CURVE_POINTS, PathError, flatten } from "../geom/path.js";
-import { Rings, clipRing, convexHull, mainAxis, orientHoles, orientRings, polylabel, strokeRings } from "../geom/polygon.js";
+import {
+  Rings,
+  area as polygonArea,
+  clipRing,
+  contains,
+  convexHull,
+  mainAxis,
+  orientHoles,
+  orientRings,
+  polylabel,
+  polylabelWithout,
+  strokeRings,
+} from "../geom/polygon.js";
 import { Shape } from "../geom/shape.js";
 import type { RegionFill } from "../grid/regions.js";
 import { asArray, asBool, asF64, asI64, asStr, asU64, at, errorMessage, get, isObject, items as itemsOf, parseRustF64 } from "../json.js";
-import { clampf, len2d, maxf, minf, sinCosDeg } from "../math.js";
+import { clampf, cmpF64, len2d, maxf, minf, sinCosDeg } from "../math.js";
 import { Opts, lookup, sourceOpt } from "../options.js";
 import { Length } from "../units.js";
 import { Issue, sourceClasses, unknownClass } from "../validate.js";
@@ -178,6 +190,12 @@ export interface Area {
   pole: P;
   poleDist: number;
   /**
+   * The pole of the item's own part, what the smaller areas leave of the polygon, with its
+   * distance from the own part's boundary (spec §6.5). null: the pole is no smaller one's,
+   * or the own part has no room for the dot.
+   */
+  own: [pole: P, dist: number] | null;
+  /**
    * Half the diagonal of the polygon's bounding box: the scale of a label's distance from
    * the pole (spec §6.5).
    */
@@ -205,21 +223,101 @@ export interface AreaTurn {
   shape: Shape;
 }
 
-/** The radius of an area's dot (px): the areas it would cover have one. */
+/**
+ * The radius of an area's dot (px): the areas it would cover have one, and an own part has
+ * its pole when a point of it is this far inside (spec §6.5).
+ */
 export const AREA_DOT = 2;
 
 /** A main axis less than this far from the horizontal turns no label (degrees). */
 export const AREA_TURN_MIN = 10.0;
 
+/**
+ * Smaller polygons that the searches for the poles of own parts cut out in all, per area
+ * item (spec §6.5): areas that lie in one another by the hundred would each be cut out of
+ * every larger one.
+ */
+export const OWN_PART_WORK = 32;
+
+/**
+ * An area item's polygon (oriented, in px), its pole with the pole's distance from the
+ * boundary, and the pole of its own part with its distance from the own part's boundary.
+ */
+type Poled = [rings: Rings, pole: P, dist: number, own: [P, number] | null];
+
+/**
+ * The polygons of the area items among `items` with their poles (spec §6.5). A pole in the
+ * polygon of a smaller one would point at that item: such an item has an own part, what
+ * the smaller ones leave of it, when the dot has room there, in sight: `sight` gives where
+ * the dot of the item with this pole is seen and reached, its view or else the canvas.
+ * The searches have a work budget.
+ */
+function areaPoles(items: readonly unknown[], toPx: Affine, sight: (pole: P | null) => Rect | null): (Poled | null)[] {
+  const areas = items.map((it): Poled | null => {
+    const a = get(it, "anchor") ?? null;
+    if (asStr(get(a, "type")) !== "area") return null;
+    const pv = get(a, "polygon");
+    const outline: P[][] = [pointsOf(pv === undefined ? null : pv).map((p) => toPx.apply(p))];
+    for (const h of itemsOf(get(a, "holes"))) outline.push(pointsOf(h).map((p) => toPx.apply(p)));
+    orientHoles(outline);
+    const rings = new Rings(outline);
+    return [rings, ...polylabel(rings, false, 0.5), null];
+  });
+  // the areas from the smallest: the smaller ones come first
+  const order: [size: number, item: number, bb: Rect][] = [];
+  areas.forEach((a, i) => {
+    if (a !== null) order.push([polygonArea(a[0].list, false), i, bboxOf(a[0].list.flat())]);
+  });
+  order.sort((a, b) => cmpF64(a[0], b[0]));
+  let work = OWN_PART_WORK * order.length;
+  order.forEach(([size, i, bb], at) => {
+    const area = areas[i]!;
+    const [rings, pole] = area;
+    let smaller = at;
+    while (smaller > 0 && !(order[smaller - 1]![0] < size)) smaller--;
+    let holds = false;
+    for (let r = 0; r < smaller && !holds; r++) {
+      const k = order[r]!;
+      holds = k[2].containsPoint(pole) && contains(areas[k[1]]![0], false, pole);
+    }
+    if (!holds) return;
+    const cut: Rings[] = [];
+    for (let r = 0; r < smaller; r++) {
+      const k = order[r]!;
+      if (k[2].touches(bb)) cut.push(areas[k[1]]![0]);
+    }
+    if (cut.length > work) return;
+    work -= cut.length;
+    const own = polylabelWithout(rings, false, cut, 0.5);
+    // (a view that cuts the polygon may cut off that pole, and so may the canvas: the dot
+    // or the leader's end would be out of sight, and beyond the canvas no leader would
+    // reach it)
+    const seen = sight(pole);
+    const dot = Rect.fromCenter(own[0], AREA_DOT, AREA_DOT);
+    if (own[1] >= AREA_DOT && (seen === null || seen.containsRect(dot))) area[3] = own;
+  });
+  return areas;
+}
+
 /** `Area::new`. */
 export function newArea(outline: P[][], maxRotation: number): Area {
   const rings = new Rings(outline);
   const [pole, poleDist] = polylabel(rings, false, 0.5);
+  return poledArea(rings, pole, poleDist, null, maxRotation);
+}
+
+/**
+ * `Area::poled`: the area of a polygon with its pole and the pole's distance from the
+ * boundary, and with the pole of its own part and that one's distance from its boundary
+ * (spec §6.5).
+ */
+function poledArea(rings: Rings, pole: P, poleDist: number, own: [P, number] | null, maxRotation: number): Area {
+  const outline = rings.list;
   const angle = areaAngle(mainAxis(outline, pole), maxRotation);
   const turn = angle !== null ? newAreaTurn(outline, pole, angle) : null;
   const shape = Shape.polygon(rings, false, pole);
   const bb = shape.bbox();
-  return { radius: 0.5 * len2d(bb.w(), bb.h()), shape, pole, poleDist, turn, maxRotation, part: null };
+  return { radius: 0.5 * len2d(bb.w(), bb.h()), shape, pole, poleDist, own, turn, maxRotation, part: null };
 }
 
 /** `AreaTurn::new`. */
@@ -238,9 +336,30 @@ function partIn(a: Area, view: Rect): Area | null {
   const rings = a.shape.poly.rings.list.map((r) => clipRing(r, view)).filter((r) => r.length >= 3);
   // the polygon's largest circle is the part's, too, while it lies in view: a label at the
   // pole keeps its place while the view cuts the rest of the polygon
-  if (!view.containsRect(Rect.fromCenter(a.pole, a.poleDist, a.poleDist))) return newArea(rings, a.maxRotation);
-  const turn = a.turn !== null ? newAreaTurn(rings, a.pole, a.turn.angle) : null;
-  return { ...a, turn, shape: Shape.polygon(rings, false, a.pole) };
+  let part: Area;
+  if (view.containsRect(Rect.fromCenter(a.pole, a.poleDist, a.poleDist))) {
+    const turn = a.turn !== null ? newAreaTurn(rings, a.pole, a.turn.angle) : null;
+    part = { ...a, turn, shape: Shape.polygon(rings, false, a.pole), part: null };
+  } else {
+    part = newArea(rings, a.maxRotation);
+  }
+  // so is that of its own part
+  part.own = a.own !== null && view.containsRect(Rect.fromCenter(a.own[0], a.own[1], a.own[1])) ? a.own : null;
+  return part;
+}
+
+/** `Area::spot`: the item's reference point (spec §6.5): the pole of its own part, else its pole. */
+export function areaSpot(area: Area): P {
+  return area.own === null ? area.pole : area.own[0];
+}
+
+/**
+ * `Area::center`: the pole of a label that needs `room` above and below its middle (spec
+ * §6.5): the own part's where that is as far from the own part's boundary, else the
+ * polygon's.
+ */
+export function areaCenter(area: Area, room: number): P {
+  return area.own !== null && area.own[1] >= room ? area.own[0] : area.pole;
 }
 
 /**
@@ -666,6 +785,18 @@ export class Item {
     }
     this.len = resolveLengths(this.lenSpec, this.font.size);
     this.classScale *= f;
+  }
+
+  /**
+   * The point that a label of the item is reported with and that it moves with on a warm
+   * start (spec §11): the reference point. A label that is not `tied` to it by a leader or
+   * by the item's dot goes with the polygon, in the area, over its edge or beside its
+   * outline: where an own part has the reference point, which the smaller areas move, such
+   * a label has the polygon's pole.
+   */
+  reported(tied: boolean): P {
+    const a = this.area;
+    return a !== null && !tied && a.own !== null && this.own === null ? a.pole : this.shape.reference();
   }
 
   /**
@@ -1319,6 +1450,37 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
     toPx = toPx.then(new Affine([1, 0, 0, -1, 0, h]));
   }
 
+  // --- label area and views ---
+  // a window (spec §2.3): the canvas shows part of a larger drawing, and the working
+  // extent reaches `canvas.overscan` beyond its edges
+  const overscanLen = get(problem, "canvas") !== undefined ? Length.fromValue(o.get("canvas.overscan")) : null;
+  const overscan = overscanLen === null ? null : maxf(overscanLen.px(defaultEm), 0);
+  const around = canvas !== null ? canvas.inflate(overscan ?? 0) : null;
+  const allowOutside = o.bool("canvas.allow_outside");
+  const pad = o.length("canvas.padding").px(defaultEm);
+  let region: Rect | null = null;
+  const rv = asArray(get(get(problem, "canvas"), "region"));
+  if (rv !== null) {
+    const v = rv.filter((x): x is number => typeof x === "number");
+    if (v.length === 4) region = Rect.xywh(v[0]!, v[1]!, v[2]!, v[3]!);
+  }
+  // the canvas bounds the labels and the leaders, unless it is a window: then only a
+  // region bounds the labels (the drawing's own bounds)
+  const window = overscan !== null;
+  let labelArea: Rect | null = null;
+  if (canvas !== null && !allowOutside) {
+    if (window) labelArea = region !== null ? region.inflate(-pad) : null;
+    else labelArea = (region ?? canvas).inflate(-pad);
+  }
+  const leaderArea = allowOutside || window ? null : canvas;
+  // the view that an area with this pole or a line runs out of (spec §2.3)
+  const bounds = get(o.map("avoid.label"), "canvas_edge") === "hard" ? labelArea : null;
+  const viewOf = (pole: P | null): Rect | null => {
+    const near = around !== null && pole !== null && around.containsPoint(pole);
+    const shown = !window ? null : near ? around : canvas;
+    return shown !== null && bounds !== null ? shown.intersection(bounds) : (shown ?? bounds);
+  };
+
   // --- items ---
   const itemsJson = itemsOf(get(problem, "items"));
   const globalModels = Models.fromNames(o.strings("placement.models"));
@@ -1328,9 +1490,10 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   const curvePoints: CurvePoints = { left: MAX_CURVE_POINTS };
   const autoMarks = svgList.some((s) => asBool(sourceOpt(s, "obstacles.svg", "auto_mark_items")) ?? false);
   const defs = itemDefaults(o);
+  const areas = areaPoles(itemsJson, toPx, (pole) => viewOf(pole) ?? canvas);
   for (let i = 0; i < itemsJson.length; i++) {
     allItems.push(
-      buildItem(i, itemsJson[i], `/items/${i}`, defs, defaultFont, toPx, svgs, autoMarks, usedSvgIds, globalModels, curvePoints, warnings),
+      buildItem(i, itemsJson[i], areas[i]!, `/items/${i}`, defs, defaultFont, toPx, svgs, autoMarks, usedSvgIds, globalModels, curvePoints, warnings),
     );
   }
   const [items, unlabeled] = splitUnlabeled(problem, allItems);
@@ -1511,10 +1674,6 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   }
 
   // --- extent ---
-  // a window (spec §2.3): the canvas shows part of a larger drawing, and the working
-  // extent reaches `canvas.overscan` beyond its edges
-  const overscanLen = get(problem, "canvas") !== undefined ? Length.fromValue(o.get("canvas.overscan")) : null;
-  const overscan = overscanLen === null ? null : maxf(overscanLen.px(defaultEm), 0);
   // the outer rings of the ladder's `distant:f` steps reach f times as far (spec §6.4)
   let reach = 1;
   for (const s of o.strings("degrade")) {
@@ -1523,7 +1682,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   }
   const maxDistGlobal = o.length("placement.max_distance").px(defaultEm) * reach;
   let extent: Rect;
-  if (canvas !== null) extent = canvas.inflate(overscan ?? 0);
+  if (around !== null) extent = around;
   else {
     let bb = Rect.EMPTY;
     for (const it of items) {
@@ -1537,30 +1696,9 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
     extent = bb.inflate(grow);
   }
 
-  // --- label area ---
-  const allowOutside = o.bool("canvas.allow_outside");
-  const pad = o.length("canvas.padding").px(defaultEm);
-  let region: Rect | null = null;
-  const rv = asArray(get(get(problem, "canvas"), "region"));
-  if (rv !== null) {
-    const v = rv.filter((x): x is number => typeof x === "number");
-    if (v.length === 4) region = Rect.xywh(v[0]!, v[1]!, v[2]!, v[3]!);
-  }
-  // the canvas bounds the labels and the leaders, unless it is a window: then only a
-  // region bounds the labels (the drawing's own bounds)
-  const window = overscan !== null;
-  let labelArea: Rect | null = null;
-  if (canvas !== null && !allowOutside) {
-    if (window) labelArea = region !== null ? region.inflate(-pad) : null;
-    else labelArea = (region ?? canvas).inflate(-pad);
-  }
-  const leaderArea = allowOutside || window ? null : canvas;
-  // the views that areas and lines run out of (spec §2.3)
-  const bounds = get(o.map("avoid.label"), "canvas_edge") === "hard" ? labelArea : null;
+  // --- the views that areas and lines run out of (spec §2.3) ---
   for (const it of items) {
-    const near = it.area !== null && extent.containsPoint(it.area.pole);
-    const shown = !window ? null : near ? extent : canvas;
-    const view = shown !== null && bounds !== null ? shown.intersection(bounds) : (shown ?? bounds);
+    const view = viewOf(it.area !== null ? it.area.pole : null);
     if (view === null) continue;
     if (it.area !== null) it.area.part = partIn(it.area, view);
     const runsOut = it.area !== null ? it.area.part !== null : it.line !== null && !view.containsRect(it.line.bbox());
@@ -1596,9 +1734,17 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
 
   // --- warm start ---
   // a box that comes with the anchor it was placed for moves with the item's anchor
-  // (spec §6.7): the previous result can be passed as it is
+  // (spec §6.7): the previous result can be passed as it is. A label that neither a leader
+  // nor the item's dot ties to the reference point is reported with another point where
+  // the item has an own part
   const refs = new Map<string, P>();
-  for (const it of items) refs.set(it.id, it.shape.reference());
+  const free = new Map<string, P>();
+  for (const it of items) {
+    const tied = it.shape.reference();
+    const p = it.reported(false);
+    refs.set(it.id, tied);
+    if (!p.eq(tied)) free.set(it.id, p);
+  }
   // (a group's label is placed for, and reported with, the middle of its members)
   for (const [rep, members] of groupsOf(items)) refs.set(items[rep]!.id, centroidOf(items, members));
   const leaders = LeaderOpts.from(o);
@@ -1621,9 +1767,12 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
       if (x !== null && y !== null && w !== null && h !== null) rect = Rect.xywh(x, y, w, h);
     }
     const leader = rect === null ? null : warmLeaderOf(p, rect, leaders.style);
+    const model = asStr(get(p, "model"));
+    const lv = get(p, "leader");
+    const tied = (lv !== undefined && lv !== null) || get(p, "dot") === true;
     const av = get(p, "anchor");
     const a = av === undefined ? null : pointsOfSingle(av);
-    const r = refs.get(id);
+    const r = (tied ? undefined : free.get(id)) ?? refs.get(id);
     if (rect !== null && a !== null && r !== undefined) {
       let d = r.sub(a);
       if (Number.isFinite(d.x) && Number.isFinite(d.y)) {
@@ -1641,7 +1790,6 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
     const rot = asF64(get(p, "rotation"));
     if (placed && rect !== null && rot !== null && rot !== 0 && Math.abs(rot) <= 100.0) warmRotation.set(id, rot);
     if (get(p, "pin") === false) warmFree.add(id);
-    const model = asStr(get(p, "model"));
     if (model !== null && model !== "internal") warmApart.add(id);
     warm.set(id, placed ? rect : null);
   }
@@ -2031,6 +2179,7 @@ function itemDefaults(o: Opts): ItemDefaults {
 function buildItem(
   i: number,
   it: unknown,
+  poled: Poled | null,
   ptr: string,
   defs: ItemDefaults,
   defaultFont: FontSel,
@@ -2065,13 +2214,9 @@ function buildItem(
   let tip = false;
   // how far an area's or a line's label may be turned (spec §6.5, §6.5a)
   const rotation = asF64(get(ip, "rotation")) ?? defs.rotation;
-  if (asStr(get(anchorV, "type")) === "area") {
-    const pv = get(anchorV, "polygon");
-    const rings: P[][] = [pointsOf(pv === undefined ? null : pv).map((p) => toPx.apply(p))];
-    for (const h of itemsOf(get(anchorV, "holes"))) rings.push(pointsOf(h).map((p) => toPx.apply(p)));
-    orientHoles(rings);
-    area = newArea(rings, rotation ?? 45);
-    const pole = area.pole;
+  if (poled !== null) {
+    area = poledArea(poled[0], poled[1], poled[2], poled[3], rotation ?? 45);
+    const pole = areaSpot(area);
     const dotV = get(anchorV, "dot");
     const dot = dotV !== undefined ? markShape(dotV, pole, toPx, svgs, curvePoints, warnings, `${ptr}/anchor/dot`)[0] : Shape.circle(pole, AREA_DOT);
     anchor = pole;

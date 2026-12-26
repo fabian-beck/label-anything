@@ -2,7 +2,7 @@
   "kind": "parity",
   "problem": {
     "canvas": {
-      "width": 53,
+      "width": 50,
       "height": 60,
       "padding": 0
     },
@@ -64,9 +64,9 @@
         "placed": true,
         "box": {
           "x": 13.0,
-          "y": 10.992834375000001,
-          "w": 37.44934249999999,
-          "h": 8.014331249999998
+          "y": 11.085,
+          "w": 36.587999999999994,
+          "h": 7.829999999999998
         },
         "anchor": [
           10.0,
@@ -81,25 +81,25 @@
           "used": "original",
           "truncated": false,
           "baseline_offsets": [
-            5.619243749999999
+            5.49
           ],
           "line_widths": [
-            35.606967499999996
+            34.788
           ],
-          "x_offset": 0.9211874999999998,
+          "x_offset": 0.8999999999999999,
           "x_offsets": [
-            0.9211874999999998
+            0.8999999999999999
           ],
           "align": "center",
-          "font_size": 6.141249999999999,
+          "font_size": 6.0,
           "font_family": "default",
           "font_weight": 400,
-          "scale": 0.6141249999999999
+          "scale": 0.6
         },
         "leader": null,
-        "cost": 0.56486185,
+        "cost": 0.62176,
         "degrade_steps": [
-          "shrink:0.6141"
+          "shrink:0.6"
         ],
         "priority": {
           "tier": 0,
@@ -133,18 +133,18 @@
       "iterations": 1000,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 8,
+      "candidates": 10,
       "omission_order": [
         "b"
       ],
       "priority_inversions": 0,
-      "total_cost": 0.56486185,
+      "total_cost": 0.62176,
       "degraded": {
         "shrunk": 1
       },
       "grid": {
         "cell": 2.25,
-        "cols": 24,
+        "cols": 23,
         "rows": 27,
         "classes": []
       }

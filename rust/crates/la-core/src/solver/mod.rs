@@ -134,6 +134,9 @@ pub struct Solve<'a> {
     pub label_dropped: Vec<bool>,
     /// The warm-start candidate of each item (see `warm_candidate`).
     pub warm_cand: Vec<Option<u32>>,
+    /// Whether each item can take the fan slot level with its anchor on the left and on the
+    /// right, for the variant it was last asked with (see `fan::column`).
+    pub fan_level: Vec<[Option<(usize, bool)>; 2]>,
     /// Items whose label is pinned to its warm-start box (`warm_start.pin`, spec §10.1):
     /// nothing moves or removes it.
     pub pinned: Vec<bool>,
@@ -226,6 +229,7 @@ impl<'a> Solve<'a> {
             exhausted: vec![false; n],
             first: vec![None; n],
             warm_cand: vec![None; n],
+            fan_level: vec![[None; 2]; n],
             pinned: vec![false; n],
             warm_ladder: vec![None; n],
             warm_box: vec![None; n],
@@ -736,6 +740,10 @@ impl<'a> Solve<'a> {
             (kept, dropped, pruned)
         });
         self.cancelled |= generated.len() < n;
+        // room for the candidates of all items at once, and for half as many again: the
+        // leaders, the ladder and the search add theirs later
+        let total: usize = generated.iter().map(|g| g.0.len()).sum();
+        self.cands.reserve(total + total / 2 + n);
         for (i, ((kept, dropped, pruned), warm)) in generated.into_iter().zip(warm).enumerate() {
             let warm = warm.filter(|c| !out_of_sight(&model.items[i], c, kept.iter()));
             self.pruned[i] = pruned;
@@ -789,8 +797,10 @@ impl<'a> Solve<'a> {
             }
         }
         self.n_level0 = self.cands.len();
+        // (the greedy pass, which alone asks this index, passes over an infeasible candidate)
+        let place = |c: &Cand| if c.feasible { c.bbox() } else { Rect::EMPTY };
         self.cand_ix = StaticIndex::new(
-            self.cands.iter().map(|c| c.bbox()).collect(),
+            self.cands.iter().map(place).collect(),
             &self.model.extent,
             self.obs.index_cell,
         );
@@ -1505,11 +1515,7 @@ mod tests {
     fn a_skipped_box_has_no_usable_candidate() {
         let p = crowd(150);
         let m = crate::model::build(&p, &BasicEnv).unwrap();
-        let measurer = Measurer {
-            fonts: crate::fonts::bundled_fonts(),
-            env: &BasicEnv,
-            shaping: &m.shaping,
-        };
+        let measurer = Measurer::new(crate::fonts::bundled_fonts(), &BasicEnv, &m.shaping);
         let variants: Vec<_> = (m.items.iter())
             .map(|it| labels::base_variants(&measurer, it))
             .collect();

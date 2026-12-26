@@ -22,7 +22,7 @@ import { compute, fontClasses } from "./priority.js";
 import { type DebugData, debugSvg } from "./render.js";
 import { build as buildResult } from "./result.js";
 import { alignPass } from "./solver/align.js";
-import { fanPass } from "./solver/fan.js";
+import { fanPass, rowPass } from "./solver/fan.js";
 import * as greedy from "./solver/greedy.js";
 import { Solve } from "./solver/index.js";
 import * as local from "./solver/local.js";
@@ -159,6 +159,9 @@ function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: Budget
       repair.boundaryFill(s);
       built = s.state.placed.slice();
     }
+    // (without a search this repair is the last of the solve: the rows come before it, for
+    // a label that a row moves leaves a place free)
+    if (!search && !pinned) rowPass(s);
     phase("repair");
     repair.priorityRepair(s, search ? null : deadline);
     if (!search || same(searched)) break;
@@ -166,6 +169,7 @@ function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: Budget
   }
   s.iterations = ls.steps;
   if (search) {
+    rowPass(s);
     phase("align");
     alignPass(s);
     phase("repair");

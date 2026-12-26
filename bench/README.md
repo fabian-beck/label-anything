@@ -100,8 +100,8 @@ bench-report/gallery/                                the Gallery page: page.json
 | [07](scenarios/07-node-link/README.md) | node-link diagrams | vega-datasets, Cora | 6 (`lesmis-circles`, `lesmis-edges`) |
 | [08](scenarios/08-illustration/README.md) | technical / anatomical illustration | scikit-image sample photos | 3 (`astronaut-boundary`) |
 | [09](scenarios/09-line-end-labels/README.md) | line chart end labels | vega-datasets | 3 (`unemployment-14-vector`) |
-| [10](scenarios/10-stress/README.md) | stress / scale (**synthetic**) | scenario 05, jittered copies | 7 sizes (`n00200`) |
-| [11](scenarios/11-stability/README.md) | interactive stability (sequences) | scenarios 05 and 07 | 4 sequences (3 quick) |
+| [10](scenarios/10-stress/README.md) | stress / scale (**synthetic**) | scenario 05, jittered copies | 3 sizes (`n00200`) |
+| [11](scenarios/11-stability/README.md) | interactive stability (sequences) | scenarios 05 and 07 | 3 sequences (all quick) |
 | [12](scenarios/12-priority/README.md) | priority and omission | scenarios 01 and 05 | 14 (`metrics-attr-strict`) |
 | [13](scenarios/13-gallery/README.md) | pictures of the documentation's Gallery | scenarios 01 to 09, the playground, d3-celestial | 20 and 3 sequences (none quick) |
 

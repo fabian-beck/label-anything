@@ -1,0 +1,433 @@
+{
+  "kind": "place",
+  "name": "without a search the rows are joined before the repair, which fills the place a label left",
+  "$comment": "Twenty airports of a crowded map, with effort `low`: no search. The greedy pass gives PEM3 a label on a leader, which stands where the only place of ERN9 is, a less important item. A fan column beside it takes PEM3's label in (spec §6.8), and the place is free. The one repair of the solve comes after that and gives ERN9 its label (spec §10.3); before the rows it would have found no place, and the result would leave one free.",
+  "problem": {
+    "canvas": {
+      "width": 1800,
+      "height": 710
+    },
+    "preset": "map",
+    "defaults": {
+      "font": {
+        "size": 9
+      }
+    },
+    "solver": {
+      "effort": "low"
+    },
+    "priority": {
+      "terms": [
+        {
+          "expr": "log1p(attrs.routes)",
+          "normalize": "minmax"
+        }
+      ]
+    },
+    "items": [
+      {
+        "id": "ANS5",
+        "anchor": {
+          "type": "point",
+          "x": 533.141,
+          "y": 489.008,
+          "mark": {
+            "shape": "circle",
+            "r": 1.62
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "ANS"
+        },
+        "attrs": {
+          "routes": 2
+        }
+      },
+      {
+        "id": "LSC0",
+        "anchor": {
+          "type": "point",
+          "x": 544.002,
+          "y": 569.581,
+          "mark": {
+            "shape": "circle",
+            "r": 2.32
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "LSC"
+        },
+        "attrs": {
+          "routes": 14
+        }
+      },
+      {
+        "id": "JUL7",
+        "anchor": {
+          "type": "point",
+          "x": 545.573,
+          "y": 497.099,
+          "mark": {
+            "shape": "circle",
+            "r": 2.28
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "JUL"
+        },
+        "attrs": {
+          "routes": 13
+        }
+      },
+      {
+        "id": "CJC9",
+        "anchor": {
+          "type": "point",
+          "x": 554.281,
+          "y": 535.428,
+          "mark": {
+            "shape": "circle",
+            "r": 2.28
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "CJC"
+        },
+        "attrs": {
+          "routes": 13
+        }
+      },
+      {
+        "id": "LPB8",
+        "anchor": {
+          "type": "point",
+          "x": 559.251,
+          "y": 501.876,
+          "mark": {
+            "shape": "circle",
+            "r": 3.34
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "LPB"
+        },
+        "attrs": {
+          "routes": 51
+        }
+      },
+      {
+        "id": "CZS8",
+        "anchor": {
+          "type": "point",
+          "x": 532.822,
+          "y": 461.091,
+          "mark": {
+            "shape": "circle",
+            "r": 1.62
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "CZS"
+        },
+        "attrs": {
+          "routes": 2
+        }
+      },
+      {
+        "id": "ERN9",
+        "anchor": {
+          "type": "point",
+          "x": 551.087,
+          "y": 456.072,
+          "mark": {
+            "shape": "circle",
+            "r": 1.62
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "ERN"
+        },
+        "attrs": {
+          "routes": 2
+        }
+      },
+      {
+        "id": "IQQ1",
+        "anchor": {
+          "type": "point",
+          "x": 551.798,
+          "y": 529.38,
+          "mark": {
+            "shape": "circle",
+            "r": 2.51
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "IQQ"
+        },
+        "attrs": {
+          "routes": 19
+        }
+      },
+      {
+        "id": "PEM3",
+        "anchor": {
+          "type": "point",
+          "x": 553.653,
+          "y": 482.05,
+          "mark": {
+            "shape": "circle",
+            "r": 1.93
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "PEM"
+        },
+        "attrs": {
+          "routes": 6
+        }
+      },
+      {
+        "id": "AYP8",
+        "anchor": {
+          "type": "point",
+          "x": 529.458,
+          "y": 484.77,
+          "mark": {
+            "shape": "circle",
+            "r": 1.8
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "AYP"
+        },
+        "attrs": {
+          "routes": 4
+        }
+      },
+      {
+        "id": "CUZ2",
+        "anchor": {
+          "type": "point",
+          "x": 542.394,
+          "y": 488.674,
+          "mark": {
+            "shape": "circle",
+            "r": 2.61
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "CUZ"
+        },
+        "attrs": {
+          "routes": 22
+        }
+      },
+      {
+        "id": "IQQ8",
+        "anchor": {
+          "type": "point",
+          "x": 550.493,
+          "y": 522.083,
+          "mark": {
+            "shape": "circle",
+            "r": 2.51
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "IQQ"
+        },
+        "attrs": {
+          "routes": 19
+        }
+      },
+      {
+        "id": "PEM1",
+        "anchor": {
+          "type": "point",
+          "x": 552.036,
+          "y": 482.832,
+          "mark": {
+            "shape": "circle",
+            "r": 1.93
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "PEM"
+        },
+        "attrs": {
+          "routes": 6
+        }
+      },
+      {
+        "id": "TPP9",
+        "anchor": {
+          "type": "point",
+          "x": 520.042,
+          "y": 454.526,
+          "mark": {
+            "shape": "circle",
+            "r": 2.24
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "TPP"
+        },
+        "attrs": {
+          "routes": 12
+        }
+      },
+      {
+        "id": "PCL9",
+        "anchor": {
+          "type": "point",
+          "x": 527.041,
+          "y": 460.193,
+          "mark": {
+            "shape": "circle",
+            "r": 2.24
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "PCL"
+        },
+        "attrs": {
+          "routes": 12
+        }
+      },
+      {
+        "id": "ANF7",
+        "anchor": {
+          "type": "point",
+          "x": 551.747,
+          "y": 542.989,
+          "mark": {
+            "shape": "circle",
+            "r": 2.61
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "ANF"
+        },
+        "attrs": {
+          "routes": 22
+        }
+      },
+      {
+        "id": "CJC4",
+        "anchor": {
+          "type": "point",
+          "x": 557.174,
+          "y": 531.029,
+          "mark": {
+            "shape": "circle",
+            "r": 2.28
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "CJC"
+        },
+        "attrs": {
+          "routes": 13
+        }
+      },
+      {
+        "id": "JUL9",
+        "anchor": {
+          "type": "point",
+          "x": 550.678,
+          "y": 500.004,
+          "mark": {
+            "shape": "circle",
+            "r": 2.28
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "JUL"
+        },
+        "attrs": {
+          "routes": 13
+        }
+      },
+      {
+        "id": "LSC9",
+        "anchor": {
+          "type": "point",
+          "x": 544.696,
+          "y": 569.599,
+          "mark": {
+            "shape": "circle",
+            "r": 2.32
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "LSC"
+        },
+        "attrs": {
+          "routes": 14
+        }
+      },
+      {
+        "id": "LPB0",
+        "anchor": {
+          "type": "point",
+          "x": 559.039,
+          "y": 502.566,
+          "mark": {
+            "shape": "circle",
+            "r": 3.34
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "LPB"
+        },
+        "attrs": {
+          "routes": 51
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 19,
+    "unplaced_ids": [
+      "JUL9"
+    ],
+    "model": {
+      "PEM3": "fan",
+      "ERN9": "adjacent"
+    },
+    "box": {
+      "ERN9": {
+        "x": 552.943,
+        "y": 445.089,
+        "w": 20.142,
+        "h": 9.126,
+        "tol": 0.01
+      }
+    }
+  }
+}

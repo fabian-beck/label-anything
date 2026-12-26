@@ -42,6 +42,7 @@ import {
   LeaderStyle as LS,
   Port,
   type WarmLeader,
+  areaCenter,
   posAngularIndex,
   posFromAngularIndex,
   remEuclid,
@@ -962,21 +963,25 @@ export function area(item: Item, vi: number, v: Variant, rank: number, out: Cand
   if (ar === null) return;
   const hw = v.w * 0.5;
   const hh = v.h * 0.5;
+  const pad = item.len.innerPadding;
   const place = (a: Area, poleOnly: boolean): void => {
-    const places = (shape: Shape): [P, number][] => {
-      const f = new AreaFrame(shape, a.pole, a.radius, item.em(), hw, hh, item.len.innerPadding);
+    // the label's pole (spec §6.5), and that pole in the frame of a direction
+    const center = areaCenter(a, hh + pad);
+    const places = (shape: Shape, pole: P): [P, number][] => {
+      const f = new AreaFrame(shape, pole, a.radius, item.em(), hw, hh, pad);
       if (!poleOnly) return f.places();
-      return f.fits(a.pole) ? [[a.pole, f.lack(a.pole)]] : [];
+      return f.fits(pole) ? [[pole, f.lack(pole)]] : [];
     };
     const cand = (rect: Rect, lack: number): Cand => {
       const cd = new Cand(item.index, vi, v.level, Kind.Internal, SIDE_INTERNAL, rank, rect);
       cd.inside = lack;
       return cd;
     };
-    for (const [c, g] of places(a.shape)) out.push(cand(Rect.fromCenter(c, hw, hh), g));
+    for (const [c, g] of places(a.shape, center)) out.push(cand(Rect.fromCenter(c, hw, hh), g));
     const t = a.turn;
     if (t === null || !canTurn(v)) return;
-    for (const [cf, g] of places(t.shape)) {
+    const back = a.pole.add(center.sub(a.pole).unrotate(t.cos, t.sin));
+    for (const [cf, g] of places(t.shape, back)) {
       const c = a.pole.add(cf.sub(a.pole).rotate(t.cos, t.sin));
       const [bbox, turn, shape] = turnOf(c, hw, hh, t.angle, t.cos, t.sin);
       const cd = cand(bbox, g);
@@ -1004,8 +1009,9 @@ function areaWarm(model: Model, item: Item, ar: Area, vi: number, v: Variant, re
   const cd = new Cand(item.index, vi, v.level, Kind.Internal, SIDE_INTERNAL, rank, Rect.fromCenter(c, hw, hh));
   const frame = (shape: Shape, pole: P): AreaFrame =>
     new AreaFrame(shape, pole, ar.radius, item.em(), hw, hh, item.len.innerPadding);
+  const pole = areaCenter(ar, hh + item.len.innerPadding);
   if (angle === 0.0) {
-    const f = frame(ar.shape, ar.pole);
+    const f = frame(ar.shape, pole);
     if (!f.fits(c)) return null;
     cd.inside = f.lack(c);
     return cd;
@@ -1021,7 +1027,7 @@ function areaWarm(model: Model, item: Item, ar: Area, vi: number, v: Variant, re
     false,
     back(ar.pole),
   );
-  const f = frame(turned, back(ar.pole));
+  const f = frame(turned, back(pole));
   if (!f.fits(c)) return null;
   const [bbox, turn, shape] = turnOf(c, hw, hh, angle, cos, sin);
   cd.rect = bbox;

@@ -630,11 +630,10 @@ fn joined_items(model: &Model) -> Vec<Vec<usize>> {
     }
     let labeled = |i: usize| model.group_rep(i).unwrap_or(i);
     let mut by_name: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
-    let ids: std::collections::BTreeMap<&str, usize> = model
-        .items
-        .iter()
-        .map(|it| (it.id.as_str(), labeled(it.index)))
-        .collect();
+    let mut ids: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    for it in &model.items {
+        ids.insert(&it.id, labeled(it.index));
+    }
     let mut involved = vec![false; n];
     for it in &model.items {
         let i = labeled(it.index);

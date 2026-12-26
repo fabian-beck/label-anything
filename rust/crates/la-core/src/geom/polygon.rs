@@ -561,6 +561,23 @@ pub const POLYLABEL_EDGE_WORK: usize = 50_000_000;
 ///
 /// Deterministic: the queue is ordered by (potential, insertion index).
 pub fn polylabel(rings: &Rings, even_odd: bool, precision: f64) -> (P, f64) {
+    polylabel_without(rings, even_odd, &[], precision)
+}
+
+/// Refinement iterations of [`polylabel_without`] at most where polygons are cut out. What
+/// is left around a smaller polygon is a ring, as far from its sides all around: the search
+/// has a place on it long before it has seen that there is no better one.
+pub const OWN_PART_STEPS: usize = 128;
+
+/// [`polylabel`] of the polygon without the polygons `cut` (non-zero fill): the point of
+/// that part farthest from its boundary (spec §6.5), as far as [`OWN_PART_STEPS`] find it.
+/// The distance is 0 when nothing is left.
+pub fn polylabel_without(
+    rings: &Rings,
+    even_odd: bool,
+    cut: &[&Rings],
+    precision: f64,
+) -> (P, f64) {
     let bb = bbox_of(rings.first().map(|r| r.as_slice()).unwrap_or(&[]));
     if bb.is_empty() {
         return (P::new(0.0, 0.0), 0.0);
@@ -612,11 +629,45 @@ pub fn polylabel(rings: &Rings, even_odd: bool, precision: f64) -> (P, f64) {
         max: d + h * sqrt2,
         seq,
     };
+    let boxes: Vec<Rect> = (cut.iter()).map(|k| bbox_of(k.iter().flatten())).collect();
+    // (the largest first: a point in a smaller one is mostly deeper in a larger one)
+    let cuts = || cut.iter().zip(&boxes).rev();
+    // the signed distance of a point in polygons that are cut out from the boundary of what
+    // is left: it is as far outside as it is deep in the one it is deepest in, whatever the
+    // polygon and the other ones are (where provinces fill a country, no point is elsewhere)
+    let deep = |c: P| {
+        let depth = |m: Option<f64>, (k, bb): (&&Rings, &Rect)| {
+            if bb.contains_point(c) && contains(k, false, c) {
+                let d = -dist_boundary(k, c);
+                Some(m.map_or(d, |m| minf(m, d)))
+            } else {
+                m
+            }
+        };
+        cuts().fold(None, depth)
+    };
+    // what `m`, the distance of a point in none of them from the boundary of what is left
+    // of the polygon so far, becomes without `k` too: an edge of `k` counts only when nearer
+    // (so one whose bounding box is as far away changes nothing)
+    let beside = |m: f64, (k, bb): (&&Rings, &Rect), c: P| {
+        let at = Rect::new(c.x, c.y, c.x, c.y);
+        if m > 0.0 && bb.dist2_rect(&at) < m * m {
+            let d2 = k.nearest(&at, m * m, |a, b, _| dist2_point_seg(c, a, b));
+            if d2 < m * m {
+                return d2.sqrt();
+            }
+        }
+        m
+    };
     // Initial best: centroid, then bbox center.
     let place = |c: P| {
         let d = dist_boundary(rings, c);
-        let inside = contains(rings, even_odd, c);
-        mk(c, 0.0, if inside { d } else { -d }, u64::MAX)
+        let own = || cuts().fold(d, |m, k| beside(m, k, c));
+        let d = match contains(rings, even_odd, c) {
+            true => deep(c).unwrap_or_else(own),
+            false => -d,
+        };
+        mk(c, 0.0, d, u64::MAX)
     };
     let mut best = place(ring_centroid(&rings[0]));
     let bc = place(bb.center());
@@ -633,16 +684,23 @@ pub fn polylabel(rings: &Rings, even_odd: bool, precision: f64) -> (P, f64) {
         return (best.c, best.d);
     }
     // Cells that can neither win nor be refined are not queued: `best` only gets better.
-    // (one that is useless inside the polygon is as useless outside)
     let useful = |c: P, h: f64, seq: u64, best: &Cell| {
-        let useful = |c: &Cell| !(c.d <= best.d && c.max - best.d <= precision);
-        let d = dist_boundary(rings, c);
-        let cell = Some(mk(c, h, d, seq)).filter(useful)?;
-        if contains(rings, even_odd, c) {
-            Some(cell)
-        } else {
-            Some(mk(c, h, -d, seq)).filter(useful)
+        let useful = |d: f64| {
+            Some(mk(c, h, d, seq)).filter(|c| !(c.d <= best.d && c.max - best.d <= precision))
+        };
+        // (a point in polygons that are cut out is not measured against the polygon)
+        let inside = !cut.is_empty() && contains(rings, even_odd, c);
+        if let Some(d) = inside.then(|| deep(c)).flatten() {
+            return useful(d);
         }
+        // (one that is useless inside the polygon is as useless outside)
+        let d = dist_boundary(rings, c);
+        let cell = useful(d)?;
+        if !(inside || cut.is_empty() && contains(rings, even_odd, c)) {
+            return useful(-d);
+        }
+        // (what is left of a useless cell is not looked at)
+        cuts().try_fold(cell, |cell, k| useful(beside(cell.d, k, c)))
     };
     let mut seq = 0u64;
     let mut queue = std::collections::BinaryHeap::new();
@@ -659,7 +717,10 @@ pub fn polylabel(rings: &Rings, even_odd: bool, precision: f64) -> (P, f64) {
     }
     // bounded work: each iteration evaluates 4 cells, each O(edges)
     let edges: usize = rings.iter().map(|r| r.len()).sum();
-    let max_iterations = (POLYLABEL_EDGE_WORK / edges.max(1)).clamp(256, 100_000);
+    let max_iterations = match cut {
+        [] => (POLYLABEL_EDGE_WORK / edges.max(1)).clamp(256, 100_000),
+        _ => OWN_PART_STEPS,
+    };
     let mut iterations = 0usize;
     while let Some(c) = queue.pop() {
         iterations += 1;

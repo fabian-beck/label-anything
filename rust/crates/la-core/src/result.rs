@@ -269,12 +269,13 @@ pub fn build(
                 if let Some(t) = &c.turn {
                     put(&mut m, "rotation", json!(t.angle));
                 }
-                let a = item.shape.reference();
+                // (the dot of an area or a line shows only where the label is not on it)
+                let dot = item.extended() && !item.bare && c.kind != Kind::Internal;
+                let a = item.reported(dot || !c.leaders.is_empty());
                 put(&mut m, "anchor", json!([a.x, a.y]));
                 put(&mut m, "anchor_side", json!(c.side.name()));
                 put(&mut m, "model", json!(c.kind.name()));
-                // (the dot of an area or a line shows only where the label is not on it)
-                if item.extended() && !item.bare && c.kind != Kind::Internal {
+                if dot {
                     put(&mut m, "dot", json!(true));
                 }
                 if let Some(t) = &v.text {

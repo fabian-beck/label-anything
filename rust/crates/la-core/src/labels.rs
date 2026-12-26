@@ -1,6 +1,6 @@
 //! Label measurement and label variants (spec §5.1–5.4).
 
-use crate::env::{Env, FontSpec, TextMetrics};
+use crate::env::{Env, TextMetrics};
 use crate::geom::polygon::{self, convex_hull};
 use crate::geom::{Rect, P};
 use crate::math::{clampf, maxf, minf, sign_eps};
@@ -10,8 +10,9 @@ use crate::model::{
 };
 use crate::units::Length;
 use crate::validate::Issue;
-use la_text::{FontBook, WrapOptions};
-use std::sync::Arc;
+use la_text::{FontBook, FontId, WrapOptions};
+use std::cell::RefCell;
+use std::sync::{Arc, LazyLock};
 
 /// Load the font files referenced by the items into a font book (bundled fonts first).
 /// Returns `None` when no item references a font file. Font families named `default` that
@@ -21,7 +22,7 @@ pub fn user_fonts(
     model: &mut crate::model::Model,
     problem: &serde_json::Value,
     env: &dyn Env,
-) -> Result<Option<FontBook>, (String, String)> {
+) -> Result<Option<Arc<FontBook>>, (String, String)> {
     use crate::model::{LabelSpec, PartSpec};
     let mut book: Option<FontBook> = None;
     let items = &problem["items"];
@@ -69,7 +70,7 @@ pub fn user_fonts(
             loaded.push((file, family));
         }
     }
-    Ok(book)
+    Ok(book.map(Arc::new))
 }
 
 /// The content of a `font.file`: a path or a data URL.
@@ -101,13 +102,42 @@ const INK_GAP: f64 = 0.05;
 
 /// Text measurement with the host callback first, then the font book.
 pub struct Measurer<'a> {
-    pub fonts: &'a FontBook,
+    pub fonts: &'a Arc<FontBook>,
     pub env: &'a dyn Env,
     /// "auto" | "simple" | "full"
     pub shaping: &'a str,
+    /// The fonts found so far, by family, weight and style.
+    found: RefCell<Vec<(String, u16, bool, FontId)>>,
 }
 
 impl<'a> Measurer<'a> {
+    pub fn new(fonts: &'a Arc<FontBook>, env: &'a dyn Env, shaping: &'a str) -> Self {
+        Measurer {
+            fonts,
+            env,
+            shaping,
+            found: RefCell::new(Vec::new()),
+        }
+    }
+
+    /// The font of the book for `font` ([`FontBook::resolve`], once per font).
+    fn font_id(&self, font: &FontSel) -> FontId {
+        let mut found = self.found.borrow_mut();
+        let same = |f: &&(String, u16, bool, FontId)| {
+            f.1 == font.weight && f.2 == font.italic && f.0 == font.family
+        };
+        if let Some(f) = found.iter().find(same) {
+            return f.3;
+        }
+        let id = self.fonts.resolve(&font.family, font.weight, font.italic);
+        found.push((font.family.clone(), font.weight, font.italic, id));
+        id
+    }
+
+    fn font(&self, font: &FontSel) -> &'a la_text::Font {
+        self.fonts.font(self.font_id(font))
+    }
+
     /// Whether `text` is measured with full shaping: shaping `full`, or `auto` for a text
     /// with complex scripts.
     fn full_shaping(&self, text: &str) -> bool {
@@ -118,9 +148,13 @@ impl<'a> Measurer<'a> {
         }
     }
 
-    /// The host's measurement of `text`, if it has one.
-    fn host(&self, text: &str, spec: &FontSpec) -> Option<TextMetrics> {
-        let m = self.env.measure(text, spec)?;
+    /// The host's measurement of `text`, if it has one (the description of the font is
+    /// built for a host that measures only).
+    fn host(&self, font: &FontSel, scale: f64, text: &str) -> Option<TextMetrics> {
+        if !self.env.has_measure_callback() {
+            return None;
+        }
+        let m = self.env.measure(text, &font.spec(scale))?;
         let finite = [m.width, m.ascent, m.descent].iter().all(|v| v.is_finite());
         assert!(finite, "Env::measure: {m:?} for the text {text:?}");
         Some(m)
@@ -137,17 +171,14 @@ impl<'a> Measurer<'a> {
     }
 
     pub fn width(&self, font: &FontSel, scale: f64, text: &str) -> f64 {
-        let spec = font.spec(scale);
-        if let Some(m) = self.host(text, &spec) {
+        if let Some(m) = self.host(font, scale, text) {
             return m.width;
         }
-        let f = self
-            .fonts
-            .font(self.fonts.resolve(&font.family, font.weight, font.italic));
+        let (f, size) = (self.font(font), font.size * scale);
         if self.full_shaping(text) {
-            f.width_shaped(text, spec.size)
+            f.width_shaped(text, size)
         } else {
-            f.width(text, spec.size)
+            f.width(text, size)
         }
     }
 
@@ -168,10 +199,8 @@ impl<'a> Measurer<'a> {
             return la_text::Measure::Callback(width);
         }
         la_text::Measure::Font {
-            font: self
-                .fonts
-                .font(self.fonts.resolve(&font.family, font.weight, font.italic)),
-            size: font.spec(scale).size,
+            font: self.font(font),
+            size: font.size * scale,
         }
     }
 
@@ -179,17 +208,14 @@ impl<'a> Measurer<'a> {
     /// baseline, when its font has glyph bounds and a glyph of it has an outline; else
     /// `None`. For boxes whose vertical metrics are the font's, not the host's.
     pub fn ink(&self, font: &FontSel, scale: f64, text: &str) -> Option<(f64, f64)> {
-        let spec = font.spec(scale);
-        let f = self
-            .fonts
-            .font(self.fonts.resolve(&font.family, font.weight, font.italic));
+        let (f, size) = (self.font(font), font.size * scale);
         let (y0, y1) = if self.full_shaping(text) {
             f.ink_units_shaped(text)?
         } else {
             f.ink_units(text)?
         };
         let upm = f.units_per_em() as f64;
-        Some((y1 as f64 * spec.size / upm, -(y0 as f64) * spec.size / upm))
+        Some((y1 as f64 * size / upm, -(y0 as f64) * size / upm))
     }
 
     /// The outline of a text for leaders (spec §7), relative to its box's top left: the
@@ -204,55 +230,59 @@ impl<'a> Measurer<'a> {
         lines: &[String],
         baselines: &[f64],
         x_offsets: &[f64],
-    ) -> Option<Arc<[P]>> {
-        let size = font.spec(scale).size;
-        let f = self
-            .fonts
-            .font(self.fonts.resolve(&font.family, font.weight, font.italic));
-        let gap = INK_GAP * size;
-        let mut corners: Vec<P> = Vec::new();
-        for ((line, &base), &x) in lines.iter().zip(baselines).zip(x_offsets) {
-            if self.full_shaping(line) {
-                return None;
-            }
-            for (x0, x1, up, down) in f.ink_cells(line, size)? {
-                let c = Rect::new(x + x0, base - up, x + x1, base + down).inflate(gap);
-                match corners.last_chunk_mut::<2>() {
-                    // where two cells meet, only the corners of the taller one count
-                    Some([a, b]) if a.x == x + x0 + gap => {
-                        if c.y0 < a.y {
-                            *a = P::new(c.x0, c.y0);
-                        }
-                        if c.y1 > b.y {
-                            *b = P::new(c.x0, c.y1);
-                        }
-                    }
-                    _ => corners.extend([P::new(c.x0, c.y0), P::new(c.x0, c.y1)]),
-                }
-                corners.extend([P::new(c.x1, c.y0), P::new(c.x1, c.y1)]);
-            }
+    ) -> Option<Arc<Ink>> {
+        if lines.iter().any(|l| self.full_shaping(l)) {
+            return None;
         }
-        let hull = convex_hull(&corners);
-        (hull.len() >= 3).then(|| hull.into())
+        let size = font.size * scale;
+        let (fonts, id) = (Arc::clone(self.fonts), self.font_id(font));
+        let (lines, baselines, x_offsets) =
+            (lines.to_vec(), baselines.to_vec(), x_offsets.to_vec());
+        Some(Arc::new(LazyLock::new(Box::new(move || {
+            let f = fonts.font(id);
+            let gap = INK_GAP * size;
+            let mut corners: Vec<P> = Vec::new();
+            for ((line, &base), &x) in lines.iter().zip(&baselines).zip(&x_offsets) {
+                for (x0, x1, up, down) in f.ink_cells(line, size)? {
+                    let c = Rect::new(x + x0, base - up, x + x1, base + down).inflate(gap);
+                    match corners.last_chunk_mut::<2>() {
+                        // where two cells meet, only the corners of the taller one count
+                        Some([a, b]) if a.x == x + x0 + gap => {
+                            if c.y0 < a.y {
+                                *a = P::new(c.x0, c.y0);
+                            }
+                            if c.y1 > b.y {
+                                *b = P::new(c.x0, c.y1);
+                            }
+                        }
+                        _ => corners.extend([P::new(c.x0, c.y0), P::new(c.x0, c.y1)]),
+                    }
+                    corners.extend([P::new(c.x1, c.y0), P::new(c.x1, c.y1)]);
+                }
+            }
+            let hull = convex_hull(&corners);
+            (hull.len() >= 3).then(|| hull.into())
+        }))))
     }
 
     /// (ascent, descent) in px, both positive, and whether the host measured them.
     pub fn vmetrics(&self, font: &FontSel, scale: f64) -> (f64, f64, bool) {
-        let spec: FontSpec = font.spec(scale);
-        if let Some(m) = self.host("", &spec) {
+        if let Some(m) = self.host(font, scale, "") {
             return (m.ascent, m.descent, true);
         }
-        let f = self
-            .fonts
-            .font(self.fonts.resolve(&font.family, font.weight, font.italic));
+        let (f, size) = (self.font(font), font.size * scale);
         let upm = f.units_per_em() as f64;
         (
-            f.ascender() as f64 * spec.size / upm,
-            -(f.descender() as f64) * spec.size / upm,
+            f.ascender() as f64 * size / upm,
+            -(f.descender() as f64) * size / upm,
             false,
         )
     }
 }
+
+/// The outline of a text ([`Measurer::text_outline`]), found when it is first asked for:
+/// few labels have a leader through their box. `None`: the text has none.
+pub type Ink = LazyLock<Option<Box<[P]>>, Box<dyn FnOnce() -> Option<Box<[P]>> + Send>>;
 
 /// Resolved text of a variant.
 #[derive(Clone, Debug, PartialEq)]
@@ -324,7 +354,7 @@ impl Inner {
 }
 
 /// One concrete label shape (spec §5.4).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Variant {
     /// Box size including padding.
     pub w: f64,
@@ -338,7 +368,7 @@ pub struct Variant {
     pub shape: LabelShape,
     /// The outline of its text that leaders keep out of (spec §7), relative to the box's
     /// top left ([`Measurer::text_outline`]); `None`: they keep out of the whole box.
-    pub ink: Option<Arc<[P]>>,
+    pub ink: Option<Arc<Ink>>,
     pub inner: Inner,
     /// Degradation steps this variant embodies (for `degrade_steps`).
     pub steps: Vec<String>,
@@ -1051,9 +1081,7 @@ pub fn ladder_variants(
                 Length::Px(px) => px / size,
             };
             let mut out = Vec::new();
-            let mut s = *f;
-            let mut k = 0;
-            while s >= min_scale - 1e-12 && s < 1.0 && k < 8 {
+            let mut shrink = |s: f64| {
                 for e in existing.iter().filter(|e| e.scale == 1.0) {
                     if let Some(mut v) = rescale(m, item, e, s) {
                         v.penalty = e.penalty + 2.0 * (1.0 - s);
@@ -1062,8 +1090,18 @@ pub fn ladder_variants(
                         out.push(v);
                     }
                 }
+            };
+            let (mut s, mut last) = (*f, 1.0);
+            let mut k = 0;
+            while s >= min_scale - 1e-12 && s < 1.0 && k < 8 {
+                shrink(s);
+                last = s;
                 s *= f;
                 k += 1;
+            }
+            // the smallest size itself, where the next factor would pass it
+            if k < 8 && s < 1.0 && min_scale < last - 1e-12 {
+                shrink(min_scale);
             }
             dedup(out)
         }
@@ -1139,10 +1177,7 @@ pub fn missing_glyphs(m: &Measurer, items: &[Item]) -> Option<Issue> {
             if t.explicit.is_some() {
                 continue;
             }
-            let font = m.fonts.font(
-                m.fonts
-                    .resolve(&t.font.family, t.font.weight, t.font.italic),
-            );
+            let font = m.font(&t.font);
             for text in std::iter::once(&t.text).chain(&t.alternatives) {
                 let missing = |c: &char| !la_text::is_invisible(*c) && !font.has_glyph(*c);
                 if !text.chars().any(|c| missing(&c)) || m.by_host(&t.font, text) {
@@ -1232,7 +1267,7 @@ pub fn label_size_em2(item: &Item, variants: &[Variant]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::env::{BasicEnv, Env, TextMetrics};
+    use crate::env::{BasicEnv, Env, FontSpec, TextMetrics};
     use serde_json::{json, Value};
 
     /// An environment that declares a host measurement callback.
@@ -1252,11 +1287,7 @@ mod tests {
         };
         let width = |_: &str| 0.0;
         let prepared = |env: &dyn Env, shaping: &str, text: &str| {
-            let m = Measurer {
-                fonts: crate::fonts::bundled_fonts(),
-                env,
-                shaping,
-            };
+            let m = Measurer::new(crate::fonts::bundled_fonts(), env, shaping);
             match m.wrap_measure(&font, 1.5, text, &width) {
                 la_text::Measure::Font { size, .. } => {
                     assert_eq!(size, 18.0);

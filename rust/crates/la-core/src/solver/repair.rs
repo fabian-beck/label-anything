@@ -326,6 +326,8 @@ pub fn boundary_fill(s: &mut Solve) {
         })
         .collect();
     let mut work = WORK_MIN.max(WORK_PER_ITEM * n);
+    // (made for the first column that fits: most solves have none)
+    let mut omitted = None;
     for side_name in &model.placement.boundary.sides {
         let side = crate::boundary::side_code(side_name);
         // a placed label that may move into the column: not internal, on the column's
@@ -364,9 +366,9 @@ pub fn boundary_fill(s: &mut Solve) {
                 if work == 0 || s.poll_cancel() {
                     return;
                 }
-                let laid = sized(s, &mut work, &trial, |s, full| {
+                let laid = sized(s, &mut work, &trial, &|s, full| {
                     let cands = column_cands(s, &area, side, &trial, full);
-                    fit(s, cands, |s, k| {
+                    fit(s, cands, &|s, k| {
                         capable[k] && !trial.contains(&k) && movable(s, k)
                     })
                 });
@@ -375,7 +377,8 @@ pub fn boundary_fill(s: &mut Solve) {
                         let added: Vec<usize> = vec![u];
                         let cost = cands.iter().map(|(_, c)| c.cost).sum();
                         let plan = super::fan::Plan { cands, added, cost };
-                        if super::fan::apply_unless_inverting(s, plan, &super::fan::omitted(s)) {
+                        let omitted = omitted.get_or_insert_with(|| super::fan::omitted(s));
+                        if super::fan::apply_unless_inverting(s, plan, omitted) {
                             members = trial;
                         }
                         break;

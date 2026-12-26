@@ -44,7 +44,9 @@ function assertSameVariants(name: string, problem: unknown): number {
       variants[0].push(...a);
       variants[1].push(...b);
     }
-    expect(jsonDiff(variants[0], variants[1]), `${name}: item ${item.id}`).toEqual([]);
+    // (the outlines are found when asked for: have them compared too)
+    const [a, b] = variants.map((vs) => vs.map((v) => ({ ...v, ink: v.ink === null ? null : v.ink() })));
+    expect(jsonDiff(a, b), `${name}: item ${item.id}`).toEqual([]);
     for (const v of variants[0]) lines += v.lines();
   }
   return lines;

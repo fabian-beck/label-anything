@@ -4,8 +4,8 @@
 decide what is shown: two datasets × three priority types × two omission modes = 12
 problems named `<dataset>-<type>-<mode>`.
 
-* datasets: `metrics` (all 1,206 classes of scenario 01) and `airports` (all served airports
-  of scenario 05);
+* datasets, 1,000 items each: `metrics` (the classes of scenario 01 with the highest RFC)
+  and `airports` (the busiest served airports of scenario 05);
 * types: `attr` (an attribute), `outlier` (the built-in outlierness) and `coverage` (`attr`
   plus at least one label per package area or country);
 * modes: `strict` (no omitted item may have a free position given the more important labels:

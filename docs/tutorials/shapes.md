@@ -64,6 +64,10 @@ has `"dot": true`, **draw a dot** at its `anchor`. Where the outline of an area 
 on your drawing, set a `dot` in the anchor, such as `{"shape": "circle", "r": 3}`: a label
 that does not fit inside then stands beside this dot, whatever the size of the area.
 
+A region around a smaller one, as a lake around its island or the white of an eye around
+the iris, is pointed at in its own part: its dot and its leader keep off the smaller
+region, and so does its label where it has room there.
+
 A label may be **turned** along a slanted area, as lake names are on a map ("Slanted
 lake"). Its placement then has a `rotation`: draw the label in its `box`, then rotate it
 about the box's center ([the result format](../reference/result.md#placements)).

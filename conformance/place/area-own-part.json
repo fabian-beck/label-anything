@@ -1,0 +1,105 @@
+{
+  "kind": "place",
+  "name": "the label of an area around a smaller one stands in its own part",
+  "$comment": "The middle of the notch, (200, 60), is 20 px from its sides: room for half the label's height (6.42 px) with the inner padding. The label is centered there, as exactly as the pole is found.",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 300
+    },
+    "items": [
+      {
+        "id": "land",
+        "anchor": {
+          "type": "area",
+          "polygon": [
+            [
+              40.0,
+              40.0
+            ],
+            [
+              360.0,
+              40.0
+            ],
+            [
+              360.0,
+              260.0
+            ],
+            [
+              40.0,
+              260.0
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "Land"
+        }
+      },
+      {
+        "id": "south",
+        "anchor": {
+          "type": "area",
+          "polygon": [
+            [
+              40,
+              40
+            ],
+            [
+              180.0,
+              40
+            ],
+            [
+              180.0,
+              80
+            ],
+            [
+              220.0,
+              80
+            ],
+            [
+              220.0,
+              40
+            ],
+            [
+              360,
+              40
+            ],
+            [
+              360,
+              260
+            ],
+            [
+              40,
+              260
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "South"
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 2,
+    "model": {
+      "land": "internal",
+      "south": "internal"
+    },
+    "box": {
+      "land": {
+        "x": 184.292,
+        "y": 53.58,
+        "w": 31.416,
+        "h": 12.84,
+        "tol": 0.5
+      }
+    }
+  }
+}

@@ -16,7 +16,10 @@
 //! The column is applied when it places more labels (`always`: at least as many, in a
 //! column of two or more), within the label budget (`priority.budget`), and unless it
 //! inverts priorities: an omitted item that would become placeable once less important
-//! labels were removed.
+//! labels were removed. When all labels are placed, the columns of a side that stand in a
+//! row, close together beside the same marks, are laid out as one, so that their labels
+//! share a line, and a column takes in the labels with a leader that stand in a row with it
+//! ([`row_pass`]).
 //!
 //! Fan leaders are built like boundary leaders (straight, or per the `orthogonal`, `elbow`
 //! style) and keep to `leaders.max_length`; the `angles` style, whose leaders run along the
@@ -24,12 +27,12 @@
 //! Items that may not get leaders (neither their models nor the ladder have `distant` or
 //! `boundary`), items kept with another, area anchors and grouped items stay out.
 
-use super::column::{fit, sized, stack, Misfit, WORK_MIN, WORK_PER_ITEM};
+use super::column::{fit, sized, stack, Laid, Misfit, WORK_MIN, WORK_PER_ITEM};
 use super::{verify, Reason, Solve};
 use crate::boundary::{boundary_leader, slot_area};
 use crate::candidates::{Cand, Kind, Side};
 use crate::geom::{Rect, P};
-use crate::math::{maxf, minf};
+use crate::math::{cmp_f64, maxf, minf};
 use crate::model::opts::{FanMode, LeaderStyle, Models, Omission, Pos, Step};
 use crate::model::Item;
 
@@ -40,6 +43,8 @@ pub const MAX_COLUMN: usize = 40;
 /// least run in em.
 pub const RUN_PER_RISE: f64 = 1.0;
 pub const MIN_RUN_EM: f64 = 1.5;
+/// Columns of one side stand in a row when they are at most this many label heights apart.
+pub const ROW_GAP: f64 = 3.0;
 
 /// A column: its candidates and the members it gives a label.
 pub(super) struct Plan {
@@ -92,8 +97,8 @@ pub fn fan_pass(s: &mut Solve) {
             .collect(),
         work: WORK_MIN.max(WORK_PER_ITEM * n),
     };
-    // anchors by height, for the crowd queries
-    let mut by_y: Vec<usize> = (0..n).collect();
+    // the anchors of the items that may join a crowd by height, for the crowd queries
+    let mut by_y: Vec<usize> = (0..n).filter(|&i| !pass.excluded[i]).collect();
     crate::sort::sort_by(&mut by_y, |&a, &b| {
         crate::math::cmp_f64(model.items[a].anchor.y, model.items[b].anchor.y).then(a.cmp(&b))
     });
@@ -103,6 +108,8 @@ pub fn fan_pass(s: &mut Solve) {
         .collect();
     let max_h = height.iter().copied().fold(0.0, f64::max);
     let mut seeded = vec![false; n];
+    // (made for the first column: many passes have none)
+    let mut omitted = None;
     for seed in s.pri.order.clone() {
         if seeded[seed] || pass.excluded[seed] {
             continue;
@@ -120,7 +127,7 @@ pub fn fan_pass(s: &mut Solve) {
         if pass.work == 0 || s.poll_cancel() {
             return;
         }
-        let crowd = crowd_of(s, seed, &by_y, &ys, &height, max_h, &pass.excluded);
+        let crowd = crowd_of(s, seed, &by_y, &ys, &height, max_h);
         for &j in &crowd {
             seeded[j] = true;
         }
@@ -141,7 +148,8 @@ pub fn fan_pass(s: &mut Solve) {
                 }
             }
             let Some((right, plan)) = best else { break };
-            apply_unless_inverting(s, plan, &omitted(s));
+            let omitted = omitted.get_or_insert_with(|| self::omitted(s));
+            apply_unless_inverting(s, plan, omitted);
             sides.retain(|&x| x != right);
         }
     }
@@ -155,6 +163,227 @@ fn allows(item: &Item, right: bool) -> bool {
         [Pos::Left, Pos::TopLeft, Pos::BottomLeft]
     };
     side.iter().any(|p| item.positions.contains(p))
+}
+
+/// A column as the pass left it: the line of its labels' near sides, its members, the strip
+/// of their marks, the extent of its labels, the tallest of them and the largest type.
+#[derive(Default)]
+struct Column {
+    x: f64,
+    members: Vec<usize>,
+    strip: (f64, f64),
+    ys: (f64, f64),
+    h: f64,
+    em: f64,
+    /// The row it stands in: the first column of that row.
+    row: usize,
+}
+
+impl Column {
+    /// The columns of the fan labels on a side or, each a column of its own (`alone`), the
+    /// labels with a leader there that may join one: of the items that take part in fans
+    /// and allow a column on that side.
+    fn of_side(s: &Solve, right: bool, alone: bool) -> Vec<Column> {
+        let mut labels: Vec<Column> = Vec::new();
+        for (i, it) in s.model.items.iter().enumerate() {
+            let Some(c) = s.state.placed[i] else { continue };
+            let c = &s.cands[c as usize];
+            let of_kind = if alone {
+                c.kind == Kind::Distant
+                    && c.leaders.len() == 1
+                    && c.turn.is_none()
+                    && s.pri.set_of[i].is_none()
+                    && !it.extended()
+                    && s.model.group_rep(i).is_none()
+                    && allows(it, right)
+            } else {
+                c.kind == Kind::Fan
+            };
+            if !of_kind || (c.rect.center().x >= it.anchor.x) != right {
+                continue;
+            }
+            let b = it.shape.bbox();
+            labels.push(Column {
+                x: if right { c.rect.x0 } else { c.rect.x1 },
+                members: vec![i],
+                strip: (b.x0, b.x1),
+                ys: (c.rect.y0, c.rect.y1),
+                h: c.rect.h(),
+                em: it.em(),
+                row: labels.len(),
+            });
+        }
+        if alone {
+            return labels;
+        }
+        // a column: the fan labels on one line that stand in a row with one another, as
+        // columns do. (the labels of two columns far apart can have one line: those beside
+        // marks at one x, and those that the edge of the canvas stops.) From the top down,
+        // line after line: a label joins the columns it stands in a row with, and they one
+        // another. Below a gap that no row spans, the columns above are done
+        let tallest = labels.iter().map(|k| k.h).fold(0.0, maxf);
+        let mut order: Vec<usize> = (0..labels.len()).collect();
+        crate::sort::sort_by(&mut order, |&a, &b| {
+            let (p, q) = (&labels[a], &labels[b]);
+            (cmp_f64(p.x, q.x).then(cmp_f64(p.ys.0, q.ys.0))).then(a.cmp(&b))
+        });
+        let mut cols: Vec<Column> = Vec::new();
+        let mut open: Vec<usize> = Vec::new();
+        let (mut line, mut bottom) = (f64::NAN, f64::NEG_INFINITY);
+        for at in order {
+            let mut col = std::mem::take(&mut labels[at]);
+            if col.x != line || col.ys.0 - bottom > ROW_GAP * tallest {
+                open.clear();
+                (line, bottom) = (col.x, f64::NEG_INFINITY);
+            }
+            bottom = maxf(bottom, col.ys.1);
+            while let Some(p) = open.iter().position(|&o| cols[o].beside(&col)) {
+                col.take_in(std::mem::take(&mut cols[open.remove(p)]));
+            }
+            open.push(cols.len());
+            cols.push(col);
+        }
+        // (in the order of their first members)
+        cols.retain(|k| !k.members.is_empty());
+        for k in &mut cols {
+            k.members.sort_unstable();
+        }
+        crate::sort::sort_by_key(&mut cols, |k| k.members[0]);
+        for (row, k) in cols.iter_mut().enumerate() {
+            k.row = row;
+        }
+        cols
+    }
+
+    /// The column with the labels of `q` too.
+    fn take_in(&mut self, q: Column) {
+        self.members.extend(q.members);
+        self.strip = (self.strip.0.min(q.strip.0), self.strip.1.max(q.strip.1));
+        self.ys = (self.ys.0.min(q.ys.0), self.ys.1.max(q.ys.1));
+        self.h = self.h.max(q.h);
+        self.em = self.em.max(q.em);
+    }
+
+    /// Whether the two stand in a row: close to each other, beside the same marks.
+    fn beside(&self, q: &Column) -> bool {
+        let em = self.em.max(q.em);
+        let gap = maxf(q.ys.0 - self.ys.1, self.ys.0 - q.ys.1);
+        gap <= ROW_GAP * self.h.max(q.h)
+            && self.strip.1 >= q.strip.0 - em
+            && self.strip.0 <= q.strip.1 + em
+    }
+}
+
+/// The columns of one side that stand in a row become one column, on one line (spec §6.8):
+/// crowd after crowd gets a column as far out as its own leaders need, and a row of them
+/// has a ragged edge. So has a column with the labels that found a place with a leader
+/// beside it: it takes them in. A pass of its own after the search and the other columns,
+/// so that it moves labels and costs none. A label that has left its place can leave room
+/// for an item without one: the last repair comes after this pass.
+pub fn row_pass(s: &mut Solve) {
+    // (no fans, no rows of them: a warm start can bring fan labels where there are none)
+    if s.model.placement.fan == FanMode::Off
+        || s.model.leaders.style == LeaderStyle::Angles
+        || s.model.omission == Omission::Prefix
+        || s.cancelled
+        || s.time_guard_hit
+    {
+        return;
+    }
+    let Some(area) = slot_area(s.model, s.obs) else {
+        return;
+    };
+    let mut work = WORK_MIN.max(WORK_PER_ITEM * s.model.items.len());
+    // (no label comes or goes in this pass: the items without one are the same throughout)
+    let mut omitted = None;
+    for right in [true, false] {
+        let mut cols = Column::of_side(s, right, false);
+        // (so do two columns that stand in a row with a third)
+        for a in 0..cols.len() {
+            for b in a + 1..cols.len() {
+                if cols[a].row != cols[b].row && cols[a].beside(&cols[b]) {
+                    let (from, to) = (cols[a].row.max(cols[b].row), cols[a].row.min(cols[b].row));
+                    for k in cols.iter_mut().filter(|k| k.row == from) {
+                        k.row = to;
+                    }
+                }
+            }
+        }
+        for row in 0..cols.len() {
+            let of_row = || cols.iter().filter(|k| k.row == row);
+            if of_row().count() < 2 {
+                continue;
+            }
+            let members: Vec<usize> = of_row().flat_map(|k| k.members.iter().copied()).collect();
+            if members.len() > MAX_COLUMN {
+                continue;
+            }
+            if work == 0 || s.poll_cancel() {
+                return;
+            }
+            let laid = sized(s, &mut work, &members, &|s, full| {
+                layout(s, &area, &members, right, full, &|_, _| false)
+            });
+            if let Ok(cands) = laid {
+                let cost = |(_, c): &(usize, Cand)| c.cost + s.state.cover_cost(c);
+                let cost = cands.iter().map(cost).sum();
+                let added = Vec::new();
+                let omitted = omitted.get_or_insert_with(|| self::omitted(s));
+                apply_unless_inverting(s, Plan { cands, added, cost }, omitted);
+            }
+        }
+        // a column takes in the labels with a leader that stand in a row with it, or with
+        // one of them; one that fails in it stays where it is
+        let mut alone = Column::of_side(s, right, true);
+        for col in Column::of_side(s, right, false) {
+            let mut out: Vec<usize> = Vec::new();
+            loop {
+                // (label after label of the row gathers those beside it, as long as the
+                // row is not too long for a column)
+                let mut row: Vec<&Column> = vec![&col];
+                let mut rest: Vec<&Column> = (alone.iter())
+                    .filter(|l| !out.contains(&l.members[0]))
+                    .collect();
+                let mut members: Vec<usize> = col.members.clone();
+                let mut at = 0;
+                while at < row.len() && members.len() <= MAX_COLUMN {
+                    let k = row[at];
+                    at += 1;
+                    rest.retain(|l| {
+                        let joins = k.beside(l);
+                        if joins {
+                            row.push(l);
+                            members.push(l.members[0]);
+                        }
+                        !joins
+                    });
+                }
+                if row.len() < 2 || members.len() > MAX_COLUMN {
+                    break;
+                }
+                if work == 0 || s.poll_cancel() {
+                    return;
+                }
+                let laid = sized(s, &mut work, &members, &|s, full| {
+                    layout(s, &area, &members, right, full, &|_, _| false)
+                });
+                match laid {
+                    Ok(cands) => {
+                        let cost = |(_, c): &(usize, Cand)| c.cost + s.state.cover_cost(c);
+                        let cost = cands.iter().map(cost).sum();
+                        let added = Vec::new();
+                        let omitted = omitted.get_or_insert_with(|| self::omitted(s));
+                        if apply_unless_inverting(s, Plan { cands, added, cost }, omitted) {
+                            alone.retain(|l| !members.contains(&l.members[0]));
+                        }
+                        break;
+                    }
+                    Err(Misfit::Fails(k)) if !col.members.contains(&k) => out.push(k),
+                    Err(_) => break,
+                }
+            }
+        }
+    }
 }
 
 /// Whether item `j`'s label comes from the fallback search for an item without a place
@@ -183,9 +412,9 @@ fn better_plan(s: &Solve, a: &Plan, b: &Plan) -> bool {
     a.cost < b.cost
 }
 
-/// The crowd of `seed`: items within one label height vertically (half of each item's
-/// height) and one em horizontally (between the marks' boxes) of a member, gathered
-/// breadth first, nearest first, at most MAX_CROWD.
+/// The crowd of `seed`: items (of `by_y`, with their anchors' heights `ys`) within one label
+/// height vertically (half of each item's height) and one em horizontally (between the
+/// marks' boxes) of a member, gathered breadth first, nearest first, at most MAX_CROWD.
 fn crowd_of(
     s: &Solve,
     seed: usize,
@@ -193,10 +422,11 @@ fn crowd_of(
     ys: &[f64],
     height: &[f64],
     max_h: f64,
-    excluded: &[bool],
 ) -> Vec<usize> {
     let items = &s.model.items;
     let mut crowd = vec![seed];
+    let mut inside = vec![false; items.len()];
+    inside[seed] = true;
     let mut k = 0;
     while k < crowd.len() && crowd.len() < MAX_CROWD {
         let a = crowd[k];
@@ -206,20 +436,18 @@ fn crowd_of(
         let reach = (height[a] + max_h) * 0.5;
         let lo = ys.partition_point(|&y| y < pa.y - reach);
         let mut near: Vec<(f64, usize)> = Vec::new();
-        for &j in &by_y[lo..] {
-            let pj = items[j].anchor;
-            if pj.y > pa.y + reach {
-                break;
-            }
-            if excluded[j] || crowd.contains(&j) {
-                continue;
-            }
+        let level = |j: usize, y: f64| (y - pa.y).abs() <= (height[a] + height[j]) * 0.5;
+        let beside = |j: usize| {
             let bj = items[j].shape.bbox();
             let dx = (bj.x0.max(ba.x0) - bj.x1.min(ba.x1)).max(0.0);
-            if (pj.y - pa.y).abs() <= (height[a] + height[j]) * 0.5
-                && dx <= items[a].em().max(items[j].em())
-            {
-                near.push((pa.dist(pj), j));
+            dx <= items[a].em().max(items[j].em())
+        };
+        for (&j, &y) in by_y[lo..].iter().zip(&ys[lo..]) {
+            if y > pa.y + reach {
+                break;
+            }
+            if !inside[j] && level(j, y) && beside(j) {
+                near.push((pa.dist(items[j].anchor), j));
             }
         }
         crate::sort::sort_by(&mut near, |x, y| {
@@ -230,6 +458,7 @@ fn crowd_of(
                 break;
             }
             crowd.push(j);
+            inside[j] = true;
         }
     }
     crowd
@@ -264,9 +493,16 @@ fn column(
             continue;
         }
         pass.work = pass.work.saturating_sub(1);
-        match layout(s, area, &[j], right, true, |_, _| true) {
-            Ok(_) | Err(Misfit::Joins(_)) => members.push(j),
-            Err(_) => {}
+        // (no placed label has a part in the answer: it holds for the solve)
+        let (side, v) = (usize::from(right), s.column_variant(j, true));
+        let known = s.fan_level[j][side].filter(|&(of, _)| of == v);
+        let level = known.unwrap_or_else(|| {
+            let alone = layout(s, area, &[j], right, true, &|_, _| true);
+            (v, matches!(alone, Ok(_) | Err(Misfit::Joins(_))))
+        });
+        s.fan_level[j][side] = Some(level);
+        if level.1 {
+            members.push(j);
         }
     }
     // the crowd's strip: labels in the way join the column only for items standing in it
@@ -310,8 +546,8 @@ fn column(
                     b.x1 >= sx0 - em && b.x0 <= sx1 + em
                 }
         };
-        let laid = sized(s, &mut pass.work, &members, |s, full| {
-            layout(s, area, &members, right, full, joins)
+        let laid = sized(s, &mut pass.work, &members, &|s, full| {
+            layout(s, area, &members, right, full, &joins)
         });
         match laid {
             // too tall: the lowest-priority member without a label leaves
@@ -368,8 +604,8 @@ fn layout(
     members: &[usize],
     right: bool,
     full: bool,
-    joins: impl Fn(&Solve, usize) -> bool,
-) -> Result<Vec<(usize, Cand)>, Misfit> {
+    joins: &dyn Fn(&Solve, usize) -> bool,
+) -> Laid {
     let model = s.model;
     let items = &model.items;
     let mut order: Vec<usize> = members.to_vec();
@@ -466,47 +702,100 @@ fn layout(
     fit(s, fresh, joins)
 }
 
-/// The omitted items (but those in `keep_with` sets) with the box around their candidates.
-pub(super) fn omitted(s: &Solve) -> Vec<(usize, Rect)> {
-    (0..s.model.items.len())
-        .filter(|&h| s.state.placed[h].is_none() && s.pri.set_of[h].is_none())
-        .filter_map(|h| {
-            let boxes = s.by_item[h].iter().map(|&c| s.cands[c as usize].bbox());
-            Some((h, boxes.reduce(|a, b| a.union(&b))?))
-        })
-        .collect()
+/// The items omitted when a pass begins (but those in `keep_with` sets) with the box around
+/// their candidates, the box of each candidate (`boxes`, item after item from `from`) and
+/// that of the item's mark, and what the removal test last said of the item (`known`), where
+/// no label has changed near its candidates since. The list serves a pass as long as its
+/// labels change through [`apply_unless_inverting`] only.
+pub(super) struct Omitted {
+    items: Vec<(usize, Rect)>,
+    boxes: Vec<Rect>,
+    from: Vec<usize>,
+    marks: Vec<Option<Rect>>,
+    known: Vec<Option<bool>>,
+}
+
+impl Omitted {
+    /// The boxes of the candidates of item `k` of the list.
+    fn boxes(&self, k: usize) -> &[Rect] {
+        &self.boxes[self.from[k]..self.from[k + 1]]
+    }
+}
+
+pub(super) fn omitted(s: &Solve) -> Omitted {
+    let mut out = Omitted {
+        items: Vec::new(),
+        boxes: Vec::new(),
+        from: vec![0],
+        marks: Vec::new(),
+        known: Vec::new(),
+    };
+    for h in 0..s.model.items.len() {
+        if s.state.placed[h].is_some() || s.pri.set_of[h].is_some() {
+            continue;
+        }
+        let from = out.boxes.len();
+        let boxes = s.by_item[h].iter().map(|&c| s.cands[c as usize].bbox());
+        out.boxes.extend(boxes);
+        let Some(around) = out.boxes[from..].iter().copied().reduce(|a, b| a.union(&b)) else {
+            continue;
+        };
+        out.items.push((h, around));
+        out.from.push(out.boxes.len());
+        out.marks.push(s.state.mark_bbox(h));
+        out.known.push(None);
+    }
+    out
 }
 
 /// Apply a column, unless it lets an omitted item become placeable once labels of strictly
 /// lower key are removed (the removal test of the verification, spec §9.2), where it was
 /// not before: the items watched are those of `omitted` with a candidate meeting a label the
 /// column places or lifts. Returns whether the column stays.
-pub(super) fn apply_unless_inverting(s: &mut Solve, plan: Plan, omitted: &[(usize, Rect)]) -> bool {
+///
+/// The test of an item is made over all its candidates only where its answer is not known:
+/// a label conflicts with what is near it, so that a column changes the answer for the
+/// candidates that meet its labels and for no other. The exceptions are a label budget,
+/// which every label has a share in, and the rule that lets labels cover the marks of less
+/// important items (`avoid.label.lower_items`): a label over an item's mark shuts all its
+/// candidates, and the mark of an item with a label is not to be covered.
+pub(super) fn apply_unless_inverting(s: &mut Solve, plan: Plan, omitted: &mut Omitted) -> bool {
     let reach =
         s.state.leader_reach(&s.obs.dynamic) + s.state.margin_max() + 2.0 * crate::geom::EPS;
     let mut changed: Vec<Rect> = Vec::new();
+    // the marks of the items that get their first label
+    let mut marks: Vec<Rect> = Vec::new();
     for (j, c) in &plan.cands {
         changed.push(c.bbox().inflate(reach));
-        if let Some(p) = s.state.placed[*j] {
-            changed.push(s.cands[p as usize].bbox().inflate(reach));
+        match s.state.placed[*j] {
+            Some(p) => changed.push(s.cands[p as usize].bbox().inflate(reach)),
+            None => marks.extend(s.state.mark_bbox(*j)),
         }
     }
-    let watch: Vec<usize> = (omitted.iter())
-        .filter(|&&(h, around)| {
-            changed.iter().any(|r| r.touches(&around))
+    let local = s.model.max_labels.is_none();
+    let touched = |r: &Rect| changed.iter().any(|c| c.touches(r));
+    let covers = |r: &Rect| marks.iter().any(|m| m.touches(r));
+    let shut = |mark: &Option<Rect>| mark.is_some_and(|m| touched(&m));
+    let watch: Vec<usize> = (0..omitted.items.len())
+        .filter(|&k| {
+            let (h, around) = omitted.items[k];
+            touched(&around)
                 && !plan.cands.iter().any(|&(j, _)| j == h)
-                && s.by_item[h].iter().any(|&c| {
-                    let b = s.cands[c as usize].bbox();
-                    changed.iter().any(|r| r.touches(&b))
-                })
+                && omitted.boxes(k).iter().any(touched)
         })
-        .map(|&(h, _)| h)
         .collect();
     let holders = s.budget_holders();
     let mut buf = Vec::new();
     let before: Vec<bool> = watch
         .iter()
-        .map(|&h| verify::inverted(s, h, &holders, &mut buf))
+        .map(|&k| {
+            let known = omitted.known[k].filter(|_| local);
+            let b = known.unwrap_or_else(|| {
+                verify::inverted(s, omitted.items[k].0, &holders, None, &mut buf)
+            });
+            omitted.known[k] = Some(b);
+            b
+        })
         .collect();
     let old: Vec<(usize, Option<u32>, Option<Reason>)> = plan
         .cands
@@ -516,11 +805,32 @@ pub(super) fn apply_unless_inverting(s: &mut Solve, plan: Plan, omitted: &[(usiz
     let base = s.cands.len();
     apply(s, plan);
     let holders = s.budget_holders();
-    let inverts = watch
-        .iter()
-        .zip(&before)
-        .any(|(&h, &b)| !b && verify::inverted(s, h, &holders, &mut buf));
+    let mut ids: Vec<u32> = Vec::new();
+    let inverts = watch.iter().zip(&before).any(|(&k, &b)| {
+        if b {
+            return false;
+        }
+        let h = omitted.items[k].0;
+        if !local || shut(&omitted.marks[k]) {
+            return verify::inverted(s, h, &holders, None, &mut buf);
+        }
+        ids.clear();
+        let met =
+            (s.by_item[h].iter().zip(omitted.boxes(k))).filter(|(_, b)| touched(b) || covers(b));
+        ids.extend(met.map(|(&c, _)| c));
+        verify::inverted(s, h, &holders, Some(&ids), &mut buf)
+    });
     if !inverts {
+        // what the test said holds on, but where the column changed the answer unwatched
+        for k in 0..omitted.items.len() {
+            let covering = !marks.is_empty() && omitted.boxes(k).iter().any(covers);
+            if covering || shut(&omitted.marks[k]) {
+                omitted.known[k] = None;
+            }
+        }
+        for (&k, &b) in watch.iter().zip(&before) {
+            omitted.known[k] = (!b).then_some(false);
+        }
         return true;
     }
     // undo: the members' labels as they were, the column's candidates gone

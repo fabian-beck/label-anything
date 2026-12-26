@@ -32,11 +32,7 @@ fn assert_same_variants(name: &str, problem: &Value) -> usize {
     let mut m = model::build(problem, &BasicEnv).unwrap_or_else(|e| panic!("{name}: {e:?}"));
     let owned = labels::user_fonts(&mut m, problem, &BasicEnv).unwrap();
     let fonts = owned.as_ref().unwrap_or_else(|| bundled_fonts());
-    let measurer = |env| Measurer {
-        fonts,
-        env,
-        shaping: &m.shaping,
-    };
+    let measurer = |env| Measurer::new(fonts, env, &m.shaping);
     let (fast, closure) = (measurer(&BasicEnv), measurer(&ClosurePath));
     let mut lines = 0;
     for item in &m.items {
@@ -49,6 +45,10 @@ fn assert_same_variants(name: &str, problem: &Value) -> usize {
                 .map(|(measurer, v)| labels::ladder_variants(measurer, item, step, v, &m.degrade));
             variants[0].extend(a);
             variants[1].extend(b);
+        }
+        // (the outlines are found when asked for: have them compared too)
+        for ink in variants.iter().flatten().filter_map(|v| v.ink.as_deref()) {
+            std::sync::LazyLock::force(ink);
         }
         assert_eq!(
             format!("{:?}", variants[0]),

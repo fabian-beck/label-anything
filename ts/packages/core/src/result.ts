@@ -232,12 +232,13 @@ export function build(s: Solve, ver: Verification, phases: readonly [string, num
       const ub = c.upright();
       m.box = boxJson(ub.x0, ub.y0, ub.w(), ub.h());
       if (c.turn !== null) m.rotation = num(c.turn.angle);
-      const a = item.shape.reference();
+      // (the dot of an area or a line shows only where the label is not on it)
+      const dot = item.extended() && !item.bare && c.kind !== Kind.Internal;
+      const a = item.reported(dot || c.leaders.length > 0);
       m.anchor = [a.x, a.y];
       m.anchor_side = sideName(c.side);
       m.model = kindName(c.kind);
-      // (the dot of an area or a line shows only where the label is not on it)
-      if (item.extended() && !item.bare && c.kind !== Kind.Internal) m.dot = true;
+      if (dot) m.dot = true;
       if (v.text !== null) m.text = textJson(v.text, item.font);
       if (v.parts.length > 0) m.parts = partsJson(v, c, item.label);
       if (c.leaders.length === 0) m.leader = null;

@@ -824,6 +824,21 @@ fn section_polygon(g: &mut Gen) -> Vec<Value> {
             let (p, d) = polygon::polylabel(&rings, eo, precision);
             Value::Array(vec![pt(p), num(d)])
         };
+        // what a smaller copy around the middle and a copy moved aside leave of it
+        let own = {
+            let m = bbox.center();
+            let copy = |f: f64, by: P| -> Rings {
+                let moved = |r: &Vec<P>| r.iter().map(|&p| m + (p - m) * f + by).collect();
+                Rings::from(rings.iter().map(moved).collect::<Vec<Vec<P>>>())
+            };
+            let cut = [
+                copy(0.4, P::new(0.0, 0.0)),
+                copy(1.0, P::new(0.25 * bbox.w(), 0.0)),
+            ];
+            let cut: Vec<&Rings> = cut.iter().collect();
+            let (p, d) = polygon::polylabel_without(&rings, false, &cut, precision);
+            Value::Array(vec![pt(p), num(d)])
+        };
         out.push(case(
             obj(vec![
                 ("rings", rings_json(&rings)),
@@ -870,6 +885,7 @@ fn section_polygon(g: &mut Gen) -> Vec<Value> {
                 ("rects_nonzero", per_rect(false)),
                 ("polylabel_even_odd", pole(true)),
                 ("polylabel_nonzero", pole(false)),
+                ("polylabel_without", own),
             ]),
         ));
     }
@@ -1368,6 +1384,14 @@ fn section_raster(g: &mut Gen) -> Vec<Value> {
                         "capsule",
                         Value::Array(vec![pt(c), pt(b), num(hw)]),
                     )]));
+                    // and an upright one, as the lines of a grid, with a width
+                    let (a, b) = (P::new(b.x, c.y), b);
+                    let hw = if hw > 0.0 { hw } else { 0.25 * (k + 1) as f64 };
+                    m.capsule(a, b, hw);
+                    prims.push(obj(vec![(
+                        "capsule",
+                        Value::Array(vec![pt(a), pt(b), num(hw)]),
+                    )]));
                 }
                 3 => {
                     let size = g.coord(2.0, w.min(h) * 0.5);
@@ -1532,6 +1556,36 @@ fn section_raster(g: &mut Gen) -> Vec<Value> {
         prims.push(obj(vec![(
             "polygon",
             Value::Array(vec![rings_json(&rings), Value::from(eo)]),
+        )]));
+    }
+    out.push(case(
+        obj(vec![
+            ("grid", grid_json(&grid)),
+            ("prims", Value::Array(prims)),
+        ]),
+        obj(vec![("coverage", Value::from(base64(&m.into_coverage())))]),
+    ));
+    // Lines between whole coordinates on samples 1 px apart: the edges of these capsules go
+    // through the centres of samples, row after row.
+    let grid = GridSpec {
+        ox: 0.0,
+        oy: 0.0,
+        cell: 4.0,
+        cols: 12,
+        rows: 10,
+    };
+    let mut m = MaskRaster::new(grid);
+    let mut prims = Vec::new();
+    for (a, b, hw) in [
+        (P::new(4.0, 4.0), P::new(28.0, 36.0), 0.5),
+        (P::new(40.0, 2.0), P::new(16.0, 34.0), 1.5),
+        (P::new(2.0, 30.0), P::new(42.0, 0.0), 0.5),
+        (P::new(30.0, 2.0), P::new(45.0, 38.0), 1.5),
+    ] {
+        m.capsule(a, b, hw);
+        prims.push(obj(vec![(
+            "capsule",
+            Value::Array(vec![pt(a), pt(b), num(hw)]),
         )]));
     }
     out.push(case(

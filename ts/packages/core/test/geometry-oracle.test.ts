@@ -324,6 +324,12 @@ describe("geometry oracle (bit parity with rust/crates/la-core)", () => {
       const [p, d] = polygon.polylabel(rs, eo, precision);
       return [ptJ(p), num(d)];
     };
+    // what a smaller copy around the middle and a copy moved aside leave of it
+    const m = bbox.center();
+    const copy = (by: P, scale: number): polygon.Rings =>
+      new polygon.Rings(list.map((r) => r.map((p) => m.add(p.sub(m).mul(scale)).add(by))));
+    const cut = [copy(new P(0, 0), 0.4), copy(new P(0.25 * bbox.w(), 0), 1)];
+    const own = polygon.polylabelWithout(rs, false, cut, precision);
     return {
       signed_area: numsJ(list.map((r) => polygon.signedArea(r))),
       area_even_odd: num(polygon.area(list, true)),
@@ -338,6 +344,7 @@ describe("geometry oracle (bit parity with rust/crates/la-core)", () => {
       rects_nonzero: perRect(false),
       polylabel_even_odd: pole(true),
       polylabel_nonzero: pole(false),
+      polylabel_without: [ptJ(own[0]), num(own[1])],
     };
   });
 

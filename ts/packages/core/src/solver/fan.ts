@@ -17,7 +17,10 @@
  * The column is applied when it places more labels (`always`: at least as many, in a
  * column of two or more), within the label budget (`priority.budget`), and unless it
  * inverts priorities: an omitted item that would become placeable once less important
- * labels were removed.
+ * labels were removed. When all labels are placed, the columns of a side that stand in a
+ * row, close together beside the same marks, are laid out as one, so that their labels
+ * share a line, and a column takes in the labels with a leader that stand in a row with it
+ * ({@link rowPass}).
  *
  * Fan leaders are built like boundary leaders (straight, or per the `orthogonal`, `elbow`
  * style) and keep to `leaders.max_length`; the `angles` style, whose leaders run along the
@@ -46,6 +49,8 @@ export const MAX_COLUMN = 40;
  */
 export const RUN_PER_RISE = 1.0;
 export const MIN_RUN_EM = 1.5;
+/** Columns of one side stand in a row when they are at most this many label heights apart. */
+export const ROW_GAP = 3.0;
 
 /** A column: its candidates and the members it gives a label. */
 export interface Plan {
@@ -92,9 +97,9 @@ export function fanPass(s: Solve): void {
     );
   }
   const pass: Pass = { always: mode === FanMode.Always, excluded, work: Math.max(WORK_MIN, WORK_PER_ITEM * n) };
-  // anchors by height, for the crowd queries
+  // the anchors of the items that may join a crowd by height, for the crowd queries
   const byY: number[] = [];
-  for (let i = 0; i < n; i++) byY.push(i);
+  for (let i = 0; i < n; i++) if (!excluded[i]!) byY.push(i);
   byY.sort((a, b) => cmpF64(model.items[a]!.anchor.y, model.items[b]!.anchor.y) || a - b);
   const ys = byY.map((i) => model.items[i]!.anchor.y);
   const height: number[] = [];
@@ -102,6 +107,8 @@ export function fanPass(s: Solve): void {
   let maxH = 0;
   for (const h of height) maxH = maxf(maxH, h);
   const seeded = new Array<boolean>(n).fill(false);
+  // (made for the first column: many passes have none)
+  let out: Omitted | null = null;
   for (const seed of s.pri.order.slice()) {
     if (seeded[seed]! || pass.excluded[seed]!) continue;
     if (!pass.always && !fallbackLabel(s, seed)) {
@@ -114,7 +121,7 @@ export function fanPass(s: Solve): void {
       }
     }
     if (pass.work === 0 || s.pollCancel()) return;
-    const crowd = crowdOf(s, seed, byY, ys, height, maxH, pass.excluded);
+    const crowd = crowdOf(s, seed, byY, ys, height, maxH);
     for (const j of crowd) seeded[j] = true;
     // (an item without a label alone can gather the labels in its way)
     if (crowd.length < 2 && s.state.placed[seed]! >= 0) continue;
@@ -127,7 +134,8 @@ export function fanPass(s: Solve): void {
         if (p !== null && (best === null || betterPlan(s, p, best[1]))) best = [right, p];
       }
       if (best === null) break;
-      const kept = applyUnlessInverting(s, best[1], omitted(s));
+      out ??= omitted(s);
+      const kept = applyUnlessInverting(s, best[1], out);
       if (s.trace !== null) s.trace.pass("fan", "fan", best[1].cands.map(([j]) => j), kept, true);
       const done = best[0];
       for (let k = sides.length - 1; k >= 0; k--) if (sides[k] === done) sides.splice(k, 1);
@@ -141,6 +149,208 @@ const LEFT: readonly Pos[] = [Pos.Left, Pos.TopLeft, Pos.BottomLeft];
 /** Whether the label of `item` may stand in a column on this side of it (`position_order`). */
 function allows(item: Item, right: boolean): boolean {
   return (right ? RIGHT : LEFT).some((p) => item.positions.includes(p));
+}
+
+/**
+ * A column as the pass left it: the line of its labels' near sides, its members, the strip
+ * of their marks, the extent of its labels, the tallest of them and the largest type.
+ */
+interface Column {
+  x: number;
+  members: number[];
+  sx0: number;
+  sx1: number;
+  y0: number;
+  y1: number;
+  h: number;
+  em: number;
+  /** The row it stands in: the first column of that row. */
+  row: number;
+}
+
+/**
+ * The columns of the fan labels on a side or, each a column of its own (`alone`), the labels
+ * with a leader there that may join one: of the items that take part in fans and allow a
+ * column on that side.
+ */
+function columnsOf(s: Solve, right: boolean, alone: boolean): Column[] {
+  const items = s.model.items;
+  const labels: Column[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const p = s.state.placed[i]!;
+    if (p < 0) continue;
+    const c = s.cands[p]!;
+    const it = items[i]!;
+    const ofKind = alone
+      ? c.kind === Kind.Distant &&
+        c.leaders.length === 1 &&
+        c.turn === null &&
+        s.pri.setOf[i]! < 0 &&
+        !it.extended() &&
+        s.model.groupRep(i) === null &&
+        allows(it, right)
+      : c.kind === Kind.Fan;
+    if (!ofKind || (c.rect.center().x >= it.anchor.x) !== right) continue;
+    const b = it.shape.bbox();
+    labels.push({
+      x: right ? c.rect.x0 : c.rect.x1,
+      members: [i],
+      sx0: b.x0,
+      sx1: b.x1,
+      y0: c.rect.y0,
+      y1: c.rect.y1,
+      h: c.rect.h(),
+      em: it.em(),
+      row: labels.length,
+    });
+  }
+  if (alone) return labels;
+  // a column: the fan labels on one line that stand in a row with one another, as columns
+  // do. (the labels of two columns far apart can have one line: those beside marks at one
+  // x, and those that the edge of the canvas stops.) From the top down, line after line: a
+  // label joins the columns it stands in a row with, and they one another. Below a gap that
+  // no row spans, the columns above are done
+  let tallest = 0;
+  for (const k of labels) tallest = maxf(tallest, k.h);
+  const order = labels.map((_, at) => at);
+  order.sort((a, b) => cmpF64(labels[a]!.x, labels[b]!.x) || cmpF64(labels[a]!.y0, labels[b]!.y0) || a - b);
+  const cols: (Column | null)[] = [];
+  let open: number[] = [];
+  let line = NaN;
+  let bottom = -Infinity;
+  for (const at of order) {
+    const col = labels[at]!;
+    if (col.x !== line || col.y0 - bottom > ROW_GAP * tallest) {
+      open = [];
+      line = col.x;
+      bottom = -Infinity;
+    }
+    bottom = maxf(bottom, col.y1);
+    for (;;) {
+      const p = open.findIndex((o) => beside(cols[o]!, col));
+      if (p < 0) break;
+      const q = cols[open[p]!]!;
+      cols[open[p]!] = null;
+      open.splice(p, 1);
+      col.members.push(...q.members);
+      col.sx0 = minf(col.sx0, q.sx0);
+      col.sx1 = maxf(col.sx1, q.sx1);
+      col.y0 = minf(col.y0, q.y0);
+      col.y1 = maxf(col.y1, q.y1);
+      col.h = maxf(col.h, q.h);
+      col.em = maxf(col.em, q.em);
+    }
+    open.push(cols.length);
+    cols.push(col);
+  }
+  // (in the order of their first members)
+  const out = cols.filter((k): k is Column => k !== null);
+  for (const k of out) k.members.sort((a, b) => a - b);
+  out.sort((p, q) => p.members[0]! - q.members[0]!);
+  out.forEach((k, row) => (k.row = row));
+  return out;
+}
+
+/** Whether two columns stand in a row: close to each other, beside the same marks. */
+function beside(p: Column, q: Column): boolean {
+  const em = maxf(p.em, q.em);
+  const gap = maxf(q.y0 - p.y1, p.y0 - q.y1);
+  return gap <= ROW_GAP * maxf(p.h, q.h) && p.sx1 >= q.sx0 - em && p.sx0 <= q.sx1 + em;
+}
+
+/**
+ * The columns of one side that stand in a row become one column, on one line (spec §6.8):
+ * crowd after crowd gets a column as far out as its own leaders need, and a row of them
+ * has a ragged edge. So has a column with the labels that found a place with a leader
+ * beside it: it takes them in. A pass of its own after the search and the other columns,
+ * so that it moves labels and costs none. A label that has left its place can leave room
+ * for an item without one: the last repair comes after this pass.
+ */
+export function rowPass(s: Solve): void {
+  // (no fans, no rows of them: a warm start can bring fan labels where there are none)
+  if (
+    s.model.placement.fan === FanMode.Off ||
+    s.model.leaders.style === LeaderStyle.Angles ||
+    s.model.omission === Omission.Prefix ||
+    s.cancelled ||
+    s.timeGuardHit
+  ) {
+    return;
+  }
+  const area = slotArea(s.model, s.obs);
+  if (area === null) return;
+  const pass = { work: Math.max(WORK_MIN, WORK_PER_ITEM * s.model.items.length) };
+  let traced = false;
+  // (no label comes or goes in this pass: the items without one are the same throughout)
+  let without: Omitted | null = null;
+  // (a trace has the phase only where a row is joined)
+  const apply = (what: string, members: number[], cands: [number, Cand][]): boolean => {
+    let cost = 0;
+    for (const [, c] of cands) cost += c.cost + s.state.coverCost(c);
+    if (s.trace !== null && !traced) s.trace.phase("fan");
+    traced = true;
+    without ??= omitted(s);
+    const kept = applyUnlessInverting(s, { cands, added: [], cost }, without);
+    if (s.trace !== null) s.trace.pass("fan", what, members, kept, true);
+    return kept;
+  };
+  for (const right of [true, false]) {
+    const cols = columnsOf(s, right, false);
+    // (so do two columns that stand in a row with a third)
+    for (let a = 0; a < cols.length; a++) {
+      for (let b = a + 1; b < cols.length; b++) {
+        const p = cols[a]!;
+        const q = cols[b]!;
+        if (p.row !== q.row && beside(p, q)) {
+          const from = Math.max(p.row, q.row);
+          const to = Math.min(p.row, q.row);
+          for (const k of cols) if (k.row === from) k.row = to;
+        }
+      }
+    }
+    for (let row = 0; row < cols.length; row++) {
+      const ofRow = cols.filter((k) => k.row === row);
+      if (ofRow.length < 2) continue;
+      const members = ofRow.flatMap((k) => k.members);
+      if (members.length > MAX_COLUMN) continue;
+      if (pass.work === 0 || s.pollCancel()) return;
+      const r = sized(s, pass, members, (full) => layout(s, area, members, right, full, () => false));
+      if (fits(r)) apply("row", members, r.cands);
+    }
+    // a column takes in the labels with a leader that stand in a row with it, or with one
+    // of them; one that fails in it stays where it is
+    let alone = columnsOf(s, right, true);
+    for (const col of columnsOf(s, right, false)) {
+      const out: number[] = [];
+      for (;;) {
+        // (label after label of the row gathers those beside it, as long as the row is
+        // not too long for a column)
+        const row: Column[] = [col];
+        let rest = alone.filter((l) => !out.includes(l.members[0]!));
+        const members = col.members.slice();
+        for (let at = 0; at < row.length && members.length <= MAX_COLUMN; at++) {
+          const k = row[at]!;
+          rest = rest.filter((l) => {
+            const joins = beside(k, l);
+            if (joins) {
+              row.push(l);
+              members.push(l.members[0]!);
+            }
+            return !joins;
+          });
+        }
+        if (row.length < 2 || members.length > MAX_COLUMN) break;
+        if (pass.work === 0 || s.pollCancel()) return;
+        const r = sized(s, pass, members, (full) => layout(s, area, members, right, full, () => false));
+        if (fits(r)) {
+          if (apply("join", members, r.cands)) alone = alone.filter((l) => !members.includes(l.members[0]!));
+          break;
+        }
+        if (r.fails < 0 || col.members.includes(r.fails)) break;
+        out.push(r.fails);
+      }
+    }
+  }
 }
 
 /**
@@ -179,9 +389,9 @@ export function lowerBound(ys: readonly number[], t: number): number {
 }
 
 /**
- * The crowd of `seed`: items within one label height vertically (half of each item's
- * height) and one em horizontally (between the marks' boxes) of a member, gathered
- * breadth first, nearest first, at most MAX_CROWD.
+ * The crowd of `seed`: items (of `byY`, with their anchors' heights `ys`) within one label
+ * height vertically (half of each item's height) and one em horizontally (between the
+ * marks' boxes) of a member, gathered breadth first, nearest first, at most MAX_CROWD.
  */
 function crowdOf(
   s: Solve,
@@ -190,10 +400,11 @@ function crowdOf(
   ys: readonly number[],
   height: readonly number[],
   maxH: number,
-  excluded: readonly boolean[],
 ): number[] {
   const items = s.model.items;
   const crowd = [seed];
+  const inside = new Uint8Array(items.length);
+  inside[seed] = 1;
   let k = 0;
   while (k < crowd.length && crowd.length < MAX_CROWD) {
     const a = crowd[k]!;
@@ -202,24 +413,24 @@ function crowdOf(
     const ba = items[a]!.shape.bbox();
     const reach = (height[a]! + maxH) * 0.5;
     const near: [number, number][] = [];
-    for (let q = lowerBound(ys, pa.y - reach); q < byY.length; q++) {
-      const j = byY[q]!;
-      const pj = items[j]!.anchor;
-      if (pj.y > pa.y + reach) break;
-      if (excluded[j]! || crowd.includes(j)) continue;
+    const beside = (j: number): boolean => {
       const bj = items[j]!.shape.bbox();
       const dx = maxf(maxf(bj.x0, ba.x0) - minf(bj.x1, ba.x1), 0);
-      if (
-        Math.abs(pj.y - pa.y) <= (height[a]! + height[j]!) * 0.5 &&
-        dx <= maxf(items[a]!.em(), items[j]!.em())
-      ) {
-        near.push([pa.dist(pj), j]);
+      return dx <= maxf(items[a]!.em(), items[j]!.em());
+    };
+    for (let q = lowerBound(ys, pa.y - reach); q < byY.length; q++) {
+      const y = ys[q]!;
+      if (y > pa.y + reach) break;
+      const j = byY[q]!;
+      if (inside[j] === 0 && Math.abs(y - pa.y) <= (height[a]! + height[j]!) * 0.5 && beside(j)) {
+        near.push([pa.dist(items[j]!.anchor), j]);
       }
     }
     near.sort((x, y) => cmpF64(x[0], y[0]) || x[1] - y[1]);
     for (const [, j] of near) {
       if (crowd.length === MAX_CROWD) break;
       crowd.push(j);
+      inside[j] = 1;
     }
   }
   return crowd;
@@ -246,8 +457,14 @@ function column(s: Solve, pass: Pass, area: Rect, crowd: readonly number[], righ
       continue;
     }
     pass.work = Math.max(0, pass.work - 1);
-    const r = layout(s, area, [j], right, true, () => true);
-    if (r.joins >= 0 || fits(r)) members.push(j);
+    // (no placed label has a part in the answer: it holds for the solve)
+    const at = 2 * j + (right ? 1 : 0);
+    const v = s.columnVariant(j, true);
+    if (s.fanLevel[at]! >> 1 !== v) {
+      const alone = layout(s, area, [j], right, true, () => true);
+      s.fanLevel[at] = 2 * v + (alone.joins >= 0 || fits(alone) ? 1 : 0);
+    }
+    if ((s.fanLevel[at]! & 1) === 1) members.push(j);
   }
   // the crowd's strip: labels in the way join the column only for items standing in it
   let sx0 = Infinity;
@@ -383,19 +600,35 @@ function layout(
   return fit(s, fresh, joins);
 }
 
-/** The omitted items (but those in `keep_with` sets) with the box around their candidates. */
-export function omitted(s: Solve): [number, Rect][] {
-  const out: [number, Rect][] = [];
+/**
+ * The items omitted when a pass begins (but those in `keep_with` sets) with the box around
+ * their candidates, the box of each candidate and that of the item's mark, and what the
+ * removal test last said of the item (`known`: 1 inverted, 0 not, -1 not known), where no
+ * label has changed near its candidates since. The list serves a pass as long as its labels
+ * change through {@link applyUnlessInverting} only.
+ */
+export interface Omitted {
+  items: [number, Rect][];
+  boxes: Rect[][];
+  marks: (Rect | null)[];
+  known: Int8Array;
+}
+
+export function omitted(s: Solve): Omitted {
+  const items: [number, Rect][] = [];
+  const boxes: Rect[][] = [];
+  const marks: (Rect | null)[] = [];
   for (let h = 0; h < s.model.items.length; h++) {
     if (s.state.placed[h]! >= 0 || s.pri.setOf[h]! >= 0) continue;
-    let around: Rect | null = null;
-    for (const c of s.byItem[h]!) {
-      const b = s.cands[c]!.bbox();
-      around = around === null ? b : around.union(b);
-    }
-    if (around !== null) out.push([h, around]);
+    const of = s.byItem[h]!.map((c) => s.cands[c]!.bbox());
+    if (of.length === 0) continue;
+    let around = of[0]!;
+    for (let k = 1; k < of.length; k++) around = around.union(of[k]!);
+    items.push([h, around]);
+    boxes.push(of);
+    marks.push(s.state.markBBox(h));
   }
-  return out;
+  return { items, boxes, marks, known: new Int8Array(items.length).fill(-1) };
 }
 
 /**
@@ -403,36 +636,73 @@ export function omitted(s: Solve): [number, Rect][] {
  * lower key are removed (the removal test of the verification, spec §9.2), where it was
  * not before: the items watched are those of `out` with a candidate meeting a label the
  * column places or lifts. Returns whether the column stays.
+ *
+ * The test of an item is made over all its candidates only where its answer is not known:
+ * a label conflicts with what is near it, so that a column changes the answer for the
+ * candidates that meet its labels and for no other. The exceptions are a label budget,
+ * which every label has a share in, and the rule that lets labels cover the marks of less
+ * important items (`avoid.label.lower_items`): a label over an item's mark shuts all its
+ * candidates, and the mark of an item with a label is not to be covered.
  */
-export function applyUnlessInverting(s: Solve, plan: Plan, out: readonly [number, Rect][]): boolean {
+export function applyUnlessInverting(s: Solve, plan: Plan, out: Omitted): boolean {
   const reach = s.state.leaderReach(s.obs.dynamic) + s.state.marginMax() + 2 * EPS;
   const changed: Rect[] = [];
+  // the marks of the items that get their first label
+  const marks: Rect[] = [];
   for (const [j, c] of plan.cands) {
     changed.push(c.bbox().inflate(reach));
     const p = s.state.placed[j]!;
     if (p >= 0) changed.push(s.cands[p]!.bbox().inflate(reach));
+    else {
+      const m = s.state.markBBox(j);
+      if (m !== null) marks.push(m);
+    }
   }
+  const local = s.model.maxLabels === null;
+  const touched = (r: Rect): boolean => changed.some((c) => c.touches(r));
+  const covers = (r: Rect): boolean => marks.some((m) => m.touches(r));
+  const shut = (k: number): boolean => {
+    const m = out.marks[k]!;
+    return m !== null && touched(m);
+  };
   const watch: number[] = [];
-  for (const [h, around] of out) {
-    if (!changed.some((r) => r.touches(around)) || plan.cands.some(([j]) => j === h)) continue;
-    const meets = s.byItem[h]!.some((c) => {
-      const b = s.cands[c]!.bbox();
-      return changed.some((r) => r.touches(b));
-    });
-    if (meets) watch.push(h);
+  for (let k = 0; k < out.items.length; k++) {
+    const [h, around] = out.items[k]!;
+    if (!touched(around) || plan.cands.some(([j]) => j === h)) continue;
+    if (out.boxes[k]!.some(touched)) watch.push(k);
   }
   const buf: number[] = [];
   let holders = s.budgetHolders();
-  const before = watch.map((h) => inverted(s, h, holders, buf));
+  const before = watch.map((k) => {
+    if (!local || out.known[k]! < 0) out.known[k] = inverted(s, out.items[k]![0], holders, null, buf) ? 1 : 0;
+    return out.known[k] === 1;
+  });
   const old = plan.cands.map(([j]) => [j, s.state.placed[j]!, s.reasons[j]!] as const);
   const base = s.cands.length;
   apply(s, plan);
   holders = s.budgetHolders();
   let inverts = false;
-  for (let k = 0; k < watch.length && !inverts; k++) {
-    if (!before[k] && inverted(s, watch[k]!, holders, buf)) inverts = true;
+  for (let q = 0; q < watch.length && !inverts; q++) {
+    if (before[q]) continue;
+    const k = watch[q]!;
+    const h = out.items[k]![0];
+    let only: number[] | null = null;
+    if (local && !shut(k)) {
+      const ids = s.byItem[h]!;
+      const boxes = out.boxes[k]!;
+      only = [];
+      for (let p = 0; p < boxes.length; p++) if (touched(boxes[p]!) || covers(boxes[p]!)) only.push(ids[p]!);
+    }
+    if (inverted(s, h, holders, only, buf)) inverts = true;
   }
-  if (!inverts) return true;
+  if (!inverts) {
+    // what the test said holds on, but where the column changed the answer unwatched
+    for (let k = 0; k < out.items.length; k++) {
+      if ((marks.length > 0 && out.boxes[k]!.some(covers)) || shut(k)) out.known[k] = -1;
+    }
+    for (let q = 0; q < watch.length; q++) out.known[watch[q]!] = before[q] ? -1 : 0;
+    return true;
+  }
   // undo: the members' labels as they were, the column's candidates gone
   for (const [j] of old) {
     s.state.unplace(j, s.cands);

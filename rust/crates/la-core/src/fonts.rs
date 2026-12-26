@@ -1,10 +1,10 @@
 //! The bundled fonts.
 
 use la_text::FontBook;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 /// The bundled font book (parsed once).
-pub fn bundled_fonts() -> &'static FontBook {
-    static B: OnceLock<FontBook> = OnceLock::new();
-    B.get_or_init(FontBook::with_bundled)
+pub fn bundled_fonts() -> &'static Arc<FontBook> {
+    static B: OnceLock<Arc<FontBook>> = OnceLock::new();
+    B.get_or_init(|| Arc::new(FontBook::with_bundled()))
 }

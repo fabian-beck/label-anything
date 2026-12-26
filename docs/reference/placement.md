@@ -58,7 +58,7 @@ To see why a label took its place, ask for its cost per term:
 | `distant` | places on leaders, even if `placement.models` has no `distant` |
 | `distant:f` | places on leaders up to f × `placement.max_distance` away |
 | `boundary` | places at the edge of the canvas |
-| `shrink:f` | the font size × f, f², …, down to `degrade_options.min_font_size`; icons keep their size |
+| `shrink:f` | the font size × f, f², …, and last `degrade_options.min_font_size` itself; icons keep their size |
 | `omit` | nothing: the label is omitted |
 
 The default is `["alternatives", "wrap", "distant", "distant:2", "omit"]`. Each step builds on
@@ -87,9 +87,11 @@ your problem can still set each of them. No level changes the font size.
 Where marks crowd, as at the ends of a bundle of lines, there is hardly room beside each of
 them. The engine can stack the labels of such a crowd in a column beside it, with leaders
 that fan out. `placement.fan` says when: `"auto"` (default) if this places more labels,
-`"always"` for every crowd of two or more items, `"off"` never. The leaders keep to
-`leaders.max_length`. Its default of 10 em is enough for about 13 labels of one line; raise it
-where more lines end together.
+`"always"` for every crowd of two or more items, `"off"` never. Columns that stand close
+together beside the same marks, as along the axis of a slope chart, share one line, and a
+label that found a place with a leader beside a column joins it. The leaders keep to
+`leaders.max_length`. Its default of 10 em is enough for about 13 labels of one line; raise
+it where more lines end together.
 
 ## The solver
 

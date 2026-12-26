@@ -923,6 +923,12 @@ its shape penalty `shape_penalty` (sum): `0.25` per extra line, `0.5` per altern
 index + 0.5, `1.0` if truncated, `2·(1 − scale)` for shrinking. A
 candidate that turns the label (§6.5, §6.5a) adds `|rotation| / 180`.
 
+The `shrink:f` ladder step (§10.1) adds every variant of scale 1 again at the scales
+`f, f², …` (at most 8), as long as no text of the label gets smaller than
+`degrade_options.min_font_size` (§9.4). When the next of them would make one smaller, the
+scale at which the label's smallest text has exactly that size comes last. A label whose
+smallest text has that size or less is not shrunk.
+
 ---
 
 ## 6. Candidates
@@ -1023,13 +1029,31 @@ not obstacles of other labels. One without an area (0, or less than 10⁻¹² of
 box) is an error (`invalid_value`).
 
 **Dot.** The area is its own mark: nothing is drawn for a label outside it. Only an area
-**with a dot** is point-like, a point at the pole with a mark, where its label does not fit
-inside. That is an area
+**with a dot** is point-like, a point at its reference point (*Pole*) with a mark, where its
+label does not fit inside. That is an area
 
 * with an `anchor.dot`: this is the mark,
 * so small that a dot would cover it (the distance of the pole from the boundary is less
   than 2 px, and `fallback` is `point`), or of an item with a `group`: a circle of radius
   2 px.
+
+**Pole.** The pole of an area item is the pole of inaccessibility of its polygon
+(polylabel, precision 0.5 px). Its label goes around the pole (*Places*), and the pole is
+its reference point: its dot stands there (*Dot*) and its leaders start there.
+
+A pole inside the polygon of an area item with a smaller area (`|Σ signed ring areas|`)
+would point at that item. The item then has an **own part**: its polygon without the
+polygons of all area items with a smaller area. The own part's pole is found the same way,
+with `min(d, −d_1, …, −d_k)` for the distance, `d` and `d_j` the signed distances (positive
+inside) of a point from the boundaries of the polygon and of the smaller ones, and in 128
+refinement steps at most. The searches of a problem have a budget of 32 per area item: in
+ascending order of the items' areas (ties in input order), a search takes the number of
+smaller polygons whose bounding box touches the item's own, and an item whose search the
+rest does not cover has no own part. Where the pole is 2 px or more from the own part's
+boundary, the room of a dot, it is the item's reference point, and it is the pole of each
+label that has room there: one whose half height plus `inner_padding` is at most that
+distance. Other labels keep to the polygon's pole. A view or the canvas may cut the own
+part's pole off (*In view*).
 
 **Directions.** A label is upright or, with a `placement.rotation` (per item:
 `items[].placement.rotation`; 45° for areas when `null`) above 0, **turned**
@@ -1041,10 +1065,10 @@ the smaller, and no label is turned by a main axis less
 than 10° from the horizontal. A label is turned by `rotation` at most: a steeper
 main axis gives `± rotation`. Only text labels in a rectangular box without parts
 are turned. A turned label is its box turned by `α` about its center; in the polygon
-turned back by `α` about the pole it is an upright box, and everything below holds for
-it in that frame.
+turned back by `α` about the polygon's pole it is an upright box, and everything below
+holds for it in that frame.
 
-**Places.** Per direction, the samples are the pole of inaccessibility and the points of
+**Places.** Per direction, the samples are the label's pole and the points of
 a grid (spacing = label height, at least 4 px, and at least √(w · h / 65536) and
 max(w, h) / 65536 for a polygon whose bounding box is w × h; from the bounding box's
 top-left corner plus half the label size) where the label box grown by `inner_padding` lies
@@ -1087,9 +1111,15 @@ counts as inside; an edge from `a` to `b` is cut at `a + (b − a) · (side − 
 the other coordinate), rings left with fewer than 3 vertices dropped. The part keeps the
 polygon's pole, `R` and main axis when the bounding box of the polygon's largest circle
 (about the pole, up to the boundary) lies in the view: no larger one fits in the part. Else
-it has its own. A label that fits nowhere in the part has one place per direction, the
-polygon's own pole, if it fits there in the polygon: out of sight in a window, infeasible
-beyond a hard canvas edge (`canvas_edge`).
+it has its own. The pole of the polygon's own part (*Pole*) counts while the room of the
+dot there, the bounding box of the circle of 2 px about it, lies in the view, or for an
+item without a view in the canvas (§2.3; an unbounded problem has none). Else the item
+has none, as without smaller areas: the dot or the leader's end would be out of sight, and
+beyond the canvas no leader would reach it. The part has that pole when the bounding box
+of its whole circle (up to the own part's boundary) lies in the view, and else none: its
+labels then keep to the part's pole. A label that fits nowhere in the part has one place
+per direction, its pole in the polygon, if it fits there in the polygon: out of sight in a
+window, infeasible beyond a hard canvas edge (`canvas_edge`).
 
 **Cost.** An area label has no gap to its mark; its `w_distance` term is `w_distance ·
 lack`. A turned label adds to the shape penalty (§5.4).
@@ -1111,9 +1141,9 @@ places outside:
 * An area with a dot is point-like for that variant: its dot is the mark of adjacent and
   slider candidates, and leaders start at it as at any mark (§7).
 * The label of an area without one goes over the edge or beside the outline (below), with
-  `adjacent` or `slider` among the models. Leaders start in the area, at the pole, whatever
-  `leaders.attach` is; their lengths and the rings (§6.4) are measured from a circle of 2 px
-  there.
+  `adjacent` or `slider` among the models. Leaders start in the area, at its reference point
+  (*Pole*), whatever `leaders.attach` is; their lengths and the rings (§6.4) are measured
+  from a circle of 2 px there.
 
 With `none`, the label lies inside the area or nowhere, as for lines (§6.5a, *Fallback*).
 
@@ -1379,7 +1409,8 @@ Filtering while generating (ADR placement/ladder), always exact:
 
   A `warm_start` entry with an `anchor` (the anchor point it was placed for, as a result
   reports it) is first moved by the item's anchor movement: `box + (reference − anchor)`,
-  the reference point of §11 (for the label of a group, the mean of its members' anchors);
+  the reference point of §11 (for the label of a group, the mean of its members' anchors;
+  for an entry without a `leader` and without `dot`, the point that such a label reports);
   a boundary label by the part of it along its side alone, so that its column stays in the
   margin.
   The same box can become a candidate of a ladder variant (§10.1). For an area or a line
@@ -1480,6 +1511,30 @@ font size.
   sees to the sets.
 * **Work.** At most `max(20000, 20 × n_items)` label evaluations in all (one per label
   of each laid-out column).
+* **Rows.** Each crowd's column stands as far out as its own leaders need, so the columns
+  beside one row of marks stand on different lines. After the last columns and before the
+  last repair (§10.3) the columns of each side are joined, the right side first. Two
+  columns stand in a **row** when the gap between the vertical extents of their labels'
+  boxes is at most 3 times the tallest label of the two columns, and the gap between the
+  horizontal extents of their members' mark boxes is at most the largest `em` of their
+  members. A column is made of labels of model `fan` on a side (center x ≥ the anchor's:
+  right) with the same near side: each label is a column, and two of them that stand in a
+  row become one, until no two do. (Labels far apart can have one near side, beside marks
+  at one x or where the canvas ends: they are columns of their own.) The columns so found
+  form rows: two that stand in a row are in one, and so are two that are in a row with a
+  third. In the order of their first members (by index), the members of each row of two or
+  more columns, at most 40, are laid out as one column (Layout above, without the repair),
+  which replaces their labels when no member fails and the priority rule above allows it.
+  Then each column of the side, in that order, takes in the labels with a leader beside
+  it. A placed label of the `distant` model on that side that is upright and has one
+  leader, of an item that takes part in fans and allows the side, counts as a column of
+  its own here; the column's row is the column, the labels that stand in a row with it and
+  those that stand in a row with one of these. A row of two or more, at most 40 members,
+  is laid out as one column, which replaces their labels as before. When a label taken in
+  fails, the row is found again without it; when a member of the column fails, the column
+  takes in none. A label that has joined a column joins no other. The pass has a work
+  budget of its own, as large as the fans', and is left out where there are no fans (`off`
+  and the cases above) and in a pinned solve (§10.1).
 
 ### 6.9 Stubs
 
@@ -1990,9 +2045,11 @@ end of the prefix uncovered that a moved label covered (§9.2) is not made. The 
 not built again on the labels they left.
 Then the **priority repair**. When the columns or the repair changed a label, which can give
 the search new openings, search, columns and repair run once more; the second search goes on
-with the first one's budget and settled items. The align pass (§6.10) then brings
-neighbouring leaders in line, and the repair runs a last time. (Without a search there is
-one repair, which is the last.)
+with the first one's budget and settled items. Then the fan columns that stand in a row are
+joined and take in the labels with a leader beside them (§6.8), the align pass (§6.10)
+brings neighbouring leaders in line, and the repair runs a last time. (Without a search there is
+one repair, which is the last: the fan columns are joined before it, since a label that
+moves into a column can leave the only place of an item without one.)
 
 With `strict` omission the repair (ADR priority/repair) visits the omitted items in total
 order (except items cut by the time guard), a `keep_with` set at its first member. An item
@@ -2077,10 +2134,13 @@ omitted label have (`placed`). `cost` is the final
 total cost of the label (static + dynamic). `stats.hard_violations` and
 `stats.leader_crossings` are computed by the independent verification pass. A placed
 label reports `anchor`, its item's reference point in canvas px (point items: the
-anchor; area items: the pole of their polygon, §6.5; line items: the point halfway along
-the line, §6.5a; used by `warm_start`, §6.7). The label of an area or line item has `dot:
-true` when the item has a dot and the label is not internal: only then is the dot drawn, at
-`anchor`. A turned label (§6.5, §6.5a) reports
+anchor; area items: the pole of their own part or else of their polygon, §6.5; line
+items: the point halfway along the line, §6.5a; used by `warm_start`, §6.7). The label of
+an area or line item has `dot: true` when the item has a dot and the label is not internal:
+only then is the dot drawn, at `anchor`. A label of an area item that has neither a leader
+nor `dot` lies in its area, over its edge or beside its outline: it reports the polygon's
+pole also where the item has an own part, since the smaller areas move that part's pole and
+the label goes with the polygon. A turned label (§6.5, §6.5a) reports
 `rotation`, in degrees clockwise on screen (from −90° to 90°; down to −100° for a label
 along a steep line), and as `box` the label before it is turned about the box's
 center: a host draws the text in `box` as for any label and turns it

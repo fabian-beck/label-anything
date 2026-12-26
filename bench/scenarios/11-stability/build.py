@@ -3,8 +3,8 @@
 Pan/zoom over scenario 05's airports: frames 0–19 zoom geometrically from the world view
 (zoom 1, 3.33 px/degree) to zoom 8 while the center moves from (0°E, 20°N) to
 (10°E, 50°N); frames 20–29 pan east at zoom 8 to (28°E, 48°N). Every frame is an
-independent problem (1200 × 600 px, equirectangular) containing the airports of the
-chosen set that are visible in the frame.
+independent problem (1200 × 600 px, equirectangular) containing those of the 1000 busiest
+airports that are visible in the frame.
 
 Force layout of scenario 07's Les Misérables graph (77 nodes, 254 edges) under a
 d3-force-style simulation (``bench.common.forcesim``): every 4th of the first 240 ticks
@@ -20,8 +20,8 @@ consecutive frames with ``warm_start`` = the previous frame's result, each previ
 shifted by its anchor's movement (so the warm start keeps the label's position relative
 to its anchor).
 
-Sequences: ``zoom-pan-1000`` (quick; top 1000 airports), ``zoom-pan-3000`` (top 3000),
-``force-lesmis`` (quick; 61 frames), ``drag-lesmis`` (quick; 41 frames).
+Sequences, all quick: ``zoom-pan-1000`` (30 frames), ``force-lesmis`` (61 frames),
+``drag-lesmis`` (41 frames).
 """
 from __future__ import annotations
 
@@ -145,25 +145,22 @@ def main() -> None:
     ids = B.unique_ids(aps)
     wr = Writer(SCENARIO, "Temporal stability (zoom and pan, force layout)", A.SOURCES + G07.SOURCES[:1],
                 notes="Frame sequences; consecutive frames are solved with warm_start by the runner.")
-    seqs = []
-    for n, quick in ((1000, True), (3000, False)):
-        name = f"zoom-pan-{n}"
-        frames = []
-        for t, (step, lon, lat, z) in enumerate(views()):
-            proj = projection(lon, lat, z)
-            vis = [a for a in aps[:n] if 4 <= proj(a.lon, a.lat)[0] <= W - 4 and 4 <= proj(a.lon, a.lat)[1] <= H - 4]
-            p = base_problem(W, H, "map", font_size=10.0)
-            p["items"] = B.items_for(vis, proj, lambda a: a.code, ids)
-            p["priority"] = dict(B.PRIORITY)
-            fname = f"f{t:03d}"
-            wr.config(fname, p, sub=name, quick=False,
-                      description=f"{name} frame {t}: {step}, center ({lon:.2f}, {lat:.2f}), zoom {z:.3f}")
-            frames.append({"file": f"{fname}.json", "step": step,
-                           "view": {"lon": round(lon, 4), "lat": round(lat, 4), "zoom": round(z, 5)},
-                           "n_items": len(vis)})
-        write_manifest(wr, name, frames)
-        seqs.append({"name": name, "manifest": f"{name}/sequence.json", "quick": quick, "frames": len(frames),
-                     "airports": n})
+    n, name = 1000, "zoom-pan-1000"
+    frames = []
+    for t, (step, lon, lat, z) in enumerate(views()):
+        proj = projection(lon, lat, z)
+        vis = [a for a in aps[:n] if 4 <= proj(a.lon, a.lat)[0] <= W - 4 and 4 <= proj(a.lon, a.lat)[1] <= H - 4]
+        p = base_problem(W, H, "map", font_size=10.0)
+        p["items"] = B.items_for(vis, proj, lambda a: a.code, ids)
+        p["priority"] = dict(B.PRIORITY)
+        fname = f"f{t:03d}"
+        wr.config(fname, p, sub=name, quick=False,
+                  description=f"{name} frame {t}: {step}, center ({lon:.2f}, {lat:.2f}), zoom {z:.3f}")
+        frames.append({"file": f"{fname}.json", "step": step,
+                       "view": {"lon": round(lon, 4), "lat": round(lat, 4), "zoom": round(z, 5)},
+                       "n_items": len(vis)})
+    write_manifest(wr, name, frames)
+    seqs = [{"name": name, "manifest": f"{name}/sequence.json", "quick": True, "frames": len(frames), "airports": n}]
     seqs += graph_sequences(wr)
     wr.extra["sequences"] = seqs
     # frame configs belong to sequences: keep them out of the per-config quick/full lists

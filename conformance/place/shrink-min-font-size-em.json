@@ -1,10 +1,10 @@
 {
   "kind": "place",
   "name": "min_font_size in em is a share of the size each label has",
-  "$comment": "At 0.614 (0.85³) the text of 10 px fits, and more than 60 % of its size is left. The longer one of 9 px would need 0.522 (0.85⁴).",
+  "$comment": "At 0.614 (0.85³) the text of 10 px is still too wide; at 60 % of its size, 6 px, it fits. The longer one of 9 px may shrink to 5.4 px, where it is too wide.",
   "problem": {
     "canvas": {
-      "width": 53,
+      "width": 50,
       "height": 60,
       "padding": 0
     },
@@ -69,7 +69,7 @@
     ],
     "font": {
       "a": {
-        "size": 6.14125
+        "size": 6
       }
     }
   }

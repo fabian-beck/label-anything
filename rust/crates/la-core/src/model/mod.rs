@@ -212,6 +212,10 @@ pub struct Area {
     pub shape: Shape,
     pub pole: P,
     pub pole_dist: f64,
+    /// The pole of the item's own part, what the smaller areas leave of the polygon, with
+    /// its distance from the own part's boundary (spec §6.5). `None`: the pole is no
+    /// smaller one's, or the own part has no room for the dot.
+    pub own: Option<(P, f64)>,
     /// Half the diagonal of the polygon's bounding box: the scale of a label's distance
     /// from the pole (spec §6.5).
     pub radius: f64,
@@ -236,16 +240,110 @@ pub struct AreaTurn {
     pub shape: Shape,
 }
 
-/// The radius of an area's dot (px): the areas it would cover have one.
+/// The radius of an area's dot (px): the areas it would cover have one, and an own part
+/// has its pole when a point of it is this far inside (spec §6.5).
 pub const AREA_DOT: f64 = 2.0;
 
 /// A main axis less than this far from the horizontal turns no label (degrees).
 pub const AREA_TURN_MIN: f64 = 10.0;
 
+/// Smaller polygons that the searches for the poles of own parts cut out in all, per area
+/// item (spec §6.5): areas that lie in one another by the hundred would each be cut out
+/// of every larger one.
+pub const OWN_PART_WORK: usize = 32;
+
+/// An area item's polygon (oriented, in px), its pole with the pole's distance from the
+/// boundary, and the pole of its own part with its distance from the own part's boundary.
+type Poled = (Rings, P, f64, Option<(P, f64)>);
+
+/// The polygons of the area items among `items` with their poles (spec §6.5). A pole in
+/// the polygon of a smaller one would point at that item: such an item has an own part,
+/// what the smaller ones leave of it, when the dot has room there, in sight: `sight` gives
+/// where the dot of the item with this pole is seen and reached, its view or else the
+/// canvas. The searches have a work budget.
+fn area_poles(
+    items: &[Value],
+    to_px: &Affine,
+    sight: &dyn Fn(Option<P>) -> Option<Rect>,
+) -> Vec<Option<Poled>> {
+    let ring = |v: &Value| -> Vec<P> { points_of(v).into_iter().map(|p| to_px.apply(p)).collect() };
+    let mut areas: Vec<Option<Poled>> = (items.iter())
+        .map(|it| {
+            let a = &it["anchor"];
+            (a["type"].as_str() == Some("area")).then(|| {
+                let mut rings = vec![ring(&a["polygon"])];
+                let holes = a.get("holes").and_then(|v| v.as_array());
+                rings.extend(holes.into_iter().flatten().map(ring));
+                polygon::orient_holes(&mut rings);
+                let rings = Rings::from(rings);
+                let (pole, dist) = polygon::polylabel(&rings, false, 0.5);
+                (rings, pole, dist, None)
+            })
+        })
+        .collect();
+    // the areas from the smallest: the smaller ones come first
+    type Sized = (f64, usize, Rect);
+    let mut order: Vec<Sized> = (areas.iter().enumerate())
+        .filter_map(|(i, a)| {
+            let rings = &a.as_ref()?.0;
+            let bb = crate::geom::bbox_of(rings.iter().flatten());
+            Some((polygon::area(rings, false), i, bb))
+        })
+        .collect();
+    crate::sort::sort_by(&mut order, |a, b| crate::math::cmp_f64(a.0, b.0));
+    let rings_of = |k: &Sized| areas[k.1].as_ref().map(|a| &a.0);
+    let mut own: Vec<(usize, P, f64)> = Vec::new();
+    let mut work = OWN_PART_WORK * order.len();
+    for (at, &(size, i, bb)) in order.iter().enumerate() {
+        let Some((rings, pole, ..)) = areas[i].as_ref() else {
+            continue;
+        };
+        let smaller = &order[..order[..at].partition_point(|k| k.0 < size)];
+        let holds = |k: &Sized| rings_of(k).is_some_and(|r| polygon::contains(r, false, *pole));
+        if !smaller
+            .iter()
+            .any(|k| k.2.contains_point(*pole) && holds(k))
+        {
+            continue;
+        }
+        let near = smaller.iter().filter(|k| k.2.touches(&bb));
+        let cut: Vec<&Rings> = near.filter_map(rings_of).collect();
+        if cut.len() > work {
+            continue;
+        }
+        work -= cut.len();
+        let (p, dist) = polygon::polylabel_without(rings, false, &cut, 0.5);
+        // (a view that cuts the polygon may cut off that pole, and so may the canvas: the
+        // dot or the leader's end would be out of sight, and beyond the canvas no leader
+        // would reach it)
+        let dot = Rect::from_center(p, AREA_DOT, AREA_DOT);
+        if dist >= AREA_DOT && sight(Some(*pole)).is_none_or(|v| v.contains_rect(&dot)) {
+            own.push((i, p, dist));
+        }
+    }
+    for (i, p, dist) in own {
+        if let Some(a) = areas[i].as_mut() {
+            a.3 = Some((p, dist));
+        }
+    }
+    areas
+}
+
 impl Area {
     pub fn new(rings: Vec<Vec<P>>, max_rotation: f64) -> Area {
         let rings = Rings::from(rings);
-        let (pole, pole_dist) = polygon::polylabel(&rings, false, 0.5);
+        let poles = polygon::polylabel(&rings, false, 0.5);
+        Area::poled(rings, poles, None, max_rotation)
+    }
+
+    /// The area of a polygon with its pole and the pole's distance from the boundary, and
+    /// with the pole of its own part and that one's distance from its boundary (spec §6.5).
+    fn poled(
+        rings: Rings,
+        (pole, pole_dist): (P, f64),
+        own: Option<(P, f64)>,
+        max_rotation: f64,
+    ) -> Area {
         let angle = area_angle(polygon::main_axis(&rings, pole), max_rotation);
         let turn = angle.map(|angle| AreaTurn::new(&rings, pole, angle));
         let shape = Shape::polygon(rings, false, pole);
@@ -255,6 +353,7 @@ impl Area {
             shape,
             pole,
             pole_dist,
+            own,
             turn,
             max_rotation,
             part: None,
@@ -291,7 +390,21 @@ impl Area {
         } else {
             Area::new(rings, self.max_rotation)
         };
-        Some(Box::new(part))
+        // so is that of its own part
+        let circle = |(p, d): &(P, f64)| view.contains_rect(&Rect::from_center(*p, *d, *d));
+        let own = self.own.filter(circle);
+        Some(Box::new(Area { own, ..part }))
+    }
+
+    /// The item's reference point (spec §6.5): the pole of its own part, else its pole.
+    pub fn spot(&self) -> P {
+        self.own.map_or(self.pole, |own| own.0)
+    }
+
+    /// The pole of a label that needs `room` above and below its middle (spec §6.5): the
+    /// own part's where that is as far from the own part's boundary, else the polygon's.
+    pub fn center(&self, room: f64) -> P {
+        (self.own.filter(|own| own.1 >= room)).map_or(self.pole, |own| own.0)
     }
 }
 
@@ -777,6 +890,18 @@ impl Item {
         }
         self.len = self.len_spec.resolve(self.font.size);
         self.class_scale *= f;
+    }
+
+    /// The point that a label of the item is reported with and that it moves with on a
+    /// warm start (spec §11): the reference point. A label that is not `tied` to it by a
+    /// leader or by the item's dot goes with the polygon, in the area, over its edge or
+    /// beside its outline: where an own part has the reference point, which the smaller
+    /// areas move, such a label has the polygon's pole.
+    pub fn reported(&self, tied: bool) -> P {
+        match &self.area {
+            Some(a) if !tied && a.own.is_some() && self.own.is_none() => a.pole,
+            _ => self.shape.reference(),
+        }
     }
 
     /// The pole of inaccessibility of the mark (polygon marks; the reference point of
@@ -1467,6 +1592,52 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
         to_px = to_px.then(&Affine([1.0, 0.0, 0.0, -1.0, 0.0, h]));
     }
 
+    // --- label area and views ---
+    // a window (spec §2.3): the canvas shows part of a larger drawing, and the working
+    // extent reaches `canvas.overscan` beyond its edges
+    let overscan = match problem.get("canvas") {
+        Some(_) => Length::from_value(&o.get("canvas.overscan"))
+            .map(|l| crate::math::maxf(l.px(default_em), 0.0)),
+        None => None,
+    };
+    let around = canvas.map(|c| c.inflate(overscan.unwrap_or(0.0)));
+    let allow_outside = o.bool("canvas.allow_outside");
+    let pad = o.length("canvas.padding").px(default_em);
+    let region = problem
+        .pointer("/canvas/region")
+        .and_then(|r| r.as_array())
+        .and_then(|r| {
+            let v: Vec<f64> = r.iter().filter_map(|x| x.as_f64()).collect();
+            (v.len() == 4).then(|| Rect::xywh(v[0], v[1], v[2], v[3]))
+        });
+    // the canvas bounds the labels and the leaders, unless it is a window: then only a
+    // region bounds the labels (the drawing's own bounds)
+    let window = overscan.is_some();
+    let label_area = match (canvas, allow_outside) {
+        (Some(_), false) if window => region.map(|r| r.inflate(-pad)),
+        (Some(c), false) => {
+            let base = region.unwrap_or(c);
+            Some(base.inflate(-pad))
+        }
+        _ => None,
+    };
+    let leader_area = if allow_outside || window {
+        None
+    } else {
+        canvas
+    };
+    // the view that an area with this pole or a line runs out of (spec §2.3)
+    let hard_edge = o.map("avoid.label").get("canvas_edge") == Some(&Value::from("hard"));
+    let bounds = label_area.filter(|_| hard_edge);
+    let view_of = |pole: Option<P>| -> Option<Rect> {
+        let near = around.filter(|e| pole.is_some_and(|p| e.contains_point(p)));
+        match (near.or(canvas).filter(|_| window), bounds) {
+            (Some(s), Some(b)) => Some(s.intersection(&b)),
+            (Some(r), None) | (None, Some(r)) => Some(r),
+            (None, None) => None,
+        }
+    };
+
     // --- items ---
     let mut curve_points = path::MAX_CURVE_POINTS;
     let items_json: &[Value] = problem
@@ -1484,11 +1655,13 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
             .unwrap_or(false)
     });
     let item_defaults = ItemDefaults::new(&o);
-    for (i, it) in items_json.iter().enumerate() {
+    let areas = area_poles(items_json, &to_px, &|pole| view_of(pole).or(canvas));
+    for (i, (it, area)) in items_json.iter().zip(areas).enumerate() {
         let ptr = format!("/items/{i}");
         let item = build_item(
             i,
             it,
+            area,
             &ptr,
             &item_defaults,
             &default_font,
@@ -1868,13 +2041,6 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
     }
 
     // --- extent ---
-    // a window (spec §2.3): the canvas shows part of a larger drawing, and the working
-    // extent reaches `canvas.overscan` beyond its edges
-    let overscan = match problem.get("canvas") {
-        Some(_) => Length::from_value(&o.get("canvas.overscan"))
-            .map(|l| crate::math::maxf(l.px(default_em), 0.0)),
-        None => None,
-    };
     // the outer rings of the ladder's `distant:f` steps reach f times as far (spec §6.4)
     let reach = o
         .strings("degrade")
@@ -1885,8 +2051,8 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
         })
         .fold(1.0, crate::math::maxf);
     let max_dist_global = o.length("placement.max_distance").px(default_em) * reach;
-    let extent = match canvas {
-        Some(c) => c.inflate(overscan.unwrap_or(0.0)),
+    let extent = match around {
+        Some(e) => e,
         None => {
             let mut bb = Rect::EMPTY;
             for it in &items {
@@ -1909,42 +2075,10 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
         }
     };
 
-    // --- label area ---
-    let allow_outside = o.bool("canvas.allow_outside");
-    let pad = o.length("canvas.padding").px(default_em);
-    let region = problem
-        .pointer("/canvas/region")
-        .and_then(|r| r.as_array())
-        .and_then(|r| {
-            let v: Vec<f64> = r.iter().filter_map(|x| x.as_f64()).collect();
-            (v.len() == 4).then(|| Rect::xywh(v[0], v[1], v[2], v[3]))
-        });
-    // the canvas bounds the labels and the leaders, unless it is a window: then only a
-    // region bounds the labels (the drawing's own bounds)
-    let window = overscan.is_some();
-    let label_area = match (canvas, allow_outside) {
-        (Some(_), false) if window => region.map(|r| r.inflate(-pad)),
-        (Some(c), false) => {
-            let base = region.unwrap_or(c);
-            Some(base.inflate(-pad))
-        }
-        _ => None,
-    };
-    let leader_area = if allow_outside || window {
-        None
-    } else {
-        canvas
-    };
-    // the views that areas and lines run out of (spec §2.3)
-    let hard_edge = o.map("avoid.label").get("canvas_edge") == Some(&Value::from("hard"));
-    let bounds = label_area.filter(|_| hard_edge);
+    // --- the views that areas and lines run out of (spec §2.3) ---
     for it in &mut items {
-        let near = (it.area.as_ref()).is_some_and(|a| extent.contains_point(a.pole));
-        let shown = if near { Some(extent) } else { canvas };
-        let view = match (shown.filter(|_| window), bounds) {
-            (Some(s), Some(b)) => s.intersection(&b),
-            (Some(r), None) | (None, Some(r)) => r,
-            (None, None) => continue,
+        let Some(view) = view_of(it.area.as_ref().map(|a| a.pole)) else {
+            continue;
         };
         if let Some(a) = &mut it.area {
             a.part = a.part_in(&view);
@@ -2005,11 +2139,18 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
 
     // --- warm start ---
     // a box that comes with the anchor it was placed for moves with the item's anchor
-    // (spec §6.7): the previous result can be passed as it is
-    let mut refs: BTreeMap<&str, P> = items
-        .iter()
-        .map(|it| (it.id.as_str(), it.shape.reference()))
-        .collect();
+    // (spec §6.7): the previous result can be passed as it is. A label that neither a
+    // leader nor the item's dot ties to the reference point is reported with another point
+    // where the item has an own part. (Filled with `insert`: see `crate::sort`.)
+    let mut refs: BTreeMap<&str, P> = BTreeMap::new();
+    let mut free: BTreeMap<&str, P> = BTreeMap::new();
+    for it in &items {
+        let (tied, p) = (it.shape.reference(), it.reported(false));
+        refs.insert(&it.id, tied);
+        if p != tied {
+            free.insert(&it.id, p);
+        }
+    }
     // (a group's label is placed for, and reported with, the middle of its members)
     for (rep, members) in groups_of(&items) {
         refs.insert(&items[rep].id, centroid_of(&items, &members));
@@ -2036,10 +2177,13 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
                 ))
             });
             let mut leader = b.and_then(|b| WarmLeader::of(p, &b, leaders.style));
+            let model = p.get("model").and_then(|v| v.as_str());
+            let tied = p.get("leader").is_some_and(|l| !l.is_null())
+                || p.get("dot").and_then(|v| v.as_bool()) == Some(true);
             let shift = p
                 .get("anchor")
                 .and_then(points_of_single)
-                .zip(refs.get(id))
+                .zip(free.get(id).filter(|_| !tied).or(refs.get(id)))
                 .map(|(a, r)| *r - a)
                 .filter(|d| d.x.is_finite() && d.y.is_finite())
                 // (a column stays in its margin: its labels move along it)
@@ -2071,7 +2215,6 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
             if p.get("pin").and_then(|v| v.as_bool()) == Some(false) {
                 warm_free.insert(id.to_string());
             }
-            let model = p.get("model").and_then(|v| v.as_str());
             if model.is_some_and(|m| m != "internal") {
                 warm_apart.insert(id.to_string());
             }
@@ -2552,6 +2695,7 @@ impl ItemDefaults {
 fn build_item(
     i: usize,
     it: &Value,
+    area: Option<Poled>,
     ptr: &str,
     defs: &ItemDefaults,
     default_font: &FontSel,
@@ -2592,33 +2736,20 @@ fn build_item(
         .and_then(|p| p.get("rotation"))
         .and_then(|v| v.as_f64())
         .or(defs.rotation);
-    let (anchor, shape, area, line, tip) = match anchor_v["type"].as_str() {
-        Some("area") => {
-            let mut rings = vec![points_of(&anchor_v["polygon"])
-                .into_iter()
-                .map(|p| to_px.apply(p))
-                .collect::<Vec<_>>()];
-            for h in anchor_v
-                .get("holes")
-                .and_then(|v| v.as_array())
-                .into_iter()
-                .flatten()
-            {
-                rings.push(points_of(h).into_iter().map(|p| to_px.apply(p)).collect());
-            }
-            polygon::orient_holes(&mut rings);
-            let area = Area::new(rings, rotation.unwrap_or(45.0));
-            let pole = area.pole;
+    let (anchor, shape, area, line, tip) = match (anchor_v["type"].as_str(), area) {
+        (Some("area"), Some((rings, pole, pole_dist, own))) => {
+            let area = Area::poled(rings, (pole, pole_dist), own, rotation.unwrap_or(45.0));
+            let spot = area.spot();
             let dot = match anchor_v.get("dot") {
                 Some(m) => {
                     let ptr = format!("{ptr}/anchor/dot");
-                    mark_shape(m, pole, to_px, svgs, curve_points, warnings, &ptr)?.0
+                    mark_shape(m, spot, to_px, svgs, curve_points, warnings, &ptr)?.0
                 }
-                None => Shape::circle(pole, AREA_DOT),
+                None => Shape::circle(spot, AREA_DOT),
             };
-            (pole, dot, Some(area), None, false)
+            (spot, dot, Some(area), None, false)
         }
-        Some("line") => {
+        (Some("line"), _) => {
             let pts = points_of(&anchor_v["points"])
                 .into_iter()
                 .map(|p| to_px.apply(p))

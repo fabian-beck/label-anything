@@ -36,6 +36,12 @@ beside a dot.
   costs little.
 - **Turned labels**, along the main axis by up to `placement.rotation` (45°). Turning
   costs like a worse label shape, so an upright label with 1 em of room is never turned.
+- **The own part**: an area whose pole lies in a smaller area is pointed at in what the
+  smaller areas leave of it, where a dot has room. Its label goes there too when it is no
+  higher than that part. Not where the canvas edge or a window cuts that place off: the
+  dot or the end of the leader would be out of sight. A label without a leader and a dot
+  goes with the polygon on a warm start, not with the own part, which moves when the
+  smaller areas do.
 
 ## Consequences
 Area labels avoid marks and labels inside their area instead of leaving it, and slanted
@@ -47,6 +53,11 @@ seem to name another one, and 3 instead of 20 with a region map, with a few more
 placed. More of them have a leader, 118 instead of 41 without a region map. The places
 around an outline take time: a solve of these views takes about a third longer.
 
+The leaders to a region and to one inside it end in different places: in a section of
+the Earth, the leaders to crust, mantle and outer core ended in the inner core. The name
+of a land that its provinces cover but for a strip stays in the middle; only its leader
+goes to the strip.
+
 ## Alternatives
 - **A dot at every area whose label lies outside**: it says which area is meant, but on a
   map it is a city, and the reader sees two marks for one thing.
@@ -56,3 +67,6 @@ around an outline take time: a solve of these views takes about a third longer.
   `anchor.dot`, for each area alone.
 - **Curved names along the area**: placement per glyph, which the result format does not
   have.
+- **Smaller areas as obstacles of the larger one's label**: the label keeps off them, and
+  its leader still ends in one.
+- **Holes given with the anchor**: the caller cuts every region out of the ones around it.

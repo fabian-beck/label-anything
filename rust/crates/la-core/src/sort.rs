@@ -5,6 +5,9 @@
 //! WebAssembly builds sort the elements' indices, with the comparator as a trait object,
 //! and then move the elements. Native builds call `slice::sort_by` directly. Both sorts are
 //! stable: the results are identical.
+//!
+//! A `BTreeMap` that is collected sorts its entries with such a copy too: the maps of the
+//! core are filled with `insert`.
 
 use std::cmp::Ordering;
 

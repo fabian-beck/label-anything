@@ -23,6 +23,13 @@ pub(super) enum Misfit {
     TooTall,
 }
 
+/// The labels of a column that fits, or why it does not.
+///
+/// (The functions that lay out and test a column take what differs between the passes as
+/// trait objects: as generic functions they were in a WebAssembly module once for every
+/// pass, 9 KB of it.)
+pub(super) type Laid = Result<Vec<(usize, Cand)>, Misfit>;
+
 /// Test the labels `fresh` of a column one after the other against everything else placed,
 /// the members' own labels lifted meanwhile. Ends at a placed label in the way that may join
 /// the column (`joins`): the column is laid out again with it. Evaluates all labels of a
@@ -31,8 +38,8 @@ pub(super) enum Misfit {
 pub(super) fn fit(
     s: &mut Solve,
     mut fresh: Vec<(usize, Cand)>,
-    joins: impl Fn(&Solve, usize) -> bool,
-) -> Result<Vec<(usize, Cand)>, Misfit> {
+    joins: &dyn Fn(&Solve, usize) -> bool,
+) -> Laid {
     let saved: Vec<(usize, u32)> = fresh
         .iter()
         .filter_map(|&(j, _)| s.state.placed[j].map(|c| (j, c)))
@@ -111,8 +118,8 @@ pub(super) fn sized(
     s: &mut Solve,
     work: &mut usize,
     members: &[usize],
-    lay: impl Fn(&mut Solve, bool) -> Result<Vec<(usize, Cand)>, Misfit>,
-) -> Result<Vec<(usize, Cand)>, Misfit> {
+    lay: &dyn Fn(&mut Solve, bool) -> Laid,
+) -> Laid {
     *work = work.saturating_sub(members.len());
     let laid = lay(s, true);
     if laid.is_ok() || !s.any_shrunk(members) {
