@@ -287,10 +287,9 @@ test("on a phone the world map has fewer and smaller names", async ({ page }) =>
   await open(page, "map");
   const desktop = await names();
   await page.setViewportSize({ width: 390, height: 780 });
-  await open(page, "map");
-  const phone = await names();
-  expect(phone.length).toBeLessThan(0.7 * desktop.length);
-  expect(Math.max(...phone)).toBeLessThan(11);
+  // (the map of the wider window shows until the narrow one is solved)
+  await expect.poll(async () => (await names()).length).toBeLessThan(0.7 * desktop.length);
+  expect(Math.max(...(await names()))).toBeLessThan(11);
   expect(Math.max(...desktop)).toBeGreaterThan(18);
 });
 
