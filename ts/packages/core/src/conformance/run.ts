@@ -281,6 +281,13 @@ export function checkPlace(problem: unknown, exp: unknown): string[] {
   if (oo !== undefined && !jsonEq(st.omission_order, oo)) {
     f.push(`omission_order: expected ${show(oo)}, got ${show(st.omission_order)}`);
   }
+  const dot = get(exp, "dot");
+  if (isObject(dot)) {
+    for (const id of Object.keys(dot)) {
+      const got = get(placementOf(r, id), "dot") === true;
+      if (got !== dot[id]) f.push(`dot.${id}: expected ${show(dot[id])}, got ${got}`);
+    }
+  }
   const hl = get(exp, "has_leader");
   if (isObject(hl)) {
     for (const id of Object.keys(hl)) {

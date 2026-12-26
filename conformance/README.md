@@ -76,6 +76,7 @@ points at the offending property; for `required` at the missing property (e.g.
     "omission_order": ["z", "y"],
     "anchor_side": { "a": "top" }, "model": { "a": "adjacent" },
     "has_leader": { "b": true },
+    "dot": { "c": true },             // the placement says to draw the item's dot
     "stub": { "a": true },             // the label's leader is a stub (placement.stubs)
     "own_nearest": true,               // circle marks: no other item's mark is nearer to a
                                        // label without a distant leader than its own, unless

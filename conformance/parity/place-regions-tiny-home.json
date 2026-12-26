@@ -80,6 +80,7 @@
         ],
         "anchor_side": "distant",
         "model": "distant",
+        "dot": true,
         "text": {
           "lines": [
             "Tinyland"

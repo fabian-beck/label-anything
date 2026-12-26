@@ -257,10 +257,12 @@ pub fn debug_svg(model: Option<&Model>, result: &Value, debug: Option<&DebugData
                     f(l.width.max(0.75))
                 );
             }
-            s.push_str(&shape_svg(
-                &it.shape,
-                r##"fill="#1565c0" fill-opacity="0.35" stroke="#0d47a1" stroke-width="0.75""##,
-            ));
+            if let Some(mark) = it.mark() {
+                s.push_str(&shape_svg(
+                    mark,
+                    r##"fill="#1565c0" fill-opacity="0.35" stroke="#0d47a1" stroke-width="0.75""##,
+                ));
+            }
         }
         s.push_str("</g>");
     }

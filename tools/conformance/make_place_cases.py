@@ -665,8 +665,8 @@ CASES["area-hole-either-winding"] = case(
                {"id": "opp", "anchor": {"type": "area", "polygon": _RING, "holes": [_HOLE[::-1]]},
                 "label": {"type": "text", "text": "Holey"}}]},
     {"placed": 2, "model": {"same": "adjacent", "opp": "adjacent"},
-     "box": {"same": {"x": 323.97075, "y": 123.11875, "w": 35.496, "h": 15.6, "tol": 0.01},
-             "opp": {"x": 23.97075, "y": 123.11875, "w": 35.496, "h": 15.6, "tol": 0.01}}})
+     "box": {"same": {"x": 330.579, "y": 133.9, "w": 35.496, "h": 15.6, "tol": 0.01},
+             "opp": {"x": 30.579, "y": 133.9, "w": 35.496, "h": 15.6, "tol": 0.01}}})
 
 # --- names in bars and circles and on lines (the inner box, spec §6.3) -----------------------
 # The bundled font at 12 px: capitals reach C = 8.568 px above the baseline, a `p` D = 2.88 px
@@ -1044,10 +1044,10 @@ CASES["area-turned"] = case(
     "before it is turned about its center.")
 
 CASES["area-rotation-off"] = case(
-    "without rotation, the label of an area it does not fit in stands beside the pole",
+    "without rotation, the label of an area it does not fit in goes over the area's edge",
     {"canvas": {"width": 300, "height": 200}, "placement": {"rotation": 0},
      "items": [_area("fjord", _slab(150, 100, 220, 26, 30), "Long Fjord")]},
-    {"placed": 1, "model": {"fjord": "adjacent"}, "rotation": {"fjord": 0}})
+    {"placed": 1, "model": {"fjord": "adjacent"}, "rotation": {"fjord": 0}, "dot": {"fjord": False}})
 
 CASES["area-rotation-limit"] = case(
     "a label is turned by placement.rotation at most",
@@ -1067,7 +1067,7 @@ CASES["area-fallback-none"] = case(
     {"placed": 2, "placed_ids": ["point", "wide"], "unplaced_ids": ["tiny"],
      "reasons": {"tiny": "no_feasible_candidate"}, "model": {"wide": "internal"}},
     "The first area is smaller than its label. With fallback none the name goes neither "
-    "beside a point in it, where the warm start has it, nor on a leader (the distant model); "
+    "over its edge, where the warm start has it, nor on a leader (the distant model); "
     "the item that sets fallback point for itself is labeled beside its area.")
 
 CASES["area-narrow-place"] = case(
@@ -1087,6 +1087,100 @@ CASES["area-upright-preferred"] = case(
     {"placed": 1, "model": {"bay": "internal"}, "rotation": {"bay": 0}},
     "Turning costs a quarter of weights.shape per 45°: a label that has 1 em of room around "
     "it upright gains nothing from it.")
+
+# --- outside the area (spec §6.5) ---------------------------------------------------------
+def _rect(x, y, w, h):
+    return [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]
+
+
+def _named(id_, polygon, w=60, h=14, dot=None, **extra):
+    """An area with a label of 60 × 14 px."""
+    anchor = {"type": "area", "polygon": polygon}
+    if dot:
+        anchor["dot"] = dot
+    return {"id": id_, "anchor": anchor,
+            "label": {"type": "text", "text": id_, "width": w, "height": h, "padding": 0}, **extra}
+
+
+OUTSIDE = "The label of 60 × 14 px does not fit inside the area (spec §6.5)."
+
+CASES["area-over-edge"] = case(
+    "the name of an area a little too small for it goes over the area's edge, without a dot",
+    {"canvas": {"width": 300, "height": 200}, "items": [_named("isle", _rect(125, 80, 50, 40))]},
+    {"placed": 1, "model": {"isle": "adjacent"}, "has_leader": {"isle": False}, "dot": {"isle": False},
+     "box": {"isle": {"x": 120, "y": 93, "w": 60, "h": 14, "tol": 0.5}}},
+    OUTSIDE + " Centred, it hides less than half of the area.")
+
+CASES["area-beside-outline"] = case(
+    "a name that would hide its area goes beside the area's outline, not beside a dot",
+    {"canvas": {"width": 300, "height": 200}, "placement": {"offset": 3}, "items": [_named("isle", _rect(140, 90, 20, 12))]},
+    {"placed": 1, "model": {"isle": "adjacent"}, "has_leader": {"isle": False}, "dot": {"isle": False},
+     "anchor_side": {"isle": "top"}, "box": {"isle": {"x": 120, "y": 73, "w": 60, "h": 14, "tol": 0.01}}},
+    OUTSIDE + " Over the edge it would hide more than half of the area, so it stands 3 px above it.")
+
+CASES["area-internal-never"] = case(
+    "with internal never, an area's name is not over its edge either",
+    {"canvas": {"width": 300, "height": 200}, "placement": {"internal": "never", "offset": 3},
+     "items": [_named("isle", _rect(125, 80, 50, 40))]},
+    {"placed": 1, "model": {"isle": "adjacent"}, "dot": {"isle": False},
+     "box": {"isle": {"x": 120, "y": 63, "w": 60, "h": 14, "tol": 0.01}}},
+    "The area of case area-over-edge: the name stands 3 px above it.")
+
+CASES["area-beside-position-order"] = case(
+    "beside an area's outline, the name keeps to an explicit position order",
+    {"canvas": {"width": 300, "height": 200}, "placement": {"position_order": ["right"], "offset": 3},
+     "items": [_named("isle", _rect(100, 90, 20, 12))]},
+    {"placed": 1, "anchor_side": {"isle": "right"}, "dot": {"isle": False},
+     "box": {"isle": {"x": 123, "y": 89, "w": 60, "h": 14, "tol": 0.5}}},
+    OUTSIDE)
+
+CASES["area-tiny-dot"] = case(
+    "an area that a dot would cover has one, and its name goes beside that",
+    {"canvas": {"width": 300, "height": 200}, "items": [_named("reef", _rect(149, 99, 3.9, 3.9)),
+                                                         _named("atoll", _rect(149, 159, 4.1, 4.1))]},
+    {"placed": 2, "model": {"reef": "adjacent", "atoll": "adjacent"}, "dot": {"reef": True, "atoll": False},
+     "has_leader": {"reef": False, "atoll": False}},
+    "The pole of a square of 3.9 px is less than 2 px from its boundary; that of one of 4.1 px is not.")
+
+CASES["area-explicit-dot"] = case(
+    "an area with an anchor.dot is point-like: its name goes beside the dot, whatever the area's size",
+    {"canvas": {"width": 300, "height": 200}, "placement": {"offset": 3},
+     "items": [_named("isle", _rect(125, 80, 50, 40), dot={"shape": "circle", "r": 4}),
+               _named("land", _rect(20, 140, 260, 50), dot={"shape": "circle", "r": 4})]},
+    {"placed": 2, "model": {"isle": "adjacent", "land": "internal"}, "dot": {"isle": True, "land": False},
+     "anchor_side": {"isle": "top"}, "box": {"isle": {"x": 120, "y": 79, "w": 60, "h": 14, "tol": 0.01}}},
+    "The area of case area-over-edge, with a dot of radius 4 px at its pole (150, 100). A name inside "
+    "its area needs none.")
+
+CASES["area-no-dot-no-mark"] = case(
+    "an area without a dot has no mark: another label may lie over its pole",
+    {"canvas": {"width": 300, "height": 200},
+     "items": [pt("a", 60, 100, "Port", label={"type": "text", "text": "Port", "width": 60, "height": 14, "padding": 0},
+                  placement={"position_order": ["right"], "models": ["adjacent"]}, priority=2),
+               _named("bay", _rect(80, 80, 40, 40))]},
+    {"placed": 2, "anchor_side": {"a": "right"}, "has_leader": {"a": False, "bay": False}, "dot": {"bay": False}},
+    "The label of the point covers the pole of the area, (100, 100). A dot there, which nothing would "
+    "show, kept it away.")
+
+CASES["area-no-dot-lower-items"] = case(
+    "a label over the pole of a less important area without a dot does not leave that area out",
+    {"canvas": {"width": 300, "height": 200}, "avoid": {"label": {"lower_items": 0.1}},
+     "items": [pt("a", 60, 100, "Port", label={"type": "text", "text": "Port", "width": 60, "height": 14, "padding": 0},
+                  placement={"position_order": ["right"], "models": ["adjacent"]}, priority=2),
+               _named("bay", _rect(80, 80, 40, 40), priority=1)]},
+    {"placed": 2, "anchor_side": {"a": "right"}, "dot": {"bay": False}},
+    "The problem of case area-no-dot-no-mark with a soft lower_items: a label that covers the mark of a "
+    "less important item excludes that item's label (spec §4.4), but the area has no mark.")
+
+CASES["area-beside-neighbour"] = case(
+    "outside its area, a name does not read as that of another area item",
+    {"canvas": {"width": 300, "height": 200}, "placement": {"offset": 3},
+     "items": [_named("west", _rect(130, 60, 20, 80)),
+               {**_named("east", _rect(150, 60, 100, 80)), "placement": {"models": ["internal"]}}]},
+    {"placed": 2, "model": {"west": "adjacent", "east": "internal"}, "dot": {"west": False},
+     "box": {"west": {"x": 90, "y": 93, "w": 60, "h": 14, "tol": 1}}},
+    OUTSIDE + " There is no region map: the polygons of the area items stand for one (spec §4.8). The "
+    "name of the west lies over its open side, and no more than a quarter in the east.")
 
 # --- line labels (spec §6.5a) -------------------------------------------------------------
 def _sized(id_, points, text="Line", **anchor):
@@ -2348,7 +2442,7 @@ CASES["regions-unknown-home"] = case(
     "regions-stay-home.")
 
 # a strip too narrow for its name between two regions, open space below (or none); the open
-# space is within the default leader reach (4 em) of the strip's dot
+# space is within the default leader reach (4 em) of the strip's pole
 STRIP = {"vector": [{"region": "west", "rects": [[0, 0, 140, 80]]},
                     {"region": "east", "rects": [[160, 0, 140, 80]]},
                     {"region": "each", "rects": [[140, 0, 20, 80]]}]}
@@ -2359,7 +2453,7 @@ CASES["regions-area-to-open"] = case(
     "an area's name that fits only in other regions goes out on a leader into open space",
     {"canvas": {"width": 300, "height": 160}, "obstacles": STRIP, "items": [STRIP_ITEM]},
     {"placed": 1, "model": {"s": "distant"}, "has_leader": {"s": True}},
-    "Beside its dot the name would lie mostly in the west or the east (more than a quarter of it); "
+    "Over the edge of the strip the name would lie more than a quarter in the west or the east; "
     "the ladder's distant step finds open space below the regions.")
 
 CASES["regions-area-omitted"] = case(
@@ -2392,6 +2486,27 @@ BAY = {"vector": [{"region": "west", "rects": [[0, 0, 140, 200]]},
 BAY_ITEM = {"id": "s", "anchor": {"type": "area", "polygon": [[140, 0], [160, 0], [160, 200], [140, 200]]},
             "label": {"type": "text", "text": "Stripland"}}
 
+CASES["regions-turned-label"] = case(
+    "a turned label inside a slanted region is not taken for one in the regions beside it",
+    {"canvas": {"width": 300, "height": 200},
+     "obstacles": {"vector": [{"region": "land", "rects": [[0, 0, 300, 200]]},
+                              {"region": "fjord", "polygons": [_slab(150, 100, 220, 26, 45)]}]},
+     "items": [_area("fjord", _slab(150, 100, 220, 26, 45), "Long Fjord")]},
+    {"placed": 1, "model": {"fjord": "internal"}, "rotation": {"fjord": 45}, "has_leader": {"fjord": False}},
+    "The bounding box of the turned label reaches far into the land on both sides; the label itself, "
+    "which the boxes of its cover stand for (spec §6.5), hardly does.")
+
+CASES["regions-coast"] = case(
+    "over the edge of its area a name may reach into open space, but not into another region",
+    {"canvas": {"width": 300, "height": 200},
+     "obstacles": {"vector": [{"region": "coast", "rects": [[130, 40, 40, 120]]},
+                              {"region": "inland", "rects": [[170, 40, 130, 120]]}]},
+     "items": [_named("coast", _rect(130, 40, 40, 120))]},
+    {"placed": 1, "model": {"coast": "adjacent"}, "dot": {"coast": False}, "has_leader": {"coast": False},
+     "box": {"coast": {"x": 105, "y": 89, "w": 60, "h": 14, "tol": 0.01}}},
+    OUTSIDE + " It lies on the coast and the sea to its left. The straddle cost counts these two as one "
+    "region, so the name does not leave the coast for the sea.")
+
 CASES["regions-seed-open-space"] = case(
     "free-space seeds: on a region map an area's name finds the open space that no ring position meets",
     {"canvas": {"width": 300, "height": 200}, "obstacles": BAY, "items": [BAY_ITEM]},
@@ -2399,7 +2514,7 @@ CASES["regions-seed-open-space"] = case(
      "box": {"s": {"x": 145.212, "y": 125.7, "w": 54.576, "h": 15.6, "tol": 0.001}}},
     "placement.free_space_seeds is auto: the problem has a region map, so the distance transform is "
     "computed with every region as occupied (spec §4.7). Its maximum is the middle of the bay, and the "
-    "name is centred there, on a leader from the strip's dot. Every ring position (spec §6.4) lies "
+    "name is centred there, on a leader from the strip's pole. Every ring position (spec §6.4) lies "
     "more than a quarter in the west or the east.")
 
 # walls all over the canvas but for a gap of 60 x 60 px within the leader reach of the point,
@@ -2539,6 +2654,14 @@ CASES["window-line-out-of-sight"] = case(
     {"placed": 1, "box": {"street": {"x": 50, "y": 34.5, "w": 60, "h": 14, "tol": 0.01}}},
     WINDOW_ABOUT + " The pinned label ends 5 px left of the canvas, while the street crosses all of it "
     "(spec §6.7).")
+
+CASES["window-area-beside"] = case(
+    "window: a long narrow area whose pole is far beyond the view is named in the view",
+    {"canvas": WINDOW, "items": [_named("strait", _rect(-900, 60, 1060, 8), placement={"rotation": 0})]},
+    {"placed": 1, "model": {"strait": "adjacent"}, "dot": {"strait": False}, "has_leader": {"strait": False},
+     "box": {"strait": {"x": 50, "y": 57, "w": 60, "h": 14, "tol": 0.01}}},
+    WINDOW_ABOUT + " The pole of the area is at (-370, 64). Its label goes over the edge of the area's part "
+    "in the canvas, at the middle of that part.")
 
 CASES["window-marks-only"] = case(
     "window: a point beyond the working extent is a mark only, and labels keep off it",
@@ -2878,6 +3001,14 @@ CASES["pin-regions"] = case(
     PIN_ABOUT + " The strip of case regions-area-omitted, moved by 20 px with the view. Its name lay "
     "in the east, more than a quarter of it; the regions class, which the cells of the region map "
     "decide, does not take the place of a pinned label. Without the pin the name is left out.")
+
+CASES["pin-area-beside"] = case(
+    "pin: an area's name keeps its box beside the outline",
+    {"canvas": {"width": 300, "height": 200}, "placement": {"offset": 3}, "items": [_named("isle", _rect(140, 90, 20, 12))],
+     "warm_start": pinned(("isle", {"x": 53, "y": 86, "w": 60, "h": 14}, [126, 92]))},
+    {"placed": 1, "model": {"isle": "adjacent"}, "anchor_side": {"isle": "left"}, "dot": {"isle": False},
+     "box": {"isle": {"x": 77, "y": 90, "w": 60, "h": 14, "tol": 0.001}}},
+    PIN_ABOUT + " The area of case area-beside-outline, moved by (24, 4) with the view.")
 
 CASES["pin-own-nearest"] = case(
     "pin: a label keeps its box although the mark of another item is nearer to it now",

@@ -197,8 +197,9 @@ public final class Item extends Spec {
     }
 
     /**
-     * Mark drawn at the pole of an area, or halfway along a line, when its label falls back to
-     * an external position.
+     * A dot in the middle of an area, or halfway along a line, for a label that does not fit in
+     * or along it; {@link LabelPlacement#dot()} says when to draw it. By default a line and an area
+     * too small to see have one.
      */
     public Builder dot(Mark dot) {
       if (!"line".equals(anchor.get("type"))) {

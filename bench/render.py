@@ -391,6 +391,8 @@ def render_svg(problem: dict, result: dict, font_href: str | None = None, show_o
         else:
             c = mark_color(it)
             o.append(_shape_svg(it.shape, c, _darker(c), 0.75) if c else _shape_svg(it.shape, MARK_FILL, MARK_STROKE))
+        if by_id.get(it.id, {}).get("dot"):
+            o.append(_shape_svg(it.dot, MARK_FILL, MARK_STROKE))
     o.append("</g>")
     o += _label_boxes_svg(prob, by_id)
     o.append(f'<g class="leaders" fill="none" stroke="{LEADER}" stroke-width="1">')
@@ -596,6 +598,7 @@ def render_png(problem: dict, result: dict, background_png: str | Path | None = 
                             width=max(1, int(round(max(p.width, 0.5) * s))))
                 else:
                     _shape_png(dr, p.shape, s, _hex(OBST, 150), None)
+    by_id = {p["id"]: p for p in result.get("placements", [])}
     for it in prob.items:
         if it.anchor_type == "area":
             _shape_png(dr, it.area, s, _hex(MARK_FILL, 30), _hex(MARK_STROKE, 160))
@@ -606,10 +609,11 @@ def render_png(problem: dict, result: dict, background_png: str | Path | None = 
             c = mark_color(it)
             _shape_png(dr, it.shape, s, _hex(c or MARK_FILL, 190 if c else 150),
                        _hex(_darker(c) if c else MARK_STROKE))
+        if by_id.get(it.id, {}).get("dot"):
+            _shape_png(dr, it.dot, s, _hex(MARK_FILL, 150), _hex(MARK_STROKE))
     img.alpha_composite(over)
     over = Image.new("RGBA", img.size, (0, 0, 0, 0))
     dr = ImageDraw.Draw(over)
-    by_id = {p["id"]: p for p in result.get("placements", [])}
     # the label boxes under the leaders (``_label_boxes_svg``)
     for it in prob.items:
         p = by_id.get(it.id)
@@ -849,6 +853,8 @@ def standalone_svg(problem: dict, result: dict, background_svg: str | Path | Non
         else:
             c = mark_color(it)
             o.append(_shape_svg(it.shape, c, _darker(c), 0.75) if c else _shape_svg(it.shape, MARK_FILL, MARK_STROKE))
+        if by_id.get(it.id, {}).get("dot"):
+            o.append(_shape_svg(it.dot, MARK_FILL, MARK_STROKE))
     o.append("</g>")
     o.append(f'<g class="leaders" fill="none" stroke="{LEADER}" stroke-width="1" stroke-linejoin="round">')
     for it in prob.items:

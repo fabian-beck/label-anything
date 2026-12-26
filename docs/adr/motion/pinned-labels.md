@@ -16,7 +16,7 @@ Spec §10.1:
   whole. A more important item whose place it holds waits for a solve without `pin: true`.
 - **The region map does not unpin a label** (ADR obstacles/regions): its cells move with
   the view, and a box at the limit of a quarter in other regions would lose its place to a
-  one-pixel pan.
+  one-pixel pan. The same holds for whether a name beside its area reads as that area's.
 - **Nor does `placement.own_nearest`** (ADR placement/unlabeled-points): the mark a label
   is measured against comes into view, or nears it as the marks grow with the map.
 - **`pin: "yield"`**, after a zoom: the items that had a label take their boxes first, band
@@ -36,7 +36,9 @@ Spec §10.1:
 - **The playground's maps have zoom levels**, a factor √2 apart. While a map is zoomed it is
   solved at these scales only: zooming in at each of them in turn with `pin: true` from the
   one before (labels on leaders are free), zooming out from the labels the level had on the
-  way in. When the zoom ends, one pinned solve of the view fills the room left. Each item may
+  way in. A country's name outside it goes inside once there is room at the country's middle:
+  kept at its place, half of these names stayed outside a country they now fit into. When the
+  zoom ends, one pinned solve of the view fills the room left. Each item may
   be labeled from a level on that follows from its importance (a country also where its name
   fits inside), so that a pinned minor label does not hold the room of what comes later.
 

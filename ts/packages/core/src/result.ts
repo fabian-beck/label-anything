@@ -16,6 +16,7 @@ import {
   BLOCK_REGIONS,
   type Block,
   type Cand,
+  Kind,
   type Leader,
   kindName,
   sideName,
@@ -235,6 +236,8 @@ export function build(s: Solve, ver: Verification, phases: readonly [string, num
       m.anchor = [a.x, a.y];
       m.anchor_side = sideName(c.side);
       m.model = kindName(c.kind);
+      // (the dot of an area or a line shows only where the label is not on it)
+      if (item.extended() && !item.bare && c.kind !== Kind.Internal) m.dot = true;
       if (v.text !== null) m.text = textJson(v.text, item.font);
       if (v.parts.length > 0) m.parts = partsJson(v, c, item.label);
       if (c.leaders.length === 0) m.leader = null;
@@ -295,7 +298,7 @@ export function build(s: Solve, ver: Verification, phases: readonly [string, num
         const t = m.text as Json | undefined;
         if (t !== undefined) t.used = "group";
       }
-      if (model.output.itemShape) m.item_shape = shapeJson(item.shape);
+      if (model.output.itemShape) m.item_shape = shapeJson(item.bare ? item.area!.shape : item.shape);
       if (model.warm.has(item.id)) {
         const prev = model.warm.get(item.id)!;
         if (prev !== null) {

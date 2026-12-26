@@ -65,7 +65,7 @@ are stale. The documentation's Defaults page shows the tables.
 | `placement.internal` | `"auto"` | auto \| prefer \| allow \| never | Labels inside their mark, area or line. `auto`: preferred in areas and in rect, ellipse, polygon and path marks, allowed in large circles, and on lines as wide as the text is high. |
 | `placement.inner_padding` | `"0.2em"` | length ≥ 0 | Space between a label inside its mark and the mark's outline; above and below a text it counts from the capitals and is at least the depth of a `p`. |
 | `placement.rotation` | `null` | null or 0–90 degrees | How far a label may turn to follow its area or line. `null`: 45 for areas, 90 for lines. `0`: labels stay horizontal. |
-| `placement.fallback` | `"point"` | point \| none | A label without room inside its area or along its line goes beside a point there (`point`) or is omitted (`none`). |
+| `placement.fallback` | `"point"` | point \| none | A label without room inside its area or along its line goes outside (`point`): over the edge of the area or beside it, or beside a dot halfway along the line. Or it is omitted (`none`). |
 | `placement.prune_factor` | `4` | ≥ 1 | Candidates that cost more than this factor × the item's cheapest + 1 are dropped. |
 | `placement.boundary.sides` | `["right", "left"]` | list | The canvas sides that take labels in the margins. |
 | `placement.boundary.align` | `"stack"` | stack \| spread | `stack`: as close to the height of their marks as possible. `spread`: evenly distributed, where the hard rules allow it. |

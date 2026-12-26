@@ -191,9 +191,9 @@ test("the world map is a window on the map: labels are cut at its border, none m
   const box = await page.locator("#stage").boundingBox();
   const [cx, cy] = [box.x + box.width * 0.55, box.y + box.height * 0.4];
   /**
-   * Pans by 120 px to the left and 40 px up, in steps. Of the labels in view before or
-   * after: how many stay exactly where they are on the map, move, or are lost while the
-   * place they had is still in view.
+   * Pans by 120 px to the left and 40 px up, in steps. Of the labels whose place is still in
+   * view: how many stay exactly where they are on the map, move, or are lost. (A name whose
+   * place has gone out of view may get one in view.)
    */
   const pan = async () => {
     const before = await labels();
@@ -215,14 +215,15 @@ test("the world map is a window on the map: labels are cut at its border, none m
       const stillShown = x < width && y < height && x + a.w > 0 && y + a.h > 0;
       const b = now.get(a.id);
       if (!b) t.lost += stillShown ? 1 : 0;
-      else if (a.shown || b.shown) t[Math.hypot(b.x - a.x, b.y - a.y) * v.k < 0.01 ? "stayed" : "moved"]++;
+      else if (stillShown) t[Math.hypot(b.x - a.x, b.y - a.y) * v.k < 0.01 ? "stayed" : "moved"]++;
     }
     return t;
   };
 
   expect((await canvas()).overscan).toBeGreaterThan(0);
-  // the controls on the map are no obstacles: labels would dodge them as the map moves
-  expect(await page.evaluate(() => globalThis.playground.problem.obstacles)).toBeUndefined();
+  // the controls on the map are no obstacles: labels would dodge them as the map moves (the
+  // countries are the regions of the map, and layers of regions have no class)
+  expect(await page.evaluate(() => globalThis.playground.problem.obstacles.vector.filter((l) => l.class !== undefined))).toEqual([]);
   // zoomed in, the labels that sit at their items are pinned too: of those that are still
   // there, nearly all have their box exactly where the host moved it (one gives way where two
   // of them meet), and no settle solve follows

@@ -240,9 +240,9 @@ public final class Placement extends Spec {
 
   /**
    * What becomes of an area whose label fits nowhere inside and of a line whose label has no
-   * place along it: {@code true} (the default) labels it beside a point in the area or halfway
-   * along the line, or on a leader; {@code false} leaves it without a label
-   * ({@code placement.fallback}: {@code point} / {@code none}).
+   * place along it: {@code true} (the default) labels the area over its edge or beside it, the
+   * line beside a dot halfway along it, or either on a leader; {@code false} leaves it without a
+   * label ({@code placement.fallback}: {@code point} / {@code none}).
    */
   public Placement fallback(boolean point) {
     return with("fallback", point ? "point" : "none");

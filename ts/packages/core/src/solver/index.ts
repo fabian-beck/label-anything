@@ -13,6 +13,7 @@ import { adjacent, area, areaRank, internal, internalRank, line, warm, warmNudge
 import { type P, Rect } from "../geom/index.js";
 import { type Measurer, type Variant, fullSize, ladderVariants } from "../labels.js";
 import { MIN_ANGLE, Stubs, distant, distantDirs, refinedDirs, roots } from "../leaders.js";
+import { outsidePlaces } from "../outside.js";
 import { cosDeg } from "../detmath.js";
 import { cmpF64, len2d, maxf, minf } from "../math.js";
 import { type Item, type Model, Models, Omission, labelGap } from "../model/index.js";
@@ -202,7 +203,7 @@ export class Solve {
       cosDeg(MIN_ANGLE),
       obs.dynamic.lowerCover
         ? new LowerMarks(
-            model.items.map((it) => it.shape),
+            model.items.map((it) => it.mark()),
             model.items.map((_, k) => model.groupRep(k)),
             model.items.map((it) => obs.dynamic.labelLower.kind !== AvoidKind.Ignore && !it.extended()),
             model.extent,
@@ -387,9 +388,9 @@ export class Solve {
 
   /**
    * The candidates of an area anchor for variant `vi` (spec §6.5): places inside the
-   * polygon; beside the dot at the pole only when the label fits nowhere inside. A pass
-   * for leaders alone (the ladder's `distant` and `boundary` steps) makes none of them
-   * again.
+   * polygon; where the label fits nowhere inside, over its edge and beside its outline, or
+   * beside the dot of an area that is too small to see. A pass for leaders alone (the
+   * ladder's `distant` and `boundary` steps) makes none of them again.
    */
   private areaCandidates(item: Item, vi: number, v: Variant, models: Models, fresh: Cand[], adjKeep: KeepFn | null): void {
     const inside: Cand[] = [];
@@ -403,6 +404,17 @@ export class Solve {
     }
     if (inside.length === 0 && item.ownOnly()) {
       // no place in the area or along the line: no label
+    } else if (inside.length === 0 && item.bare) {
+      if (!Models.has(models, Models.ADJACENT) && !Models.has(models, Models.SLIDER)) return;
+      const places: Cand[] = [];
+      outsidePlaces(this.model, this.obs, item, vi, v, places);
+      for (const c of places) {
+        KEEP_BOX[0] = c.rect.x0;
+        KEEP_BOX[1] = c.rect.y0;
+        KEEP_BOX[2] = c.rect.x1;
+        KEEP_BOX[3] = c.rect.y1;
+        if (adjKeep === null || adjKeep(vi)) fresh.push(c);
+      }
     } else if (inside.length === 0) {
       adjacent(item, vi, v, models, this.stubs, fresh, adjKeep);
     } else if (Models.has(models, Models.ADJACENT) || Models.has(models, Models.SLIDER) || Models.has(models, Models.INTERNAL)) {
@@ -762,7 +774,7 @@ export class Solve {
   private warmAs(i: number, vi: number, rect: Rect): Cand | null {
     const { model } = this;
     const v = this.variants[i]![vi]!;
-    for (const c of warm(model, model.items[i]!, vi, v, rect)) {
+    for (const c of warm(model, this.obs, model.items[i]!, vi, v, rect)) {
       c.warm = true;
       c.pin = model.pins(i) && !model.warmYield;
       c.setVariantShape(v);

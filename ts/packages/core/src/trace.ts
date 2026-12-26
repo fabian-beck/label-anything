@@ -79,7 +79,10 @@ export interface TraceVariant {
 export interface TraceItem {
   id: string;
   text: string;
-  /** The resolved mark, as `item_shape` of a placement (for an area anchor: the dot at its pole). */
+  /**
+   * The resolved mark (for an area anchor: the dot at its pole, or where its leaders end when
+   * it has none).
+   */
   shape: Record<string, unknown>;
   /** The polygon of an area anchor (as `shape`), or null. */
   area: Record<string, unknown> | null;

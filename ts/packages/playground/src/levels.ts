@@ -4,8 +4,8 @@
  * scale. While it is zoomed, it is therefore labeled at fixed levels only, a factor √2 apart:
  *
  * * a level starts from the labels of the level before it, pinned: zooming in adds labels, level
- *   by level, however fast, and moves few (those that would meet, and those on leaders, which
- *   may take a better place);
+ *   by level, however fast, and moves few (those that would meet, those on leaders, which
+ *   may take a better place, and names outside an area that fit into it now);
  * * each level is remembered: zooming out goes back to the labels it had on the way in. Of
  *   the labels of the parts that come into view, only those show that stay at coarser levels.
  *

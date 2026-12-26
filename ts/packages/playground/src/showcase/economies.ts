@@ -385,7 +385,7 @@ export class Economies implements Example {
     this.#selects.y = select(text, "Up", options(AXIS_VARS), this.state.y, (v) => this.set({ y: v }));
     text.append(" up, each bubble sized by ");
     this.#selects.size = select(text, "Bubble area", options(SIZE_VARS), this.state.size, (v) => this.set({ size: v }));
-    text.append(" (Natural Earth, 2019).");
+    text.append(" (Natural Earth, mostly 2019).");
   }
 
   /** Changes what the chart shows: the bubbles travel to their new places, the labels with them. */

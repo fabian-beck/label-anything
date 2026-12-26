@@ -97,6 +97,11 @@ export interface Scene {
    * a point that a small change of the outline can move far, and the label with it.
    */
   anchorNow?(p: LabelResult["placements"][number], snapshot: unknown): readonly [number, number] | undefined;
+  /**
+   * Whether a label placed at `snapshot` lies outside an area that has grown since, so that the
+   * label fits inside now: the app then lets it go there, once, instead of keeping its place.
+   */
+  outgrown?(p: LabelResult["placements"][number], snapshot: unknown): boolean;
   /** A result arrived for the problem built at `snapshot`. */
   onResult?(result: LabelResult, snapshot: unknown): void;
 

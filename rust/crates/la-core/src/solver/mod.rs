@@ -204,7 +204,7 @@ impl<'a> Solve<'a> {
                 obs.dynamic.lower_cover.then(|| {
                     let last = obs.dynamic.label_lower != crate::obstacles::AvoidW::Ignore;
                     LowerMarks::new(
-                        model.items.iter().map(|it| it.shape.clone()).collect(),
+                        model.items.iter().map(|it| it.mark().cloned()).collect(),
                         (0..n).map(|k| model.group_rep(k)).collect(),
                         model
                             .items
@@ -1305,15 +1305,20 @@ fn raw_candidates(
         if !beside {
             // (leaders alone)
         } else if item.area.is_some() {
-            // area anchors: places inside the polygon; beside the dot at the pole only
-            // when the label fits nowhere inside (spec §6.5). A pass for leaders alone
-            // (the ladder's `distant` and `boundary` steps) makes none of them again.
+            // area anchors: places inside the polygon; where the label fits nowhere inside,
+            // over its edge and beside its outline, or beside the dot of an area that is
+            // too small to see (spec §6.5). A pass for leaders alone (the ladder's
+            // `distant` and `boundary` steps) makes none of them again.
             let mut inside: Vec<Cand> = Vec::new();
             if let Some(rank) = generate::area_rank(item) {
                 generate::area(item, vi, v, rank, &mut inside);
             }
             if inside.is_empty() && item.own_only() {
                 // no place inside the area: no label
+            } else if inside.is_empty() && item.bare {
+                if models.has(Models::ADJACENT) || models.has(Models::SLIDER) {
+                    crate::outside::places(model, obs, item, vi, v, &mut fresh);
+                }
             } else if inside.is_empty() {
                 generate::adjacent(item, supports, vi, v, models, stubs.as_ref(), &mut fresh);
             } else if models.has(Models::ADJACENT)
@@ -1456,7 +1461,7 @@ fn warm_candidate(
     (vi, rect): (usize, Rect),
 ) -> Option<Cand> {
     let v = &variants[vi];
-    let made = generate::warm(model, item, vi, v, rect).into_iter();
+    let made = generate::warm(model, obs, item, vi, v, rect).into_iter();
     made.map(|mut c| {
         c.warm = true;
         c.pin = model.pins(item.index) && !model.warm_yield;

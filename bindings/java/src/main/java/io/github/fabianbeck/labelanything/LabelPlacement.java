@@ -64,6 +64,14 @@ public record LabelPlacement(
     return raw.get("rotation") instanceof Number n ? n.doubleValue() : 0.0;
   }
 
+  /**
+   * Whether to draw a dot at {@link #anchor()}: the label belongs to an area too small to see, or
+   * to a line that it does not fit along.
+   */
+  public boolean dot() {
+    return Boolean.TRUE.equals(raw.get("dot"));
+  }
+
   /** Whether the label has a leader (or fan leaders). */
   public boolean hasLeader() {
     return leader != null || !fanLeaders.isEmpty();

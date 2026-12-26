@@ -1,6 +1,6 @@
 //! Building the result JSON (spec §11, `result.v1.json`).
 
-use crate::candidates::{Block, Cand, Leader};
+use crate::candidates::{Block, Cand, Kind, Leader};
 use crate::cost::{Breakdown, Evaluator};
 use crate::labels::{texts, TextLayout, Variant};
 use crate::model::{FontSel, LabelSpec};
@@ -273,6 +273,10 @@ pub fn build(
                 put(&mut m, "anchor", json!([a.x, a.y]));
                 put(&mut m, "anchor_side", json!(c.side.name()));
                 put(&mut m, "model", json!(c.kind.name()));
+                // (the dot of an area or a line shows only where the label is not on it)
+                if item.extended() && !item.bare && c.kind != Kind::Internal {
+                    put(&mut m, "dot", json!(true));
+                }
                 if let Some(t) = &v.text {
                     put(&mut m, "text", text_json(t, &item.font));
                 }
@@ -355,7 +359,9 @@ pub fn build(
                     }
                 }
                 if model.output.item_shape {
-                    put(&mut m, "item_shape", shape_json(&item.shape));
+                    let area = item.area.as_ref().filter(|_| item.bare);
+                    let shape = area.map_or(&item.shape, |a| &a.shape);
+                    put(&mut m, "item_shape", shape_json(shape));
                 }
                 if let Some(prev) = model.warm.get(&item.id) {
                     match prev {

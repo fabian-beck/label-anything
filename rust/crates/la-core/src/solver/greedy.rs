@@ -485,9 +485,9 @@ fn commit(s: &mut Solve, g: &mut Greedy, i: usize, c: u32) {
 /// less important items whose marks it covers, wherever they are, and the labels of more
 /// important items that would cover the mark of `i`: their level-0 candidates join `ids`.
 fn lower_affected(s: &mut Solve, i: usize, c: u32, ids: &mut Vec<u32>) {
-    let Some(mark) = s.state.mark_bbox(i) else {
+    if !s.state.has_lower() {
         return;
-    };
+    }
     let mut covered = Vec::new();
     s.state.lower_covered(&s.cands[c as usize], &mut covered);
     for j in covered {
@@ -498,9 +498,11 @@ fn lower_affected(s: &mut Solve, i: usize, c: u32, ids: &mut Vec<u32>) {
                 .filter(|&k| (k as usize) < s.n_level0),
         );
     }
-    let mut near = Vec::new();
-    s.cand_ix.query(&mark, &mut near);
-    ids.extend(near);
+    if let Some(mark) = s.state.mark_bbox(i) {
+        let mut near = Vec::new();
+        s.cand_ix.query(&mark, &mut near);
+        ids.extend(near);
+    }
 }
 
 /// Best live level-0 candidate with lookahead.

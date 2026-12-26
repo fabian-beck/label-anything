@@ -11,8 +11,8 @@ the engine nothing but what the map shows:
 * the countries' paths are the **regions** of the map, the sea is open space: a label
   keeps inside one region — its own country, or the sea — and a leader crosses as few
   borders as it can (spec §4.8);
-* a country's name goes inside the country, wrapped into two lines if need be, or out on
-  a leader; a capital's name goes next to its dot (the `map` preset);
+* a country's name goes inside the country, wrapped into two lines if need be, over its
+  coast, or out on a leader; a capital's name goes next to its dot (the `map` preset);
 * a country's name is the larger the larger the country: its type size grows with the
   logarithm of the area, from 6 px (10,000 km² and less) to 18 px (1,000,000 km² and
   more); every capital's name is 8 px; no label is shrunk to fit (the sizes are the map's);
@@ -295,7 +295,7 @@ def make(cli: str) -> str:
     result = solve(cli, write_problem(NAME, prob))
     city = lambda p: p["id"].startswith("capital-")  # noqa: E731
     river = lambda p: p["id"].startswith("river-")  # noqa: E731
-    # every capital's dot, labeled or not
+    # every capital's dot, labeled or not (Valletta's stands for Malta, too small to see, as well)
     dots = "".join(
         f'<circle cx="{f(it["anchor"]["x"])}" cy="{f(it["anchor"]["y"])}" r="2.6"/>'
         for it in prob["items"] if it["id"].startswith("capital-"))

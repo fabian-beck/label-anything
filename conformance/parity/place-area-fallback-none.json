@@ -142,7 +142,7 @@
         "placed": true,
         "box": {
           "x": 172.164,
-          "y": 46.400000000000006,
+          "y": 43.400000000000006,
           "w": 75.67200000000003,
           "h": 15.599999999999994
         },
@@ -175,7 +175,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.024999999999999998,
+        "cost": 0.4065790090884394,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -241,12 +241,12 @@
       "iterations": 1000,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 49,
+      "candidates": 21,
       "omission_order": [
         "tiny"
       ],
       "priority_inversions": 0,
-      "total_cost": -0.05,
+      "total_cost": 0.3315790090884394,
       "degraded": {},
       "grid": {
         "cell": 3.0,

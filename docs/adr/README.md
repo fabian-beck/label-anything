@@ -30,7 +30,7 @@ documentation build fails while it is out of date.
 
 * [Aggressiveness](placement/aggressiveness.md) — How hard the engine tries to place every label is one option with three levels, `low`, `medium` (the default) and `high`. A level only sets the defaults of a few options, never the type size.
 * [Alignment](placement/alignment.md) — After the search, labels with leaders move once more to agree with their neighbours: similar directions, similar lengths, and labels that begin or end on one line.
-* [Areas](placement/areas.md) — The label of an area goes inside the polygon where it has room, at places spread over the part it fits in, and may be turned along the polygon's main axis where an upright label has less room.
+* [Areas](placement/areas.md) — The label of an area goes inside the polygon where it has room, at places spread over the part it fits in, and may be turned along the polygon's main axis where an upright label has less room. Outside, it stays at the area; only an area too small to see gets a dot.
 * [Columns](placement/columns.md) — Crowds get their labels in a column beside them with fanning leaders, and boundary labels form one aligned column per side. Fans are built before the local search and after it, boundary columns after it.
 * [Coverage costs](placement/costs.md) — Coverage costs count what a label hides in em², so a weight is the price of hiding one em² of a class, whatever the label's size.
 * [Degradation ladder](placement/ladder.md) — An item that finds no free position tries worse options step by step. The default ladder has no margin labels, no step relaxes a hard rule, and candidates that placed labels block are dropped as they are generated.

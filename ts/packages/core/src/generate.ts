@@ -27,8 +27,10 @@ import { P, Rect, dirOf, distPointSegXY } from "./geom/index.js";
 import { roomRectWithin } from "./geom/polygon.js";
 import { Shape, TC, TC_ARGS, touchCenterAt } from "./geom/shape.js";
 import type { Variant } from "./labels.js";
-import { type Stubs, distantDirs, leaderStart, memberLeaders, stubLeader } from "./leaders.js";
+import { POS_DIRS, type Stubs, distantDirs, leaderStart, memberLeaders, nearestPosition, stubLeader } from "./leaders.js";
 import { clampf, cmpF64, floorFast, len2d, maxf, minf, sinCosDeg } from "./math.js";
+import type { Obstacles } from "./obstacles.js";
+import { warmOutside } from "./outside.js";
 import {
   type Area,
   InternalPolicy,
@@ -80,9 +82,10 @@ export function pushIn(shape: Shape, o: number, c: P, hw: number, hh: number): P
  * The warm-start box of an item as candidates of variant `vi` (whose size must match), so
  * that an unchanged position costs no stability penalty (spec §6.7, §8), the first choice
  * first: with the leader it came with (see {@link warmLeader}); inside its area or along its
- * line; beside its point or on a new leader ({@link warmBeside}).
+ * line; over the edge or beside the outline of an area without a dot; beside its point or on a
+ * new leader ({@link warmBeside}).
  */
-export function warm(model: Model, item: Item, vi: number, v: Variant, rect: Rect): Cand[] {
+export function warm(model: Model, obs: Obstacles, item: Item, vi: number, v: Variant, rect: Rect): Cand[] {
   const members = memberLeaders(model, item, v, rect);
   const came = item.ownOnly() ? undefined : model.warmLeaders.get(item.id);
   // (the leaders of a group's label follow from the box, but for the one in a column)
@@ -111,6 +114,8 @@ export function warm(model: Model, item: Item, vi: number, v: Variant, rect: Rec
     }
   }
   if (((out.length === 0 && !along) || apart) && !item.ownOnly()) {
+    // over the edge or beside the outline of an area without a dot
+    if (item.bare) out.push(...some(warmOutside(model, obs, item, vi, v, rect)));
     out.push(...some(warmBeside(model, item, vi, v, rect, members)));
   }
   return out;
@@ -148,25 +153,12 @@ function warmBeside(model: Model, item: Item, vi: number, v: Variant, rect: Rect
   const refp = item.shape.reference();
   // (the stub of a box follows from the box)
   const stub = came?.kind === "stub" && model.placement.stubs ? stubLeader(item, rect) : null;
-  if (gap <= item.len.offset + 1 || stub !== null) {
+  if (!item.bare && (gap <= item.len.offset + 1 || stub !== null)) {
     const d = rect.center().sub(refp);
     if (d.len2() === 0) return null;
-    // nearest of the item's allowed positions by direction
-    let bestDot = 0;
-    let bestPos: Pos | null = null;
-    let bestRank = 0;
-    for (let rank = 0; rank < item.positions.length; rank++) {
-      const p = item.positions[rank]!;
-      const pd = POS_DIRS[posAngularIndex(p)]!;
-      const dot = (pd.x * d.x + pd.y * d.y) / Math.sqrt(d.len2());
-      if (bestPos === null || dot > bestDot) {
-        bestDot = dot;
-        bestPos = p;
-        bestRank = rank;
-      }
-    }
-    if (bestPos === null) return null;
-    const c = new Cand(it, vi, v.level, Kind.Slider, bestPos, bestRank + 0.25, rect);
+    const p = nearestPosition(item, d);
+    if (p === null) return null;
+    const c = new Cand(it, vi, v.level, Kind.Slider, p[0], p[1] + 0.25, rect);
     if (stub !== null) c.leaders.push(stub);
     return c;
   }
@@ -324,7 +316,7 @@ export function warmNudges(
   steps: readonly number[],
   models: Models,
 ): [number, Cand][] {
-  if (!Models.has(models, Models.SLIDER)) return [];
+  if (!Models.has(models, Models.SLIDER) || item.bare) return [];
   const hw = v.w * 0.5;
   const hh = v.h * 0.5;
   const runs = sliderRuns(item, hw, hh);
@@ -362,22 +354,9 @@ export function warmNudges(
       const c = pushIn(item.shape, item.len.offset, w, hw, hh);
       const dd = c.sub(refp);
       if (dd.len2() === 0) continue;
-      // the nearest of the item's allowed positions by direction, as for `warm`
-      let bestDot = 0;
-      let bestPos: Pos | null = null;
-      let bestRank = 0;
-      for (let rank = 0; rank < item.positions.length; rank++) {
-        const p = item.positions[rank]!;
-        const pd = POS_DIRS[posAngularIndex(p)]!;
-        const dot = (pd.x * dd.x + pd.y * dd.y) / Math.sqrt(dd.len2());
-        if (bestPos === null || dot > bestDot) {
-          bestDot = dot;
-          bestPos = p;
-          bestRank = rank;
-        }
-      }
-      if (bestPos === null) continue;
-      out.push([si, new Cand(item.index, vi, v.level, Kind.Slider, bestPos, bestRank + 0.25, Rect.fromCenter(c, hw, hh))]);
+      const p = nearestPosition(item, dd);
+      if (p === null) continue;
+      out.push([si, new Cand(item.index, vi, v.level, Kind.Slider, p[0], p[1] + 0.25, Rect.fromCenter(c, hw, hh))]);
     }
   }
   return out;
@@ -574,9 +553,6 @@ function isAxis(phi: number): boolean {
   const r = remEuclid(phi, 90);
   return r < 1e-9 || 90 - r < 1e-9;
 }
-
-/** Unit directions (`dirOf`) of the 8 fixed positions by angular index. */
-const POS_DIRS: readonly P[] = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => dirOf(45 * k));
 
 /**
  * Vertex angles of the C-space path of gap `k` (between the fixed positions `k` and

@@ -205,6 +205,9 @@ export interface AreaTurn {
   shape: Shape;
 }
 
+/** The radius of an area's dot (px): the areas it would cover have one. */
+export const AREA_DOT = 2;
+
 /** A main axis less than this far from the horizontal turns no label (degrees). */
 export const AREA_TURN_MIN = 10.0;
 
@@ -549,11 +552,16 @@ export class Item {
     /** Reference point in canvas px. */
     public anchor: P,
     /**
-     * The labeled mark (for area anchors: the fallback dot at the pole; for line anchors:
-     * the one halfway along the line).
+     * The labeled mark (for area anchors: the dot at the pole, unless `bare`; for line
+     * anchors: the one halfway along the line).
      */
     public shape: Shape,
     public area: Area | null,
+    /**
+     * An area without a dot: it is large enough to see, so the area itself is the mark (spec
+     * §6.5). `shape` is then where its leaders end, no mark that others avoid.
+     */
+    public bare: boolean,
     public line: Line | null,
     /** Leaders attach at the tip (icon marks). */
     public tip: boolean,
@@ -604,7 +612,7 @@ export class Item {
 
   /**
    * An area or a line anchor: the label belongs to a polygon or a polyline, and `shape` is
-   * only the dot of a label that fits nowhere in or along it.
+   * at most the dot of a label that fits nowhere in or along it.
    */
   extended(): boolean {
     return this.area !== null || this.line !== null;
@@ -616,6 +624,19 @@ export class Item {
    */
   ownOnly(): boolean {
     return this.extended() && !this.fallback;
+  }
+
+  /** The mark that others keep off: `null` for an area without a dot. */
+  mark(): Shape | null {
+    return this.bare ? null : this.shape;
+  }
+
+  /**
+   * The distance of the label box `r` from what the item is on the drawing: its mark, or the
+   * area itself where that has none.
+   */
+  distRect(r: Rect): number {
+    return this.bare ? this.area!.shape.distRect(r) : this.shape.distRect(r);
   }
 
   /**
@@ -897,10 +918,11 @@ export class Model {
 
   /**
    * Whether the item's leaders start inside its mark, at the reference point (`attach:
-   * center` of a mark that is no icon): the first segment crosses the mark.
+   * center` of a mark that is no icon, and every area without a dot): the first segment
+   * crosses the mark.
    */
   startsInside(item: Item): boolean {
-    return !item.tip && this.leaders.attach === Attach.Center;
+    return !item.tip && (item.bare || this.leaders.attach === Attach.Center);
   }
 }
 
@@ -2051,7 +2073,7 @@ function buildItem(
     area = newArea(rings, rotation ?? 45);
     const pole = area.pole;
     const dotV = get(anchorV, "dot");
-    const dot = dotV !== undefined ? markShape(dotV, pole, toPx, svgs, curvePoints, warnings, `${ptr}/anchor/dot`)[0] : Shape.circle(pole, 2);
+    const dot = dotV !== undefined ? markShape(dotV, pole, toPx, svgs, curvePoints, warnings, `${ptr}/anchor/dot`)[0] : Shape.circle(pole, AREA_DOT);
     anchor = pole;
     shape = dot;
   } else if (asStr(get(anchorV, "type")) === "line") {
@@ -2150,12 +2172,17 @@ function buildItem(
   if (typeof kw === "string") keepWith = { kind: "set", name: kw };
   else if (Array.isArray(kw)) keepWith = { kind: "ids", ids: kw.filter((s): s is string => typeof s === "string") };
   const attrs = get(it, "attrs");
+  const group = asStr(get(it, "group"));
+  // an area that its dot would not cover needs none, nor does one that is labeled inside or
+  // not at all
+  const bare = area !== null && get(anchorV, "dot") === undefined && group === null && (!fallback || area.poleDist >= AREA_DOT);
   return new Item(
     i,
     id,
     anchor,
     shape,
     area,
+    bare,
     line,
     tip,
     label,
@@ -2170,7 +2197,7 @@ function buildItem(
     asF64(get(it, "priority")),
     asI64(get(it, "tier")),
     asBool(get(it, "required")) ?? false,
-    asStr(get(it, "group")),
+    group,
     keepWith,
     asStr(get(it, "region")),
   );

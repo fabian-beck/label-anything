@@ -2,6 +2,7 @@ package io.github.fabianbeck.labelanything;
 
 import static io.github.fabianbeck.labelanything.TestSupport.assertSameJson;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -415,7 +416,7 @@ class BuilderJsonTest {
     LabelResult prev = LabelResult.parse("""
         {"version": "1", "placements": [
           {"id": "a", "placed": true, "box": {"x": 1, "y": 2, "w": 3, "h": 4},
-           "anchor": [1, 2], "rotation": -30, "model": "adjacent"},
+           "anchor": [1, 2], "rotation": -30, "model": "adjacent", "dot": true},
           {"id": "b", "placed": false, "reason": "omitted_by_priority"}],
          "stats": {"placed": 1, "total": 2, "hard_violations": 0, "leader_crossings": 0,
                    "runtime_ms": 1, "omission_order": ["b"],
@@ -441,6 +442,8 @@ class BuilderJsonTest {
             "box": {"x": 1, "y": 2, "w": 3, "h": 4}, "anchor": [1, 2], "rotation": -30},
            {"id": "b", "placed": false}]}}""",
         LabelProblem.builder().item("a", 1, 2, Label.text("A")).warmStart(prev, true).build().toJson());
+    assertTrue(prev.placement("a").orElseThrow().dot());
+    assertFalse(prev.placement("b").orElseThrow().dot());
     assertEquals(Reason.OMITTED_BY_PRIORITY, prev.placement("b").orElseThrow().reason());
     assertEquals(List.of("b"), prev.omissionOrder());
     Map<String, Object> map = problem.toMap();

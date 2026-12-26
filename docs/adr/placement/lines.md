@@ -40,7 +40,9 @@ The geometry, positions and costs are in spec §6.5a.
 ## Consequences
 Edges and streets are labeled as maps and diagrams label them, in the result format that
 turned labels already had. Line labels take no part in fan and boundary columns, and other
-labels keep off the dot of a labeled line although nothing is drawn there.
+labels keep off the dot of a labeled line although nothing is drawn there. An area without a
+dot keeps nobody off (ADR placement/areas): it still shows where its label belongs, which a
+point on a long line does not.
 
 ## Alternatives
 - **Options of their own** for the rotation and fallback of areas and of lines: they say the

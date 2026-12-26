@@ -55,13 +55,13 @@ how crowded the labeled points are, and end with the charts whose labels go with
 
 | Group | Problem | Data |
 |---|---|---|
-| charts | `antibiotics-16` | vega-datasets |
-| charts | `gapminder-2005` | vega-datasets |
+| charts | `antibiotics-16` | Will Burtin, from vega-datasets |
+| charts | `gapminder-2005` | Gapminder, from vega-datasets |
 | charts | `metrics-30`, `metrics-100` | React Native 0.63.5 |
 | charts | `volcano-50` | test data of Galaxy's volcano plot tool |
 | charts | `movies-umap-50` | vega-datasets |
-| charts | `income-beeswarm` | vega-datasets |
-| charts | `life-expectancy-62` | vega-datasets |
+| charts | `income-beeswarm` | Gapminder, from vega-datasets |
+| charts | `life-expectancy-62` | Gapminder, from vega-datasets |
 | charts | `phillips-curve` | U.S. Bureau of Labor Statistics |
 | maps | `airports-world-100`, `airports-europe-100`, `airports-world-300` | OpenFlights, Natural Earth |
 | graphs | `lesmis`, `flare-imports` | vega-datasets |
