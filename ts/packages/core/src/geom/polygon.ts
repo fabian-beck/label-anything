@@ -735,19 +735,30 @@ export function polylabelWithout(rings: Rings, evenOdd: boolean, cut: readonly R
   }
   const sqrt2 = Math.SQRT2;
   const mk = (c: P, h: number, d: number, seq: number): Cell => ({ c, h, d, max: d + h * sqrt2, seq });
-  // what `m`, the signed distance of a point inside the polygon from the boundary of what
-  // is left of it so far, becomes without the `at`-th of `cut` too: a boundary beyond the
-  // polygon is the farther one, and an edge of one that the point is outside of counts
-  // only when nearer (so one whose bounding box is as far away changes nothing)
   const boxes = cut.map((k) => bboxOf(k.list.flat()));
-  const left = (m: number, at: number, c: P): number => {
-    const k = cut[at]!;
+  // the signed distance of a point in polygons that are cut out from the boundary of what
+  // is left (null: it is in none): it is as far outside as it is deep in the one it is
+  // deepest in, whatever the polygon and the other ones are (where provinces fill a
+  // country, no point is elsewhere)
+  const deep = (c: P): number | null => {
+    let m: number | null = null;
+    // (the largest first: a point in a smaller one is mostly deeper in a larger one)
+    for (let at = cut.length - 1; at >= 0; at--) {
+      const k = cut[at]!;
+      if (boxes[at]!.containsPoint(c) && containsXY(k, false, c.x, c.y)) {
+        const d = -distBoundaryXY(k, c.x, c.y);
+        m = m === null ? d : minf(m, d);
+      }
+    }
+    return m;
+  };
+  // what `m`, the distance of a point in none of them from the boundary of what is left of
+  // the polygon so far, becomes without the `at`-th of `cut` too: an edge of it counts only
+  // when nearer (so one whose bounding box is as far away changes nothing)
+  const beside = (m: number, at: number, c: P): number => {
     const bb = boxes[at]!;
-    const gap = rectDist2XY(bb.x0, bb.y0, bb.x1, bb.y1, c.x, c.y, c.x, c.y);
-    if (gap > 0 && (m <= 0 || gap >= m * m)) return m;
-    if (containsXY(k, false, c.x, c.y)) return minf(m, -distBoundaryXY(k, c.x, c.y));
-    if (m > 0) {
-      const d2 = nearest(k, POINT, c.x, c.y, c.x, c.y, m * m);
+    if (m > 0 && rectDist2XY(bb.x0, bb.y0, bb.x1, bb.y1, c.x, c.y, c.x, c.y) < m * m) {
+      const d2 = nearest(cut[at]!, POINT, c.x, c.y, c.x, c.y, m * m);
       if (d2 < m * m) return Math.sqrt(d2);
     }
     return m;
@@ -757,8 +768,9 @@ export function polylabelWithout(rings: Rings, evenOdd: boolean, cut: readonly R
   const place = (c: P): Cell => {
     let d = distBoundaryXY(rings, c.x, c.y);
     if (!containsXY(rings, evenOdd, c.x, c.y)) return mk(c, 0, -d, Infinity);
-    // (the largest first: a point in a smaller one is mostly deeper in a larger one)
-    for (let k = cut.length - 1; k >= 0; k--) d = left(d, k, c);
+    const within = deep(c);
+    if (within !== null) return mk(c, 0, within, Infinity);
+    for (let k = cut.length - 1; k >= 0; k--) d = beside(d, k, c);
     return mk(c, 0, d, Infinity);
   };
   let best = place(ringCentroid(list[0]!));
@@ -769,21 +781,26 @@ export function polylabelWithout(rings: Rings, evenOdd: boolean, cut: readonly R
   const most = minf(minf(m.x - bb.x0, bb.x1 - m.x), minf(m.y - bb.y0, bb.y1 - m.y));
   if (list.length === rings.times && best.d >= most) return [best.c, best.d];
   // Cells that can neither win nor be refined are not queued: `best` only gets better.
-  // (one that is useless inside the polygon is as useless outside)
   const useless = (c: Cell): boolean => c.d <= best.d && c.max - best.d <= precision;
   const queue = new CellHeap();
   const add = (c: P, h: number, seq: number): void => {
-    const d = distBoundaryXY(rings, c.x, c.y);
+    // (a point in polygons that are cut out is not measured against the polygon)
+    const inside = cut.length > 0 && containsXY(rings, evenOdd, c.x, c.y);
+    const within = inside ? deep(c) : null;
+    // (one that is useless inside the polygon is as useless outside)
+    const d = within ?? distBoundaryXY(rings, c.x, c.y);
     let cell = mk(c, h, d, seq);
     if (useless(cell)) return;
-    if (!containsXY(rings, evenOdd, c.x, c.y)) {
-      cell = mk(c, h, -d, seq);
-      if (useless(cell)) return;
-    } else {
-      // (what is left of a useless cell is not looked at)
-      for (let k = cut.length - 1; k >= 0; k--) {
-        cell = mk(c, h, left(cell.d, k, c), seq);
+    if (within === null) {
+      if (!(inside || (cut.length === 0 && containsXY(rings, evenOdd, c.x, c.y)))) {
+        cell = mk(c, h, -d, seq);
         if (useless(cell)) return;
+      } else {
+        // (what is left of a useless cell is not looked at)
+        for (let k = cut.length - 1; k >= 0; k--) {
+          cell = mk(c, h, beside(cell.d, k, c), seq);
+          if (useless(cell)) return;
+        }
       }
     }
     queue.push(cell);

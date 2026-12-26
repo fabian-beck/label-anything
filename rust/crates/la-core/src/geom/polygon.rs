@@ -629,37 +629,45 @@ pub fn polylabel_without(
         max: d + h * sqrt2,
         seq,
     };
-    // what `m`, the signed distance of a point inside the polygon from the boundary of what
-    // is left of it so far, becomes without `k` too: a boundary beyond the polygon is the
-    // farther one, and an edge of one that the point is outside of counts only when nearer
-    // (so one whose bounding box is as far away changes nothing)
     let boxes: Vec<Rect> = (cut.iter()).map(|k| bbox_of(k.iter().flatten())).collect();
-    let left = |m: f64, (k, bb): (&&Rings, &Rect), c: P| {
-        let at = Rect::new(c.x, c.y, c.x, c.y);
-        let gap = bb.dist2_rect(&at);
-        if gap > 0.0 && (m <= 0.0 || gap >= m * m) {
-            m
-        } else if contains(k, false, c) {
-            minf(m, -dist_boundary(k, c))
-        } else if m > 0.0 {
-            let d2 = k.nearest(&at, m * m, |a, b, _| dist2_point_seg(c, a, b));
-            if d2 < m * m {
-                d2.sqrt()
+    // (the largest first: a point in a smaller one is mostly deeper in a larger one)
+    let cuts = || cut.iter().zip(&boxes).rev();
+    // the signed distance of a point in polygons that are cut out from the boundary of what
+    // is left: it is as far outside as it is deep in the one it is deepest in, whatever the
+    // polygon and the other ones are (where provinces fill a country, no point is elsewhere)
+    let deep = |c: P| {
+        let depth = |m: Option<f64>, (k, bb): (&&Rings, &Rect)| {
+            if bb.contains_point(c) && contains(k, false, c) {
+                let d = -dist_boundary(k, c);
+                Some(m.map_or(d, |m| minf(m, d)))
             } else {
                 m
             }
-        } else {
-            m
-        }
+        };
+        cuts().fold(None, depth)
     };
-    // (the largest first: a point in a smaller one is mostly deeper in a larger one)
-    let cuts = || cut.iter().zip(&boxes).rev();
+    // what `m`, the distance of a point in none of them from the boundary of what is left
+    // of the polygon so far, becomes without `k` too: an edge of `k` counts only when nearer
+    // (so one whose bounding box is as far away changes nothing)
+    let beside = |m: f64, (k, bb): (&&Rings, &Rect), c: P| {
+        let at = Rect::new(c.x, c.y, c.x, c.y);
+        if m > 0.0 && bb.dist2_rect(&at) < m * m {
+            let d2 = k.nearest(&at, m * m, |a, b, _| dist2_point_seg(c, a, b));
+            if d2 < m * m {
+                return d2.sqrt();
+            }
+        }
+        m
+    };
     // Initial best: centroid, then bbox center.
     let place = |c: P| {
         let d = dist_boundary(rings, c);
-        let inside = contains(rings, even_odd, c);
-        let own = |d| cuts().fold(d, |m, k| left(m, k, c));
-        mk(c, 0.0, if inside { own(d) } else { -d }, u64::MAX)
+        let own = || cuts().fold(d, |m, k| beside(m, k, c));
+        let d = match contains(rings, even_odd, c) {
+            true => deep(c).unwrap_or_else(own),
+            false => -d,
+        };
+        mk(c, 0.0, d, u64::MAX)
     };
     let mut best = place(ring_centroid(&rings[0]));
     let bc = place(bb.center());
@@ -676,18 +684,23 @@ pub fn polylabel_without(
         return (best.c, best.d);
     }
     // Cells that can neither win nor be refined are not queued: `best` only gets better.
-    // (one that is useless inside the polygon is as useless outside)
     let useful = |c: P, h: f64, seq: u64, best: &Cell| {
         let useful = |d: f64| {
             Some(mk(c, h, d, seq)).filter(|c| !(c.d <= best.d && c.max - best.d <= precision))
         };
+        // (a point in polygons that are cut out is not measured against the polygon)
+        let inside = !cut.is_empty() && contains(rings, even_odd, c);
+        if let Some(d) = inside.then(|| deep(c)).flatten() {
+            return useful(d);
+        }
+        // (one that is useless inside the polygon is as useless outside)
         let d = dist_boundary(rings, c);
         let cell = useful(d)?;
-        if !contains(rings, even_odd, c) {
+        if !(inside || cut.is_empty() && contains(rings, even_odd, c)) {
             return useful(-d);
         }
         // (what is left of a useless cell is not looked at)
-        cuts().try_fold(cell, |cell, k| useful(left(cell.d, k, c)))
+        cuts().try_fold(cell, |cell, k| useful(beside(cell.d, k, c)))
     };
     let mut seq = 0u64;
     let mut queue = std::collections::BinaryHeap::new();
