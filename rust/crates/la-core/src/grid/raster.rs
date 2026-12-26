@@ -41,6 +41,12 @@ fn clip_slab(c0: &mut f64, o0: &mut f64, c1: &mut f64, o1: &mut f64, lo: f64, hi
     true
 }
 
+/// How near to the centre of a sample an edge of a slanted capsule may come where it is
+/// stepped from row to row ([`MaskRaster::capsule`]), in samples and as a part of the
+/// largest number that the sums and the divisions of the general way work with. Their
+/// rounding is some 1e-15 of that number.
+const STEADY_TOL: f64 = 1e-10;
+
 /// The x range `(lo, hi)` of the capsule of half-width `hw` around `ab` at the height `y`
 /// (`h2`: `hw²`, `u`: the direction of `ab`, `l`: its length); `hi <= lo` where it has none.
 #[inline]
@@ -221,13 +227,18 @@ impl MaskRaster {
         }
     }
 
-    /// [`MaskRaster::span`] for a range given in samples: `(x - ox) / step - 0.5` of its
-    /// two ends.
+    /// [`MaskRaster::span`] for a range given in samples, `(x - ox) / step - 0.5` of its
+    /// two ends, that are known to `tol`. `false`, and nothing is set, where an end comes
+    /// that near to the centre of a sample: which side of it the end is on is not known.
     #[inline]
-    fn span_at(&mut self, j: usize, sa: f64, sb: f64) {
+    fn span_at(&mut self, j: usize, sa: f64, sb: f64, tol: f64) -> bool {
         let sc = self.sample_cols() as f64;
         let mut k0 = crate::math::ceil_fast(sa);
         let mut k1 = crate::math::ceil_fast(sb); // exclusive
+        let clear = |k: f64, s: f64| k - s > tol && k - s < 1.0 - tol;
+        if !(clear(k0, sa) && clear(k1, sb)) {
+            return false;
+        }
         if k0 < 0.0 {
             k0 = 0.0;
         }
@@ -237,6 +248,7 @@ impl MaskRaster {
         if k1 > k0 {
             self.fill(j, k0 as usize, k1 as usize);
         }
+        true
     }
 
     /// Mark the cell containing `p` as touched.
@@ -409,27 +421,36 @@ impl MaskRaster {
         // a slanted capsule: in the rows between those that its end discs reach, its two
         // edges are `half` beside the middle line, which moves by `run` samples a row.
         // Where the edges are in samples, in row 0: what `capsule_row` and `span` divide
-        // by for every row is divided once (the rows next to the discs go their way too)
+        // by for every row is divided once (the rows next to the discs go their way too).
+        // The sums round differently from the divisions, by far less than `tol`: a row with
+        // an edge that near to the centre of a sample goes the general way, so that the
+        // samples are the same either way (lines at whole coordinates have such rows)
         let steady = match u {
             Some(u) if u.x != 0.0 && u.y != 0.0 => {
                 let (ja, jb) = self.sample_row_range(minf(a.y, b.y) + hw, maxf(a.y, b.y) - hw);
                 (jb > ja + 1).then(|| {
                     let run = u.x / u.y;
                     let half = hw / u.y.abs() / self.step;
-                    let mid = (a.x - self.spec.ox + (self.sample_y(0) - a.y) * run) / self.step;
-                    (ja + 1, jb - 1, run, mid - 0.5 - half, mid - 0.5 + half)
+                    let y0 = self.sample_y(0);
+                    let mid = (a.x - self.spec.ox + (y0 - a.y) * run) / self.step;
+                    let large = (a.x.abs() + b.x.abs() + self.spec.ox.abs()) / self.step
+                        + ((a.y.abs() + b.y.abs() + y0.abs()) / self.step + jb as f64) * run.abs()
+                        + half;
+                    let tol = STEADY_TOL * (1.0 + large);
+                    (ja + 1, jb - 1, run, mid - 0.5 - half, mid - 0.5 + half, tol)
                 })
             }
             _ => None,
         };
         let mut j = j0;
         while j <= j1 {
-            if let Some((ja, jb, run, lo, hi)) = steady {
+            if let Some((ja, jb, run, lo, hi, tol)) = steady {
                 if j >= ja && j <= jb {
                     let by = j as f64 * run;
-                    self.span_at(j, lo + by, hi + by);
-                    j += 1;
-                    continue;
+                    if self.span_at(j, lo + by, hi + by, tol) {
+                        j += 1;
+                        continue;
+                    }
                 }
             }
             let y = self.sample_y(j);
@@ -749,6 +770,55 @@ mod tests {
                 "capsule {k}: {a:?}..{b:?}, hw {hw}"
             );
         }
+    }
+
+    /// And where an edge of the capsule goes through the centres of samples, as those of
+    /// lines between whole coordinates do: the stepped rows leave these to the general way.
+    #[test]
+    fn slanted_capsule_through_sample_centres() {
+        let triples = [
+            (3.0, 4.0),
+            (5.0, 12.0),
+            (8.0, 15.0),
+            (20.0, 21.0),
+            (7.0, 24.0),
+        ];
+        let mut next = numbers();
+        let (mut ties, mut k) = (0, 0);
+        for cell in [4.0, 2.0, 1.0] {
+            let spec = g(60, 60, cell);
+            let (w, h) = (spec.cols as f64 * spec.cell, spec.rows as f64 * spec.cell);
+            for (p, q) in triples {
+                for (dx, dy) in [(p, q), (q, p), (-p, q), (q, -p)] {
+                    for hw in [0.5, 1.5, 0.25, 0.75, 1.0, 2.5] {
+                        let n = (1.0 + next() * 6.0).floor();
+                        let a = P::new((next() * w).floor(), (next() * h).floor());
+                        let b = P::new(a.x + n * dx, a.y + n * dy);
+                        let mut fast = MaskRaster::new(spec);
+                        fast.capsule(a, b, hw);
+                        let plain = plain_capsule(spec, a, b, hw);
+                        assert_eq!(fast.mask, plain.mask, "capsule {a:?}..{b:?}, hw {hw}");
+                        let (l, step) = ((b - a).len(), cell / 4.0);
+                        let u = Some(P::new((b.x - a.x) / l, (b.y - a.y) / l));
+                        let (j0, j1) = plain.sample_row_range(a.y.min(b.y), a.y.max(b.y));
+                        let tie = (j0..=j1).any(|j| {
+                            let y = plain.sample_y(j);
+                            let (lo, hi) = capsule_row(a, b, hw, hw * hw, u, l, y);
+                            [lo, hi].iter().any(|x| {
+                                let s = (x - spec.ox) / step - 0.5;
+                                (s - s.round()).abs() < 1e-9
+                            })
+                        });
+                        ties += usize::from(tie);
+                        k += 1;
+                    }
+                }
+            }
+        }
+        assert!(
+            ties * 4 > k,
+            "{ties} of {k} capsules with edges through centres"
+        );
     }
 
     #[test]

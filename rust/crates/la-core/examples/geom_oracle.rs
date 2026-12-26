@@ -1565,6 +1565,36 @@ fn section_raster(g: &mut Gen) -> Vec<Value> {
         ]),
         obj(vec![("coverage", Value::from(base64(&m.into_coverage())))]),
     ));
+    // Lines between whole coordinates on samples 1 px apart: the edges of these capsules go
+    // through the centres of samples, row after row.
+    let grid = GridSpec {
+        ox: 0.0,
+        oy: 0.0,
+        cell: 4.0,
+        cols: 12,
+        rows: 10,
+    };
+    let mut m = MaskRaster::new(grid);
+    let mut prims = Vec::new();
+    for (a, b, hw) in [
+        (P::new(4.0, 4.0), P::new(28.0, 36.0), 0.5),
+        (P::new(40.0, 2.0), P::new(16.0, 34.0), 1.5),
+        (P::new(2.0, 30.0), P::new(42.0, 0.0), 0.5),
+        (P::new(30.0, 2.0), P::new(45.0, 38.0), 1.5),
+    ] {
+        m.capsule(a, b, hw);
+        prims.push(obj(vec![(
+            "capsule",
+            Value::Array(vec![pt(a), pt(b), num(hw)]),
+        )]));
+    }
+    out.push(case(
+        obj(vec![
+            ("grid", grid_json(&grid)),
+            ("prims", Value::Array(prims)),
+        ]),
+        obj(vec![("coverage", Value::from(base64(&m.into_coverage())))]),
+    ));
     out
 }
 

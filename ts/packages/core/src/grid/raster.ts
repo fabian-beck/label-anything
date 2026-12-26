@@ -20,6 +20,14 @@ import { GridSpec, Sat, quantize } from "./index.js";
 
 const TOUCH = 1 << 16;
 
+/**
+ * How near to the centre of a sample an edge of a slanted capsule may come where it is stepped
+ * from row to row ({@link MaskRaster.capsule}), in samples and as a part of the largest number
+ * that the sums and the divisions of the general way work with. Their rounding is some 1e-15
+ * of that number.
+ */
+const STEADY_TOL = 1e-10;
+
 /** {@link MaskRaster.touchSegment} clips segments to the grid grown by this many cells. */
 export const TOUCH_MARGIN = 2;
 
@@ -308,14 +316,22 @@ export class MaskRaster {
     if (this.spanSamples(xa, xb)) this.fill(j, this.k0, this.k1);
   }
 
-  /** {@link span} for a range given in samples: `(x - ox) / step - 0.5` of its two ends. */
-  private spanAt(j: number, sa: number, sb: number): void {
+  /**
+   * {@link span} for a range given in samples, `(x - ox) / step - 0.5` of its two ends, that
+   * are known to `tol`. `false`, and nothing is set, where an end comes that near to the
+   * centre of a sample: which side of it the end is on is not known.
+   */
+  private spanAt(j: number, sa: number, sb: number, tol: number): boolean {
     const sc = this.spec.cols * 4;
     let k0 = ceilFast(sa);
     let k1 = ceilFast(sb); // exclusive
+    const ga = k0 - sa;
+    const gb = k1 - sb;
+    if (!(ga > tol && ga < 1 - tol && gb > tol && gb < 1 - tol)) return false;
     if (k0 < 0) k0 = 0;
     if (k1 > sc) k1 = sc;
     if (k1 > k0) this.fill(j, toIndex(k0), toIndex(k1));
+    return true;
   }
 
   /** Mark the cell containing `(px, py)` as touched. */
@@ -462,12 +478,16 @@ export class MaskRaster {
     // a slanted capsule: in the rows between those that its end discs reach, its two
     // edges are `half` beside the middle line, which moves by `run` samples a row.
     // Where the edges are in samples, in row 0: what the steps below and `span` divide by
-    // for every row is divided once (the rows next to the discs go their way too)
+    // for every row is divided once (the rows next to the discs go their way too).
+    // The sums round differently from the divisions, by far less than `tol`: a row with an
+    // edge that near to the centre of a sample goes the general way, so that the samples
+    // are the same either way (lines at whole coordinates have such rows)
     let ja = 1;
     let jb = 0;
     let run = 0;
     let slo = 0;
     let shi = 0;
+    let tol = 0;
     if (l > 0 && ux !== 0 && uy !== 0) {
       this.sampleRowRange(minf(ay, by) + hw, maxf(ay, by) - hw);
       if (this.j1 > this.j0 + 1) {
@@ -475,7 +495,13 @@ export class MaskRaster {
         jb = this.j1 - 1;
         run = ux / uy;
         const half = hw / Math.abs(uy) / this.step;
-        const mid = (ax - this.spec.ox + (this.sampleY(0) - ay) * run) / this.step;
+        const y0 = this.sampleY(0);
+        const mid = (ax - this.spec.ox + (y0 - ay) * run) / this.step;
+        const large =
+          (Math.abs(ax) + Math.abs(bx) + Math.abs(this.spec.ox)) / this.step +
+          ((Math.abs(ay) + Math.abs(by) + Math.abs(y0)) / this.step + this.j1) * Math.abs(run) +
+          half;
+        tol = STEADY_TOL * (1 + large);
         slo = mid - 0.5 - half;
         shi = mid - 0.5 + half;
       }
@@ -483,8 +509,7 @@ export class MaskRaster {
     for (let j = j0; j <= j1; j++) {
       if (j >= ja && j <= jb) {
         const shift = j * run;
-        this.spanAt(j, slo + shift, shi + shift);
-        continue;
+        if (this.spanAt(j, slo + shift, shi + shift, tol)) continue;
       }
       const y = this.sampleY(j);
       if (upright) {
