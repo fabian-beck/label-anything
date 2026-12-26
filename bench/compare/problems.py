@@ -362,7 +362,8 @@ def phillips(wr: Writer) -> None:
 # maps
 # ---------------------------------------------------------------------------
 def airports(wr: Writer) -> None:
-    """The busiest airports of the world and of Europe (the data of scenario 05), the others as dots."""
+    """The busiest airports of the world and of a window on Europe (the data of scenario 05: routes of June 2014), the
+    others as dots."""
     A = load_module("05", "airports")
     B = load_module("05", "build")
     aps = [a for a in A.load_airports() if A.WORLD.lat1 + 0.5 <= a.lat <= A.WORLD.lat0 - 0.5]
@@ -382,7 +383,8 @@ def airports(wr: Writer) -> None:
     vis = [a for a in aps if B.in_window(a, world, world.width, world.height)]
     config("airports-world-100", world, vis, 100, lambda a: a.code, 8.0, 30.0, 0.35,
            "The world's 100 busiest airports",
-           f"IATA codes of the 100 airports with the most routes; the other {len(vis) - 100:,} airports are dots.")
+           f"IATA codes of the 100 airports with the most routes in 2014; the other {len(vis) - 100:,} airports are "
+           "dots.")
     eu = Equirect(-12.0, 32.0, 61.0, 35.0, 1320.0, 780.0)
     vis = [a for a in aps if B.in_window(a, eu, eu.width, eu.height)]
     cities: dict[str, int] = {}
@@ -390,8 +392,9 @@ def airports(wr: Writer) -> None:
         cities[a.city] = cities.get(a.city, 0) + 1
     config("airports-europe-100", eu, vis, 100,
            lambda a: a.city if cities.get(a.city, 0) == 1 else f"{a.city} ({a.code})", 10.0, 10.0, 0.4,
-           "Europe's 100 busiest airports",
-           f"City names of the 100 European airports with the most routes; the other {len(vis) - 100:,} are dots.")
+           "The 100 busiest airports in and around Europe",
+           f"City names of the 100 airports on this map with the most routes in 2014; the other {len(vis) - 100:,} are "
+           "dots.")
 
 
 # ---------------------------------------------------------------------------

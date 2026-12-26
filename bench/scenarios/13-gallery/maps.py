@@ -20,7 +20,7 @@ M = load_module("13", "monaco")
 
 SEA, LAND, COUNTRY = "#dfe9f0", "#f7f6f2", "#cfcdc6"
 CREDIT = "#5b7486"
-AIRPORTS = "Data: OpenFlights (ODbL), Natural Earth"
+AIRPORTS = "Data: OpenFlights 2014 (ODbL), Natural Earth"
 NAMES = {"Dallas-Fort Worth": "Dallas", "Karlsruhe/Baden-Baden": "Karlsruhe", "Sao Paulo": "São Paulo",
          "Tel-aviv": "Tel Aviv"}
 
