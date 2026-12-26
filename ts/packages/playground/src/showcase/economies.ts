@@ -8,16 +8,57 @@
  * not. Every country has a label, its full name, the larger bubbles first (the eight
  * largest set larger and bold), inside the bubble where it fits. With the default choice
  * the problem is the one of the static figure.
+ * On a phone the chart has a design of its own (`COMPACT_FORMAT`): upright, the legend below
+ * it, and only the larger economies named.
  */
 import type { LabelProblem } from "@label-anything/core";
-import type { Example, Info, Solve, Stage } from "./stage.js";
+import { COMPACT, type Example, type Info, type Solve, type Stage } from "./stage.js";
 import { LABEL_FAMILY, compact, easeInOut, esc, f2, round, select, set, svg, tick, type Pt } from "./util.js";
 
-const W = 960;
-const H = 600;
-const PLOT = [78, 16, 944, 548] as const; // x0, y0, x1, y1 of the plot area
-const R_MAX = 50; // the largest bubble
-const LEGEND = [118, 126] as const; // width, height
+interface Format {
+  width: number;
+  height: number;
+  /** x0, y0, x1, y1 of the plot area. */
+  plot: readonly [number, number, number, number];
+  /** The radius of the largest bubble, of the smallest, and from which on a label may go inside. */
+  r: readonly [number, number, number];
+  /** Width and height of the legend, and its place; none: the corner of the plot with the least under it. */
+  legend: { size: readonly [number, number]; at?: Pt; columns: number };
+  /** How many countries, the largest first, are named (the others are points without a label). */
+  named: number;
+  font: number;
+  classes: readonly { first?: number; scale: number; weight?: string }[];
+  /** How far the vertical axis' name is from the axis. */
+  title: number;
+  placement: object;
+  leader: string;
+}
+const FULL_FORMAT: Format = {
+  width: 960,
+  height: 600,
+  plot: [78, 16, 944, 548],
+  r: [50, 2, 15],
+  legend: { size: [118, 126], columns: 1 },
+  named: Infinity,
+  font: 11.5,
+  classes: [{ first: 8, scale: 1.25, weight: "bold" }, { first: 30, scale: 1.0 }, { scale: 0.85 }],
+  title: 44,
+  placement: { max_distance: "6em" },
+  leader: "9em",
+};
+const COMPACT_FORMAT: Format = {
+  width: 400,
+  height: 500,
+  plot: [50, 10, 390, 400],
+  r: [25, 1.6, 13],
+  legend: { size: [340, 52], at: [50, 446], columns: 3 },
+  named: 22,
+  font: 10.5,
+  classes: [{ first: 3, scale: 1.1, weight: "bold" }, { scale: 0.95 }],
+  title: 36,
+  placement: { max_distance: "5em" },
+  leader: "7em",
+};
 
 const CONTINENTS: Record<string, string> = {
   Africa: "#59a14f",
@@ -32,8 +73,6 @@ const CONTINENTS: Record<string, string> = {
 const FULL: Record<string, string> = { COG: "Republic of the Congo", SWZ: "Eswatini" };
 // names wider than this (in em of their font) break into two balanced lines
 const LONG_EM = 9.0;
-const FONT_SIZE = 11.5;
-const CLASSES = [{ first: 8, scale: 1.25, weight: "bold" }, { first: 30, scale: 1.0 }, { scale: 0.85 }] as const;
 const TEXT = "#1f2328";
 const MUTED = "#5f6670";
 const MOVE_MS = 900;
@@ -124,12 +163,17 @@ function ticks(v: Variable): number[] {
 
 export class Economies implements Example {
   readonly name = "economies";
-  readonly width = W;
-  readonly height = H;
+  #f: Format = FULL_FORMAT;
+  get width(): number {
+    return this.#f.width;
+  }
+  get height(): number {
+    return this.#f.height;
+  }
   readonly title = "The world's economies as a bubble chart, every country a bubble, labeled live by Label Anything";
   readonly hint = "Hover or tap a bubble or a label for its values.";
   readonly render = {
-    font: { family: LABEL_FAMILY, size: FONT_SIZE, weight: 400, italic: false },
+    font: { family: LABEL_FAMILY, size: FULL_FORMAT.font, weight: 400, italic: false },
     fill: TEXT,
     halo: "#ffffff",
     haloWidth: 2.6,
@@ -173,8 +217,24 @@ export class Economies implements Example {
     this.#now = new Map(this.#layout.at);
   }
 
+  fit(shown: number): boolean {
+    const f = shown < COMPACT ? COMPACT_FORMAT : FULL_FORMAT;
+    if (f === this.#f) return false;
+    this.#f = f;
+    this.#t0 = -1;
+    this.#layout = this.#lay(this.state);
+    this.#now = new Map(this.#layout.at);
+    if (this.#stage) {
+      this.#drawFrame();
+      this.#drawBubbles();
+    }
+    return true;
+  }
+
   #lay(state: State): Layout {
-    const [x0, y0, x1, y1] = PLOT;
+    const [x0, y0, x1, y1] = this.#f.plot;
+    const [rMax, rMin] = this.#f.r;
+    const LEGEND = this.#f.legend.size;
     const size = VARS[state.size];
     const max = Math.max(...this.#countries.map((c) => size.of(c)));
     const at = new Map<string, Bubble>();
@@ -182,7 +242,7 @@ export class Economies implements Example {
       at.set(c.id, {
         x: scale(VARS[state.x].of(c), VARS[state.x].domain, x0, x1),
         y: scale(VARS[state.y].of(c), VARS[state.y].domain, y1, y0),
-        r: Math.max(2, R_MAX * Math.sqrt(size.of(c) / max)),
+        r: Math.max(rMin, rMax * Math.sqrt(size.of(c) / max)),
       });
     }
     // the largest bubbles first, so that the smaller ones are drawn over them
@@ -200,12 +260,12 @@ export class Economies implements Example {
     };
     let legend = corners[0]!;
     for (const c of corners) if (under(c) < under(legend)) legend = c;
-    return { state, order, at, legend };
+    return { state, order, at, legend: this.#f.legend.at ?? legend };
   }
 
   /** Grid and axes, as SVG markup. */
   #axes(l: Layout): string {
-    const [x0, y0, x1, y1] = PLOT;
+    const [x0, y0, x1, y1] = this.#f.plot;
     const vx = VARS[l.state.x];
     const vy = VARS[l.state.y];
     const sx = (v: number) => scale(v, vx.domain, x0, x1);
@@ -221,7 +281,7 @@ export class Economies implements Example {
     for (const t of ticks(vx)) o.push(`<text x="${f2(sx(t))}" y="${y1 + 16}" text-anchor="middle">${name(vx, t)}</text>`);
     for (const t of ticks(vy)) o.push(`<text x="${x0 - 6}" y="${f2(sy(t) + 4)}" text-anchor="end">${name(vy, t)}</text>`);
     o.push(`<text x="${f2((x0 + x1) / 2)}" y="${y1 + 38}" text-anchor="middle" fill="${TEXT}" font-size="12">${esc(vx.axis)}</text>`);
-    o.push(`<text transform="translate(${x0 - 44} ${f2((y0 + y1) / 2)}) rotate(-90)" text-anchor="middle" fill="${TEXT}" font-size="12">${esc(vy.axis)}</text>`);
+    o.push(`<text transform="translate(${x0 - this.#f.title} ${f2((y0 + y1) / 2)}) rotate(-90)" text-anchor="middle" fill="${TEXT}" font-size="12">${esc(vy.axis)}</text>`);
     o.push("</g>");
     return o.join("\n");
   }
@@ -230,20 +290,25 @@ export class Economies implements Example {
     const lx = l.legend[0] + 8;
     const ly = l.legend[1] + 8;
     const names = Object.keys(CONTINENTS);
+    const { size, columns } = this.#f.legend;
+    const rows = Math.ceil(names.length / columns);
     const o = [`<g class="legend" font-size="11" fill="${TEXT}">`];
-    o.push(`<rect x="${lx - 8}" y="${ly - 8}" width="${LEGEND[0]}" height="${names.length * 16 + 30}" rx="4" fill="#ffffff" stroke="#e6e8eb"/>`);
+    // (a legend below the chart has no frame)
+    if (columns === 1) o.push(`<rect x="${lx - 8}" y="${ly - 8}" width="${size[0]}" height="${rows * 16 + 30}" rx="4" fill="#ffffff" stroke="#e6e8eb"/>`);
     names.forEach((name, i) => {
-      const y = ly + 6 + i * 16;
-      o.push(`<circle cx="${lx + 5}" cy="${y}" r="5" fill="${CONTINENTS[name]}" fill-opacity="0.78"/>`);
-      o.push(`<text x="${lx + 15}" y="${y + 4}">${esc(name)}</text>`);
+      const x = lx + Math.floor(i / rows) * Math.floor(size[0] / columns);
+      const y = ly + 6 + (i % rows) * 16;
+      o.push(`<circle cx="${x + 5}" cy="${y}" r="5" fill="${CONTINENTS[name]}" fill-opacity="0.78"/>`);
+      o.push(`<text x="${x + 15}" y="${y + 4}">${esc(name)}</text>`);
     });
-    o.push(`<text x="${lx}" y="${ly + 6 + names.length * 16 + 4}" fill="${MUTED}" font-size="10">Area: ${esc(VARS[l.state.size].name)}</text>`);
+    o.push(`<text x="${lx}" y="${ly + 6 + rows * 16 + 4}" fill="${MUTED}" font-size="10">Area: ${esc(VARS[l.state.size].name)}</text>`);
     o.push("</g>");
     return o.join("\n");
   }
 
   /** The chart as a host draws it: grid, axes, bubbles, legend. The engine reads this SVG. */
   chart(l: Layout = this.#layout): string {
+    const { width: W, height: H } = this.#f;
     const o = [`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`, `<rect id="background" width="${W}" height="${H}" fill="#ffffff"/>`, this.#axes(l)];
     o.push('<g class="bubbles" stroke="#ffffff" stroke-width="0.8">');
     for (const c of l.order) {
@@ -255,25 +320,26 @@ export class Economies implements Example {
   }
 
   problem(l: Layout = this.#layout): LabelProblem {
+    const f = this.#f;
     const items = l.order.map((c, rank) => {
       const b = l.at.get(c.id)!;
-      const k = CLASSES.findIndex((cl) => !("first" in cl) || rank < cl.first);
-      const em = c.em["weight" in CLASSES[k]! ? 1 : 0];
+      const k = f.classes.findIndex((cl) => cl.first === undefined || rank < cl.first);
+      const em = c.em["weight" in f.classes[k]! ? 1 : 0];
       return {
         id: c.id,
         anchor: { type: "point", x: round(b.x, 2), y: round(b.y, 2), mark: { shape: "circle", r: round(b.r, 2) } },
         // a long name breaks into two balanced lines, the engine choosing the break
-        label: { type: "text", text: c.name, ...(em > LONG_EM ? { wrap: { max_width: `${(0.6 * em).toFixed(2)}em`, max_lines: 2 } } : {}) },
+        label: { type: "text", text: rank < f.named ? c.name : "", ...(em > LONG_EM ? { wrap: { max_width: `${(0.6 * em).toFixed(2)}em`, max_lines: 2 } } : {}) },
         // the larger first (GDP in million US$, as the data has it)
         priority: l.state.size === "gdp" ? c.gdp : VARS[l.state.size].of(c),
         // a label inside its bubble where it fits
-        ...(b.r >= 15 ? { placement: { internal: "prefer" } } : {}),
+        ...(b.r >= f.r[2] ? { placement: { internal: "prefer" } } : {}),
       };
     });
     return {
       version: "1",
-      canvas: { width: W, height: H, padding: 2 },
-      defaults: { font: { size: FONT_SIZE } },
+      canvas: { width: f.width, height: f.height, padding: 2 },
+      defaults: { font: { size: f.font } },
       obstacles: {
         svg: {
           source: this.chart(l),
@@ -293,16 +359,16 @@ export class Economies implements Example {
         leader: { grid: "ignore", axes: "hard", legend: "hard" },
       },
       // a label next to its bubble among other bubbles may stand off it with a stub
-      placement: { models: ["adjacent", "slider", "internal", "distant"], max_distance: "6em", stubs: "auto" },
-      leaders: { style: "straight", max_length: "9em" },
-      priority: { font_classes: CLASSES },
+      placement: { models: ["adjacent", "slider", "internal", "distant"], ...f.placement, stubs: "auto" },
+      leaders: { style: "straight", max_length: f.leader },
+      priority: { font_classes: f.classes },
       degrade: ["distant", "omit"],
     } as unknown as LabelProblem;
   }
 
   mount(stage: Stage): void {
     this.#stage = stage;
-    svg("rect", { width: W, height: H, fill: "#ffffff" }, stage.picture);
+    svg("rect", { width: "100%", height: "100%", fill: "#ffffff" }, stage.picture);
     this.#frame = svg("g", {}, stage.picture);
     this.#bubbles = svg("g", { class: "la-ex-bubbles", stroke: "#ffffff", "stroke-width": 0.8 }, stage.picture);
     this.#legend = svg("g", {}, stage.picture);

@@ -7,16 +7,18 @@
 // `FontMeasure` a text is prepared once (`MeasuredText`) and every candidate line is measured
 // in constant time, with results bit-identical to the callback `(s) => font.width(s, size)`; a
 // callback is called once per distinct line. Positions are code point indices. A line [s..e]
-// is the text from code point s to e with trailing white space removed; the next line starts
-// after e, skipping white space. Blank texts produce a single empty line.
+// is the text from code point s to e without trailing white space and without soft hyphens,
+// but with a hyphen if it ends at the break after a soft hyphen; the next line starts after e,
+// skipping white space and soft hyphens. Blank texts produce a single empty line.
 //
-// Searches assume that extending a line never makes it narrower: they scan candidates in
-// ascending order and stop at the first one that does not fit, which for such widths is the
-// same as taking the largest one that fits, but measures far fewer long lines.
+// Searches assume that extending a line never makes it narrower, but for the hyphen it may end
+// in. They start where a line of average characters would end and move away from there in
+// doubling steps, so wrapping measures a few lines of about the right length, however long the
+// text is.
 import { breaksOf } from "./breaks.js";
 import type { Font } from "./font.js";
 import { MeasuredText } from "./measured.js";
-import { codePoints, isMark, isSpace } from "./unicode.js";
+import { codePoints, isMark, isSoftHyphen, isTrimmed, SOFT_HYPHEN } from "./unicode.js";
 
 const ELLIPSIS = "…";
 
@@ -83,8 +85,10 @@ class Wrapper {
   /** The prepared text of a {@link FontMeasure} (with its size), else `null`. */
   private readonly measured: MeasuredText | null;
   private readonly size: number;
-  /** Line widths of a callback, by span. */
+  /** The widths of lines that the prepared text does not have, by span. */
   private readonly widths = new Map<number, number>();
+  /** The mean width of a code point. */
+  private readonly mean: number;
 
   constructor(
     private readonly text: string,
@@ -100,32 +104,41 @@ class Wrapper {
       this.measured = new MeasuredText(measure.font, text);
       this.size = measure.size;
     }
+    const [line] = this.singleLine();
+    this.mean = line === undefined ? 0 : this.width(line[0], line[1]) / this.cps.length;
   }
 
   get length(): number {
     return this.cps.length;
   }
 
-  /** First non-space code point at or after `i`. */
+  /** The first code point at or after `i` that a line can start with. */
   skipSpaces(i: number): number {
-    while (i < this.cps.length && isSpace(this.cps[i])) i++;
+    while (i < this.cps.length && isTrimmed(this.cps[i])) i++;
     return i;
   }
 
-  /** The end (exclusive) of line [s..e] without its trailing white space. */
+  /** The end (exclusive) of line [s..e] without trailing white space and soft hyphens. */
   private lineEnd(s: number, e: number): number {
     let end = e + 1;
-    while (end > s && isSpace(this.cps[end - 1])) end--;
+    while (end > s && isTrimmed(this.cps[end - 1])) end--;
     return end;
   }
 
-  /** The text of line [s..e] (trailing white space removed). */
-  line(s: number, e: number): string {
-    return this.text.slice(this.offsets[s], this.offsets[this.lineEnd(s, e)]);
+  /** Whether a line that ends after code point `e` shows a hyphen. */
+  private hyphenated(e: number): boolean {
+    return isSoftHyphen(this.cps[e]) && this.breaks[this.firstBreak(e)] === e;
   }
 
+  /** The text of line [s..e]. */
+  line(s: number, e: number): string {
+    const text = withoutSoftHyphens(this.text.slice(this.offsets[s], this.offsets[this.lineEnd(s, e)]));
+    return this.hyphenated(e) ? `${text}-` : text;
+  }
+
+  /** The width of line [s..e]. */
   private width(s: number, e: number): number {
-    if (this.measured !== null) return this.measured.width(s, this.lineEnd(s, e), this.size);
+    if (this.measured !== null && !this.hyphenated(e)) return this.measured.width(s, this.lineEnd(s, e), this.size);
     const key = s * (this.cps.length + 1) + e;
     let w = this.widths.get(key);
     if (w === undefined) {
@@ -133,6 +146,11 @@ class Wrapper {
       this.widths.set(key, w);
     }
     return w;
+  }
+
+  /** The width of line [s..e] without a hyphen that it ends in. */
+  private bareWidth(s: number, e: number): number {
+    return this.width(s, this.hyphenated(e) ? e - 1 : e);
   }
 
   /** Index of the first break opportunity `>= s`. */
@@ -147,28 +165,50 @@ class Wrapper {
     return lo;
   }
 
+  /** Where a line may end: at break opportunity `i`, or (after the last one) with the text. */
+  private end(i: number): number {
+    return i < this.breaks.length ? this.breaks[i] : this.cps.length - 1;
+  }
+
+  /** Where a line of width `w` from `s` would end if all code points were equally wide. */
+  private guess(s: number, w: number): number {
+    const n = w / this.mean;
+    return n >= 1 ? s + Math.floor(n) : s;
+  }
+
   /**
-   * Greedy wrap at width `w`: the rest of the text if it fits, else up to the last break
-   * that fits before the first one that does not, else an emergency break. Stops after
-   * `limit + 1` lines.
+   * Whether the line [s..e] is at most `w` wide, not counting a hyphen it ends in. Of a line
+   * far longer than that, only a part about twice as wide is measured.
+   */
+  private lineFits(s: number, e: number, w: number): boolean {
+    const part = this.guess(s, 2 * w);
+    return (part >= e || this.bareWidth(s, part) <= w) && this.bareWidth(s, e) <= w;
+  }
+
+  /**
+   * Of the ends from `first` on (see {@link end}) of a line from `s`: one after the last at
+   * which it is at most `w` wide (`first` if none is), and the first at which it is wider even
+   * without a hyphen (one after the last end if the rest of the text fits).
+   */
+  private lastFitting(s: number, first: number, w: number): [number, number] {
+    const guess = this.firstBreak(this.guess(s, w));
+    const tooWide = firstUnfit(first, this.breaks.length + 1, guess, (i) => this.lineFits(s, this.end(i), w));
+    let i = tooWide;
+    while (i > first && this.hyphenated(this.end(i - 1)) && this.width(s, this.end(i - 1)) > w) i--;
+    return [i, tooWide];
+  }
+
+  /**
+   * Greedy wrap at width `w`: every line ends at the last end that fits, else at an
+   * emergency break. Stops after `limit` lines.
    */
   greedy(w: number, limit: number): Span[] {
-    const n = this.cps.length;
     const lines: Span[] = [];
     let s = this.skipSpaces(0);
-    while (s < n && lines.length <= limit) {
-      let e: number;
-      if (this.width(s, n - 1) <= w) {
-        e = n - 1;
-      } else {
-        let end = -1;
-        for (let i = this.firstBreak(s); i < this.breaks.length; i++) {
-          const k = this.breaks[i];
-          if (this.width(s, k) > w) break;
-          end = k;
-        }
-        e = end >= 0 ? end : this.emergency(s, w);
-      }
+    while (s < this.cps.length && lines.length < limit) {
+      const first = this.firstBreak(s);
+      const [i] = this.lastFitting(s, first, w);
+      const e = i > first ? this.end(i - 1) : this.emergency(s, w);
       lines.push([s, e]);
       s = this.skipSpaces(e + 1);
     }
@@ -182,66 +222,93 @@ class Wrapper {
 
   /**
    * Emergency break inside the segment starting at `s` (no break opportunity fits): the last
-   * end before the segment's end that fits (ascending, stopping at the first that does not),
-   * else the shortest line.
+   * end before the segment's end that fits, else the shortest line.
    */
   private emergency(s: number, w: number): number {
-    const i = this.firstBreak(s);
-    const segmentEnd = i < this.breaks.length ? this.breaks[i] : this.cps.length - 1;
-    let end = -1;
-    for (let e = s; e < segmentEnd; e++) {
-      if (!this.canEnd(e)) continue;
-      if (this.width(s, e) > w) return end >= 0 ? end : e;
-      end = e;
-    }
-    return end >= 0 ? end : segmentEnd;
+    const segmentEnd = this.end(this.firstBreak(s));
+    const unfit = firstUnfit(s, segmentEnd, this.guess(s, w), (e) => this.width(s, e) <= w);
+    for (let e = unfit - 1; e >= s; e--) if (this.canEnd(e)) return e;
+    for (let e = unfit; e < segmentEnd; e++) if (this.canEnd(e)) return e;
+    return segmentEnd;
+  }
+
+  /** Whether `greedy(w)` needs at most `n` lines. */
+  fits(w: number, n: number): boolean {
+    const lines = this.greedy(w, n - 1);
+    const s = this.skipSpaces(lines.length > 0 ? lines[lines.length - 1][1] + 1 : 0);
+    const last = this.cps.length - 1;
+    // the rest is one more line if it fits, or if no line is shorter
+    if (s > last || this.lineFits(s, last, w)) return true;
+    for (let e = s; e < last; e++) if (this.canEnd(e)) return false;
+    return true;
   }
 
   /**
-   * Balanced wrap into at most `n` lines (spec §5.3): no candidate narrower than the widest
-   * first segment of a line (at most `maxWidth`), so that lines end at break opportunities
-   * unless a segment is wider than `maxWidth`.
+   * The greedy wrap at width `w` and the width of its widest line, if it has at most `n`
+   * lines and no emergency break; else the least width above `w` at which that can change.
+   */
+  private within(w: number, n: number): { lines: Span[]; widest: number } | number {
+    const lines: Span[] = [];
+    let widest = 0;
+    let next = Infinity;
+    let s = this.skipSpaces(0);
+    while (s < this.cps.length) {
+      // the last line has to end with the text
+      const first = lines.length + 1 < n ? this.firstBreak(s) : this.breaks.length;
+      const [i, tooWide] = this.lastFitting(s, first, w);
+      for (let end = i; end <= Math.min(tooWide, this.breaks.length); end++) {
+        let width = this.bareWidth(s, this.end(end));
+        if (width <= w) width = this.width(s, this.end(end));
+        if (width > w && width < next) next = width;
+      }
+      if (i === first) return next;
+      const e = this.end(i - 1);
+      const width = this.width(s, e);
+      if (width > widest) widest = width;
+      lines.push([s, e]);
+      s = this.skipSpaces(e + 1);
+    }
+    return { lines, widest };
+  }
+
+  /**
+   * Balanced wrap into at most `n` lines (spec §5.3): the greedy wrap at the smallest width
+   * that needs no more lines and no emergency break, at `maxWidth` if none does.
    */
   balanced(n: number, maxWidth: number | null): Span[] {
-    const len = this.cps.length;
     n = Math.max(1, Math.floor(n));
-    const first = this.skipSpaces(0);
-    if (first >= len) return [];
-    const starts = [first];
-    for (const k of this.breaks) {
-      const s = this.skipSpaces(k + 1);
-      if (s < len && starts[starts.length - 1] !== s) starts.push(s);
+    let lines = maxWidth === null ? this.singleLine() : this.greedy(maxWidth, Infinity);
+    if (lines.length > n || !this.atBreaks(lines)) return lines;
+    let widest = 0;
+    let total = 0;
+    for (const [s, e] of lines) {
+      const width = this.width(s, e);
+      total += width;
+      if (width > widest) widest = width;
     }
-    let candidates: number[] = [];
-    // the widest first segment of a line: narrower widths need an emergency break
-    let floor = 0;
-    for (const s of starts) {
-      const first = this.firstBreak(s);
-      const segment = this.width(s, first < this.breaks.length ? this.breaks[first] : len - 1);
-      if (segment > floor) floor = segment;
-      for (let i = first; i <= this.breaks.length; i++) {
-        const k = i < this.breaks.length ? this.breaks[i] : len - 1;
-        const w = this.width(s, k);
-        if (maxWidth !== null && w > maxWidth) break;
-        candidates.push(w);
+    // The smallest width lies in [lo, hi], and `lines` is the wrap at hi. Start a little
+    // above lines of even width and move away from there in doubling steps, then halve the
+    // interval.
+    let lo = 0;
+    let hi = widest;
+    const segment = total / (this.breaks.length + 1);
+    let step = 0.0625 * segment;
+    let w = total / n + 0.5 * segment;
+    if (w >= hi) w = hi - step;
+    while (lo < hi) {
+      const narrower = this.within(lo <= w && w < hi ? w : lo, n);
+      if (typeof narrower === "number") lo = narrower;
+      else hi = narrower.widest;
+      const half = 0.5 * (hi - lo);
+      const reach = step < half ? step : half;
+      step *= 2;
+      w = lo + reach;
+      if (typeof narrower !== "number") {
+        lines = narrower.lines;
+        w = hi - reach;
       }
     }
-    if (maxWidth !== null) {
-      candidates.push(maxWidth);
-      candidates = candidates.filter((w) => w <= maxWidth);
-      if (floor > maxWidth) floor = maxWidth;
-    }
-    candidates = candidates.filter((w) => w >= floor).sort((a, b) => a - b);
-    candidates = candidates.filter((w, i) => i === 0 || w !== candidates[i - 1]);
-    if (candidates.length === 0) return this.greedy(maxWidth ?? Infinity, Infinity);
-    let lo = 0;
-    let hi = candidates.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (this.greedy(candidates[mid], n).length <= n) hi = mid;
-      else lo = mid + 1;
-    }
-    return this.greedy(candidates[lo], Infinity);
+    return lines;
   }
 
   /** The whole text as one line. */
@@ -275,18 +342,37 @@ class Wrapper {
     return { lines, widths: lines.map((line) => widthOf(this.measure, line)), truncated };
   }
 
-  /**
-   * The variant of the lines `spans` (not truncated; `lines` are their strings). With a prepared
-   * text the widths come from the spans, else every line is measured.
-   */
+  /** The variant of the lines `spans` (not truncated; `lines` are their strings). */
   spansVariant(spans: readonly Span[], lines: string[]): TextVariant {
-    if (spans.length === 0 || this.measured === null) return this.variant(lines, false);
+    if (spans.length === 0) return this.variant(lines, false);
     return { lines, widths: spans.map(([s, e]) => this.width(s, e)), truncated: false };
   }
 }
 
+const withoutSoftHyphens = (text: string): string => text.replaceAll(SOFT_HYPHEN, "");
+
 const sameLines = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((line, i) => line === b[i]);
+
+/**
+ * The first index of `lo..hi` that does not fit (`hi` if all do), when all before a fitting
+ * one fit. Starts at `guess` and moves away from it in doubling steps, then halves what is
+ * left: a good guess takes two calls.
+ */
+function firstUnfit(lo: number, hi: number, guess: number, fits: (i: number) => boolean): number {
+  let i = guess;
+  let step = 0;
+  while (lo < hi) {
+    i = Math.min(Math.max(i, lo), hi - 1);
+    const fit = fits(i);
+    if (fit) lo = i + 1;
+    else hi = i;
+    step = Math.min(step, Math.max(hi - lo - 1, 0) >> 1);
+    i = fit ? lo + step : hi - step - 1;
+    step = 2 * step + 1;
+  }
+  return lo;
+}
 
 /**
  * Greedy wrap: every line takes the rest of the text if it fits `maxWidth`, else extends to
@@ -299,10 +385,10 @@ export function greedyWrap(text: string, maxWidth: number, measure: Measure | Fo
 }
 
 /**
- * Balanced wrap into at most `nLines` lines: `greedyWrap` at the smallest candidate width
- * (the widths of the lines between break opportunities, and `maxWidth`; only those
- * `<= maxWidth`) that needs at most `nLines` lines, found by binary search. If even
- * `maxWidth` needs more lines, the result is `greedyWrap(text, maxWidth)`.
+ * Balanced wrap into at most `nLines` lines: `greedyWrap` at the smallest width (up to
+ * `maxWidth`) that needs at most `nLines` lines, all of which end at break opportunities. If
+ * even `maxWidth` needs more lines or breaks a segment, the result is
+ * `greedyWrap(text, maxWidth)`.
  */
 export function balancedWrap(
   text: string,
@@ -316,34 +402,40 @@ export function balancedWrap(
 
 /**
  * Shortens `text` with a trailing `…` to fit `maxWidth`: the longest code point prefix (not
- * separated from its combining marks, trailing white space removed; lengths are tried in
- * ascending order up to the first that does not fit) such that `prefix + "…"` fits; `"…"` if
- * none does. A text that fits is returned unchanged.
+ * separated from its combining marks, trailing white space removed) such that `prefix + "…"`
+ * fits; `"…"` if none does. A text that fits is returned unchanged, but for its soft hyphens,
+ * which are left out.
  */
 export function truncateEnd(text: string, maxWidth: number, measure: Measure | FontMeasure): string {
-  if (widthOf(measure, text) <= maxWidth) return text;
+  text = withoutSoftHyphens(text);
+  const full = widthOf(measure, text);
+  if (full <= maxWidth) return text;
   const cps = codePoints(text);
   const offsets = utf16Offsets(cps);
-  let best = ELLIPSIS;
-  for (let keep = 1; keep < cps.length; keep++) {
-    if (isMark(cps[keep])) continue;
-    let end = keep;
-    while (end > 0 && isSpace(cps[end - 1])) end--;
-    const candidate = text.slice(0, offsets[end]) + ELLIPSIS;
-    if (widthOf(measure, candidate) > maxWidth) break;
-    best = candidate;
-  }
-  return best;
+  const shortened = (keep: number): string => {
+    while (keep > 0 && isTrimmed(cps[keep - 1])) keep--;
+    return text.slice(0, offsets[keep]) + ELLIPSIS;
+  };
+  const guess = maxWidth / (full / cps.length);
+  const unfit = firstUnfit(
+    1,
+    cps.length,
+    guess >= 1 ? Math.floor(guess) : 0,
+    (keep) => widthOf(measure, shortened(keep)) <= maxWidth,
+  );
+  let keep = unfit - 1;
+  while (keep > 0 && isMark(cps[keep])) keep--;
+  return shortened(keep);
 }
 
-/** `text` without leading and trailing white space. */
+/** `text` without white space and soft hyphens at its start and end. */
 function trimSpaces(text: string): string {
   const cps = codePoints(text);
   const offsets = utf16Offsets(cps);
   let start = 0;
   let end = cps.length;
-  while (start < end && isSpace(cps[start])) start++;
-  while (end > start && isSpace(cps[end - 1])) end--;
+  while (start < end && isTrimmed(cps[start])) start++;
+  while (end > start && isTrimmed(cps[end - 1])) end--;
   return text.slice(offsets[start], offsets[end]);
 }
 
@@ -363,8 +455,7 @@ export function truncateMiddle(
   maxLines = Math.max(1, Math.floor(maxLines));
   const trimmed = trimSpaces(text);
   const full = new Wrapper(trimmed, measure);
-  const fullLines = full.greedy(maxWidth, Infinity);
-  if (fullLines.length <= maxLines) return full.strings(fullLines);
+  if (full.fits(maxWidth, maxLines)) return full.strings(full.greedy(maxWidth, Infinity));
   const cps = codePoints(trimmed);
   const offsets = utf16Offsets(cps);
   const n = cps.length;
@@ -374,19 +465,18 @@ export function truncateMiddle(
     while (left > 0 && isMark(cps[left])) left--;
     let right = n - Math.floor(keep / 2);
     while (right < n && isMark(cps[right])) right++;
-    while (left > 0 && isSpace(cps[left - 1])) left--;
-    while (right < n && isSpace(cps[right])) right++;
+    while (left > 0 && isTrimmed(cps[left - 1])) left--;
+    while (right < n && isTrimmed(cps[right])) right++;
     return trimmed.slice(0, offsets[left]) + ELLIPSIS + trimmed.slice(offsets[right]);
   };
   let lo = 1;
   let hi = n;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    if (new Wrapper(candidate(mid), measure).greedy(maxWidth, maxLines).length <= maxLines) hi = mid;
+    if (new Wrapper(candidate(mid), measure).fits(maxWidth, maxLines)) hi = mid;
     else lo = mid + 1;
   }
-  const result = new Wrapper(candidate(lo), measure);
-  return result.strings(result.greedy(maxWidth, Infinity));
+  return greedyWrap(candidate(lo), maxWidth, measure);
 }
 
 /**
@@ -405,7 +495,7 @@ export function wrapVariants(text: string, opts: WrapOptions, measure: Measure |
   const maxWidth = opts.maxWidth ?? null;
   const maxLines = Math.max(1, Math.floor(opts.maxLines ?? Infinity));
   const truncate = opts.truncate ?? "none";
-  const greedy = maxWidth === null ? wrapper.singleLine() : wrapper.greedy(maxWidth, Infinity);
+  const greedy = maxWidth === null ? wrapper.singleLine() : wrapper.greedy(maxWidth, maxLines + 1);
   const lMin = Math.max(greedy.length, 1);
   if (lMin <= maxLines) {
     if (opts.balance === false) return [wrapper.spansVariant(greedy, wrapper.strings(greedy))];

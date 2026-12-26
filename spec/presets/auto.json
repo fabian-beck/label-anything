@@ -4,12 +4,12 @@
   "options": {
     "placement": { "models": ["adjacent", "slider"] },
     "avoid": {
-      "label": { "points": 1.0, "lines": 1.0, "ink": 0.1 },
+      "label": { "points": 1.0, "lines": 3.0, "ink": 0.1 },
       "leader": { "points": 0.2, "lines": 0.5 }
     }
   },
   "svg_classes": [
-    { "selector": ":background", "class": "ignore" },
+    { "selector": ":background:filled", "class": "ignore" },
     { "selector": "[id^='patch_'] > path[style='fill: #ffffff']",
       "class": "ignore" },
     { "selector": "text, [id^='text_'] *, [id^='legend_'] *", "class": "text" },

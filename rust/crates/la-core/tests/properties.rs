@@ -7,7 +7,8 @@
 //!   rounded rects and concave polygons;
 //! * leaders start on the true boundary, `leaders.anchor_gap` outside along the ray from
 //!   the mark's reference point (spec §7), and end at their port;
-//! * label boxes stay inside the canvas less its padding.
+//! * label boxes stay inside the canvas less its padding;
+//! * an item with a blank label is an unlabeled point (spec §5.1).
 use label_anything_core::env::BasicEnv;
 use label_anything_core::geom::shape::Shape;
 use label_anything_core::geom::{Rect, P};
@@ -142,6 +143,47 @@ fn raising_a_placed_items_priority_keeps_it_placed() {
             "seed {seed} ({omission}, {effort}): {id} was omitted after raising its priority"
         );
         assert_eq!(rank(q), 0, "seed {seed}");
+    }
+}
+
+#[test]
+fn a_blank_label_makes_an_unlabeled_point() {
+    for seed in 0..cases(20) {
+        let mut blank = crowded(seed, "strict", "medium");
+        let mut points = blank.clone();
+        let items = blank["items"].as_array_mut().unwrap();
+        for it in items.iter_mut().step_by(2) {
+            it["label"]["text"] = json!(" ");
+        }
+        // the same points as an obstacle layer, without the items
+        let shapes: Vec<Value> = items
+            .iter()
+            .step_by(2)
+            .map(|it| json!({"shape": "circle", "r": 2, "x": it["anchor"]["x"], "y": it["anchor"]["y"]}))
+            .collect();
+        points["items"] = items.iter().skip(1).step_by(2).cloned().collect();
+        let layers = points["obstacles"]["vector"].as_array_mut().unwrap();
+        layers.push(json!({"class": "points", "shapes": shapes}));
+        for p in [&mut blank, &mut points] {
+            p["defaults"]["mark"] = json!({"shape": "circle", "r": 2});
+        }
+        let (blank, points) = (
+            place(&blank, &BasicEnv).unwrap(),
+            place(&points, &BasicEnv).unwrap(),
+        );
+        for (i, p) in placements(&blank).iter().enumerate() {
+            assert_eq!(p["id"], format!("i{i}"), "seed {seed}");
+            if i % 2 == 0 {
+                assert_eq!(p["reason"], "no_label", "seed {seed}");
+            } else {
+                assert_eq!(p, &placements(&points)[i / 2], "seed {seed}");
+            }
+        }
+        assert_eq!(blank["stats"]["total"], points["stats"]["total"]);
+        assert_eq!(
+            blank["stats"]["omission_order"],
+            points["stats"]["omission_order"]
+        );
     }
 }
 

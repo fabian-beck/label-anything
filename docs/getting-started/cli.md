@@ -35,7 +35,8 @@ The examples run in [`examples/tutorials/data`](gh:examples/tutorials/data):
 ## HTTP server
 
 `label-anything serve` answers `POST /place` and `POST /validate`, with the problem as the
-request body, on port 7077 of your machine. `--port` and `--host` change that.
+request body, on port 7077 of your machine. `--port` and `--host` change that. Problems
+that name files (backgrounds, fonts) need `--allow-files`.
 
 ```sh
 --8<-- "examples/tutorials/cli/serve.sh:serve"

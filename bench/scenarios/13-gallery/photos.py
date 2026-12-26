@@ -18,8 +18,6 @@ from bench.scenarios import load_module  # noqa: E402
 S = load_module("13", "style")
 PHOTOS = load_module("08", "build")
 
-SIDE = 448.0  # the photographs are squares of this side, in the middle of the canvas
-
 PORTRAIT = [
     ("Eileen Collins", 165, 70), ("US flag", 30, 120), ("STS-93 mission patch", 170, 385), ("Flag patch", 41, 354),
     ("Neck ring", 128, 190), ("Name tag", 304, 359), ("External tank", 417, 66), ("Solid rocket booster", 446, 130),
@@ -37,19 +35,20 @@ def photo(wr: Writer, name: str, file: str, box: tuple[int, int, int], parts: li
     a PNG, which every implementation decodes in a synchronous call."""
     left, top, side = box
     img = PHOTOS.image(file).crop((left, top, left + side, top + side))
-    W, H = S.HALF
-    ox, oy, scale = (W - SIDE) / 2, (H - SIDE) / 2, side / SIDE
+    W, H = canvas = S.pick(S.HALF, (400.0, 236.0))
+    shown = S.pick(448.0, 216.0)  # the photograph is a square of this side, in the middle of the canvas
+    ox, oy, scale = (W - shown) / 2, (H - shown) / 2, side / shown
     items = [S.point(label.lower().replace(" ", "-"), ox + (x - left) / scale, oy + (y - top) / scale, 3.0, label,
-                     wrap=9 if len(label) > 14 else None) for label, x, y in parts]
-    p = S.problem(S.HALF, "illustration", items, font=13, padding=8,
+                     wrap=S.pick(9, 7) if len(label) > S.pick(14, 12) else None) for label, x, y in parts]
+    p = S.problem(canvas, "illustration", items, font=S.pick(13, 10.5), padding=S.pick(8, 2),
                   obstacles={"raster": {"source": data_url(png_bytes(img)), "mode": "saliency", "scale": scale,
                                         "offset": [ox, oy]}},
                   placement={"models": ["boundary"], "boundary": {"sides": ["left", "right"], "align": "stack",
-                                                                  "margin": 12}},
+                                                                  "margin": S.pick(12, 8)}},
                   leaders={"style": "elbow"})
     p["defaults"]["margin"] = 5
     bg = Image.new("RGB", (int(W), int(H)), "#ffffff")
-    bg.paste(img.resize((int(SIDE), int(SIDE)), Image.Resampling.LANCZOS), (round(ox), round(oy)))
+    bg.paste(img.resize((int(shown), int(shown)), Image.Resampling.LANCZOS), (round(ox), round(oy)))
     wr.config(name, p, png=png_bytes(bg), description=description)
 
 

@@ -1,4 +1,4 @@
-"""vega-label baseline: Vega's ``label`` transform (Kittivorawong et al.), run headless in Node.
+"""vega-label baseline: Vega's ``label`` transform, run headless in Node.
 
 Translation (see bench/baselines/README.md and vega_label.mjs):
 

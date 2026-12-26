@@ -645,7 +645,7 @@ const OPS = {
 const OP_NAMES = Object.keys(OPS);
 
 const KITCHEN_SINK = {
-  $schema: "https://label-anything.dev/schema/problem.v1.json",
+  $schema: "https://fabian-beck.github.io/label-anything/schema/problem.v1.json",
   version: "1",
   canvas: { width: 400, height: 300, padding: "2pt", allow_outside: false, region: [10, 10, 380, 280] },
   y_axis: "down",

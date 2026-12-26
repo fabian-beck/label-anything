@@ -1,0 +1,62 @@
+{
+  "kind": "place",
+  "name": "a name of two lines in a bar is centered from its capitals to its last baseline",
+  "$comment": "Letters decide neither whether a name fits inside nor where its baseline is: Bread has no descender, Mapping two, École an accent, 1,234 a comma (spec §6.3). The lines are 14.4 px apart: the first baseline is 4.284 - 7.2 px below the middle.",
+  "problem": {
+    "canvas": {
+      "width": 300,
+      "height": 100
+    },
+    "items": [
+      {
+        "id": "New\nBread",
+        "anchor": {
+          "type": "point",
+          "x": 75,
+          "y": 50,
+          "mark": {
+            "shape": "rect",
+            "w": 120,
+            "h": 60
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "New\nBread"
+        }
+      },
+      {
+        "id": "Any\nTopping",
+        "anchor": {
+          "type": "point",
+          "x": 225,
+          "y": 50,
+          "mark": {
+            "shape": "rect",
+            "w": 120,
+            "h": 60
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Any\nTopping"
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 2,
+    "model": {
+      "New\nBread": "internal",
+      "Any\nTopping": "internal"
+    },
+    "baseline": {
+      "New\nBread": 47.084,
+      "Any\nTopping": 47.084
+    }
+  }
+}

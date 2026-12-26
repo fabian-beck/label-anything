@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use crate::cmap::CharMap;
 use crate::kern::Kerning;
 use crate::reader::{Parsed, Reader};
-use crate::unicode::needs_complex_shaping;
+use crate::unicode::{is_ignorable, needs_complex_shaping};
 use crate::TextError;
 
 /// A parsed font, holding everything simple shaping needs (spec §5.2).
@@ -19,8 +19,8 @@ pub struct Font {
     descender: i16,
     line_gap: i16,
     advances: Vec<u16>,
-    /// Vertical extent (yMin, yMax) of every glyph's outline, from the private table
-    /// `LAvb` of the bundled metrics fonts (spec §5.2); `None` without one.
+    /// Vertical extent (yMin, yMax) of every glyph's outline (spec §5.2); `None` for a font
+    /// that does not say it.
     vbounds: Option<Vec<(i16, i16)>>,
     cmap: CharMap,
     kerning: Kerning,
@@ -170,9 +170,10 @@ impl Font {
             }
         }
         let advances = Self::parse_advances(tables.required(b"hmtx")?, long_metrics, num_glyphs)?;
-        let vbounds = tables
-            .get(b"LAvb")
-            .and_then(|t| Self::parse_vbounds(t, num_glyphs));
+        let vbounds = match tables.get(b"LAvb") {
+            Some(t) => Self::parse_vbounds(t, num_glyphs),
+            None => Self::outline_vbounds(&tables, head, num_glyphs),
+        };
         let cmap = CharMap::parse(tables.required(b"cmap")?, num_glyphs)
             .map_err(malformed("cmap"))?
             .ok_or_else(|| invalid("no Unicode 'cmap' subtable of format 4 or 12"))?;
@@ -215,8 +216,31 @@ impl Font {
         Ok(advances)
     }
 
-    /// The `LAvb` table: version 1, `numGlyphs` as in `maxp`, then `(yMin, yMax)` per glyph
-    /// (int16, font units). Anything else is ignored.
+    /// `yMin` and `yMax` in the headers of the TrueType outlines (`glyf`), both 0 for a glyph
+    /// without one; `None` when the font has other outlines or the tables are cut off.
+    fn outline_vbounds(tables: &Tables, head: Reader, num_glyphs: u16) -> Option<Vec<(i16, i16)>> {
+        let (loca, glyf) = (tables.get(b"loca")?, tables.get(b"glyf")?);
+        let long = head.i16(50).ok()? != 0;
+        let offset = |g: usize| match long {
+            true => loca.u32(4 * g).map(|o| o as usize),
+            false => loca.u16(2 * g).map(|o| 2 * usize::from(o)),
+        };
+        let mut end = offset(0).ok()?;
+        (0..usize::from(num_glyphs))
+            .map(|g| {
+                let start = end;
+                end = offset(g + 1).ok()?;
+                if end <= start {
+                    return Some((0, 0));
+                }
+                Some((glyf.i16(start + 4).ok()?, glyf.i16(start + 8).ok()?))
+            })
+            .collect()
+    }
+
+    /// The `LAvb` table of the bundled metrics fonts, which have no outlines: version 1,
+    /// `numGlyphs` as in `maxp`, then `(yMin, yMax)` per glyph (int16, font units). Anything
+    /// else is ignored.
     fn parse_vbounds(t: Reader, num_glyphs: u16) -> Option<Vec<(i16, i16)>> {
         if t.u16(0).ok()? != 1 || t.u16(2).ok()? != num_glyphs {
             return None;
@@ -230,20 +254,31 @@ impl Font {
     /// largest `yMax` (font units, y up) of the glyphs its code points map to, glyphs
     /// without outline (`yMin = yMax`) aside. `None` when the font has no glyph bounds or
     /// no glyph of the text has an outline.
-    pub fn ink_units(&self, text: &str) -> Option<(i16, i16)> {
-        let bounds = self.vbounds.as_ref()?;
-        let mut ink: Option<(i16, i16)> = None;
-        for c in text.chars() {
-            let (y0, y1) = bounds[usize::from(self.glyph(c))];
-            if y0 == y1 {
-                continue;
-            }
-            ink = Some(match ink {
-                Some((a, b)) => (a.min(y0), b.max(y1)),
-                None => (y0, y1),
-            });
+    pub fn ink_units(&self, text: &str) -> Option<(i32, i32)> {
+        self.ink_of(self.glyphs(text).map(|g| (g, 0)))
+    }
+
+    /// [`Font::ink_units`] of `text` under full shaping: of the glyphs the shaper chooses,
+    /// each moved by its vertical offset. Equals [`Font::ink_units`] where
+    /// [`Font::width_shaped`] equals [`Font::width`].
+    pub fn ink_units_shaped(&self, text: &str) -> Option<(i32, i32)> {
+        #[cfg(feature = "shaping")]
+        if let Some(run) = self.shape(text) {
+            let glyphs = run.glyph_infos().iter().zip(run.glyph_positions());
+            return self.ink_of(glyphs.map(|(g, p)| (g.glyph_id as u16, p.y_offset)));
         }
-        ink
+        self.ink_units(text)
+    }
+
+    /// The ink of glyphs with their vertical offsets.
+    fn ink_of(&self, glyphs: impl Iterator<Item = (u16, i32)>) -> Option<(i32, i32)> {
+        let bounds = self.vbounds.as_ref()?;
+        glyphs
+            .filter_map(|(g, dy)| {
+                let &(y0, y1) = bounds.get(usize::from(g))?;
+                (y0 != y1).then_some((i32::from(y0) + dy, i32::from(y1) + dy))
+            })
+            .reduce(|(a, b), (y0, y1)| (a.min(y0), b.max(y1)))
     }
 
     /// The cells of the glyphs of `text` at `size` px under simple shaping (spec §5.2), one
@@ -260,7 +295,7 @@ impl Font {
         let mut cells = Vec::new();
         for (k, c) in text.chars().enumerate() {
             let (y0, y1) = bounds[usize::from(self.glyph(c))];
-            if y0 == y1 {
+            if y0 == y1 || is_ignorable(c) {
                 continue;
             }
             cells.push((
@@ -300,6 +335,14 @@ impl Font {
         self.cmap.glyph(u32::from(c))
     }
 
+    /// The glyphs of simple shaping (spec §5.2): those of the code points of `text` but for
+    /// the ones that take no room.
+    fn glyphs<'t>(&'t self, text: &'t str) -> impl Iterator<Item = u16> + 't {
+        text.chars()
+            .filter(|&c| !is_ignorable(c))
+            .map(|c| self.glyph(c))
+    }
+
     /// Whether the font maps a code point to a glyph; one it does not map is measured as
     /// glyph 0, the empty box.
     pub fn has_glyph(&self, c: char) -> bool {
@@ -317,11 +360,12 @@ impl Font {
     }
 
     /// Simple shaping (spec §5.2): the sum of the `hmtx` advances of the glyphs the code
-    /// points map to (unmapped → glyph 0) plus all pair-kerning adjustments, in font units.
+    /// points map to (unmapped → glyph 0; none for those that take no room, such as a soft
+    /// hyphen) plus all pair-kerning adjustments, in font units.
     pub fn advance_units(&self, text: &str) -> i64 {
         let advance = |g: u16| i64::from(self.advances[usize::from(g)]);
         if self.kerning.is_empty() {
-            return text.chars().map(|c| advance(self.glyph(c))).sum();
+            return self.glyphs(text).map(advance).sum();
         }
         const STACK: usize = 128;
         let mut stack = [0u16; STACK];
@@ -334,8 +378,7 @@ impl Font {
         };
         let mut total = 0;
         let mut n = 0;
-        for c in text.chars() {
-            let g = self.glyph(c);
+        for g in self.glyphs(text) {
             buffer[n] = g;
             n += 1;
             total += advance(g);
@@ -355,20 +398,20 @@ impl Font {
     /// without the `shaping` feature or if rustybuzz cannot read the font.
     pub fn width_shaped(&self, text: &str, size: f64) -> f64 {
         #[cfg(feature = "shaping")]
-        {
-            if let Some(face) = rustybuzz::Face::from_slice(&self.data, 0) {
-                let mut buffer = rustybuzz::UnicodeBuffer::new();
-                buffer.push_str(text);
-                let glyphs = rustybuzz::shape(&face, &[], buffer);
-                let units: i64 = glyphs
-                    .glyph_positions()
-                    .iter()
-                    .map(|p| i64::from(p.x_advance))
-                    .sum();
-                return units as f64 * size / f64::from(self.units_per_em);
-            }
+        if let Some(run) = self.shape(text) {
+            let advances = run.glyph_positions().iter().map(|p| i64::from(p.x_advance));
+            return advances.sum::<i64>() as f64 * size / f64::from(self.units_per_em);
         }
         self.width(text, size)
+    }
+
+    /// `text` shaped by rustybuzz; `None` if it cannot read the font.
+    #[cfg(feature = "shaping")]
+    fn shape(&self, text: &str) -> Option<rustybuzz::GlyphBuffer> {
+        let face = rustybuzz::Face::from_slice(&self.data, 0)?;
+        let mut buffer = rustybuzz::UnicodeBuffer::new();
+        buffer.push_str(text);
+        Some(rustybuzz::shape(&face, &[], buffer))
     }
 
     /// Width of `text` at `size` px with the given shaping mode.
@@ -417,8 +460,8 @@ mod tests {
             (1000, 1069, -293, 0)
         );
         assert_eq!(font.advance_units(""), 0);
-        // simple shaping neither hides default ignorables nor normalizes
-        assert_eq!(font.measure("A\u{200B}V", 1000.0, Shaping::Simple), 1239.0);
+        // what takes no room does not come between the letters around it
+        assert_eq!(font.measure("A\u{200B}V", 1000.0, Shaping::Simple), 1199.0);
         let long = "The quick brown fox jumps over the lazy dog. ".repeat(20);
         assert_eq!(
             font.advance_units(&long),
@@ -459,8 +502,16 @@ mod tests {
         ] {
             assert_eq!(font.width_shaped(text, 1000.0), units, "{text:?}");
         }
-        assert_eq!(font.measure("A\u{200B}V", 1000.0, Shaping::Full), 1199.0);
-        assert_eq!(font.measure("A\u{200B}V", 1000.0, Shaping::Auto), 1239.0);
+        // (simple shaping does not split "\u{2260}" into two glyphs)
+        let unequal = "x \u{2260} z";
+        assert_eq!(
+            font.measure(unequal, 1000.0, Shaping::Auto),
+            font.width(unequal, 1000.0)
+        );
+        assert_ne!(
+            font.measure(unequal, 1000.0, Shaping::Full),
+            font.width(unequal, 1000.0)
+        );
         let hebrew = "\u{5E9}\u{5DC}\u{5D5}\u{5DD}";
         assert_eq!(
             font.measure(hebrew, 12.0, Shaping::Auto),
@@ -472,6 +523,9 @@ mod tests {
     #[test]
     fn full_shaping_falls_back_to_simple() {
         let font = Font::from_bytes(REGULAR.to_vec()).unwrap();
-        assert_eq!(font.width_shaped("A\u{200B}V", 1000.0), 1239.0);
+        assert_eq!(
+            font.width_shaped("x \u{2260} z", 1000.0),
+            font.width("x \u{2260} z", 1000.0)
+        );
     }
 }

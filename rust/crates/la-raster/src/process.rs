@@ -43,8 +43,8 @@ pub enum Mode {
         unmatched_ink: bool,
         /// Background colour; `None` estimates it.
         background: Option<[u8; 3]>,
-        /// Pixels within this OKLab distance of the background are skipped (the ink
-        /// threshold, default 0.12).
+        /// Unmatched pixels within this OKLab distance of the background are background
+        /// (the ink threshold, default 0.12).
         ink_threshold: f64,
     },
     /// Normalized Sobel gradient magnitude of the luma averaged with its local contrast.
@@ -431,9 +431,6 @@ fn classmap(
     let pal_lab: Vec<[f64; 3]> = palette.iter().map(|(rgb, _)| srgb_to_oklab(*rgb)).collect();
     let label_of = |p: &[u8; 4]| -> u32 {
         let lab = srgb_to_oklab(over(p, bg));
-        if oklab_distance(&lab, &bg_lab) <= ink_threshold {
-            return NONE;
-        }
         let mut best = NONE;
         let mut best_d = 0.0;
         for (k, plab) in pal_lab.iter().enumerate() {
@@ -443,10 +440,12 @@ fn classmap(
                 best_d = d;
             }
         }
-        if best == NONE {
-            unmatched
-        } else {
+        if best != NONE {
             entry_class[best as usize]
+        } else if oklab_distance(&lab, &bg_lab) <= ink_threshold {
+            NONE
+        } else {
+            unmatched
         }
     };
     // (`NONE + 1` would overflow the memo encoding; store labels shifted by one)

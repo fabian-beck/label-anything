@@ -1,0 +1,50 @@
+{
+  "kind": "validate",
+  "name": "label-type",
+  "problem": {
+    "items": [
+      {
+        "anchor": {
+          "type": "point",
+          "x": 1,
+          "y": 1
+        },
+        "label": {
+          "type": "image",
+          "width": 9,
+          "height": 9
+        }
+      },
+      {
+        "anchor": {
+          "type": "point",
+          "x": 1,
+          "y": 1
+        },
+        "label": {
+          "type": "composite",
+          "parts": [
+            {
+              "type": "txt",
+              "text": "A"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expect": {
+    "valid": false,
+    "errors": [
+      {
+        "pointer": "/items/0/label/type",
+        "code": "enum"
+      },
+      {
+        "pointer": "/items/1/label/parts/0/type",
+        "code": "enum"
+      }
+    ],
+    "warnings": []
+  }
+}

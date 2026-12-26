@@ -5,35 +5,9 @@ use crate::geom::shape::Shape;
 use crate::geom::{seg_len_in_rect, seg_seg_dist, Rect, EPS, P};
 use crate::grid::occupancy::Occupancy;
 use crate::index::{DynIndex, StaticIndex};
-use crate::leaders::{cand_leaders_conflict, Spacing};
+use crate::leaders::{cand_leaders_conflict, Root, Spacing};
 use crate::math::{maxf, minf};
 use crate::obstacles::{AvoidW, Dynamic, Obstacles};
-
-/// The marks a label may cover when they belong to less important items
-/// (`avoid.label.lower_items` given and not hard, spec §4.4): such a label conflicts with
-/// every label of the item whose mark it covers.
-pub struct LowerMarks {
-    marks: Vec<Shape>,
-    index: StaticIndex,
-    /// The group representative of every item (a group's label may cover its members).
-    group_of: Vec<Option<usize>>,
-}
-
-impl LowerMarks {
-    pub fn new(
-        marks: Vec<Shape>,
-        group_of: Vec<Option<usize>>,
-        extent: &Rect,
-        cell: f64,
-    ) -> LowerMarks {
-        let index = StaticIndex::new(marks.iter().map(|m| m.bbox()).collect(), extent, cell);
-        LowerMarks {
-            marks,
-            index,
-            group_of,
-        }
-    }
-}
 
 /// Exact hard conflict between two candidates of different items; `sp`: the spacing
 /// rules between their leaders.
@@ -54,6 +28,48 @@ pub fn pair_conflict(a: &Cand, b: &Cand, dy: &Dynamic, sp: Spacing) -> bool {
         }
     }
     dy.leader_leaders.is_hard() && cand_leaders_conflict(a, b, sp)
+}
+
+/// What the solver adds to the cost of a label that covers the mark of a less important
+/// item, as that item then has none: more than any other place costs (spec §10.1).
+const COVER: f64 = 1e3;
+
+/// The marks a label may cover when they belong to less important items
+/// (`avoid.label.lower_items` given and not hard, spec §4.4): such a label conflicts with
+/// every label of the item whose mark it covers.
+pub struct LowerMarks {
+    marks: Vec<Shape>,
+    index: StaticIndex,
+    /// The group representative of every item (a group's label may cover its members).
+    group_of: Vec<Option<usize>>,
+    /// Per item, whether a label covers its mark only where it has no other place: the mark
+    /// of a point, unless such marks are ignored (the dot of an area or a line is not drawn).
+    last: Vec<bool>,
+}
+
+impl LowerMarks {
+    pub fn new(
+        marks: Vec<Shape>,
+        group_of: Vec<Option<usize>>,
+        last: Vec<bool>,
+        extent: &Rect,
+        cell: f64,
+    ) -> LowerMarks {
+        let index = StaticIndex::new(marks.iter().map(|m| m.bbox()).collect(), extent, cell);
+        LowerMarks {
+            marks,
+            index,
+            group_of,
+            last,
+        }
+    }
+
+    /// Whether the label of `c` covers the mark of item `j`, which is less important by the
+    /// priority `keys`.
+    fn covers(&self, c: &Cand, j: usize, keys: &[usize]) -> bool {
+        let i = c.item as usize;
+        keys[j] > keys[i] && self.group_of[j] != Some(i) && c.label_overlaps_shape(&self.marks[j])
+    }
 }
 
 /// No pending placement (`State::pend_at`).
@@ -89,6 +105,10 @@ pub struct State {
     /// `leaders::MIN_ANGLE`, and how far they reach beyond a candidate's box.
     clr: Vec<f64>,
     em: Vec<f64>,
+    /// Where the leaders of every item lead from ([`crate::leaders::roots`]) and the largest
+    /// gap before a mark.
+    roots: Vec<[Root; 2]>,
+    root_gap: f64,
     /// The space each item's label keeps from other labels and stubs (its spacing, at least
     /// its margin, spec §4.4) and the largest.
     margin: Vec<f64>,
@@ -107,9 +127,9 @@ pub struct State {
 
 impl State {
     /// `keys`: the priority key level of every item (smaller = more important); `clr`
-    /// and `em`: the leader clearance and font size of every item; `margin`: the space the
-    /// label of every item keeps from other labels; `cos_min`: the cosine of
-    /// `leaders::MIN_ANGLE`.
+    /// and `em`: the leader clearance and font size of every item; `roots`: where its leaders
+    /// lead from ([`crate::leaders::roots`]); `margin`: the space the label of every item keeps
+    /// from other labels; `cos_min`: the cosine of `leaders::MIN_ANGLE`.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         n_items: usize,
@@ -118,12 +138,14 @@ impl State {
         keys: Vec<usize>,
         clr: Vec<f64>,
         em: Vec<f64>,
+        roots: Vec<[Root; 2]>,
         margin: Vec<f64>,
         cos_min: f64,
         lower: Option<LowerMarks>,
     ) -> State {
         let n_keys = keys.iter().copied().max().map(|k| k + 1).unwrap_or(0);
-        let mut reach = clr.iter().copied().fold(0.0, maxf);
+        let root_gap = roots.iter().map(|r| r[0].gap).fold(0.0, maxf);
+        let mut reach = clr.iter().copied().fold(root_gap, maxf);
         if cos_min < 1.0 {
             reach = em.iter().copied().fold(reach, maxf);
         }
@@ -149,6 +171,8 @@ impl State {
             max_key: None,
             clr,
             em,
+            roots,
+            root_gap,
             cos_min,
             reach,
             seen: Vec::new(),
@@ -175,16 +199,7 @@ impl State {
         lw.index.query(&c.rect, &mut buf);
         for &j in &buf {
             let j = j as usize;
-            if j == i
-                || j == skip
-                || self.placed[j].is_none()
-                || self.keys[j] <= self.keys[i]
-                || lw.group_of[j] == Some(i)
-                || !pred(j)
-            {
-                continue;
-            }
-            if c.label_overlaps_shape(&lw.marks[j]) {
+            if j != skip && self.placed[j].is_some() && pred(j) && lw.covers(c, j, &self.keys) {
                 out.push(j as u32);
                 if first {
                     self.lbuf = buf;
@@ -192,20 +207,13 @@ impl State {
                 }
             }
         }
-        let mark = &lw.marks[i];
-        self.label_ix.query(&mark.bbox(), &mut buf);
+        self.label_ix.query(&lw.marks[i].bbox(), &mut buf);
         for &j in &buf {
             let j = j as usize;
-            if j == i
-                || j == skip
-                || self.keys[j] >= self.keys[i]
-                || lw.group_of[i] == Some(j)
-                || !pred(j)
-            {
+            let Some(pid) = self.placed[j].filter(|_| j != skip && pred(j)) else {
                 continue;
-            }
-            let Some(pid) = self.placed[j] else { continue };
-            if cands[pid as usize].label_overlaps_shape(mark) {
+            };
+            if lw.covers(&cands[pid as usize], i, &self.keys) {
                 out.push(j as u32);
                 if first {
                     break;
@@ -220,37 +228,31 @@ impl State {
     pub fn lower_covered(&mut self, c: &Cand, out: &mut Vec<u32>) {
         out.clear();
         let Some(lw) = &self.lower else { return };
-        let i = c.item as usize;
         lw.index.query(&c.rect, out);
-        let keys = &self.keys;
-        out.retain(|&j| {
-            let j = j as usize;
-            j != i
-                && keys[j] > keys[i]
-                && lw.group_of[j] != Some(i)
-                && c.label_overlaps_shape(&lw.marks[j])
-        });
+        out.retain(|&j| lw.covers(c, j as usize, &self.keys));
+    }
+
+    /// What it costs the solver that the label of `c` covers the mark of a less important
+    /// item as a last resort (spec §10.1): 0 when it covers none that way.
+    pub fn cover_cost(&self, c: &Cand) -> f64 {
+        let Some(lw) = &self.lower else { return 0.0 };
+        let covered = |j: u32| lw.last[j as usize] && lw.covers(c, j as usize, &self.keys);
+        match lw.index.find(&c.rect, covered) {
+            Some(_) => COVER,
+            None => 0.0,
+        }
     }
 
     /// Whether a placed label of a more important item covers the mark of item `i` (see
     /// [`LowerMarks`]): `i` then has no candidate.
     pub fn mark_covered(&mut self, i: usize, cands: &[Cand]) -> bool {
         let Some(lw) = &self.lower else { return false };
-        let mark = &lw.marks[i];
         let mut buf = std::mem::take(&mut self.lbuf);
-        self.label_ix.query(&mark.bbox(), &mut buf);
-        let mut hit = false;
-        for &j in &buf {
-            let j = j as usize;
-            if j == i || self.keys[j] >= self.keys[i] || lw.group_of[i] == Some(j) {
-                continue;
-            }
-            let Some(pid) = self.placed[j] else { continue };
-            if cands[pid as usize].label_overlaps_shape(mark) {
-                hit = true;
-                break;
-            }
-        }
+        self.label_ix.query(&lw.marks[i].bbox(), &mut buf);
+        let hit = buf.iter().any(|&j| {
+            self.placed[j as usize]
+                .is_some_and(|pid| lw.covers(&cands[pid as usize], i, &self.keys))
+        });
         self.lbuf = buf;
         hit
     }
@@ -269,13 +271,7 @@ impl State {
     /// `lower_items` rule: one covers the mark of the other's, less important, item.
     pub fn pair_lower(&self, a: &Cand, b: &Cand) -> bool {
         let Some(lw) = &self.lower else { return false };
-        let (i, j) = (a.item as usize, b.item as usize);
-        (self.keys[j] > self.keys[i]
-            && lw.group_of[j] != Some(i)
-            && a.label_overlaps_shape(&lw.marks[j]))
-            || (self.keys[i] > self.keys[j]
-                && lw.group_of[i] != Some(j)
-                && b.label_overlaps_shape(&lw.marks[i]))
+        lw.covers(a, b.item as usize, &self.keys) || lw.covers(b, a.item as usize, &self.keys)
     }
 
     /// The largest label margin: how far label-label conflicts reach beyond a box.
@@ -293,8 +289,8 @@ impl State {
     }
 
     /// How far leader conflicts reach beyond a candidate's bounding box when leaders may
-    /// not come close (`avoid.leader.leaders` hard): the largest clearance, and the
-    /// largest font size with the angle rule.
+    /// not come close (`avoid.leader.leaders` hard): the largest clearance or gap before a
+    /// mark, and the largest font size with the angle rule.
     pub fn leader_reach(&self, dy: &Dynamic) -> f64 {
         if dy.leader_leaders.is_hard() {
             self.reach
@@ -305,13 +301,19 @@ impl State {
 
     /// Spacing rules between the leaders of items `i` and `j`.
     #[inline]
-    pub fn spacing(&self, i: usize, j: usize) -> Spacing {
+    pub fn spacing(&self, i: usize, j: usize) -> Spacing<'_> {
         Spacing {
             clr: maxf(self.clr[i], self.clr[j]),
             near: maxf(self.em[i], self.em[j]),
             cos_min: self.cos_min,
             gap: maxf(self.margin[i], self.margin[j]),
+            roots: &self.roots,
         }
+    }
+
+    /// The largest gap between a leader and its mark.
+    pub fn root_gap(&self) -> f64 {
+        self.root_gap
     }
 
     /// The largest key level among placed labels (`None` when nothing is placed).

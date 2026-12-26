@@ -9,7 +9,7 @@ description = "Plotting helpers for Label Anything (label placement): matplotlib
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"
-authors = [{ name = "Label Anything contributors" }]
+authors = [{ name = "Fabian Beck" }]
 keywords = ["label-placement", "labeling", "matplotlib", "plotly", "seaborn", "annotations"]
 classifiers = [
     "Development Status :: 3 - Alpha",

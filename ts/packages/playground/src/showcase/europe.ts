@@ -18,11 +18,14 @@
  * map moves on; when it is zoomed, a city's name stays beside its dot and a country's
  * name at its place in the country, names come and go as room does, and only a name out
  * on a leader may take a better place.
+ * On a phone the map has a design of its own (`fit`): a country is named inside its outline
+ * or not at all, a capital beside its dot and only the larger ones, and the rivers go
+ * without names; zoomed in, the others come.
  */
 import type { LabelProblem, LabelResult } from "@label-anything/core";
 import type { MotionFrame, Pin } from "@label-anything/extras";
 import type { WorldCountry } from "./economies.js";
-import type { Example, Info, Placement, Solve, Stage } from "./stage.js";
+import { COMPACT, type Example, type Info, type Placement, type Solve, type Stage } from "./stage.js";
 import { LABEL_FAMILY, button, clamp, clipRing, compact, easeInOut, esc, f2, html, inRing, ringArea, ringsPath, round, set, svg, type Pt, type Ring } from "./util.js";
 
 const LON0 = 10.0;
@@ -48,6 +51,10 @@ const RIVER_TEXT = "#3c6c9c";
 const RIVER_WIDTH = 1.1;
 
 const MAX_ZOOM = 5;
+/** On a phone everything comes later, by this factor, and the map is zoomed further. */
+const COMPACT_ZOOM = 1.6;
+/** On a phone's whole map, the capitals of the countries with this many people; four times fewer at twice the zoom. */
+const COMPACT_PEOPLE = 3e7;
 /** From these zoom factors on: more cities and seas, the smallest states. */
 const ZOOM_CITIES = 1.6; // one step of the zoom buttons
 const ZOOM_SMALL = 3;
@@ -114,6 +121,9 @@ const SMALL = new Set(["AND", "MCO", "SMR", "LIE"]);
 
 /** A country name's type size in px: 6 up to 10,000 km², 18 from 1,000,000 km², the logarithm of the area in between (europe.py). */
 const typeSize = (km2: number): number => round(Math.min(18, Math.max(6, 6 + 6 * Math.log10(km2 / 10_000))), 2);
+
+/** The same on a phone, in px of the screen: 7.5 up to 80,000 km², 10.5 from about 1,800,000 km². */
+const compactSize = (km2: number): number => round(clamp(7.5 + 2.2 * Math.log10(km2 / 80_000), 7.5, 10.5), 2);
 
 interface Land {
   id: string;
@@ -282,9 +292,12 @@ export class Europe implements Example {
       else if (!this.#places.has(p.id)) set(text, { fill: COUNTRY_TEXT, stroke: "none" });
     },
   };
-  readonly motion = { duration: 260, appearDelay: 150, holdTime: 250, moveDelay: 200 };
+  readonly motion = { duration: 260, appearDelay: 150, holdTime: 250, moveDelay: 200, fans: "follow" as const };
 
   view: View = { k: 1, x: 0, y: 0 };
+  /** The phone's design, and how many px of the drawing a px of its marks and the seas' names is. */
+  #compact = false;
+  #unit = 1;
   #lands: Land[];
   #byId: Map<string, Land>;
   #places = new Map<string, Place>();
@@ -320,6 +333,46 @@ export class Europe implements Example {
     }
   }
 
+  fit(shown: number): boolean {
+    const compact = shown < COMPACT;
+    const unit = compact ? round(W / shown, 3) : 1;
+    if (compact === this.#compact && unit === this.#unit) return false;
+    this.#compact = compact;
+    this.#unit = unit;
+    if (this.#stage) {
+      this.#dots.replaceChildren();
+      this.#dot.clear();
+      this.#glide = null;
+      // (zoomed further than the other design goes: the middle of the view stays)
+      const { k, x, y } = this.view;
+      const to = Math.min(k, this.#maxZoom) / k;
+      this.view = this.#fit({ k: k * to, x: W / 2 - (W / 2 - x) * to, y: H / 2 - (H / 2 - y) * to });
+      this.#show();
+    }
+    return true;
+  }
+
+  /** How far a view is zoomed in, for what shows from a zoom factor on: less on a phone. */
+  #level(v: View): number {
+    return this.#compact ? Math.max(1, v.k / COMPACT_ZOOM) : v.k;
+  }
+
+  get #maxZoom(): number {
+    return this.#compact ? MAX_ZOOM * COMPACT_ZOOM : MAX_ZOOM;
+  }
+
+  /** The radius of a place's dot, in px of the drawing. */
+  #radius(p: Place): number {
+    return round((p.capital ? 2.6 : 2) * (this.#compact ? 0.8 * this.#unit : 1), 2);
+  }
+
+  /** Whether a place shows in a view: other cities zoomed in, on a phone the larger ones first. */
+  #shows(p: Place, v: View): boolean {
+    if (!p.capital && this.#level(v) < ZOOM_CITIES) return false;
+    // (a capital counts by its country's people, another city by its own, which are fewer)
+    return !this.#compact || p.priority * v.k * v.k >= (p.capital ? COMPACT_PEOPLE : COMPACT_PEOPLE / 3);
+  }
+
   #to(v: View, [x, y]: Pt): Pt {
     return [x * v.k + v.x, y * v.k + v.y];
   }
@@ -341,7 +394,7 @@ export class Europe implements Example {
     const [mx0, my0] = this.#to(v, [0, 0]);
     const [mx1, my1] = this.#to(v, [W, H]);
     for (const land of this.#lands) {
-      if (!STATES.has(land.id) && !(SMALL.has(land.id) && v.k >= ZOOM_SMALL)) continue;
+      if (!STATES.has(land.id) && !(SMALL.has(land.id) && this.#level(v) >= ZOOM_SMALL)) continue;
       const [x0, y0] = this.#to(v, [land.bounds[0], land.bounds[1]]);
       const [x1, y1] = this.#to(v, [land.bounds[2], land.bounds[3]]);
       // (a name on a leader can show while its country is out of reach)
@@ -364,13 +417,15 @@ export class Europe implements Example {
 
   /** The seas' names in a view, as SVG markup: drawn, and read by the engine. */
   #seaMarkup(v: View): string {
-    const o = [`<g class="seas" fill="${SEA_TEXT}" font-size="12.5" font-style="italic" text-anchor="middle">`];
+    const size = this.#compact ? round(8 * this.#unit, 2) : 12.5;
+    const step = this.#compact ? size * 1.15 : 15;
+    const o = [`<g class="seas" fill="${SEA_TEXT}" font-size="${size}" font-style="italic" text-anchor="middle">`];
     const m = this.#overscan(v);
     for (const [lines, lon, lat, zoom] of SEAS) {
-      if (v.k < zoom) continue;
+      if (this.#level(v) < zoom) continue;
       const [x, y] = this.#to(v, project(lon, lat));
       if (x < -80 - m || x > W + 80 + m || y < -40 - m || y > H + 40 + m) continue;
-      lines.forEach((line, i) => o.push(`<text x="${f2(x)}" y="${f2(y + (i - (lines.length - 1) / 2) * 15 + 4)}">${esc(line)}</text>`));
+      lines.forEach((line, i) => o.push(`<text x="${f2(x)}" y="${f2(y + (i - (lines.length - 1) / 2) * step + 0.32 * size)}">${esc(line)}</text>`));
     }
     o.push("</g>");
     return o.join("\n");
@@ -414,12 +469,13 @@ export class Europe implements Example {
         // pole, where the engine would look its region up, can lie beyond the view
         ...(window && land.drawn.has(c.id) ? { region: c.id } : {}),
         anchor: { type: "area", polygon: rings[0], ...(rings.length > 1 ? { holes: rings.slice(1) } : {}) },
-        label: { type: "text", text: c.name.toUpperCase(), font: { size: typeSize(c.area) } },
+        label: { type: "text", text: c.name.toUpperCase(), font: { size: this.#compact ? compactSize(c.area) : typeSize(c.area) } },
         // countries before cities, by population
         tier: 1,
         priority: c.pop,
-        // a country's name may go out on a leader (into the sea, where the regions want it)
-        placement: { models: ["adjacent", "slider", "distant"] },
+        // a country's name may go out on a leader (into the sea, where the regions want it);
+        // on a phone, where the sea has no room for them, it is inside or left out
+        placement: this.#compact ? { fallback: "none", rotation: 0 } : { models: ["adjacent", "slider", "distant"] },
       };
     });
     // in a window, the engine labels the places up to the overscan beyond the view; those
@@ -428,14 +484,14 @@ export class Europe implements Example {
     const [mx0, my0] = this.#to(v, [0, 0]);
     const [mx1, my1] = this.#to(v, [W, H]);
     for (const p of this.#places.values()) {
-      if (!p.capital && v.k < ZOOM_CITIES) continue;
+      if (!this.#shows(p, v)) continue;
       const [x, y] = this.#to(v, p.at);
       // on the map, and in the view or near it
       if (!(x > mx0 + 4 && x < mx1 - 4 && y > my0 + 4 && y < my1 - 4)) continue;
       if (!(x > 4 - m && x < W - 4 + m && y > 4 - m && y < H - 4 + m)) continue;
       items.push({
         id: p.id,
-        anchor: { type: "point", x: at(x), y: at(y), mark: { shape: "circle", r: p.capital ? 2.6 : 2 } },
+        anchor: { type: "point", x: at(x), y: at(y), mark: { shape: "circle", r: this.#radius(p) } },
         label: { type: "text", text: p.name, font: { size: p.capital ? 8 : 7.5 } },
         priority: p.priority,
       });
@@ -443,7 +499,8 @@ export class Europe implements Example {
     // the rivers: lines, each passed whole (the engine names a river on the piece in view);
     // zoomed in, those that reach the view or its surroundings
     for (const r of this.#rivers.values()) {
-      if (v.k < r.zoom) continue;
+      // (on a phone's whole map the rivers are drawn, without names)
+      if (this.#level(v) < r.zoom || (this.#compact && v.k < COMPACT_ZOOM)) continue;
       const pts = r.line.map((p) => this.#to(v, p));
       if (window && !pts.some(([x, y]) => x > -m && x < W + m && y > -m && y < H + m)) continue;
       items.push({
@@ -465,6 +522,8 @@ export class Europe implements Example {
         ? { width: W, height: H, overscan: OVERSCAN, region: [round(mx0, 2), round(my0, 2), round(mx1 - mx0, 2), round(my1 - my0, 2)] }
         : { width: W, height: H },
       defaults: { wrap: { max_lines: 2 } },
+      // on a phone, a country's name may be a little smaller to fit, and a capital's is beside its dot
+      ...(this.#compact ? { placement: { models: ["adjacent"], inner_padding: 0 }, degrade: ["wrap", "shrink:0.85", "omit"], degrade_options: { min_font_size: round(7 * this.#unit, 2) } } : {}),
       obstacles: {
         svg: {
           source: `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">\n${land.markup}\n${this.#seaMarkup(v)}\n</svg>\n`,
@@ -525,14 +584,14 @@ export class Europe implements Example {
 
   /** A view within bounds: at least the whole map, and never beyond its edges. */
   #fit(v: View): View {
-    const k = clamp(v.k, 1, MAX_ZOOM);
+    const k = clamp(v.k, 1, this.#maxZoom);
     return { k, x: clamp(v.x, W - W * k, 0), y: clamp(v.y, H - H * k, 0) };
   }
 
   /** Zooms by a factor about a point of the drawing (default: its middle), gliding. */
   zoomBy(factor: number, about: Pt = [W / 2, H / 2]): void {
     const from = this.#glide?.to ?? this.view;
-    const k = clamp(from.k * factor, 1, MAX_ZOOM);
+    const k = clamp(from.k * factor, 1, this.#maxZoom);
     this.go({ k, x: about[0] - ((about[0] - from.x) * k) / from.k, y: about[1] - ((about[1] - from.y) * k) / from.k });
   }
 
@@ -600,11 +659,11 @@ export class Europe implements Example {
     set(this.#coast, { "stroke-width": round(6 / k, 3) });
     set(this.#blur, { stdDeviation: round(2.2 / k, 3) });
     this.#seas.innerHTML = this.#seaMarkup(this.view);
-    for (const [id, path] of this.#riverPaths) set(path, { display: k >= this.#rivers.get(id)!.zoom ? undefined : "none" });
+    for (const [id, path] of this.#riverPaths) set(path, { display: this.#level(this.view) >= this.#rivers.get(id)!.zoom ? undefined : "none" });
     // (the whole map with other labels than its first ones: "Whole map" brings those back)
     if (this.#buttons.reset) this.#buttons.reset.disabled = this.#whole(this.view) && this.#first;
     if (this.#buttons.out) this.#buttons.out.disabled = k <= 1;
-    if (this.#buttons.in) this.#buttons.in.disabled = k >= MAX_ZOOM;
+    if (this.#buttons.in) this.#buttons.in.disabled = k >= this.#maxZoom;
     this.#stage.svg.classList.toggle("is-zoomed", k > 1);
   }
 
@@ -639,7 +698,7 @@ export class Europe implements Example {
         this.#begin();
         const mid0 = stage.toCanvas({ clientX: (last[0] + other[0]) / 2, clientY: (last[1] + other[1]) / 2 });
         const mid1 = stage.toCanvas({ clientX: (now[0] + other[0]) / 2, clientY: (now[1] + other[1]) / 2 });
-        const k = clamp((this.view.k * d1) / d0, 1, MAX_ZOOM);
+        const k = clamp((this.view.k * d1) / d0, 1, this.#maxZoom);
         this.#set({ k, x: mid1[0] - ((mid0[0] - this.view.x) * k) / this.view.k, y: mid1[1] - ((mid0[1] - this.view.y) * k) / this.view.k }, false);
       }
     }
@@ -681,7 +740,7 @@ export class Europe implements Example {
     const about = this.#stage.toCanvas(ev);
     // a pinch on a trackpad comes as small steps, a wheel's notch as a large one: at most √2 each
     const factor = 2 ** clamp(-ev.deltaY * (ev.deltaMode === 1 ? 0.3 : ev.deltaMode ? 1 : 0.01), -0.5, 0.5);
-    const k = clamp(this.view.k * factor, 1, MAX_ZOOM);
+    const k = clamp(this.view.k * factor, 1, this.#maxZoom);
     this.#stage.setHover(null);
     this.#set({ k, x: about[0] - ((about[0] - this.view.x) * k) / this.view.k, y: about[1] - ((about[1] - this.view.y) * k) / this.view.k }, false);
     // the last notch of the wheel: solve at rest
@@ -745,7 +804,7 @@ export class Europe implements Example {
    * middle or out on a leader with that middle.
    */
   anchorOf(p: Placement): readonly number[] | undefined {
-    return p.placed && p.box && p.model === "internal" && !this.#places.has(p.id) ? [p.box.x + p.box.w / 2, p.box.y + p.box.h / 2] : p.anchor;
+    return p.placed && p.model === "internal" && !this.#places.has(p.id) ? [p.box.x + p.box.w / 2, p.box.y + p.box.h / 2] : p.anchor;
   }
 
   /** The caption counts the names in view: more cities and rivers come as the map is zoomed. */
@@ -771,7 +830,7 @@ export class Europe implements Example {
     for (const p of result.placements) {
       const a = this.anchorOf(p);
       if (a) this.#base.set(p.id, [(a[0]! - v.x) / v.k, (a[1]! - v.y) / v.k]);
-      if (p.placed && p.box && a) this.#labels.set(p.id, [p.box.x - a[0]!, p.box.y - a[1]!, p.box.w, p.box.h]);
+      if (p.placed && a) this.#labels.set(p.id, [p.box.x - a[0]!, p.box.y - a[1]!, p.box.w, p.box.h]);
       else this.#labels.delete(p.id);
     }
   }
@@ -794,16 +853,16 @@ export class Europe implements Example {
     return out;
   }
 
-  /** Every capital's dot shows; a city's while its name does. */
+  /** Every capital's dot shows (on a phone, those with a name); a city's while its name does. */
   drawn(frame: MotionFrame): void {
     const seen = new Set<string>();
     for (const p of frame.result.placements) {
       const place = this.#places.get(p.id);
-      if (!place || (!p.placed && !place.capital)) continue;
+      if (!place || (!p.placed && (this.#compact || !place.capital))) continue;
       seen.add(p.id);
       let dot = this.#dot.get(p.id);
       if (!dot) {
-        dot = svg("circle", { r: place.capital ? 2.6 : 2, "stroke-width": place.capital ? 1.2 : 1 }, this.#dots);
+        dot = svg("circle", { r: this.#radius(place), "stroke-width": round((place.capital ? 1.2 : 1) * (this.#compact ? 0.8 * this.#unit : 1), 2) }, this.#dots);
         this.#dot.set(p.id, dot);
       }
       const [x, y] = this.#to(this.view, place.at);
@@ -819,7 +878,7 @@ export class Europe implements Example {
   hit(x: number, y: number): string | null {
     for (const id of this.#dot.keys()) {
       const [px, py] = this.#to(this.view, this.#places.get(id)!.at);
-      if (Math.hypot(x - px, y - py) <= 6) return id;
+      if (Math.hypot(x - px, y - py) <= 6 * this.#unit) return id;
     }
     const bx = (x - this.view.x) / this.view.k;
     const by = (y - this.view.y) / this.view.k;
@@ -856,7 +915,7 @@ export class Europe implements Example {
     const place = this.#places.get(id);
     if (place) {
       const [x, y] = this.#to(this.view, place.at);
-      svg("circle", { cx: f2(x), cy: f2(y), r: 5.5, fill: "none", stroke: CITY_TEXT, "stroke-width": 1.5 }, layer);
+      svg("circle", { cx: f2(x), cy: f2(y), r: 5.5 * this.#unit, fill: "none", stroke: CITY_TEXT, "stroke-width": 1.5 * this.#unit }, layer);
       return;
     }
     const c = this.#byId.get(id);

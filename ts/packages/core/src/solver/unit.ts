@@ -1,12 +1,17 @@
 /**
- * An omitted item or `keep_with` set takes its places from less important labels: the
- * priority repair (spec §10.3) and the removal test of a set (§9.2); port of
- * `rust/crates/la-core/src/solver/unit.rs`.
+ * What the priority repair (spec §10.3) and the removal test of the verification (§9.2) share:
+ * the places that an omitted item or `keep_with` set can take from less important labels; port
+ * of `rust/crates/la-core/src/solver/unit.rs`.
  *
  * @module
  */
 
+import { cmpF64 } from "../math.js";
 import { Reason, type Solve } from "./index.js";
+import { pairConflict } from "./state.js";
+
+/** The most candidates the search for the places of a `keep_with` set rejects (spec §10.3). */
+const SET_STEPS = 10_000;
 
 /** Whether item `i` is omitted for want of a place, for itself or in its `keep_with` set. */
 export function lacksPlace(s: Solve, i: number): boolean {
@@ -16,112 +21,101 @@ export function lacksPlace(s: Solve, i: number): boolean {
   return r === null || r === Reason.OmittedByPriority || r === Reason.NoFeasibleCandidate || r === Reason.KeepWith;
 }
 
-/** A changed item as it was: its candidate (-1: none), its reason and its pin. */
-type Before = [item: number, placed: number, reason: Reason | null, pinned: boolean];
+/**
+ * Whether nothing but labels of strictly lower key, put into `way`, keeps the omitted item
+ * `h` from its candidate `c`.
+ */
+export function overLower(s: Solve, h: number, c: number, way: number[]): boolean {
+  const prio = s.pri.prio;
+  const key = prio[h]!.key;
+  // cheap rejection first: a conflict with a higher- or equal-key label
+  const cand = s.cands[c]!;
+  if ((cand.evaluated && !cand.feasible) || s.state.firstConflict(cand, s.cands, s.obs, h, key) >= 0) return false;
+  s.ensureEval(c);
+  if (!cand.feasible) return false;
+  s.state.conflicts(cand, s.cands, s.obs.dynamic, h, way);
+  return way.every((j) => prio[j]!.key > key);
+}
 
 /**
- * Give the members of the omitted `unit` (an item, or a `keep_with` set) their places, one
- * after the other, and remove the labels in the way (see {@link repairChoice}). Returns the
- * changed items as they were, and the member that finds no place, or -1. In a `pinned`
- * solve such a member first gets the places that no search gave it, and pinned labels stay.
+ * Places for all members of the omitted `keep_with` set `set`, free of each other and of
+ * every label but those of strictly lower key that `mayLeave`, and the labels that leave
+ * for them (spec §10.3): those in the way with their own sets, then with a budget the least
+ * important ones (`holders`: `Solve.budgetHolders`). Each member in turn takes its cheapest
+ * place over the fewest labels, and the next one when it is in the way of a later member
+ * that finds none.
  */
-export function placeUnit(
+export function setPlaces(
   s: Solve,
-  unit: readonly number[],
+  set: readonly number[],
   holders: readonly number[],
-  pinned: boolean,
-): [Before[], number] {
-  const before: Before[] = [];
-  const note = (i: number): void => {
-    before.push([i, s.state.placed[i]!, s.reasons[i]!, s.pinned[i]!]);
-    s.reasons[i] = null;
-  };
-  // a group label has the best key of its members but its own turn: it may yet remove
-  // labels that outrank an item visited before it
-  const settled = s.model.groups.length === 0;
-  for (const h of unit) {
-    let best = repairChoice(s, h, holders, pinned);
-    if (best === null && pinned && !(settled && s.state.markCovered(h, s.cands))) {
-      if (settled) s.completeFree(h);
-      else s.complete(h);
-      best = repairChoice(s, h, holders, pinned);
+  mayLeave: (j: number) => boolean,
+): [number[], number[]] | null {
+  const places: [number, number[]][][] = [];
+  const way: number[] = [];
+  for (const i of set) {
+    const own: [number, number[]][] = [];
+    for (const c of s.byItem[i]!.slice()) {
+      if (overLower(s, i, c, way) && way.every(mayLeave)) own.push([c, way.slice()]);
     }
-    if (best === null) return [before, h];
-    const [c, removed] = best;
-    for (const j of removed) {
-      note(j);
-      s.pinned[j] = false;
-      s.state.unplace(j, s.cands);
-    }
-    note(h);
-    s.state.place(h, c, s.cands);
+    if (own.length === 0) return null;
+    own.sort(
+      ([a, wa], [b, wb]) => wa.length - wb.length || cmpF64(s.loneCost(a), s.loneCost(b)) || a - b,
+    );
+    places.push(own);
   }
-  return [before, -1];
-}
-
-/** Take back what {@link placeUnit} changed. */
-export function restore(s: Solve, before: readonly Before[]): void {
-  for (const b of before) s.state.unplace(b[0], s.cands);
-  for (const [i, c, reason, pinned] of before) {
-    if (c >= 0) s.state.place(i, c, s.cands);
-    s.reasons[i] = reason;
-    s.pinned[i] = pinned;
-  }
-}
-
-/**
- * The candidate that omitted item `h` takes in the priority repair and the labels it
- * removes: those of lower priority, each with its `keep_with` set, but in a `pinned` solve
- * none that is pinned; the fewest, then the smallest sum of their gains, then the lowest
- * cost. Where the budget is used up, the least important labels give their share to it
- * (`holders`: `Solve.budgetHolders`).
- */
-function repairChoice(s: Solve, h: number, holders: readonly number[], pinned: boolean): [number, number[]] | null {
-  const pri = s.pri;
-  const keyH = pri.prio[h]!.key;
-  const confl: number[] = [];
-  const goes = (j: number): boolean => pri.prio[j]!.key > keyH && !(pinned && s.holds(j));
-  // with the label at `k` go the others of its set
-  const joinSet = (k: number): void => {
-    if (pri.setOf[confl[k]!]! >= 0) for (const m of pri.unit(confl[k]!)) if (!confl.includes(m)) confl.push(m);
-  };
-  const below = s.budgetBelow(h, holders).filter((j) => s.state.placed[j]! >= 0 && goes(j));
-  let bestN = 0;
-  let bestGain = 0;
-  let bestCost = 0;
-  let bestC = -1;
-  let bestRemoved: number[] = [];
-  for (const c of s.byItem[h]!) {
-    const cand = s.cands[c]!;
-    if (cand.evaluated && !cand.feasible) continue;
-    if (s.state.firstConflict(cand, s.cands, s.obs, h, keyH) >= 0) continue;
-    s.ensureEval(c);
-    if (!cand.feasible) continue;
-    s.state.conflicts(cand, s.cands, s.obs.dynamic, h, confl);
-    if (!confl.every(goes)) continue;
-    for (let k = 0; k < confl.length; k++) joinSet(k);
-    for (const j of below) {
-      if (s.budgetAllows(confl.length)) break;
-      if (confl.includes(j)) continue;
-      confl.push(j);
-      joinSet(confl.length - 1);
+  // depth first: `at[k]` is the place of the k-th member under trial, `met[k]` the members
+  // before it that are in the way of its places
+  const at = new Array<number>(set.length).fill(0);
+  const met = set.map((): number[] => []);
+  let k = 0;
+  let steps = 0;
+  while (k < set.length) {
+    if (at[k] === places[k]!.length) {
+      if (met[k]!.length === 0) return null;
+      // back to the last of these, which the others are then in the way of as well
+      const back = met[k]!.reduce((a, b) => (b > a ? b : a));
+      for (const q of met[k]!) if (q !== back && !met[back]!.includes(q)) met[back]!.push(q);
+      k = back;
+      at[k]! += 1;
+      continue;
     }
-    if (!s.budgetAllows(confl.length)) continue;
-    const cost = cand.cost;
-    let gain = -0;
-    for (const j of confl) gain += pri.prio[j]!.gain;
-    const n = confl.length;
-    const better =
-      bestC < 0 ||
-      n < bestN ||
-      (n === bestN && (gain < bestGain || (gain === bestGain && (cost < bestCost || (cost === bestCost && c < bestC)))));
-    if (better) {
-      bestN = n;
-      bestGain = gain;
-      bestCost = cost;
-      bestC = c;
-      bestRemoved = confl.slice();
+    const c = s.cands[places[k]![at[k]!]![0]]!;
+    let q = 0;
+    while (q < k) {
+      const d = s.cands[places[q]![at[q]!]![0]]!;
+      if (pairConflict(d, c, s.obs.dynamic, s.state.spacing(set[q]!, set[k]!))) break;
+      q += 1;
+    }
+    if (q < k) {
+      if (!met[k]!.includes(q)) met[k]!.push(q);
+      at[k]! += 1;
+      steps += 1;
+      if (steps > SET_STEPS) {
+        s.gaveUp = true;
+        return null;
+      }
+    } else {
+      k += 1;
+      if (k < set.length) {
+        at[k] = 0;
+        met[k] = [];
+      }
     }
   }
-  return bestC < 0 ? null : [bestC, bestRemoved];
+  const taken = places.map((own, q) => own[at[q]!]!);
+  const out: number[] = [];
+  for (const [, w] of taken) for (const j of w) if (!out.includes(j)) out.push(j);
+  s.addPartners(out);
+  // the budget must have room for the whole set
+  const max = s.model.maxLabels;
+  const fits = (): boolean => max === null || s.state.nPlaced + set.length <= max + out.length;
+  for (const j of s.budgetBelow(set[0]!, holders)) {
+    if (fits()) break;
+    if (!out.includes(j) && mayLeave(j)) {
+      out.push(j);
+      s.addPartners(out);
+    }
+  }
+  return fits() ? [taken.map(([c]) => c), out] : null;
 }

@@ -51,7 +51,7 @@ fn render(name: &str) -> tiny_skia::Pixmap {
     let mut result = label_anything::place(&problem).unwrap();
     result["stats"]["runtime_ms"] = json!(0.0);
     let env = label_anything::NativeEnv::new();
-    rasterize(&label_anything::render_svg(&problem, &result, &env))
+    rasterize(&label_anything::render_svg(&problem, &result, &env).unwrap())
 }
 
 #[test]

@@ -101,4 +101,31 @@ describe("making room", () => {
     ]);
     expect(r.stats.priority_inversions).toBe(0);
   });
+
+  it("an omitted label takes a place dropped for its cost", () => {
+    // "H" has a cheap position above its mark, where "B" stands and cannot move, and one
+    // below, under a costly shade, which the pruning drops
+    const p = problem();
+    p.items = [item("B", 50, 50, 40, 2, ["right"]), item("H", 100, 57, 30, 1, ["top", "bottom"])];
+    p.obstacles = { vector: [{ class: "shade", rects: [[85, 59, 30, 10]] }] };
+    p.avoid = { label: { shade: 5 } };
+    p.placement = { models: ["adjacent"], prune_factor: 1 };
+    for (const effort of ["low", "medium"]) {
+      p.solver = { effort };
+      const r = solveWith(p, NO_CLOCK) as Res;
+      expect(sides(r), effort).toEqual([
+        ["B", "right"],
+        ["H", "bottom"],
+      ]);
+    }
+  });
+
+  it("no step runs after omit", () => {
+    const at = (id: string, x: number, text: string) => ({ id, anchor: { type: "point", x, y: 30 }, label: { type: "text", text } });
+    const items = [at("a", 75, "a label too long for the canvas"), at("b", 10, "b")];
+    const placed = (degrade: string[]) =>
+      (solveWith({ canvas: { width: 150, height: 60 }, items, degrade }, NO_CLOCK) as Res).placements[0]!.placed;
+    expect(placed(["truncate", "omit"])).toBe(true);
+    expect(placed(["omit", "truncate"])).toBe(false);
+  });
 });

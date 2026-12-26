@@ -1,0 +1,278 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 300,
+      "height": 60
+    },
+    "defaults": {
+      "font": {
+        "style": "italic"
+      }
+    },
+    "items": [
+      {
+        "id": "river",
+        "anchor": {
+          "type": "point",
+          "x": 40,
+          "y": 30
+        },
+        "label": {
+          "type": "text",
+          "text": "Rhine"
+        }
+      },
+      {
+        "id": "town",
+        "anchor": {
+          "type": "point",
+          "x": 130,
+          "y": 30
+        },
+        "label": {
+          "type": "text",
+          "text": "Basel",
+          "font": {
+            "style": "normal"
+          }
+        }
+      },
+      {
+        "id": "parts",
+        "anchor": {
+          "type": "point",
+          "x": 210,
+          "y": 30
+        },
+        "label": {
+          "type": "composite",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Lek"
+            },
+            {
+              "type": "text",
+              "text": "62 km",
+              "font": {
+                "style": "normal"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "river",
+        "placed": true,
+        "box": {
+          "x": 22.12,
+          "y": 14.160000000000004,
+          "w": 35.75999999999999,
+          "h": 12.839999999999996
+        },
+        "anchor": [
+          40.0,
+          30.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Rhine"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            32.16
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0,
+          "font_style": "italic"
+        },
+        "leader": null,
+        "cost": 0.0556666666666666,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "town",
+        "placed": true,
+        "box": {
+          "x": 113.128,
+          "y": 14.160000000000004,
+          "w": 33.744000000000014,
+          "h": 12.839999999999996
+        },
+        "anchor": [
+          130.0,
+          30.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Basel"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            30.144
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.0556666666666666,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        }
+      },
+      {
+        "id": "parts",
+        "placed": true,
+        "box": {
+          "x": 213.0,
+          "y": 20.028,
+          "w": 57.54000000000002,
+          "h": 19.944000000000003
+        },
+        "anchor": [
+          210.0,
+          30.0
+        ],
+        "anchor_side": "right",
+        "model": "adjacent",
+        "parts": [
+          {
+            "type": "text",
+            "box": {
+              "x": 214.8,
+              "y": 21.828,
+              "w": 19.464,
+              "h": 16.343999999999998
+            },
+            "text": {
+              "lines": [
+                "Lek"
+              ],
+              "used": "original",
+              "truncated": false,
+              "baseline_offsets": [
+                12.828
+              ],
+              "line_widths": [
+                19.464
+              ],
+              "x_offset": 0.0,
+              "x_offsets": [
+                0.0
+              ],
+              "align": "center",
+              "font_size": 12.0,
+              "font_family": "default",
+              "font_weight": 400,
+              "scale": 1.0,
+              "font_style": "italic"
+            }
+          },
+          {
+            "type": "text",
+            "box": {
+              "x": 234.264,
+              "y": 21.828,
+              "w": 34.476,
+              "h": 16.343999999999998
+            },
+            "text": {
+              "lines": [
+                "62 km"
+              ],
+              "used": "original",
+              "truncated": false,
+              "baseline_offsets": [
+                12.828
+              ],
+              "line_widths": [
+                34.476
+              ],
+              "x_offset": 0.0,
+              "x_offsets": [
+                0.0
+              ],
+              "align": "center",
+              "font_size": 12.0,
+              "font_family": "default",
+              "font_weight": 400,
+              "scale": 1.0
+            }
+          }
+        ],
+        "leader": null,
+        "cost": 0.09999999999999999,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 2
+        }
+      }
+    ],
+    "stats": {
+      "placed": 3,
+      "total": 3,
+      "placed_weighted": 1.0,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 0,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 120,
+      "omission_order": [],
+      "priority_inversions": 0,
+      "total_cost": 0.2113333333333332,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 100,
+        "rows": 20,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

@@ -7,7 +7,7 @@
  */
 
 import type { Cand } from "../candidates.js";
-import { clampf, cmpF64 } from "../math.js";
+import { clampf } from "../math.js";
 import type { Solve } from "./index.js";
 
 /**
@@ -17,21 +17,24 @@ import type { Solve } from "./index.js";
 export const WORK_MIN = 20000;
 export const WORK_PER_ITEM = 20;
 
-/** The labels of a column, and why it does not fit. */
+/** The labels of a column, and why it does not fit (Rust `Misfit`). */
 export interface Laid {
   cands: [number, Cand][];
   /** The first placed label in the way that may join the column (-1: none). */
   joins: number;
   /**
-   * Without one, the member that fails (-1: none): the first that has a label, else the one of
-   * the lowest priority.
+   * Without one, the member that fails (-1: none): one without a label that fails for a reason
+   * of its own, else one with a label, else one with another label in its way; of these the one
+   * of the lowest priority.
    */
   fails: number;
+  /** The column is too tall for its leaders. */
+  tooTall: boolean;
 }
 
 /** Whether a column fits. */
 export function fits(l: Laid): boolean {
-  return l.joins < 0 && l.fails < 0;
+  return l.joins < 0 && l.fails < 0 && !l.tooTall;
 }
 
 /**
@@ -50,8 +53,10 @@ export function fit(s: Solve, fresh: [number, Cand][], joins: (k: number) => boo
   for (const [j] of saved) state.unplace(j, s.cands);
   const base = s.cands.length;
   let joining = -1;
-  // the labels with nothing in their way, placed without knowing whether they are usable
+  // the labels with nothing in their way, placed without knowing whether they are usable, and
+  // those with something in their way
   const placedNow: [number, Cand][] = [];
+  const blocked = new Set<number>();
   for (let at = 0; at < fresh.length && joining < 0; at++) {
     const [j, c] = fresh[at]!;
     while (c.feasible) {
@@ -73,18 +78,23 @@ export function fit(s: Solve, fresh: [number, Cand][], joins: (k: number) => boo
         joining = k;
         break;
       }
-      c.feasible = false;
+      blocked.add(j);
+      break;
     }
   }
   for (const [j] of placedNow) state.unplace(j, s.cands);
   s.cands.length = base;
   for (const [j, c] of saved) state.place(j, c, s.cands);
-  if (joining >= 0) return { cands: fresh, joins: joining, fails: -1 };
+  if (joining >= 0) return { cands: fresh, joins: joining, fails: -1, tooTall: false };
   // the member that would leave the column first is tested first
-  const rank = (j: number): number => (state.placed[j]! >= 0 ? Infinity : s.pri.prio[j]!.rank);
-  const order = fresh.slice().sort(([a], [b]) => cmpF64(rank(b), rank(a)));
-  const failing = order.find(([j, c]) => !usable(s, j, c));
-  return { cands: fresh, joins: -1, fails: failing === undefined ? -1 : failing[0] };
+  const order = fresh.slice().sort(([a], [b]) => s.pri.prio[b]!.rank - s.pri.prio[a]!.rank);
+  const labeled = order.filter(([j]) => state.placed[j]! >= 0);
+  const bare = order.filter(([j]) => state.placed[j]! < 0);
+  const failing =
+    bare.find(([j, c]) => !usable(s, j, c)) ??
+    labeled.find(([j, c]) => blocked.has(j) || !usable(s, j, c)) ??
+    bare.find(([j]) => blocked.has(j));
+  return { cands: fresh, joins: -1, fails: failing === undefined ? -1 : failing[0], tooTall: false };
 }
 
 /** Whether the label `c` of item `j` is usable: evaluated, if nothing told it before. */

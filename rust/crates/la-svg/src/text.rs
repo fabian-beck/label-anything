@@ -6,8 +6,9 @@
 //!   tab/CR/LF to spaces.
 //! * Positioning uses the first value of `x`, `y`, `dx`, `dy` (lengths, `em`, `%`). An
 //!   absolute `x` or `y` starts a new chunk; `text-anchor` (of the chunk's first run)
-//!   shifts the chunk by 0, ½ or 1 times its advance.
-//! * A run's box spans `[x, x + measure(text)]` horizontally and, for
+//!   shifts the chunk by 0, ½ or 1 times its advance (`direction: rtl`: 1, ½ or 0).
+//! * A run's box spans `[x, x + measure(text)]` horizontally (the runs of an element with a
+//!   `textLength` share that) and, for
 //!   `dominant-baseline` alphabetic, `[y − ascent·size, y + descent·size]` vertically
 //!   (middle/central: centred on y; hanging/text-top: top at y; text-bottom: bottom at y).
 //! * Each chunk's box (union of its inked runs) is transformed by the CTM and its
@@ -25,6 +26,8 @@ enum Op {
     Dx(f64),
     Dy(f64),
     Run(String, Computed),
+    /// The `textLength` of an element whose ops start at the index.
+    Length(usize, f64),
 }
 
 fn collapse(t: &str, preserve: bool, last_space: &mut bool) -> String {
@@ -68,6 +71,7 @@ fn collect(
     let doc = r.doc;
     let fs = style.font_size;
     let first = |name: &str| doc.attr(i, name).and_then(parse_first_length);
+    let from = ops.len();
     if let Some(l) = first("x") {
         ops.push(Op::SetX(l.resolve(fs, ctx.vw)));
     }
@@ -104,6 +108,39 @@ fn collect(
             }
         }
     }
+    if let Some(l) = first("textLength").map(|l| l.resolve(fs, ctx.vw)) {
+        if l > 0.0 && l.is_finite() {
+            ops.push(Op::Length(from, l));
+        }
+    }
+}
+
+/// The widths of the runs in `ops`, by index.
+fn widths(r: &Renderer, ops: &[Op]) -> Vec<f64> {
+    let mut widths = vec![0.0; ops.len()];
+    for (k, op) in ops.iter().enumerate() {
+        match op {
+            Op::Run(text, st) => {
+                let family = first_family(&st.font_family);
+                let mut w = (r.measure)(text, st.font_size, family, st.font_weight);
+                w += st.letter_spacing * text.chars().count() as f64;
+                w += st.word_spacing * text.chars().filter(|c| *c == ' ').count() as f64;
+                if w >= 0.0 && w.is_finite() {
+                    widths[k] = w;
+                }
+            }
+            Op::Length(from, length) => {
+                let own = &mut widths[*from..k];
+                let sum: f64 = own.iter().sum();
+                if sum > 0.0 {
+                    let ratio = length / sum;
+                    own.iter_mut().for_each(|w| *w *= ratio);
+                }
+            }
+            _ => {}
+        }
+    }
+    widths
 }
 
 struct RunBox {
@@ -165,10 +202,11 @@ pub(crate) fn layout(
         }
     }
 
+    let widths = widths(r, &ops);
     let mut chunks: Vec<Chunk> = Vec::new();
     let (mut x, mut y) = (0.0f64, 0.0f64);
     let mut new_chunk = true;
-    for op in &ops {
+    for (op, &w) in ops.iter().zip(&widths) {
         match op {
             Op::SetX(v) => {
                 x = *v;
@@ -180,20 +218,20 @@ pub(crate) fn layout(
             }
             Op::Dx(v) => x += *v,
             Op::Dy(v) => y += *v,
-            Op::Run(text, st) => {
+            Op::Length(..) => {}
+            Op::Run(_, st) => {
                 if new_chunk || chunks.is_empty() {
                     chunks.push(Chunk {
                         start: x,
                         end: x,
-                        anchor: st.anchor,
+                        anchor: match st.anchor {
+                            Anchor::Start if st.rtl => Anchor::End,
+                            Anchor::End if st.rtl => Anchor::Start,
+                            anchor => anchor,
+                        },
                         runs: Vec::new(),
                     });
                     new_chunk = false;
-                }
-                let family = first_family(&st.font_family);
-                let mut w = (r.measure)(text, st.font_size, family, st.font_weight);
-                if !(w >= 0.0 && w.is_finite()) {
-                    w = 0.0;
                 }
                 let a = r.ascent * st.font_size;
                 let d = r.descent * st.font_size;

@@ -81,7 +81,8 @@ interface PlatformDecoders {
  * Decodes a PNG, JPEG or WebP file. PNG uses the deterministic built-in decoder (same
  * result as {@link decode}); JPEG and WebP use `createImageBitmap` and `OffscreenCanvas`
  * (browsers, Deno, workers) with colour-space conversion and premultiplication
- * disabled, and throw `unsupported` where those APIs are missing (e.g. Node.js).
+ * disabled, and throw `unsupported` where those APIs are missing (e.g. Node.js). A JPEG is
+ * turned upright by its EXIF orientation.
  *
  * Platform-decoded pixels can differ slightly from the Rust decoder (JPEG IDCT and
  * chroma upsampling differ between decoders, and canvases store premultiplied alpha).

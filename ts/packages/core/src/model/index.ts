@@ -21,16 +21,28 @@ import {
   envReadFile,
   envSvg,
 } from "../env.js";
-import { Affine, P, Rect, bboxOf, clipSegRect, closestOnSeg, distSegRect } from "../geom/index.js";
-import { PathError, flatten } from "../geom/path.js";
-import { Rings, area as polygonArea, contains, convexHull, mainAxis, orientHoles, polylabel, polylabelWithout } from "../geom/polygon.js";
+import { Affine, P, Rect, bboxOf, clipSegRect, closestOnSeg, distSegRect, segInRect } from "../geom/index.js";
+import { type CurvePoints, MAX_CURVE_POINTS, PathError, flatten } from "../geom/path.js";
+import {
+  Rings,
+  area as polygonArea,
+  clipRing,
+  contains,
+  convexHull,
+  mainAxis,
+  orientHoles,
+  orientRings,
+  polylabel,
+  polylabelWithout,
+  strokeRings,
+} from "../geom/polygon.js";
 import { Shape } from "../geom/shape.js";
 import type { RegionFill } from "../grid/regions.js";
 import { asArray, asBool, asF64, asI64, asStr, asU64, at, errorMessage, get, isObject, items as itemsOf, parseRustF64 } from "../json.js";
 import { clampf, cmpF64, len2d, maxf, minf, sinCosDeg } from "../math.js";
 import { Opts, lookup, sourceOpt } from "../options.js";
 import { Length } from "../units.js";
-import { Issue } from "../validate.js";
+import { Issue, sourceClasses, unknownClass } from "../validate.js";
 import {
   Attach,
   DegradeOpts,
@@ -156,6 +168,22 @@ export function labelText(l: LabelSpec): string {
   }
 }
 
+const BLANK = /^\p{White_Space}*$/u;
+
+/**
+ * Whether the label of the problem `label` has nothing to draw (spec §5.1): blank texts only
+ * (empty or white space), none of a size given by the host.
+ */
+function isBlankLabel(label: unknown): boolean {
+  const blank = (t: unknown): boolean => {
+    const text = get(t, "text");
+    const sized = typeof get(t, "width") === "number" && typeof get(t, "height") === "number";
+    return get(t, "type") === "text" && !sized && typeof text === "string" && BLANK.test(text);
+  };
+  const parts = get(label, "parts");
+  return Array.isArray(parts) ? parts.every(blank) : blank(label);
+}
+
 /** An area anchor's polygon. */
 export interface Area {
   shape: Shape;
@@ -174,6 +202,13 @@ export interface Area {
   radius: number;
   /** The frame of labels turned along the polygon's main axis (null: horizontal labels only). */
   turn: AreaTurn | null;
+  /** A label is turned at most this far (degrees). */
+  maxRotation: number;
+  /**
+   * The part in view of a polygon that runs out of it (spec §6.5): where the labels are
+   * placed. Null: in the whole polygon.
+   */
+  part: Area | null;
 }
 
 /**
@@ -244,23 +279,53 @@ function areaPoles(items: readonly unknown[], toPx: Affine): (Poled | null)[] {
   return areas;
 }
 
+/** `Area::new`. */
+export function newArea(outline: P[][], maxRotation: number): Area {
+  const rings = new Rings(outline);
+  const [pole, poleDist] = polylabel(rings, false, 0.5);
+  return poledArea(rings, pole, poleDist, null, maxRotation);
+}
+
 /**
- * `Area::new`: the area of a polygon with its pole and the pole's distance from the
+ * `Area::poled`: the area of a polygon with its pole and the pole's distance from the
  * boundary, and with the pole of its own part and that one's distance from its boundary
  * (spec §6.5).
  */
-export function newArea(rings: Rings, pole: P, poleDist: number, own: [P, number] | null, maxRotation: number): Area {
+function poledArea(rings: Rings, pole: P, poleDist: number, own: [P, number] | null, maxRotation: number): Area {
   const outline = rings.list;
   const angle = areaAngle(mainAxis(outline, pole), maxRotation);
-  let turn: AreaTurn | null = null;
-  if (angle !== null) {
-    const [sin, cos] = sinCosDeg(angle);
-    const turned = outline.map((r) => r.map((q) => pole.add(q.sub(pole).unrotate(cos, sin))));
-    turn = { angle, cos, sin, shape: Shape.polygon(turned, false, pole) };
-  }
+  const turn = angle !== null ? newAreaTurn(outline, pole, angle) : null;
   const shape = Shape.polygon(rings, false, pole);
   const bb = shape.bbox();
-  return { radius: 0.5 * len2d(bb.w(), bb.h()), shape, pole, poleDist, own, turn };
+  return { radius: 0.5 * len2d(bb.w(), bb.h()), shape, pole, poleDist, own, turn, maxRotation, part: null };
+}
+
+/** `AreaTurn::new`. */
+function newAreaTurn(rings: P[][], pole: P, angle: number): AreaTurn {
+  const [sin, cos] = sinCosDeg(angle);
+  const turned = rings.map((r) => r.map((q) => pole.add(q.sub(pole).unrotate(cos, sin))));
+  return { angle, cos, sin, shape: Shape.polygon(turned, false, pole) };
+}
+
+/**
+ * `Area::part_in`: the part of the polygon of `a` inside `view` (spec §6.5), without rings
+ * where nothing of it is; null for a polygon that lies in `view`.
+ */
+function partIn(a: Area, view: Rect): Area | null {
+  if (a.shape.kind !== "polygon" || view.containsRect(a.shape.bbox())) return null;
+  const rings = a.shape.poly.rings.list.map((r) => clipRing(r, view)).filter((r) => r.length >= 3);
+  // the polygon's largest circle is the part's, too, while it lies in view: a label at the
+  // pole keeps its place while the view cuts the rest of the polygon
+  let part: Area;
+  if (view.containsRect(Rect.fromCenter(a.pole, a.poleDist, a.poleDist))) {
+    const turn = a.turn !== null ? newAreaTurn(rings, a.pole, a.turn.angle) : null;
+    part = { ...a, turn, shape: Shape.polygon(rings, false, a.pole), part: null };
+  } else {
+    part = newArea(rings, a.maxRotation);
+  }
+  // so is that of its own part
+  part.own = a.own !== null && view.containsRect(Rect.fromCenter(a.own[0], a.own[1], a.own[1])) ? a.own : null;
+  return part;
 }
 
 /** `Area::spot`: the item's reference point (spec §6.5): the pole of its own part, else its pole. */
@@ -369,12 +434,10 @@ export class Line {
   }
 
   /**
-   * The arc lengths between which the labels' places are spread (spec §6.5a): the whole
-   * line, or in a window (`view`) its longest piece inside the view (the first on ties;
-   * the whole line when none is).
+   * The arc lengths of the longest piece of the line inside `view` (spec §6.5a; the first on
+   * ties).
    */
-  range(view: Rect | null): [number, number] {
-    if (view === null) return [0.0, this.len];
+  pieceIn(view: Rect): [number, number] | null {
     let best: [number, number] | null = null;
     let cur: [number, number] | null = null;
     const longer = (c: [number, number] | null, b: [number, number] | null): [number, number] | null =>
@@ -395,7 +458,7 @@ export class Line {
         cur = null;
       }
     }
-    return longer(cur, best) ?? [0.0, this.len];
+    return longer(cur, best);
   }
 
   /**
@@ -452,21 +515,12 @@ export class Line {
     return [best, maxf(run, 0.0)];
   }
 
-  /**
-   * The parts of the line inside the label box of half size (`hw`, `hh`) around `c`, turned
-   * by (`cos`, `sin`).
-   */
-  inside(c: P, hw: number, hh: number, cos: number, sin: number): [P, P][] {
+  /** The parts of the line's segments inside `r`. */
+  inside(r: Rect): [P, P][] {
     const out: [P, P][] = [];
-    if (this.pts.length === 0) return out;
-    let a = this.pts[0]!.sub(c).unrotate(cos, sin);
     for (let k = 1; k < this.pts.length; k++) {
-      const p = this.pts[k - 1]!;
-      const q = this.pts[k]!;
-      const b = q.sub(c).unrotate(cos, sin);
-      const t = clipSeg(a, b, hw, hh);
-      if (t !== null) out.push([p.lerp(q, t[0]), p.lerp(q, t[1])]);
-      a = b;
+      const s = segInRect(this.pts[k - 1]!, this.pts[k]!, r);
+      if (s !== null) out.push(s);
     }
     return out;
   }
@@ -627,10 +681,21 @@ export class Item {
     public keepWith: KeepWith | null,
     /** `region`: the name of the item's home region (spec §4.8), else found on the map. */
     public region: string | null,
+    /** Its place in the problem's `items`: beyond `index` after items without a label. */
+    public readonly input = index,
   ) {}
 
   /** Cache of {@link pole}. */
   private poleCache: P | null = null;
+
+  /**
+   * The representative of a group: its own anchor, mark and `tip`. `anchor`, `shape` and
+   * `tip` are the group's.
+   */
+  own: readonly [P, Shape, boolean] | null = null;
+
+  /** The view that the area or the line runs out of (spec §2.3): the label goes in it. */
+  view: Rect | null = null;
 
   /** The scale of the item's font class (1 without one). */
   classScale = 1;
@@ -745,6 +810,42 @@ export interface RasterSrc {
   opts: RasterOpts;
 }
 
+/**
+ * The leader that a warm-start label came with (spec §6.7): a stub; that of a boundary label,
+ * by the side of its column (`sideCode`); those of a group's label, one to each member, which
+ * follow from the box; or one of the style in use, moved like the box, with the control points
+ * of a curved one.
+ */
+export type WarmLeader =
+  | { kind: "stub" }
+  | { kind: "column"; side: number }
+  | { kind: "members" }
+  | { kind: "line"; pts: P[]; curve: [P, P, P] | null; underline: boolean; fan: boolean };
+
+/** The leader of the warm-start placement `p` with the box `b`; that of a group's label by `leaders`. */
+function warmLeaderOf(p: unknown, b: Rect, style: LeaderStyle): WarmLeader | null {
+  const model = asStr(get(p, "model"));
+  if (model !== "boundary" && itemsOf(get(p, "leaders")).length > 0) return { kind: "members" };
+  const leader = get(p, "leader");
+  if (leader === undefined) return null;
+  if (get(leader, "stub") === true) return { kind: "stub" };
+  const pts = pointsOf(get(leader, "points"));
+  if (pts.length < 2) return null;
+  const port = pts[pts.length - 1]!;
+  if (model === "boundary") {
+    // (a leader comes through the side of the box that faces the picture, and goes on to the
+    // edge of a round label)
+    const d = port.sub(b.center());
+    const side = Math.abs(d.x) * b.h() >= Math.abs(d.y) * b.w() ? (d.x > 0 ? 0 : 1) : d.y > 0 ? 2 : 3;
+    return { kind: "column", side };
+  }
+  if (asStr(get(leader, "style")) !== leaderStyleName(style)) return null;
+  const c = pointsOf(get(leader, "curve"));
+  const curve: [P, P, P] | null = c.length === 3 ? [c[0]!, c[1]!, c[2]!] : null;
+  const underline = pointsOf(get(leader, "underline")).length === 2;
+  return { kind: "line", pts, curve, underline, fan: model === "fan" };
+}
+
 /** The resolved problem. */
 export class Model {
   /** What the entry point of the solve brings along. */
@@ -764,6 +865,8 @@ export class Model {
    */
   beyond: boolean[] = [];
   items: Item[] = [];
+  /** The items without a label (spec §5.1): not labeled, and no obstacles as items. */
+  unlabeled: Item[] = [];
   /** Vector obstacles (problem vector layers and SVG geometry). */
   vector: Prim[] = [];
   rasters: RasterSrc[] = [];
@@ -809,11 +912,13 @@ export class Model {
   warmYield = false;
   /** The items whose warm-start placement says `pin: false`: warm-started, not pinned. */
   warmFree: Set<string> = new Set();
+  /** The leader of each warm-start box (the entry's `leader`; spec §6.7). */
+  warmLeaders: Map<string, WarmLeader> = new Map();
   /**
-   * The leader of each warm-start box, moved with it, for the `angles`, `elbow` and
-   * `orthogonal` leader styles (the entry's `leader` of the same style; spec §6.7).
+   * The items whose warm-start label came neither inside its area nor along its line (the
+   * entry's `model` is another one than `internal`; spec §6.7).
    */
-  warmLeaders: Map<string, P[]> = new Map();
+  warmApart: Set<string> = new Set();
   /** The rotation of each turned warm-start box (degrees, not 0). */
   warmRotation: Map<string, number> = new Map();
   warnings: Issue[] = [];
@@ -853,14 +958,6 @@ export class Model {
   }
 
   /**
-   * In a window, the working extent: where the labels of areas are looked for (spec §6.5).
-   * `null`: everywhere in the area.
-   */
-  areaView(): Rect | null {
-    return this.window ? this.extent : null;
-  }
-
-  /**
    * Whether item `j` has a lower priority key than item `i` (spec §9.1): the `lower_items`
    * policy applies to its mark for the labels and leaders of `i`.
    */
@@ -889,6 +986,15 @@ export class Model {
   groupMembers(rep: number): readonly number[] {
     for (const g of this.groups) if (g[0] === rep) return g[1];
     return NO_MEMBERS;
+  }
+
+  /**
+   * The anchor, the mark and the `tip` that a leader of item `i` belongs to: those of the
+   * group's `member` it goes to, or the item's.
+   */
+  leaderMark(i: number, member: number | null): readonly [P, Shape, boolean] {
+    const it = this.items[member ?? i]!;
+    return member !== null && it.own !== null ? it.own : [it.anchor, it.shape, it.tip];
   }
 
   /**
@@ -943,12 +1049,21 @@ function weightOf(v: unknown): number | null {
   return null;
 }
 
+/** Whether two names of font families are the same: their case does not count. */
+export function sameFamily(a: string, b: string): boolean {
+  const lower = (s: string): string => s.replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 32));
+  return a.length === b.length && lower(a) === lower(b);
+}
+
 /** Merge a font object over a base font. */
 function fontOver(base: FontSel, v: unknown): FontSel {
   const f = base.clone();
   if (isObject(v)) {
     const family = asStr(get(v, "family"));
-    if (family !== null) f.family = family;
+    if (family !== null) {
+      if (!sameFamily(family, f.family)) f.file = null; // the other family's
+      f.family = family;
+    }
     const size = asF64(get(v, "size"));
     if (size !== null) f.size = size;
     const w = get(v, "weight");
@@ -971,8 +1086,6 @@ function asList(v: unknown): unknown[] {
   return [];
 }
 
-const utf8 = new TextEncoder();
-
 /** Decode `data:` URLs (base64 or percent-encoded) into bytes. */
 export function dataUrlBytes(s: string): Uint8Array | null {
   if (!s.startsWith("data:")) return null;
@@ -984,20 +1097,17 @@ export function dataUrlBytes(s: string): Uint8Array | null {
   return meta.endsWith(";base64") ? base64Decode(data) : percentDecode(data);
 }
 
-/** Rust's `u8::from_str_radix(two_chars, 16)` (a leading `+` is allowed). */
+/** The byte of the two hex digits at `i`, or -1. */
 function hexByte(b: Uint8Array, i: number): number {
   const h = (c: number): number =>
     c >= 0x30 && c <= 0x39 ? c - 0x30 : c >= 0x61 && c <= 0x66 ? c - 0x57 : c >= 0x41 && c <= 0x46 ? c - 0x37 : -1;
-  const a = b[i]!;
-  const c = b[i + 1]!;
-  if (a === 0x2b) return h(c);
-  const x = h(a);
-  const y = h(c);
+  const x = h(b[i]!);
+  const y = h(b[i + 1]!);
   return x < 0 || y < 0 ? -1 : x * 16 + y;
 }
 
 function percentDecode(s: string): Uint8Array {
-  const b = utf8.encode(s);
+  const b = new TextEncoder().encode(s);
   const out: number[] = [];
   let i = 0;
   while (i < b.length) {
@@ -1041,9 +1151,14 @@ export function base64Decode(s: string): Uint8Array | null {
   return Uint8Array.from(out);
 }
 
-/** Build the model. `problem` must have passed `validate`. */
-export function build(problem: unknown, env: Env, implementation: "ts" | "rust", backends: Backends): Model {
-  const m = buildRaw(problem, env, implementation, backends);
+/**
+ * Build the model. `problem` must have passed `validate`.
+ *
+ * `overlay`: for the debug overlay of a result, which draws no images and so needs none. Only
+ * the size of the first one counts, where the problem has no `canvas`: that is the canvas then.
+ */
+export function build(problem: unknown, env: Env, implementation: "ts" | "rust", backends: Backends, overlay = false): Model {
+  const m = buildRaw(problem, env, implementation, backends, overlay);
   m.backends = backends;
   resolveGroups(m);
   return m;
@@ -1061,6 +1176,24 @@ function groupsOf(items: readonly Item[]): [number, number[]][] {
   const groups: [number, number[]][] = [];
   for (const v of byName.values()) if (v.length >= 2) groups.push([v[0]!, v]);
   return groups.sort((a, b) => a[0] - b[0]);
+}
+
+/**
+ * The items to label, renumbered, and those without a label (spec §5.1): with a blank label,
+ * and in a group when every member's is blank. `items` were built from `problem`.
+ */
+function splitUnlabeled(problem: unknown, items: Item[]): [labeled: Item[], unlabeled: Item[]] {
+  const raw = itemsOf(get(problem, "items"));
+  const blank = items.map((it) => isBlankLabel(get(raw[it.input], "label")));
+  if (!blank.includes(true)) return [items, []];
+  for (const [, members] of groupsOf(items)) {
+    const all = members.every((k) => blank[k]);
+    for (const k of members) blank[k] = all;
+  }
+  const unlabeled = items.filter((_, k) => blank[k]);
+  const labeled = items.filter((_, k) => !blank[k]);
+  labeled.forEach((it, k) => (it.index = k));
+  return [labeled, unlabeled];
 }
 
 /** The anchor of a group's label: the mean of its members' anchors. */
@@ -1091,15 +1224,17 @@ function resolveGroups(m: Model): void {
     const texts: string[] = [];
     for (const k of members) {
       const s = labelText(m.items[k]!.label);
-      if (s.length > 0 && !texts.includes(s)) texts.push(s);
+      if (!BLANK.test(s) && !texts.includes(s)) texts.push(s);
     }
     const r = m.items[rep]!;
+    r.own = [r.anchor, r.shape, r.tip];
     r.anchor = centroid;
     r.shape = shape;
     r.tip = false;
     if (r.label.kind === "text") {
       const t = r.label.spec;
-      if (texts.length > 1 && t.explicit === null) {
+      // (a representative without a text of its own takes the others')
+      if (texts.length > 0 && !(texts.length === 1 && texts[0] === t.text) && t.explicit === null) {
         t.text = texts.join(", ");
         t.alternatives = [];
       }
@@ -1115,11 +1250,9 @@ function rasterErr(at: string, e: unknown): BuildError {
   throw e;
 }
 
-const utf8Lossy = new TextDecoder("utf-8", { fatal: false, ignoreBOM: true });
-
 type SvgEntry = [doc: SvgDoc, src: unknown, ptr: string];
 
-function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", backends: Backends): Model {
+function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", backends: Backends, overlay: boolean): Model {
   const o = new Opts(problem);
   o.implementation = implementation;
   const warnings: Issue[] = [];
@@ -1136,9 +1269,12 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
 
   // --- rasters (decoded first: they may define the canvas) ---
   const rasters: RasterSrc[] = [];
-  const rasterList = asList(lookup(problem, "obstacles.raster"));
+  let rasterList = asList(lookup(problem, "obstacles.raster"));
   let overrideImg = envRasterOverride(env);
-  if (overrideImg !== null && rasterList.length === 0) rasterList.push({});
+  // (an image of the host's that the problem does not mention: with the default options)
+  const bare = overrideImg !== null && rasterList.length === 0;
+  if (bare) rasterList = [{}];
+  if (overlay) rasterList = rasterList.slice(0, get(problem, "canvas") === undefined ? 1 : 0);
   const rasterIsArray = Array.isArray(lookup(problem, "obstacles.raster"));
   const { raster } = backends;
   if (raster === null && rasterList.length > 0) {
@@ -1159,13 +1295,13 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
       const w = (asU64(get(rgba, "width")) ?? 0) % 4294967296;
       const h = (asU64(get(rgba, "height")) ?? 0) % 4294967296;
       try {
-        img = raster!.rgbaFromBase64(w, h, asStr(get(rgba, "data")) ?? "");
+        img = overlay ? { width: w, height: h, data: new Uint8Array() } : raster!.rgbaFromBase64(w, h, asStr(get(rgba, "data")) ?? "");
       } catch (e) {
         throw rasterErr(`${ptr}/rgba/data`, e);
       }
     } else {
       const s = asStr(get(src, "source")) ?? "";
-      if (s.startsWith("data:") || looksBase64(s)) {
+      if (s.startsWith("data:") || isBase64(s)) {
         try {
           img = raster!.decodeSource(s);
         } catch (e) {
@@ -1210,6 +1346,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
     }
     const source = asStr(get(src, "source"));
     const path = asStr(get(src, "path"));
+    const at = `${ptr}/${source === null && path !== null ? "path" : "source"}`;
     let markup: string;
     if (source !== null) markup = source;
     else if (path !== null) {
@@ -1217,9 +1354,9 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
       try {
         b = envReadFile(env, path);
       } catch (e) {
-        throw err(`${ptr}/path`, "invalid_value", errorMessage(e));
+        throw err(at, "invalid_value", errorMessage(e));
       }
-      markup = utf8Lossy.decode(b);
+      markup = new TextDecoder("utf-8", { ignoreBOM: true }).decode(b);
     } else markup = "";
     const tol = asF64(sourceOpt(src, "obstacles.svg", "tolerance")) ?? 0.25;
     // SVG text is measured with the bundled fonts (simple shaping); its boxes span their
@@ -1235,7 +1372,13 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
     try {
       doc = backend.load(markup, canvas !== null ? [canvas.w(), canvas.h()] : null, tol, measure, ascent, descent);
     } catch (e) {
-      throw err(`${ptr}/source`, "invalid_value", errorMessage(e));
+      throw err(at, "invalid_value", errorMessage(e));
+    }
+    // each once: an icon that is missing may be used a thousand times
+    const told = new Set<string>();
+    for (const w of doc.warnings?.() ?? []) {
+      if (!told.has(w.message)) warnings.push(new Issue(at, w.code, w.message));
+      told.add(w.message);
     }
     if (canvas === null) {
       const [w, h] = doc.size();
@@ -1260,16 +1403,18 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   const itemsJson = itemsOf(get(problem, "items"));
   const globalModels = Models.fromNames(o.strings("placement.models"));
   const userSetModels = lookup(problem, "placement.models") !== undefined;
-  const items: Item[] = [];
+  const allItems: Item[] = [];
   const usedSvgIds: string[] = [];
+  const curvePoints: CurvePoints = { left: MAX_CURVE_POINTS };
   const autoMarks = svgList.some((s) => asBool(sourceOpt(s, "obstacles.svg", "auto_mark_items")) ?? false);
   const defs = itemDefaults(o);
   const areas = areaPoles(itemsJson, toPx);
   for (let i = 0; i < itemsJson.length; i++) {
-    items.push(
-      buildItem(i, itemsJson[i], areas[i]!, `/items/${i}`, defs, defaultFont, toPx, svgs, autoMarks, usedSvgIds, globalModels, warnings),
+    allItems.push(
+      buildItem(i, itemsJson[i], areas[i]!, `/items/${i}`, defs, defaultFont, toPx, svgs, autoMarks, usedSvgIds, globalModels, curvePoints, warnings),
     );
   }
+  const [items, unlabeled] = splitUnlabeled(problem, allItems);
 
   // --- vector obstacles ---
   const vector: Prim[] = [];
@@ -1325,7 +1470,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
     }
     for (const sh of itemsOf(get(layer, "shapes"))) {
       const atp = toPx.apply(new P(asF64(get(sh, "x")) ?? 0, asF64(get(sh, "y")) ?? 0));
-      const [shape] = markShape(sh, atp, toPx, [], warnings, "/obstacles/vector");
+      const [shape] = markShape(sh, atp, toPx, [], curvePoints, warnings, "/obstacles/vector");
       vector.push({ kind: "shape", cls, shape });
     }
   }
@@ -1335,6 +1480,19 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
     const sel = asStr(get(r, "selector"));
     const c = asStr(get(r, "class"));
     if (sel !== null && c !== null) presetRules.push([sel, c]);
+  }
+  // the marks of the items without a label (spec §5.1)
+  for (const it of unlabeled) if (!it.extended()) vector.push({ kind: "shape", cls: "points", shape: it.shape });
+  // `points`, `ink` and `text`: not every background has them (an image has no points)
+  const given = isObject(problem) ? sourceClasses(problem) : new Set<string>();
+  if (bare) given.add("ink");
+  const background = rasters.length > 0 || svgs.length > 0;
+  for (const section of ["label", "leader"]) {
+    for (const cls of ["points", "ink", "text"]) {
+      if (!background || given.has(cls) || (cls === "points" && unlabeled.length > 0)) continue;
+      const value = lookup(problem, `avoid.${section}.${cls}`);
+      if (value !== undefined && value !== "ignore") warnings.push(unknownClass(section, cls, given));
+    }
   }
   for (const [doc, src, ptr] of svgs) {
     const classes = asArray(get(src, "classes"));
@@ -1410,7 +1568,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
     for (const sh of itemsOf(get(layer, "shapes"))) {
       const atp = toPx.apply(new P(asF64(get(sh, "x")) ?? 0, asF64(get(sh, "y")) ?? 0));
       // (its warnings were reported with the layer's obstacles, if it has a class)
-      const [shape] = markShape(sh, atp, toPx, [], [], "/obstacles/vector");
+      const [shape] = markShape(sh, atp, toPx, [], curvePoints, [], "/obstacles/vector");
       fills.push([shape.outlineRings(), shape.kind === "polygon" && shape.poly.evenOdd]);
     }
     const named = kind.kind === "named" ? regions.named(kind.name) : 0;
@@ -1424,11 +1582,11 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
     }
   }
   // an item's home region by name must exist
-  for (let i = 0; i < items.length; i++) {
-    const name = items[i]!.region;
+  for (const it of items) {
+    const name = it.region;
     if (name !== null && !regions.ids.has(name)) {
       warnings.push(
-        new Issue(`/items/${i}/region`, "unknown_region", `no region is named '${name}': the item's home is the region at its anchor`),
+        new Issue(`/items/${it.input}/region`, "unknown_region", `no region is named '${name}': the item's home is the region at its anchor`),
       );
     }
   }
@@ -1478,6 +1636,17 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
     else labelArea = (region ?? canvas).inflate(-pad);
   }
   const leaderArea = allowOutside || window ? null : canvas;
+  // the views that areas and lines run out of (spec §2.3)
+  const bounds = get(o.map("avoid.label"), "canvas_edge") === "hard" ? labelArea : null;
+  for (const it of items) {
+    const near = it.area !== null && extent.containsPoint(it.area.pole);
+    const shown = !window ? null : near ? extent : canvas;
+    const view = shown !== null && bounds !== null ? shown.intersection(bounds) : (shown ?? bounds);
+    if (view === null) continue;
+    if (it.area !== null) it.area.part = partIn(it.area, view);
+    const runsOut = it.area !== null ? it.area.part !== null : it.line !== null && !view.containsRect(it.line.bbox());
+    if (runsOut) it.view = view;
+  }
 
   // --- priority options ---
   const omission = o.string("priority.omission") === "prefix" ? Omission.Prefix : Omission.Strict;
@@ -1490,6 +1659,8 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   for (const s of o.strings("degrade")) {
     const st = stepParse(s);
     if (st !== null) ladder.push(st);
+    // (`omit` gives up: no step after it runs)
+    if (st !== null && st.kind === "omit") break;
   }
 
   // --- auto preset ---
@@ -1512,13 +1683,11 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   // (a group's label is placed for, and reported with, the middle of its members)
   for (const [rep, members] of groupsOf(items)) refs.set(items[rep]!.id, centroidOf(items, members));
   const leaders = LeaderOpts.from(o);
-  const ls = leaders.style;
-  const leaderStyle =
-    ls === LeaderStyle.Angles || ls === LeaderStyle.Elbow || ls === LeaderStyle.Orthogonal ? leaderStyleName(ls) : null;
   const warm = new Map<string, Rect | null>();
-  const warmLeaders = new Map<string, P[]>();
+  const warmLeaders = new Map<string, WarmLeader>();
   const warmRotation = new Map<string, number>();
   const warmFree = new Set<string>();
+  const warmApart = new Set<string>();
   for (const p of itemsOf(lookup(problem, "warm_start.placements"))) {
     const id = asStr(get(p, "id"));
     if (id === null) continue;
@@ -1532,37 +1701,29 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
       const h = asF64(get(b, "h"));
       if (x !== null && y !== null && w !== null && h !== null) rect = Rect.xywh(x, y, w, h);
     }
+    const leader = rect === null ? null : warmLeaderOf(p, rect, leaders.style);
     const av = get(p, "anchor");
     const a = av === undefined ? null : pointsOfSingle(av);
     const r = refs.get(id);
-    let shift: P | null = null;
-    if (a !== null && r !== undefined) {
-      const d = r.sub(a);
-      if (Number.isFinite(d.x) && Number.isFinite(d.y)) shift = d;
-    }
-    if (rect !== null && shift !== null) rect = rect.translate(shift);
-    // a single leader (not a group's fan) of the style in use
-    const lv = get(p, "leader");
-    if (
-      placed &&
-      rect !== null &&
-      leaderStyle !== null &&
-      lv !== undefined &&
-      get(p, "leaders") === undefined &&
-      asStr(get(lv, "style")) === leaderStyle
-    ) {
-      let pts = pointsOf(get(lv, "points"));
-      if (pts.length >= 2) {
-        if (shift !== null) {
-          const d = shift;
-          pts = pts.map((q) => q.add(d));
+    if (rect !== null && a !== null && r !== undefined) {
+      let d = r.sub(a);
+      if (Number.isFinite(d.x) && Number.isFinite(d.y)) {
+        // (a column stays in its margin: its labels move along it)
+        if (leader?.kind === "column") d = leader.side <= 1 ? new P(0, d.y) : new P(d.x, 0);
+        rect = rect.translate(d);
+        if (leader?.kind === "line") {
+          leader.pts = leader.pts.map((q) => q.add(d));
+          const c = leader.curve;
+          if (c !== null) leader.curve = [c[0].add(d), c[1].add(d), c[2].add(d)];
         }
-        warmLeaders.set(id, pts);
       }
     }
+    if (placed && leader !== null) warmLeaders.set(id, leader);
     const rot = asF64(get(p, "rotation"));
     if (placed && rect !== null && rot !== null && rot !== 0 && Math.abs(rot) <= 100.0) warmRotation.set(id, rot);
     if (get(p, "pin") === false) warmFree.add(id);
+    const model = asStr(get(p, "model"));
+    if (model !== null && model !== "internal") warmApart.add(id);
     warm.set(id, placed ? rect : null);
   }
 
@@ -1573,6 +1734,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   m.extent = extent;
   m.window = window;
   m.items = items;
+  m.unlabeled = unlabeled;
   m.vector = vector;
   m.rasters = rasters;
   m.regionFills = regions.fills;
@@ -1613,23 +1775,19 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   m.warmPin = pin === true || pin === "yield";
   m.warmYield = pin === "yield";
   m.warmLeaders = warmLeaders;
+  m.warmApart = warmApart;
   m.warmRotation = warmRotation;
   m.warmFree = warmFree;
   m.warnings = warnings;
   return m;
 }
 
-/** Bare base64 (no `.`; file paths must carry an extension). */
-function looksBase64(s: string): boolean {
-  if (s.length < 16) return false;
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
-    const alnum = (c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a);
-    if (!alnum && c !== 0x2b && c !== 0x2f && c !== 0x3d && c !== 0x2d && c !== 0x5f && c !== 0x0a && c !== 0x0d && c !== 0x20) {
-      return false;
-    }
-  }
-  return true;
+/**
+ * Bare base64, not a path (spec §4.6): it starts as a PNG, JPEG or WebP image does, or it is
+ * longer than any path.
+ */
+function isBase64(s: string): boolean {
+  return s.length > 4096 || /^[\t\n\f\r ]*(iVBORw0KGgo|\/9j\/|_9j_|UklGR)/.test(s);
 }
 
 function rasterOpts(src: unknown, ptr: string): RasterOpts {
@@ -1697,26 +1855,26 @@ function geomToPrim(cls: string, g: Geom): Prim {
   }
 }
 
-/** Polygon rings of SVG geometry (fills; strokes become thin outlines; rects as rings). */
-function geomsToRings(geoms: readonly Geom[]): P[][] {
-  const rings: P[][] = [];
+/** The union of the shapes of an SVG outline, as rings for the non-zero rule. */
+function outlineRings(geoms: readonly Geom[]): P[][] {
+  const out: P[][] = [];
   for (const g of geoms) {
     switch (g.kind) {
       case "polygon":
-        for (const r of g.rings) rings.push(r.slice());
-        break;
-      case "rect":
-        rings.push(g.rect.corners());
+        orientRings(g.rings, g.evenOdd);
+        for (const r of g.rings) out.push(r);
         break;
       case "polyline":
-        if (g.points.length >= 3) rings.push(g.points.slice());
+        out.push(...strokeRings(g.points, g.width * 0.5, g.closed));
+        break;
+      case "rect":
+        out.push(g.rect.corners());
         break;
     }
   }
-  return rings;
+  return out;
 }
 
-/** Build a mark shape from a mark JSON object placed at `at` (canvas px): `[shape, tip]`. */
 /** What a region rule or a region layer makes of its geometry (spec §4.8; Rust `RegionKind`). */
 type RegionKind = { kind: "each" } | { kind: "open" } | { kind: "none" } | { kind: "named"; name: string };
 
@@ -1785,11 +1943,30 @@ class Regions {
   }
 }
 
+/**
+ * Warns of an absolute polygon or path mark around the origin instead of its anchor: its
+ * points were most likely meant as offsets from the anchor.
+ */
+function warnOffAnchor(rings: readonly P[][], anchor: P, toPx: Affine, ptr: string, warnings: Issue[]): void {
+  const bb = bboxOf(rings.flat());
+  if (bb.containsPoint(toPx.apply(new P(0, 0))) && !bb.containsPoint(anchor)) {
+    const message =
+      "the mark lies around the origin, not around its anchor: its points are " +
+      'absolute; as offsets from the anchor they need "relative": true';
+    warnings.push(new Issue(ptr, "mark_off_anchor", message));
+  }
+}
+
+/**
+ * Build a mark shape from a mark JSON object placed at `at` (canvas px): `[shape, tip]`. The
+ * curves of a path take their points from `curvePoints`.
+ */
 export function markShape(
   m: unknown,
   atp: P,
   toPx: Affine,
   svgs: readonly SvgEntry[],
+  curvePoints: CurvePoints,
   warnings: Issue[],
   ptr: string,
 ): [Shape, boolean] {
@@ -1806,6 +1983,7 @@ export function markShape(
       const pv = get(m, "points");
       const rings: P[][] = [pointsOf(pv === undefined ? null : pv).map(map)];
       for (const h of itemsOf(get(m, "holes"))) rings.push(pointsOf(h).map(map));
+      if (!rel) warnOffAnchor(rings, atp, toPx, ptr, warnings);
       orientHoles(rings);
       return [Shape.polygon(rings, false, atp), false];
     }
@@ -1814,9 +1992,10 @@ export function markShape(
       const d = asStr(get(m, "d")) ?? "";
       let subs;
       try {
-        subs = flatten(d, 0.25);
+        // 0.25 px on the canvas
+        subs = flatten(d, 0.25 / (rel ? 1 : toPx.maxScale()), curvePoints);
       } catch (e) {
-        if (e instanceof PathError) throw err(`${ptr}/d`, "pattern", `invalid path data at ${e.offset}: ${e.message}`);
+        if (e instanceof PathError) throw err(`${ptr}/d`, e.code, `invalid path data at ${e.offset}: ${e.message}`);
         throw e;
       }
       const rings: P[][] = [];
@@ -1827,6 +2006,7 @@ export function markShape(
         warnings.push(new Issue(ptr, "ignored", "path mark has no area; using a point"));
         return [Shape.circle(atp, 0), false];
       }
+      if (!rel) warnOffAnchor(rings, atp, toPx, ptr, warnings);
       return [Shape.polygon(rings, false, atp), false];
     }
     case "icon": {
@@ -1843,26 +2023,30 @@ export function markShape(
       return [Shape.polygon([ring], false, atp), true];
     }
     case "from_svg": {
+      const id = asStr(get(m, "svg_id"));
+      const sel = asStr(get(m, "selector")) ?? "";
+      let known = false;
       const geoms: Geom[] = [];
       for (const [doc] of svgs) {
-        const id = asStr(get(m, "svg_id"));
         if (id !== null) {
           const g = doc.geometryById(id);
-          if (g !== null) geoms.push(...g);
+          if (g !== null) {
+            known = true;
+            geoms.push(...g);
+          }
         } else {
-          const sel = asStr(get(m, "selector"));
-          if (sel !== null) {
-            try {
-              geoms.push(...doc.geometryBySelector(sel));
-            } catch (e) {
-              throw err(`${ptr}/selector`, "pattern", errorMessage(e));
-            }
+          try {
+            geoms.push(...doc.geometryBySelector(sel));
+          } catch (e) {
+            throw err(`${ptr}/selector`, "pattern", errorMessage(e));
           }
         }
       }
-      const rings = geomsToRings(geoms);
+      const rings = outlineRings(geoms);
       if (rings.length === 0) {
-        warnings.push(new Issue(ptr, "ignored", "from_svg mark not found in the SVG background; using a point"));
+        let why = `nothing drawn in the SVG matches '${sel}'`;
+        if (id !== null) why = known ? `the SVG element '${id}' draws nothing` : `no SVG element has the id '${id}'`;
+        warnings.push(new Issue(ptr, "ignored", `${why}; using a point`));
         return [Shape.circle(atp, 2), false];
       }
       return [Shape.polygon(rings, false, atp), false];
@@ -1937,6 +2121,7 @@ function buildItem(
   autoMarks: boolean,
   usedSvgIds: string[],
   globalModels: Models,
+  curvePoints: CurvePoints,
   warnings: Issue[],
 ): Item {
   const id = asStr(get(it, "id")) ?? String(i);
@@ -1963,10 +2148,10 @@ function buildItem(
   // how far an area's or a line's label may be turned (spec §6.5, §6.5a)
   const rotation = asF64(get(ip, "rotation")) ?? defs.rotation;
   if (poled !== null) {
-    area = newArea(poled[0], poled[1], poled[2], poled[3], rotation ?? 45);
+    area = poledArea(poled[0], poled[1], poled[2], poled[3], rotation ?? 45);
     const pole = areaSpot(area);
     const dotV = get(anchorV, "dot");
-    const dot = dotV !== undefined ? markShape(dotV, pole, toPx, svgs, warnings, `${ptr}/anchor/dot`)[0] : Shape.circle(pole, 2);
+    const dot = dotV !== undefined ? markShape(dotV, pole, toPx, svgs, curvePoints, warnings, `${ptr}/anchor/dot`)[0] : Shape.circle(pole, 2);
     anchor = pole;
     shape = dot;
   } else if (asStr(get(anchorV, "type")) === "line") {
@@ -1975,7 +2160,7 @@ function buildItem(
     line = new Line(pts, asF64(get(anchorV, "width")) ?? 1.0, rotation ?? 90);
     const mid = line.mid;
     const dotV = get(anchorV, "dot");
-    const dot = dotV !== undefined ? markShape(dotV, mid, toPx, svgs, warnings, `${ptr}/anchor/dot`)[0] : Shape.circle(mid, 2);
+    const dot = dotV !== undefined ? markShape(dotV, mid, toPx, svgs, curvePoints, warnings, `${ptr}/anchor/dot`)[0] : Shape.circle(mid, 2);
     anchor = mid;
     shape = dot;
   } else {
@@ -1987,7 +2172,7 @@ function buildItem(
       const sid = asStr(get(mark, "svg_id"));
       if (sid !== null) usedSvgIds.push(sid);
     }
-    const [s, t] = markShape(mark, atp, toPx, svgs, warnings, `${ptr}/anchor/mark`);
+    const [s, t] = markShape(mark, atp, toPx, svgs, curvePoints, warnings, `${ptr}/anchor/mark`);
     anchor = atp;
     shape = s;
     tip = t;

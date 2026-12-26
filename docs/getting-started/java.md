@@ -31,6 +31,10 @@ Start the JVM with `--enable-native-access=ALL-UNNAMED`; Java 22+ prints a warni
 otherwise. The JAR holds the native library of the platform it was built on
 ([other platforms](../reference/java.md#the-native-library)).
 
+The JAR is the module `io.github.fabianbeck.labelanything`, for `requires` and `jlink`. On
+the module path, start the JVM with
+`--enable-native-access=io.github.fabianbeck.labelanything`.
+
 ??? note "Without JDK 22+"
 
     With an older JDK (17 or later), build the native library as above, compile a JAR
@@ -38,7 +42,8 @@ otherwise. The JAR holds the native library of the platform it was built on
 
     ```sh
     cd bindings/java
-    javac --release 17 -d target/jni-classes $(find src/main/java -name '*.java')
+    javac --release 17 -encoding UTF-8 -d target/jni-classes \
+        $(find src/main/java -name '*.java')
     jar --create --file target/label-anything-0.1.0-jni.jar -C target/jni-classes .
     java -cp target/label-anything-0.1.0-jni.jar \
         -Dlabelanything.library.path=../../rust/target/release MyApp.java
@@ -54,20 +59,51 @@ otherwise. The JAR holds the native library of the platform it was built on
 
 ## Place labels
 
-Every method of the builder sets a field of the [problem](../reference/problem.md):
+The classes are in the package `io.github.fabianbeck.labelanything`. Every method of the
+builder sets a field of the [problem](../reference/problem.md):
 
 ```java
---8<-- "examples/tutorials/java/GettingStarted.java:builder"
+--8<-- "examples/tutorials/java/GettingStarted.java:program"
+  }
+}
+```
+
+Save it as `GettingStarted.java`. Java runs a single source file directly:
+
+```sh
+java --enable-native-access=ALL-UNNAMED \
+    -cp bindings/java/target/label-anything-0.1.0.jar GettingStarted.java
 ```
 
 ## What comes back
 
 A `LabelResult` has one `LabelPlacement` per item, in input order. A placed label has a
 `box` and, at a distance from its anchor, a `leader`. An omitted label has a `reason`.
+`renderSvg` draws the [debug overlay](../tutorials/debugging.md).
+
+## Draw the labels
+
+The engine does not draw. With Java2D, measure each text in the font you draw it in and
+pass its size ([complete program](gh:examples/tutorials/java/Java2D.java)):
 
 ```java
---8<-- "examples/tutorials/java/GettingStarted.java:results"
+--8<-- "examples/tutorials/java/Java2D.java:measure"
 ```
+
+Then draw the leaders and the lines of the texts where the result puts them:
+
+```java
+--8<-- "examples/tutorials/java/Java2D.java:draw"
+```
+
+* The engine cannot wrap or shorten a text of a fixed size. To let it, leave out `size` and
+  pass the font file (`Font.fromFile(path)`); draw with a font from the same file
+  (`java.awt.Font.createFont`).
+* A composite label, such as an icon with a name, has `parts()`, each with a `box()` and,
+  for a text, a `textLayout()`.
+* A label with a `rotation()` is turned about the center of its box.
+* `java.awt` also has classes named `Label`, `Font`, `Point` and `Raster`. Import the ones
+  you use by name.
 
 ## Next
 

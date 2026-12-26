@@ -190,6 +190,18 @@ function leadersOf(p: Json): unknown[] {
   return ls;
 }
 
+/**
+ * The gap between the leader of placement `p` and its mark: `gap` px from the leader's start
+ * toward the item's reference point.
+ */
+function wayBack(p: Json, gap: number): [Pt, Pt][] {
+  const s = pointer(p, "/leader/points/0") as Pt | undefined;
+  const a = pointer(p, "/anchor") as Pt | undefined;
+  if (s === undefined || a === undefined) return [];
+  const d = Math.hypot(a[0] - s[0], a[1] - s[1]);
+  return d > 1e-9 ? [[s, [s[0] + ((a[0] - s[0]) * gap) / d, s[1] + ((a[1] - s[1]) * gap) / d]]] : [];
+}
+
 function leaderSegments(p: Json): [Pt, Pt][] {
   const out: [Pt, Pt][] = [];
   for (const l of leadersOf(p)) {
@@ -286,6 +298,17 @@ export function checkPlace(problem: unknown, exp: unknown): string[] {
       if (got === null || !(Math.abs(got - want) <= 0.01)) f.push(`rotation.${id}: expected ${want}, got ${show(got)}`);
     }
   }
+  const base = get(exp, "baseline");
+  if (isObject(base)) {
+    for (const id of Object.keys(base)) {
+      const p = placementOf(r, id);
+      const offsets = get(get(p, "text"), "baseline_offsets");
+      const first = Array.isArray(offsets) ? asF64(offsets[0]) : null;
+      const got = (asF64(get(get(p, "box"), "y")) ?? NaN) + (first ?? NaN);
+      const want = asF64(base[id]) ?? NaN;
+      if (!(Math.abs(got - want) <= 0.01)) f.push(`baseline.${id}: expected ${want}, got ${got}`);
+    }
+  }
   const sb = get(exp, "stub");
   if (isObject(sb)) {
     for (const id of Object.keys(sb)) {
@@ -360,10 +383,10 @@ export function checkPlace(problem: unknown, exp: unknown): string[] {
         const got = asF64(get(get(p, "text"), "font_size")) ?? NaN;
         if (Math.abs(got - size) > 1e-6 || got !== got) f.push(`font.${id}.size: expected ${size}, got ${got}`);
       }
-      const w = get(want, "weight");
-      if (w !== undefined) {
-        const got = get(get(p, "text"), "font_weight");
-        if (!jsonEq(got !== undefined ? got : null, w)) f.push(`font.${id}.weight: expected ${show(w)}, got ${show(got)}`);
+      for (const key of ["weight", "family", "style"]) {
+        const w = get(want, key);
+        const got = get(get(p, "text"), `font_${key}`);
+        if (w !== undefined && !jsonEq(got ?? null, w)) f.push(`font.${id}.${key}: expected ${show(w)}, got ${show(got)}`);
       }
       const c = get(want, "class");
       if (c !== undefined) {
@@ -427,19 +450,24 @@ export function checkPlace(problem: unknown, exp: unknown): string[] {
       }
     }
   }
-  // independent re-check: no two leaders cross (when crossings are hard, the default)
+  // independent re-check: no two leaders cross, and none passes between another and its
+  // mark (when crossings are hard, the default)
   const le = pointer(problem, "/avoid/leader/leaders");
   const leadersHard = le === undefined ? true : le === "hard";
+  const em = asF64(pointer(problem, "/defaults/font/size")) ?? 12;
   if (leadersHard) {
+    const gap = pointer(problem, "/leaders/anchor_gap");
     const segs = placed.map(leaderSegments);
+    const back = placed.map((p) => wayBack(p, gap === undefined ? 1.5 : px(gap, em)));
+    const cuts = (s: [Pt, Pt][], t: [Pt, Pt][]) => s.some(([a, b]) => t.some(([c, d]) => segCross(a, b, c, d)));
     for (let i = 0; i < segs.length; i++) {
       for (let j = i + 1; j < segs.length; j++) {
-        const cross = segs[i]!.some(([a, b]) => segs[j]!.some(([c, d]) => segCross(a, b, c, d)));
-        if (cross) f.push(`leaders of ${show(placed[i]!.id)} and ${show(placed[j]!.id)} cross`);
+        if (cuts(segs[i]!, segs[j]!) || cuts(segs[i]!, back[j]!) || cuts(segs[j]!, back[i]!)) {
+          f.push(`leaders of ${show(placed[i]!.id)} and ${show(placed[j]!.id)} cross`);
+        }
       }
     }
   }
-  const em = asF64(pointer(problem, "/defaults/font/size")) ?? 12;
   if (get(exp, "inside_canvas") === true) {
     const c = get(problem, "canvas");
     if (c !== undefined) {

@@ -22,6 +22,9 @@ const VISIT_STEPS: u64 = 5_000;
 const ITEM_STEPS: u64 = 10_000;
 /// Steps of a visit's attempts that remove a label.
 const REMOVE_STEPS: u64 = 2_000;
+/// With `prefix` omission an item without a label may take this many times as many of each:
+/// every later label depends on it.
+const PREFIX_SHARE: u64 = 10;
 
 /// Steps charged for generating all places of an item (about the time they take).
 const COMPLETE_STEPS: u64 = 1_000;
@@ -32,6 +35,9 @@ const COMPLETE_DEPTH: u32 = 2;
 /// Labels in the way of a place that may move aside, and how deep such moves nest.
 const BLOCKERS: usize = 2;
 const DEPTH: u32 = 3;
+/// Labels in the way in an attempt that may remove some: those of a lower tier than the
+/// item visited do not count among the [`BLOCKERS`].
+const WAY: usize = 8;
 /// The nesting of an attempt that may remove a label.
 const REMOVE_DEPTH: u32 = 2;
 
@@ -53,7 +59,7 @@ fn item_cost(s: &mut Solve, i: usize, c: u32) -> f64 {
 /// A place an item may take, with what rejects it: most places looked at never load their
 /// candidate.
 struct Place {
-    /// Its static cost.
+    /// Its static cost, and that of the marks of less important items it covers.
     cost: f64,
     cand: u32,
     leader: bool,
@@ -99,17 +105,17 @@ struct Item {
     costs: Vec<f64>,
     ways: Vec<u64>,
     seen: usize,
-    /// It has all its candidates ([`Solve::complete`]).
+    /// It has all its candidates ([`Solve::complete`]), and those of the whole ladder.
     complete: bool,
+    laddered: bool,
     /// The area of all its places.
     area: Rect,
     /// The changes up to its last visit, when that found nothing, and the visit's depth.
     tried: Option<(usize, u32)>,
-    steps_left: u64,
+    /// Steps its visits took.
+    steps: u64,
     /// Its label stays: that of a fan, which one move would break up.
     fixed: bool,
-    /// In a `keep_with` set, which is placed or omitted as a whole.
-    kept: bool,
 }
 
 impl Item {
@@ -121,11 +127,11 @@ impl Item {
         ways: Vec::new(),
         seen: 0,
         complete: false,
+        laddered: false,
         area: Rect::EMPTY,
         tried: None,
-        steps_left: ITEM_STEPS,
+        steps: 0,
         fixed: false,
-        kept: false,
     };
 }
 
@@ -169,7 +175,7 @@ impl Search {
                 soft = true;
             }
         }
-        let mut items: Vec<Item> = s
+        let items: Vec<Item> = s
             .state
             .placed
             .iter()
@@ -178,9 +184,6 @@ impl Search {
                 ..Item::NEW
             })
             .collect();
-        for &i in s.pri.sets.iter().flatten() {
-            items[i].kept = true;
-        }
         Search {
             items,
             changes: Vec::new(),
@@ -219,14 +222,14 @@ impl Search {
                 let open = if placed {
                     !self.items[i].fixed
                 } else {
-                    !self.items[i].kept
+                    s.pri.set_of[i].is_none()
                         && matches!(
                             s.reasons[i],
                             None | Some(Reason::OmittedByPriority)
                                 | Some(Reason::NoFeasibleCandidate)
                         )
                 };
-                if open && !self.settled(i, depth) {
+                if open && !self.settled(s, i, depth) {
                     if deadline_ms > 0.0 && s.env.now_ms() > deadline_ms {
                         s.time_guard_hit = true;
                         return;
@@ -250,8 +253,7 @@ impl Search {
     pub fn follow(&mut self, s: &Solve, before: &[Option<u32>]) {
         for (i, &from) in before.iter().enumerate() {
             let now = s.state.placed[i];
-            self.items[i].fixed =
-                now.is_some_and(|c| matches!(s.cands[c as usize].kind, Kind::Fan | Kind::Boundary));
+            self.items[i].fixed = now.is_some_and(|c| s.cands[c as usize].kind.in_column());
             if now != from {
                 self.note(s, i, from);
             }
@@ -267,12 +269,22 @@ impl Search {
         self.changes.extend(s.state.mark_bbox(i).map(|r| (i, r)));
     }
 
+    /// How many times the usual steps item `i` may take.
+    fn share(s: &Solve, i: usize) -> u64 {
+        if s.model.omission == Omission::Prefix && s.state.placed[i].is_none() {
+            PREFIX_SHARE
+        } else {
+            1
+        }
+    }
+
     /// Whether a visit of item `i` would find nothing: nothing changed near its places
     /// since a visit as deep.
-    fn settled(&self, i: usize, depth: u32) -> bool {
+    fn settled(&self, s: &Solve, i: usize, depth: u32) -> bool {
         let it = &self.items[i];
         let still = |v: usize| !self.changes[v..].iter().any(|(_, r)| r.touches(&it.area));
-        it.steps_left == 0 || it.tried.is_some_and(|(v, d)| d >= depth && still(v))
+        it.steps >= ITEM_STEPS * Self::share(s, i)
+            || it.tried.is_some_and(|(v, d)| d >= depth && still(v))
     }
 
     /// Move the label of item `i` to a cheaper place, or give it one, with moves nested up
@@ -304,10 +316,7 @@ impl Search {
     /// With a label budget (`priority.budget`), the least important label that may be removed
     /// for the more important item `i`, which takes its share of the budget.
     fn last_label(&self, s: &Solve, i: usize) -> Option<usize> {
-        let free = |&b: &usize| {
-            let it = &self.items[b];
-            !it.fixed && !it.kept && !s.model.items[b].required
-        };
+        let free = |&b: &usize| !self.items[b].fixed && s.pri.set_of[b].is_none();
         let holders = s.budget_holders();
         let below = s.budget_below(i, &holders).iter();
         below.map(|&b| b as usize).find(free)
@@ -324,8 +333,9 @@ impl Search {
         out: Option<usize>,
         steps: u64,
     ) -> Option<Chain> {
-        let own = self.items[self.root].steps_left;
-        let most = steps.min(self.steps_left).min(own);
+        let (own, share) = (self.items[self.root].steps, Self::share(s, self.root));
+        let most = (steps * share).min((ITEM_STEPS * share).saturating_sub(own));
+        let most = most.min(self.steps_left);
         self.left = most;
         self.remove = remove;
         self.chain.clear();
@@ -338,7 +348,7 @@ impl Search {
         let found = self.place(s, 0, limit, depth);
         let used = most - self.left;
         self.spend(used);
-        self.items[self.root].steps_left -= used;
+        self.items[self.root].steps += used;
         found.map(|(_, mut chain)| {
             chain.extend(removed);
             chain
@@ -423,7 +433,7 @@ impl Search {
             if p.seen as usize != now {
                 it.ways[q] = self.look(s, j, p);
             }
-            let Some((way, count)) = self.in_the_way(p, depth, mask) else {
+            let Some((way, count)) = self.in_the_way(s, p, depth, mask) else {
                 continue;
             };
             if self.meets_chain(s, p) {
@@ -472,15 +482,15 @@ impl Search {
                 self.chain.extend_from_slice(&moves[1..]);
                 continue;
             }
-            // at most one label is removed: that of a less important item
+            // removed are labels of less important items: any of a lower tier, and one other
             let b = self.chain[at].item;
             let p = &s.pri.prio;
             sum += REMOVAL + p[b].gain;
+            let gone = |m: &Move| m.to == To::Removed && !self.gives_way(s, m.item);
             if !self.remove
-                || self.chain.iter().any(|m| m.to == To::Removed)
+                || !self.gives_way(s, b) && self.chain.iter().any(gone)
                 || p[b].key <= p[self.root].key
-                || s.model.items[b].required
-                || self.items[b].kept
+                || s.pri.set_of[b].is_some()
                 || sum >= limit
             {
                 return None;
@@ -493,15 +503,17 @@ impl Search {
     /// Bring the places of item `j` up to date; from [`COMPLETE_DEPTH`] on all of them, if
     /// it may take a leader (most missing places have one).
     fn list(&mut self, s: &mut Solve, j: usize, leaders: bool) {
-        if self.all && leaders && !self.items[j].complete {
+        let short = j == self.root && s.is_short(j);
+        let it = &self.items[j];
+        if self.all && leaders && !(if short { it.laddered } else { it.complete }) {
             // (no missing place is cheaper than a label that costs less than any leader)
             let cheap = |c: u32| {
-                let c = &s.cands[c as usize];
-                c.leaders.is_empty() && c.cost <= s.leader_cost_bound(j)
+                s.cands[c as usize].leaders.is_empty() && s.lone_cost(c) <= s.leader_cost_bound(j)
             };
             if j != self.root || !s.state.placed[j].is_some_and(cheap) {
                 self.items[j].complete = true;
-                s.complete(j);
+                self.items[j].laddered |= short;
+                s.complete(j, short);
                 self.spend(COMPLETE_STEPS);
                 self.items[j].listed = usize::MAX;
             }
@@ -521,7 +533,7 @@ impl Search {
                 let a = c.bbox().union(&mark).inflate(self.reach);
                 area = area.union(&a);
                 places.push(Place {
-                    cost: c.cost,
+                    cost: c.cost + s.state.cover_cost(c),
                     cand,
                     leader: !c.leaders.is_empty(),
                     area: a,
@@ -592,20 +604,34 @@ impl Search {
 
     /// The labels in the way of place `p`, but those of the chain, and their number; `None`
     /// when they cannot all move aside. `mask`: the chain's items, by their number modulo 64.
-    fn in_the_way(&self, p: &Place, depth: u32, mask: u64) -> Option<([usize; BLOCKERS], usize)> {
-        let (mut way, mut count) = ([0; BLOCKERS], 0);
+    fn in_the_way(
+        &self,
+        s: &Solve,
+        p: &Place,
+        depth: u32,
+        mask: u64,
+    ) -> Option<([usize; WAY], usize)> {
+        let (mut way, mut count, mut own) = ([0; WAY], 0, 0);
         for &b in &p.way {
             let b = b as usize;
             if mask >> (b % 64) & 1 == 1 && self.chain.iter().any(|m| m.item == b) {
                 continue;
             }
-            if depth == 0 || count == BLOCKERS || self.items[b].fixed {
+            own += usize::from(!self.gives_way(s, b));
+            if depth == 0 || own > BLOCKERS || count == WAY || self.items[b].fixed {
                 return None;
             }
             way[count] = b;
             count += 1;
         }
         Some((way, count))
+    }
+
+    /// Whether the attempt may remove the label of item `b` whatever else it removes: that of
+    /// a lower tier than the item visited.
+    fn gives_way(&self, s: &Solve, b: usize) -> bool {
+        let tier = |i: usize| (s.pri.prio[i].required, s.pri.prio[i].tier);
+        self.remove && tier(b) < tier(self.root)
     }
 
     /// Make the moves of `chain`, unless they uncover a mark that ends the prefix (see

@@ -48,7 +48,7 @@ public final class Mark extends Spec {
     return shape("polygon", "points", points(points, 3, "polygon"));
   }
 
-  /** SVG path data, flattened with 0.25 px tolerance. */
+  /** SVG path data. Its curves become polygons, true to 0.25 px of the canvas. */
   public static Mark path(String d) {
     return shape("path", "d", d);
   }

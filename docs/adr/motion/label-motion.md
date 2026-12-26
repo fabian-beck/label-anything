@@ -13,6 +13,9 @@ breaking strict priority. Drawn solve by solve, it shows as jumps and blinking.
 results in time:
 - **Glide and fade**: a label's offset from its anchor follows a critically damped spring,
   and labels fade in and out; long moves fade instead of sweeping across the drawing.
+- **Columns stay, on a map they follow**: while points move by themselves, the labels of a
+  fan stay in their column and only the leaders follow. A map that is dragged takes its
+  fans along (`fans: "follow"`, which the map helpers set); boundary labels always stay.
 - **Changes wait**: a moved, leaving or new label waits a fraction of a second, so a label
   that is back within that time never blinks.
 - **Make way**: of two labels that meet between solves, the less important one moves on,

@@ -319,7 +319,7 @@
       "iterations": 0,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 75,
+      "candidates": 115,
       "omission_order": [],
       "priority_inversions": 0,
       "total_cost": 1.6830498705077113,

@@ -354,10 +354,11 @@ fn line_labels_and_node_labels_share_a_graph() {
     );
     assert_eq!(r["stats"]["placed"], 6, "{}", r["placements"]);
     assert_eq!(r["stats"]["hard_violations"], 0);
-    for p in &r["placements"].as_array().unwrap()[3..] {
-        assert_eq!(p["model"], "internal");
-        assert!(p["rotation"].as_f64().is_some());
-    }
+    let edges = &r["placements"].as_array().unwrap()[3..];
+    assert!(edges.iter().all(|p| p["model"] == "internal"));
+    // beside an edge steeper than 45° the preset leaves a label upright
+    let turned: Vec<bool> = edges.iter().map(|p| p["rotation"].is_f64()).collect();
+    assert_eq!(turned, [true, false, false]);
 }
 
 #[test]
@@ -451,7 +452,7 @@ fn lines(items: &[(&str, &[[f64; 2]])], extra: Value) -> Value {
         .iter()
         .map(|(id, pts)| {
             json!({"id": id, "anchor": {"type": "line", "points": pts},
-                   "label": {"type": "text", "text": "Line", "width": 60, "height": 14, "padding": 0}})
+                   "label": {"type": "text", "text": id, "width": 60, "height": 14, "padding": 0}})
         })
         .collect();
     let mut p = json!({"version": "1", "canvas": {"width": 400, "height": 300}, "items": items,

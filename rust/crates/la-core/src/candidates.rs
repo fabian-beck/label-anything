@@ -30,6 +30,20 @@ impl Kind {
             Kind::Fan => "fan",
         }
     }
+    /// Whether such labels stand in a column.
+    pub fn in_column(self) -> bool {
+        matches!(self, Kind::Boundary | Kind::Fan)
+    }
+    /// How near its start, in clearances, a leader of such a label may pass another start or
+    /// mark closer than the clearance (spec §7). At 45°, the steepest that most leaders of
+    /// columns are, one passes what is √2 clearances from its start at one clearance.
+    pub fn start_reach(self) -> f64 {
+        if self.in_column() {
+            std::f64::consts::SQRT_2
+        } else {
+            1.0
+        }
+    }
 }
 
 /// Reported anchor side.
@@ -106,6 +120,31 @@ impl Leader {
             member: None,
             stub: false,
         }
+    }
+    /// Goes straight on from the port on the label's box `rect` to its shape `s` (up to
+    /// 0.01 px). A straight leader that would miss the shape turns to its nearest point; one
+    /// in a given direction (`angles`) stays on the box.
+    fn reach(&mut self, s: &Shape, v: &Variant, rect: &Rect) {
+        let from = self.pts[self.pts.len() - 2];
+        let was = self.port;
+        let d = (was - from).norm();
+        let mut on = 0.0;
+        for _ in 0..64 {
+            let left = s.signed_distance(was + d * on);
+            if left <= 0.01 {
+                return self.end_at(was + d * on);
+            }
+            on += left;
+        }
+        if self.pts.len() == 2 && self.style != LeaderStyle::Angles {
+            self.end_at(v.closest_point(rect, was));
+        }
+    }
+    fn end_at(&mut self, p: P) {
+        let n = self.pts.len();
+        self.len += self.pts[n - 2].dist(p) - self.pts[n - 2].dist(self.port);
+        self.pts[n - 1] = p;
+        self.port = p;
     }
     /// Segments including the underline.
     pub fn segments(&self) -> impl Iterator<Item = (P, P)> + '_ {
@@ -371,12 +410,17 @@ impl Cand {
         }
         self.boxes().iter().any(|b| leader_hits_label(l, b, gap))
     }
-    /// Take the label's exact shape and text outline from its variant `v` (a turned label
-    /// keeps its own shape and has no outline).
+    /// Take the label's exact shape, on which its leaders end, and text outline from its
+    /// variant `v` (a turned label keeps its own shape and has no outline).
     pub fn set_variant_shape(&mut self, v: &Variant) {
         if self.turn.is_none() {
             self.lshape = label_shape(&self.rect, &v.shape);
             self.ink = v.ink.clone();
+            if let Some(s) = &self.lshape {
+                for l in &mut self.leaders {
+                    l.reach(s, v, &self.rect);
+                }
+            }
         }
     }
     /// The label's interior overlaps shape `s`.

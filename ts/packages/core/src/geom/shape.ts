@@ -129,11 +129,15 @@ export const Shape = {
     return new CircleShape(c, maxf(r, 0));
   },
 
-  /** Ellipse with rotation in degrees (clockwise on screen); `rx == ry` gives a circle. */
+  /**
+   * Ellipse with rotation in degrees (clockwise on screen); `rx == ry` gives a circle, and
+   * one without a width or a height a line.
+   */
   ellipse(c: P, rx: number, ry: number, rotationDeg: number): Shape {
+    if (Math.abs(rx - ry) <= 0) return Shape.circle(c, rx);
+    if (rx <= 0 || ry <= 0) return Shape.rect(c, 2 * rx, 2 * ry, 0, rotationDeg);
     const [sin, cos] = sinCosDeg(rotationDeg);
-    if (Math.abs(rx - ry) <= 0) return new CircleShape(c, rx);
-    return new EllipseShape(c, maxf(rx, 0), maxf(ry, 0), cos, sin);
+    return new EllipseShape(c, rx, ry, cos, sin);
   },
 
   /** Rectangle centered at `c` with optional corner radius and rotation (degrees). */
@@ -163,19 +167,6 @@ export abstract class ShapeBase {
   bbox(this: Shape): Rect {
     const s = this;
     return s.kind === "polygon" ? s.poly.bbox : s.bb;
-  }
-
-  /**
-   * A rectangle containing every point that `contains` accepts: the bounding box, except
-   * for degenerate ellipses, which `signedDistance` treats as discs.
-   */
-  containsBound(this: Shape): Rect {
-    const s = this;
-    if (s.kind === "ellipse" && (s.rx <= 0 || s.ry <= 0)) {
-      const m = maxf(s.rx, s.ry);
-      return Rect.fromCenter(s.c, m, m);
-    }
-    return this.bbox();
   }
 
   /** Area of the shape. */
@@ -265,14 +256,6 @@ export abstract class ShapeBase {
     return this.kind === "ellipse" ? ellipseContainsBy(this, px, py, d) : this.signedDistanceXY(px, py) < -d;
   }
 
-  /**
-   * The `x` up to which the points on the right of a point are on the same side of the
-   * boundary and all farther than `d` from it; `far` at most, `px` if that is not known.
-   */
-  clearToXY(this: Shape, px: number, py: number, far: number, d: number): number {
-    return this.kind === "polygon" ? maxf(polygon.clearToXY(this.poly.rings, px, py, far, d), px) : px;
-  }
-
   /** Signed distance from `p` to the boundary (negative inside). */
   signedDistance(this: Shape, p: P): number {
     return this.signedDistanceXY(p.x, p.y);
@@ -318,31 +301,23 @@ export abstract class ShapeBase {
       case "polygon":
         return polygon.distRect(s.poly.rings, s.poly.evenOdd, s.poly.bbox, r);
       case "roundRect":
-        return maxf(convexPolyRectDistance(s.inner, 4, r) - s.r, 0);
+        return maxf(turnedRectDistance(s.inner, r) - s.r, 0);
       case "ellipse": {
         if (this.overlapsRect(r)) return 0;
         const { x0, y0, x1, y1 } = r;
         let m = Infinity;
-        if (s.rx <= 0 || s.ry <= 0) {
-          // a degenerate ellipse is a disc to `signedDistance`: a ternary search per
-          // rectangle edge (the distance is convex along a segment)
-          m = minf(m, minDistOnSegment(this, x0, y0, x1, y0));
-          m = minf(m, minDistOnSegment(this, x1, y0, x1, y1));
-          m = minf(m, minDistOnSegment(this, x1, y1, x0, y1));
-          m = minf(m, minDistOnSegment(this, x0, y1, x0, y0));
-          return maxf(m, 0);
-        }
         // The nearest point of the rectangle to a disjoint convex shape is a corner, or lies
         // inside an edge, straight across from the shape's extreme point in that edge's
-        // normal direction (a closed form for an ellipse).
+        // normal direction (a closed form for an ellipse). That point is compared with the
+        // far edge: by rounding, it may lie just inside the rectangle that touches it.
         const top = this.support(new P(0, -1));
-        if (top.y >= y1 && top.x >= x0 && top.x <= x1) m = minf(m, top.y - y1);
+        if (top.y >= y0 && top.x >= x0 && top.x <= x1) m = minf(m, top.y - y1);
         const bottom = this.support(new P(0, 1));
-        if (bottom.y <= y0 && bottom.x >= x0 && bottom.x <= x1) m = minf(m, y0 - bottom.y);
+        if (bottom.y <= y1 && bottom.x >= x0 && bottom.x <= x1) m = minf(m, y0 - bottom.y);
         const left = this.support(new P(-1, 0));
-        if (left.x >= x1 && left.y >= y0 && left.y <= y1) m = minf(m, left.x - x1);
+        if (left.x >= x0 && left.y >= y0 && left.y <= y1) m = minf(m, left.x - x1);
         const right = this.support(new P(1, 0));
-        if (right.x <= x0 && right.y >= y0 && right.y <= y1) m = minf(m, x0 - right.x);
+        if (right.x <= x1 && right.y >= y0 && right.y <= y1) m = minf(m, x0 - right.x);
         m = nearerCorner(s, x0, y0, m);
         m = nearerCorner(s, x1, y0, m);
         m = nearerCorner(s, x1, y1, m);
@@ -387,7 +362,7 @@ export abstract class ShapeBase {
     const n = toIndex(maxf(Math.ceil(len / maxf(step, 0.25)), 1));
     let inside = 0;
     // only the samples that can fall inside the shape (the margin absorbs rounding)
-    sampleRangeInRect(a, b, n, this.containsBound(), 1);
+    sampleRangeInRect(a, b, n, this.bbox(), 1);
     const k0 = SAMPLES[0]!;
     const k1 = SAMPLES[1]!;
     for (let k = k0; k < k1; k++) {
@@ -397,7 +372,10 @@ export abstract class ShapeBase {
     return (len * inside) / n;
   }
 
-  /** First boundary point along the ray from the reference point in direction `dir`. */
+  /**
+   * Where the ray from the reference point in direction `dir` leaves the shape; from a point
+   * outside a polygon, where it does so for the last time (spec §3.3).
+   */
   boundaryPoint(this: Shape, dir: P): P {
     BP[0] = dir.x;
     BP[1] = dir.y;
@@ -440,13 +418,13 @@ export abstract class ShapeBase {
         return;
       }
       default: {
-        // bisection on the signed distance along the ray (the reference point may be
-        // outside concave shapes; then the first exit is searched from there)
-        if (!this.containsXY(o.x, o.y)) {
-          out[0] = o.x;
-          out[1] = o.y;
+        if (s.kind === "polygon" && !this.containsXY(o.x, o.y)) {
+          const p = polygon.lastCrossing(s.poly.rings.list, o, new P(dx, dy));
+          out[0] = p.x;
+          out[1] = p.y;
           return;
         }
+        // bisection on containment along the ray
         const bb = this.bbox();
         const far = len2d(bb.w(), bb.h()) + len2d(o.x - (bb.x0 + bb.x1) * 0.5, o.y - (bb.y0 + bb.y1) * 0.5) + 1;
         let lo = 0;
@@ -726,9 +704,9 @@ function roundRectOverlapsRect(s: RoundRectShape, r: Rect): boolean {
   // distance between the inner (sharp) rect and `r` < rad
   if (s.r <= 0) {
     rectCorners(r, QB);
-    return convexPolygonsOverlap(s.inner, 4, QB, 4, EPS);
+    return rectsOverlap(s.inner, QB, EPS);
   }
-  return convexPolyRectDistance(s.inner, 4, r) < s.r - EPS;
+  return turnedRectDistance(s.inner, r) < s.r - EPS;
 }
 
 /** Interiors of two shapes overlap (touching is allowed). */
@@ -836,25 +814,6 @@ function computeOutline(s: CircleShape | EllipseShape | RoundRectShape): P[] {
   }
 }
 
-/** Minimum signed distance from the points of segment `ab` to a convex shape. */
-function minDistOnSegment(s: Shape, ax: number, ay: number, bx: number, by: number): number {
-  let lo = 0;
-  let hi = 1;
-  const dx = bx - ax;
-  const dy = by - ay;
-  for (let i = 0; i < 60; i++) {
-    const m1 = lo + (hi - lo) / 3;
-    const m2 = hi - (hi - lo) / 3;
-    if (s.signedDistanceXY(ax + dx * m1, ay + dy * m1) <= s.signedDistanceXY(ax + dx * m2, ay + dy * m2)) {
-      hi = m2;
-    } else {
-      lo = m1;
-    }
-  }
-  const t = (lo + hi) * 0.5;
-  return minf(s.signedDistanceXY(ax + dx * t, ay + dy * t), minf(s.signedDistanceXY(ax, ay), s.signedDistanceXY(bx, by)));
-}
-
 /** cos(π / n): `1 / cosHalfStep(n)` is the factor of a circumscribed regular n-gon. */
 function cosHalfStep(n: number): number {
   return sinCosDeg(180 / n)[1];
@@ -929,7 +888,6 @@ function supportHull(hull: readonly P[], reference: P, d: P): P {
  * using a fixed number of bisection steps (deterministic).
  */
 function ellipseSignedDistance(x: number, y: number, a: number, b: number): number {
-  if (a <= 0 || b <= 0) return len2d(x, y) - maxf(a, b);
   // Symmetry: work in the first quadrant.
   const px = Math.abs(x);
   const py = Math.abs(y);
@@ -1023,51 +981,36 @@ function pointInConvex(poly: Float64Array, n: number, px: number, py: number): b
   return true;
 }
 
-/** Separating-axis overlap test for two convex polygons (interiors overlap by > eps). */
-function convexPolygonsOverlap(a: Float64Array, na: number, b: Float64Array, nb: number, eps: number): boolean {
+/**
+ * Separating-axis overlap test for two rectangles, turned or not, by their corners
+ * (interiors overlap by > eps; of one without a width or a height, the line it is lies
+ * inside the other).
+ */
+function rectsOverlap(a: Float64Array, b: Float64Array, eps: number): boolean {
+  // two of those have no interior, and their sides are not all the axes to look at
+  if (isFlat(a) && isFlat(b)) return false;
   for (let pass = 0; pass < 2; pass++) {
-    const poly = pass === 0 ? a : b;
-    const n = pass === 0 ? na : nb;
-    for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n;
-      const ex = poly[2 * j]! - poly[2 * i]!;
-      const ey = poly[2 * j + 1]! - poly[2 * i + 1]!;
+    const k = pass === 0 ? a : b;
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      const ex = k[2 * j]! - k[2 * i]!;
+      const ey = k[2 * j + 1]! - k[2 * i + 1]!;
       // axis = e.perp().norm()
       const l = len2d(-ey, ex);
       const ax = l > 0 ? -ey / l : 0;
       const ay = l > 0 ? ex / l : 0;
       if (ax * ax + ay * ay === 0) continue;
-      if (na === 4 && nb === 4) {
-        // the common case (rectangles), unrolled
-        if (separatedQuads(a, b, ax, ay, eps)) return false;
-        continue;
-      }
-      // amin = minf(amin, s) etc.: the accumulators start at ±inf and only take values
-      // of s that are not NaN, so the NaN branch of minf/maxf can never apply
-      let amin = Infinity;
-      let amax = -Infinity;
-      for (let k = 0; k < na; k++) {
-        const s = a[2 * k]! * ax + a[2 * k + 1]! * ay;
-        if (s < amin) amin = s;
-        if (s > amax) amax = s;
-      }
-      let bmin = Infinity;
-      let bmax = -Infinity;
-      for (let k = 0; k < nb; k++) {
-        const s = b[2 * k]! * ax + b[2 * k + 1]! * ay;
-        if (s < bmin) bmin = s;
-        if (s > bmax) bmax = s;
-      }
-      if (amax <= bmin + eps || bmax <= amin + eps) return false;
+      if (separatedQuads(a, b, ax, ay, eps)) return false;
     }
   }
   return true;
 }
 
-/**
- * The projections of two quadrilaterals onto `(ax, ay)` are separated (the body of
- * {@link convexPolygonsOverlap} for 4 + 4 points, unrolled: same operations, same order).
- */
+/** Whether the rectangle with the corners `k` has no width or no height. */
+const isFlat = (k: Float64Array): boolean =>
+  (k[0] === k[2] && k[1] === k[3]) || (k[2] === k[4] && k[3] === k[5]);
+
+/** The projections of two rectangles onto `(ax, ay)` are separated (unrolled). */
 function separatedQuads(a: Float64Array, b: Float64Array, ax: number, ay: number, eps: number): boolean {
   const s0 = a[0]! * ax + a[1]! * ay;
   const s1 = a[2]! * ax + a[3]! * ay;
@@ -1096,15 +1039,14 @@ function separatedQuads(a: Float64Array, b: Float64Array, ax: number, ay: number
   return amax <= bmin + eps || bmax <= amin + eps;
 }
 
-/** Distance between a convex polygon and a rectangle (0 if overlapping/touching). */
-function convexPolyRectDistance(poly: Float64Array, n: number, r: Rect): number {
+/** Distance between a rectangle by its corners and an upright one (0 if they overlap or touch). */
+function turnedRectDistance(k: Float64Array, r: Rect): number {
   rectCorners(r, QB);
-  if (n >= 3 && convexPolygonsOverlap(poly, n, QB, 4, 0)) return 0;
+  if (rectsOverlap(k, QB, 0)) return 0;
   let m = Infinity;
-  if (n === 1) return rectDistPointXY(r.x0, r.y0, r.x1, r.y1, poly[0]!, poly[1]!);
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    m = minf(m, distSegRectXY(poly[2 * i]!, poly[2 * i + 1]!, poly[2 * j]!, poly[2 * j + 1]!, r.x0, r.y0, r.x1, r.y1));
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    m = minf(m, distSegRectXY(k[2 * i]!, k[2 * i + 1]!, k[2 * j]!, k[2 * j + 1]!, r.x0, r.y0, r.x1, r.y1));
   }
   return m;
 }

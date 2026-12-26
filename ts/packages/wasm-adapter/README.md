@@ -29,4 +29,6 @@ The other options are described in `scripts/build-wasm.mjs`. Without `wasm/`, th
 WebAssembly tests are skipped with a warning. With `LA_WASM_REQUIRED` set, as in CI, they
 fail instead.
 
-MIT License.
+MIT License. The WebAssembly module embeds the metrics of a subset of Noto Sans, Copyright
+2022 The Noto Project Authors, under the SIL Open Font License 1.1 (`OFL.txt`), and holds
+Rust crates whose licenses are in `wasm/THIRD-PARTY-LICENSES.txt`.

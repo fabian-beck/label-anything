@@ -7,8 +7,8 @@ The expression language for priorities in [Label
 Anything](https://fabian-beck.github.io/label-anything/), a label placement engine for
 charts, maps and diagrams, such as `attrs.cbo > 10 && attrs.kind == 'core'`. Parsing can
 fail, evaluation cannot, and expressions have no side effects. The crate also has the
-engine's math functions (`det_math`) and random number generator (PCG32), which return
-the same bits on every platform.
+engine's math functions (`det_math`) and random number generator (PCG32), which do not
+depend on the math library of the platform.
 
 To place labels, use the crate [`label-anything`](https://crates.io/crates/label-anything),
 which builds on this one.

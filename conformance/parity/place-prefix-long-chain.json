@@ -1,0 +1,532 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 260,
+      "height": 100
+    },
+    "priority": {
+      "omission": "prefix"
+    },
+    "items": [
+      {
+        "id": "Tegucigalpa",
+        "anchor": {
+          "type": "point",
+          "x": 86,
+          "y": 29,
+          "mark": {
+            "shape": "circle",
+            "r": 3
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Tegucigalpa"
+        },
+        "priority": 7.0
+      },
+      {
+        "id": "Kuala Lumpur",
+        "anchor": {
+          "type": "point",
+          "x": 189,
+          "y": 76,
+          "mark": {
+            "shape": "circle",
+            "r": 3
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Kuala Lumpur"
+        },
+        "priority": 6.0
+      },
+      {
+        "id": "Ljubljana",
+        "anchor": {
+          "type": "point",
+          "x": 223,
+          "y": 87,
+          "mark": {
+            "shape": "circle",
+            "r": 3
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Ljubljana"
+        },
+        "priority": 5.0
+      },
+      {
+        "id": "Rio de Janeiro",
+        "anchor": {
+          "type": "point",
+          "x": 114,
+          "y": 44,
+          "mark": {
+            "shape": "circle",
+            "r": 3
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Rio de Janeiro"
+        },
+        "priority": 4.0
+      },
+      {
+        "id": "Johannesburg",
+        "anchor": {
+          "type": "point",
+          "x": 208,
+          "y": 86,
+          "mark": {
+            "shape": "circle",
+            "r": 3
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Johannesburg"
+        },
+        "priority": 3.0
+      },
+      {
+        "id": "Quito",
+        "anchor": {
+          "type": "point",
+          "x": 234,
+          "y": 76,
+          "mark": {
+            "shape": "circle",
+            "r": 3
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Quito"
+        },
+        "priority": 2.0
+      },
+      {
+        "id": "Port Moresby",
+        "anchor": {
+          "type": "point",
+          "x": 129,
+          "y": 32,
+          "mark": {
+            "shape": "circle",
+            "r": 3
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Port Moresby"
+        },
+        "priority": 1.0
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "Tegucigalpa",
+        "placed": true,
+        "box": {
+          "x": 50.414,
+          "y": 9.399999999999999,
+          "w": 71.172,
+          "h": 15.600000000000001
+        },
+        "anchor": [
+          86.0,
+          29.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Tegucigalpa"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            67.572
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.135,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 7.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "Kuala Lumpur",
+        "placed": true,
+        "box": {
+          "x": 120.87698168961921,
+          "y": 56.40000000000394,
+          "w": 82.80000000000001,
+          "h": 15.599999999999994
+        },
+        "anchor": [
+          189.0,
+          76.0
+        ],
+        "anchor_side": "top-left",
+        "model": "slider",
+        "text": {
+          "lines": [
+            "Kuala Lumpur"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            79.2
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.31374999999990155,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 6.0,
+          "rank": 1
+        }
+      },
+      {
+        "id": "Ljubljana",
+        "placed": true,
+        "box": {
+          "x": 151.8839541244837,
+          "y": 32.13511986827032,
+          "w": 54.851999999999975,
+          "h": 15.599999999999994
+        },
+        "anchor": [
+          223.0,
+          87.0
+        ],
+        "anchor_side": "distant",
+        "model": "distant",
+        "text": {
+          "lines": [
+            "Ljubljana"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            51.252
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              221.2779245543571,
+              82.8425421036992
+            ],
+            [
+              206.73595412448367,
+              47.73511986827032
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            206.73595412448367,
+            47.73511986827032
+          ]
+        },
+        "cost": 2.4666666666666663,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 5.0,
+          "rank": 2
+        }
+      },
+      {
+        "id": "Rio de Janeiro",
+        "placed": true,
+        "box": {
+          "x": 28.928000000001738,
+          "y": 38.62767277012693,
+          "w": 81.072,
+          "h": 15.0
+        },
+        "anchor": [
+          114.0,
+          44.0
+        ],
+        "anchor_side": "left",
+        "model": "slider",
+        "text": {
+          "lines": [
+            "Rio de Janeiro"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            77.472
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.35977726915590147,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 4.0,
+          "rank": 3
+        }
+      },
+      {
+        "id": "Johannesburg",
+        "placed": true,
+        "box": {
+          "x": 92.856,
+          "y": 78.2,
+          "w": 82.644,
+          "h": 15.599999999999994
+        },
+        "anchor": [
+          208.0,
+          86.0
+        ],
+        "anchor_side": "distant",
+        "model": "distant",
+        "text": {
+          "lines": [
+            "Johannesburg"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            79.044
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              203.5,
+              86.0
+            ],
+            [
+              175.5,
+              86.0
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            175.5,
+            86.0
+          ]
+        },
+        "cost": 2.5966604663247614,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 3.0,
+          "rank": 4
+        }
+      },
+      {
+        "id": "Quito",
+        "placed": true,
+        "box": {
+          "x": 216.462,
+          "y": 57.516,
+          "w": 35.07600000000002,
+          "h": 14.484000000000002
+        },
+        "anchor": [
+          234.0,
+          76.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Quito"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.643999999999998
+          ],
+          "line_widths": [
+            31.476
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.15063333333333354,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 2.0,
+          "rank": 5
+        }
+      },
+      {
+        "id": "Port Moresby",
+        "placed": true,
+        "box": {
+          "x": 149.78728948150396,
+          "y": 7.789622771785461,
+          "w": 79.16399999999999,
+          "h": 15.600000000000001
+        },
+        "anchor": [
+          129.0,
+          32.0
+        ],
+        "anchor_side": "distant",
+        "model": "distant",
+        "text": {
+          "lines": [
+            "Port Moresby"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            75.564
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              133.1574578963008,
+              30.277924554357092
+            ],
+            [
+              149.78728948150396,
+              23.38962277178546
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            149.78728948150396,
+            23.38962277178546
+          ]
+        },
+        "cost": 2.1118396204702425,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 1.0,
+          "rank": 6
+        }
+      }
+    ],
+    "stats": {
+      "placed": 7,
+      "total": 7,
+      "placed_weighted": 1.0,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 20674,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 456,
+      "omission_order": [],
+      "priority_inversions": 0,
+      "total_cost": 8.134327355950806,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 87,
+        "rows": 34,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

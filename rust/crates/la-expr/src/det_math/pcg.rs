@@ -6,7 +6,7 @@ const MULT: u64 = 6364136223846793005;
 /// LCG increment (PCG's default stream).
 const INC: u64 = 1442695040888963407;
 
-/// PCG-XSH-RR with 64-bit state and 32-bit output (O'Neill 2014), fixed increment.
+/// PCG-XSH-RR with 64-bit state and 32-bit output, fixed increment.
 ///
 /// Seeding: `state = 0; step(); state += seed; step()`. Identical to `Pcg32` in
 /// `ts/packages/core/src/pcg.ts`; test vectors in `conformance/math/pcg32.json`.

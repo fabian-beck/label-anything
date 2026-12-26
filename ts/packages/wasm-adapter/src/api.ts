@@ -154,6 +154,17 @@ function withPriorities(problem: unknown, priority: NonNullable<PlaceOptions["pr
   return out;
 }
 
+const OPTIONS: readonly string[] = ["priority", "cost", "measure", "progress", "readFile", "signal", "raster"] satisfies (keyof PlaceOptions)[];
+
+/** Throws for an option that there is not, as `@label-anything/core` does. (The module checks the types of the others.) */
+function checkNames(options: unknown): void {
+  if (!isObject(options)) return;
+  const wrong = Object.keys(options).find((key) => !OPTIONS.includes(key) && options[key] !== undefined && options[key] !== null);
+  if (wrong !== undefined) {
+    throw new TypeError(`label-anything: there is no option "${wrong}", only ${OPTIONS.join(", ")}: what concerns the labels is in the problem`);
+  }
+}
+
 function problemJson(problem: LabelProblem | string, options: PlaceOptions | undefined): string {
   const priority = options?.priority;
   if (priority === undefined || priority === null) {
@@ -180,6 +191,7 @@ const LEFT_BRACKET = 0x5b; // the raw calls return errors as a JSON array
 /** Solve a problem (an object or JSON text). Throws {@link PlaceError} if it is invalid. */
 export function place(problem: LabelProblem | string, options?: PlaceOptions): LabelResult {
   const g = glue();
+  checkNames(options);
   const text = problemJson(problem, options);
   const out = guarded(g, () => g.place(text, options));
   if (out.charCodeAt(0) === LEFT_BRACKET) throw new PlaceError(JSON.parse(out) as Issue[]);
@@ -193,7 +205,7 @@ export function validate(problem: unknown): ValidationReport {
   return JSON.parse(guarded(g, () => g.validate(text))) as ValidationReport;
 }
 
-/** Debug SVG overlay of a problem and a result (spec §11). */
+/** Debug SVG overlay of a problem and a result. Throws {@link PlaceError} as `place` does. */
 export function renderDebugSvg(problem: LabelProblem | string, result: LabelResult): string {
   const g = glue();
   const p = typeof problem === "string" ? problem : JSON.stringify(problem);

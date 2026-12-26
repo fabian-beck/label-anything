@@ -116,6 +116,13 @@ def test_result_without_problem() -> None:
     assert res.omission_order == [] and res.warnings == []
 
 
+def test_result_of_another_version() -> None:
+    raw = crowded().raw
+    for other in ({**raw, "version": "2"}, {}):
+        with pytest.raises(ValueError, match="version"):
+            la.Result(other)
+
+
 def test_groups_and_parts() -> None:
     res = la.place(
         [(100, 100), (100.3, 100.2), (200, 60)],
@@ -126,6 +133,11 @@ def test_groups_and_parts() -> None:
     )
     grouped = [p for p in res.placements if p.members]
     assert grouped and set(grouped[0].members) == {"a", "b"}
+    # every leader once: ``leader`` is the first of the group's
+    far = la.place([(100, 100), (140, 100)], ["A", "B"], ids=["a", "b"], groups=["dup", "dup"],
+                   canvas=(300, 200), models=["distant"])["a"]
+    assert far.leader == far.leaders[0]
+    assert [x.member for x in far.all_leaders] == ["a", "b"]
     c = res["c"]
     assert c.placed and len(c.parts) == 2
     assert c.parts[1]["text"]["lines"] == ["Server"]

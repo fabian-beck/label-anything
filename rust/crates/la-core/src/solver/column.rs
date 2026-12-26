@@ -4,6 +4,7 @@
 use super::Solve;
 use crate::candidates::Cand;
 use crate::cost::Evaluator;
+use std::cmp::Reverse;
 
 /// Label evaluations of a column pass (the boundary fill, the fan pass): at least this
 /// many, or this many per item.
@@ -14,9 +15,12 @@ pub(super) const WORK_PER_ITEM: usize = 20;
 pub(super) enum Misfit {
     /// The first placed label in the way that may join the column.
     Joins(usize),
-    /// Without one, the member that fails: the first that has a label, else the one of the
-    /// lowest priority.
+    /// Without one, the member that fails: one without a label that fails for a reason of its
+    /// own, else one with a label, else one with another label in its way; of these the one of
+    /// the lowest priority.
     Fails(usize),
+    /// The column is too tall for its leaders.
+    TooTall,
 }
 
 /// Test the labels `fresh` of a column one after the other against everything else placed,
@@ -45,8 +49,10 @@ pub(super) fn fit(
         c.feasible
     };
     let mut joining: Option<usize> = None;
-    // the labels with nothing in their way, placed without knowing whether they are usable
+    // the labels with nothing in their way, placed without knowing whether they are usable,
+    // and those with something in their way
     let mut placed_now: Vec<usize> = Vec::new();
+    let mut blocked = vec![false; fresh.len()];
     'column: for at in 0..fresh.len() {
         while fresh[at].1.feasible {
             let (j, c) = &fresh[at];
@@ -68,7 +74,8 @@ pub(super) fn fit(
                 joining = Some(k);
                 break 'column;
             }
-            fresh[at].1.feasible = false;
+            blocked[at] = true;
+            break;
         }
     }
     for &p in &placed_now {
@@ -82,11 +89,18 @@ pub(super) fn fit(
         return Err(Misfit::Joins(k));
     }
     // the member that would leave the column first is tested first
-    let rank = |j: usize| (s.state.placed[j].is_none()).then(|| usize::MAX - s.pri.prio[j].rank);
     let mut order: Vec<usize> = (0..fresh.len()).collect();
-    order.sort_by_key(|&p| rank(fresh[p].0));
-    match order.into_iter().find(|&p| !usable(s, &mut fresh[p])) {
-        Some(p) => Err(Misfit::Fails(fresh[p].0)),
+    crate::sort::sort_by_key(&mut order, |&p| Reverse(s.pri.prio[fresh[p].0].rank));
+    let (labeled, bare): (Vec<usize>, Vec<usize>) =
+        (order.into_iter()).partition(|&p| s.state.placed[fresh[p].0].is_some());
+    let fails = (bare.iter().find(|&&p| !usable(s, &mut fresh[p])))
+        .or_else(|| {
+            let mut of = labeled.iter();
+            of.find(|&&p| blocked[p] || !usable(s, &mut fresh[p]))
+        })
+        .or_else(|| bare.iter().find(|&&p| blocked[p]));
+    match fails {
+        Some(&p) => Err(Misfit::Fails(fresh[p].0)),
         None => Ok(fresh),
     }
 }

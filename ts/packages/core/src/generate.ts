@@ -6,13 +6,28 @@
  * @module
  */
 
-import { Cand, KEEP_BOX, type KeepFn, Kind, Leader, SIDE_DISTANT, SIDE_INTERNAL, type Side, isRectShape, turnOf } from "./candidates.js";
+import { boundaryLeader } from "./boundary.js";
+import {
+  Cand,
+  KEEP_BOX,
+  type KeepFn,
+  Kind,
+  Leader,
+  SIDE_BOUNDARY,
+  SIDE_DISTANT,
+  SIDE_FAN,
+  SIDE_INTERNAL,
+  type Side,
+  isRectShape,
+  labelShape,
+  turnOf,
+} from "./candidates.js";
 import { atan2Deg } from "./detmath.js";
 import { P, Rect, dirOf, distPointSegXY } from "./geom/index.js";
-import { Rings, clipRing, containsRect, roomRectWithin } from "./geom/polygon.js";
+import { roomRectWithin } from "./geom/polygon.js";
 import { Shape, TC, TC_ARGS, touchCenterAt } from "./geom/shape.js";
 import type { Variant } from "./labels.js";
-import { type Stubs, distantDirs, leaderStart } from "./leaders.js";
+import { type Stubs, distantDirs, leaderStart, memberLeaders, stubLeader } from "./leaders.js";
 import { clampf, cmpF64, floorFast, len2d, maxf, minf, sinCosDeg } from "./math.js";
 import {
   type Area,
@@ -24,6 +39,7 @@ import {
   Pos,
   LeaderStyle as LS,
   Port,
+  type WarmLeader,
   areaCenter,
   posAngularIndex,
   posFromAngularIndex,
@@ -62,40 +78,78 @@ export function pushIn(shape: Shape, o: number, c: P, hw: number, hh: number): P
 }
 
 /**
- * The warm-start box of an item as a candidate of variant `vi` (whose size must match),
- * so that an unchanged position costs no stability penalty (spec §8): a slider-kind
- * candidate on the side its center points to when it touches the inflated mark (gap ≤
- * offset + 1 px), else a distant candidate with a straight leader (straight style,
- * within the leader length limits) or with the leader it came with (see
- * {@link warmLeader}). Null when neither applies.
+ * The warm-start box of an item as candidates of variant `vi` (whose size must match), so
+ * that an unchanged position costs no stability penalty (spec §6.7, §8), the first choice
+ * first: with the leader it came with (see {@link warmLeader}); inside its area or along its
+ * line; beside its point or on a new leader ({@link warmBeside}).
  */
-export function warm(model: Model, item: Item, vi: number, v: Variant, rect: Rect): Cand | null {
-  const it = item.index;
-  if (item.area !== null) {
-    // inside the area: an internal candidate, turned as it was
-    const c = areaWarm(model, item, item.area, vi, v, rect);
-    if (c !== null) return c;
-    if (item.ownOnly()) return null;
+export function warm(model: Model, item: Item, vi: number, v: Variant, rect: Rect): Cand[] {
+  const members = memberLeaders(model, item, v, rect);
+  const came = item.ownOnly() ? undefined : model.warmLeaders.get(item.id);
+  // (the leaders of a group's label follow from the box, but for the one in a column)
+  if (came !== undefined && (members.length === 0 || came.kind === "column")) {
+    const c = warmLeader(model, item, vi, v, rect, came);
+    if (c !== null) return [c];
   }
+  const onLeaders = came?.kind === "members" || came?.kind === "line";
+  if (onLeaders && members.length > 0) return some(warmSpread(item, vi, v, rect, members));
+  const apart = model.warmApart.has(item.id);
+  const out: Cand[] = [];
+  if (item.area !== null) out.push(...some(areaWarm(model, item, item.area, vi, v, rect)));
+  let along = false;
   if (item.line !== null) {
-    // along the line: an internal candidate, turned as it was
-    const c = lineWarm(model, item, item.line, vi, v, rect);
-    if (c !== null) return c;
+    out.push(...some(lineWarm(model, item, item.line, vi, v, rect)));
     // pinned after a zoom: at the same place along the line, as the line now runs there
-    if (model.warmYield && model.pins(item.index)) {
-      const r = lineReseat(item, item.line, vi, v, rect, model.areaView());
-      if (r !== null) return r;
+    if (out.length === 0 && !apart && model.warmYield && model.pins(item.index)) {
+      out.push(...some(lineReseat(item, item.line, vi, v, rect)));
     }
-    // a box that has left the line of a label that goes along it is no place: only the
-    // label beside the dot of a line without places keeps one
-    const places: Cand[] = [];
-    line(item, vi, v, model.areaView(), places);
-    if (places.length > 0 || item.ownOnly()) return null;
+    // a label that has left its line has no place there, unless it came beside the line's
+    // point; one of which nothing is known stays there where the line has no places
+    if (out.length === 0 && !apart) {
+      const places: Cand[] = [];
+      line(item, vi, v, places);
+      along = places.length > 0;
+    }
   }
+  if (((out.length === 0 && !along) || apart) && !item.ownOnly()) {
+    out.push(...some(warmBeside(model, item, vi, v, rect, members)));
+  }
+  return out;
+}
+
+const some = (c: Cand | null): Cand[] => (c === null ? [] : [c]);
+
+/**
+ * The warm-start box of a group's label that came on leaders, with those from its members,
+ * wherever it lies, but no farther from the group than a leader may be long.
+ */
+function warmSpread(item: Item, vi: number, v: Variant, rect: Rect, members: Leader[]): Cand | null {
+  const gap = item.shape.distRect(rect) - item.len.anchorGap;
+  return gap > item.len.leaderMax + 1e-9 ? null : led(item, vi, v, rect, members);
+}
+
+/** The warm-start box `rect` as a distant candidate with `leaders`. */
+function led(item: Item, vi: number, v: Variant, rect: Rect, leaders: Leader[]): Cand {
+  const c = new Cand(item.index, vi, v.level, Kind.Distant, SIDE_DISTANT, 8, rect);
+  c.leaders = leaders;
+  return c;
+}
+
+/**
+ * The warm-start box of an item as the label of a point: a slider-kind candidate on the side
+ * its center points to when it touches the inflated mark (gap ≤ offset + 1 px) or came with a
+ * stub, else a distant candidate with a straight leader (straight style, within the leader
+ * length limits; for a group those from its `members`).
+ */
+function warmBeside(model: Model, item: Item, vi: number, v: Variant, rect: Rect, members: Leader[]): Cand | null {
+  const it = item.index;
+  const came = model.warmLeaders.get(item.id);
   const gap = item.shape.distRect(rect);
   if (gap < -1e-6 || item.shape.overlapsRect(rect)) return null; // on the own mark: internal candidates cover that
   const refp = item.shape.reference();
-  if (gap <= item.len.offset + 1) {
+  // (the stub of a box follows from the box)
+  const stub = came?.kind === "stub" && model.placement.stubs ? stubLeader(item, rect) : null;
+  if (gap <= item.len.offset + 1 || stub !== null) {
     const d = rect.center().sub(refp);
     if (d.len2() === 0) return null;
     // nearest of the item's allowed positions by direction
@@ -113,52 +167,85 @@ export function warm(model: Model, item: Item, vi: number, v: Variant, rect: Rec
       }
     }
     if (bestPos === null) return null;
-    return new Cand(it, vi, v.level, Kind.Slider, bestPos, bestRank + 0.25, rect);
+    const c = new Cand(it, vi, v.level, Kind.Slider, bestPos, bestRank + 0.25, rect);
+    if (stub !== null) c.leaders.push(stub);
+    return c;
   }
-  if (model.leaders.style !== LS.Straight) return warmLeader(model, item, vi, v, rect);
-  const port0 = rect.closestPoint(refp);
+  if (model.leaders.style !== LS.Straight && members.length === 0) return null;
+  const port0 = v.closestPoint(rect, refp);
   const start = leaderStart(model, item, port0);
-  const port = rect.closestPoint(start);
+  const port = v.closestPoint(rect, start);
   const l = new Leader([start, port], model.leaders.style);
   if (l.len < item.len.leaderMin || l.len > item.len.leaderMax + 1e-9) return null;
-  const c = new Cand(it, vi, v.level, Kind.Distant, SIDE_DISTANT, 8, rect);
-  c.leaders.push(l);
-  return c;
+  return led(item, vi, v, rect, members.length > 0 ? members : [l]);
 }
 
 /** cos 0.5°: the tolerance of a warm-start leader's direction. */
 const COS_HALF_DEGREE = 0.9999619230641714;
 
 /**
- * A warm-start box away from the mark as a distant candidate with the leader it came
- * with, moved with it (`angles`, `elbow` and `orthogonal` styles): when that leader still
- * starts where the item's leaders start and ends on the box (both within 0.5 px), keeps
- * within the length limits and, for `angles` and `elbow`, leaves the item along one of
- * the allowed directions (within 0.5°). Items labeling a group take none.
+ * A warm-start box as a candidate with the leader `came` that it came with. A boundary
+ * label's leader is that of its column (§6.6). Another one is kept when it still starts
+ * where the item's leaders start and ends on the label (both within 0.5 px) and keeps to
+ * the length limits and, with the `angles` and `elbow` styles, to the allowed directions
+ * (within 0.5°); that of a fan label may be short and take any direction.
  */
-function warmLeader(model: Model, item: Item, vi: number, v: Variant, rect: Rect): Cand | null {
+function warmLeader(
+  model: Model,
+  item: Item,
+  vi: number,
+  v: Variant,
+  rect: Rect,
+  came: WarmLeader,
+): Cand | null {
+  if (came.kind === "stub" || came.kind === "members") return null;
+  if (came.kind === "column") {
+    const { side } = came;
+    const m = rect.center();
+    const port =
+      side === 0
+        ? new P(rect.x1, m.y)
+        : side === 1
+          ? new P(rect.x0, m.y)
+          : side === 2
+            ? new P(m.x, rect.y1)
+            : new P(m.x, rect.y0);
+    const c = new Cand(item.index, vi, v.level, Kind.Boundary, SIDE_BOUNDARY, 9, rect);
+    c.bside = side;
+    const l = boundaryLeader(model, item, v, rect, side, port);
+    if (l.len > 0) c.leaders.push(l);
+    return c;
+  }
   const style = model.leaders.style;
-  const pts = model.warmLeaders.get(item.id);
-  if (pts === undefined || pts.length < 2 || model.groupMembers(item.index).length >= 2) return null;
+  const { pts, fan } = came;
   const s0 = pts[0]!;
   const port = pts[pts.length - 1]!;
-  if (s0.dist(leaderStart(model, item, s0)) > 0.5) return null;
-  const inside = minf(minf(minf(port.x - rect.x0, rect.x1 - port.x), port.y - rect.y0), rect.y1 - port.y);
-  if (rect.distPoint(port) > 0.5 || inside > 0.5) return null;
-  if (style === LS.Angles || style === LS.Elbow) {
+  // (seen from a reference point outside the mark, a start is not in the direction it was
+  // made for: that of the port or of the leader)
+  const ahead = item.shape.reference().add(pts[1]!.sub(s0));
+  if (![s0, port, ahead].some((toward) => s0.dist(leaderStart(model, item, toward)) <= 0.5)) return null;
+  const inside = minf(minf(port.x - rect.x0, rect.x1 - port.x), minf(port.y - rect.y0, rect.y1 - port.y));
+  const onBox = rect.distPoint(port) <= 0.5 && inside <= 0.5;
+  const shape = labelShape(rect, v.shape);
+  if (!onBox && !(shape !== null && Math.abs(shape.signedDistance(port)) <= 0.5)) return null;
+  if (!fan && (style === LS.Angles || style === LS.Elbow)) {
     const d = pts[1]!.sub(s0).norm();
     if (!distantDirs(model).some(([, u]) => d.dot(u) >= COS_HALF_DEGREE)) return null;
   }
   const l = new Leader(pts.slice(), style);
-  if (l.len < item.len.leaderMin || l.len > item.len.leaderMax + 1e-9) return null;
+  if ((!fan && l.len < item.len.leaderMin - 1e-9) || l.len > item.len.leaderMax + 1e-9) return null;
+  if (came.curve !== null) {
+    l.curve = came.curve;
+    l.bends = 0;
+  }
   // the `baseline` port's underline, for this variant's text (as `leaders.distant`)
   const t = v.text;
-  if (model.leaders.port === Port.Baseline && style !== LS.Orthogonal && t !== null) {
+  if (came.underline && model.leaders.port === Port.Baseline && t !== null) {
     const x0 = rect.x0 + t.xOffsets[0]!;
     const far = port.x <= rect.center().x ? x0 + t.widths[0]! : x0;
     l.underline = [port, new P(far, port.y)];
   }
-  const c = new Cand(item.index, vi, v.level, Kind.Distant, SIDE_DISTANT, 8, rect);
+  const c = new Cand(item.index, vi, v.level, fan ? Kind.Fan : Kind.Distant, fan ? SIDE_FAN : SIDE_DISTANT, 8, rect);
   c.leaders.push(l);
   return c;
 }
@@ -224,10 +311,10 @@ function walkRun(run: readonly P[], seg: number, t: number, s: number): P | null
 
 /**
  * Candidates of variant `vi` near a warm-start box that touches the mark: its center
- * moved `steps` px (each step forwards, then backwards) along the slider paths of the
- * item's allowed gaps, as slider candidates (spec §6.7). For a box that a small change
- * blocked: a nudge instead of a jump. Empty when the box is not on a slider path (it does
- * not touch the mark, or the item has no slider model). Returns `[step index, candidate]`
+ * moved `steps` px (each step forwards, then backwards; 0 is the box itself) along the slider
+ * paths of the item's allowed gaps, as slider candidates (spec §6.7). For a box that a small
+ * change blocked: a nudge instead of a jump. Empty when the box is not on a slider path (it
+ * does not touch the mark, or the item has no slider model). Returns `[step index, candidate]`
  * pairs.
  */
 export function warmNudges(
@@ -270,7 +357,7 @@ export function warmNudges(
   const out: [number, Cand][] = [];
   for (let si = 0; si < steps.length; si++) {
     const step = steps[si]!;
-    for (const s of [step, -step]) {
+    for (const s of step > 0 ? [step, -step] : [step]) {
       const w = walkRun(runs[nr]!, nk, nt, s);
       if (w === null) continue;
       const c = pushIn(item.shape, item.len.offset, w, hw, hh);
@@ -634,7 +721,10 @@ export function samplePath(path: readonly CVertex[], k: number, shape: Shape, o:
   return out;
 }
 
-/** Circles take internal labels by themselves from this radius on, in label heights (spec §6.3). */
+/**
+ * Circles take internal labels by themselves from this radius on, in label heights (of a text:
+ * the height of its capitals with the padding, spec §6.3).
+ */
 const INTERNAL_CIRCLE = 1.5;
 
 /** Whether internal candidates apply to this item, and their rank. */
@@ -654,8 +744,8 @@ export function internalRank(item: Item, v: Variant, models: Models): number | n
       if (item.area !== null) return prefer;
       if (item.tip) return null;
       const s = item.shape;
-      if (s.kind === "circle") return s.r >= INTERNAL_CIRCLE * v.h || Models.has(models, Models.INTERNAL) ? allow : null;
-      return prefer;
+      if (s.kind !== "circle") return prefer;
+      return s.r >= INTERNAL_CIRCLE * (2.0 * v.inner.half) || Models.has(models, Models.INTERNAL) ? allow : null;
     }
   }
 }
@@ -685,62 +775,25 @@ export function areaRank(item: Item): number | null {
  * turned labels: turned back), with the label size.
  */
 class AreaFrame {
-  /**
-   * In a window (spec §6.5): the polygon cut to the view's surroundings, for the tests of
-   * boxes that touch the view (`null`: no window).
-   */
-  readonly cut: Rings | null;
-
-  /** `view`: in a window, the view, which the label box of a grid sample touches. */
   constructor(
     readonly shape: Shape,
-    readonly view: Rect | null,
     readonly pole: P,
     readonly radius: number,
     readonly em: number,
     readonly hw: number,
     readonly hh: number,
     readonly pad: number,
-  ) {
-    this.cut = view === null ? null : AreaFrame.near(shape, view, hw, hh, em, pad);
-  }
-
-  /**
-   * The polygon near the view, for labels of this frame's size: cut to the view grown by
-   * the label's size twice, 1 em, the inner padding and 1 px. A box that touches the view
-   * is as much inside the cut polygon as inside the whole one, and has the same room up to
-   * 1 em (spec §6.5).
-   */
-  static near(shape: Shape, view: Rect, hw: number, hh: number, em: number, pad: number): Rings {
-    if (shape.kind !== "polygon") return new Rings([]);
-    const gx = 2.0 * hw + em + pad + 1.0;
-    const gy = 2.0 * hh + em + pad + 1.0;
-    const cut = new Rect(view.x0 - gx, view.y0 - gy, view.x1 + gx, view.y1 + gy);
-    const rings: P[][] = [];
-    for (const r of shape.poly.rings.list) {
-      const c = clipRing(r, cut);
-      if (c.length >= 3) rings.push(c);
-    }
-    return new Rings(rings);
-  }
-
-  /**
-   * The rings to test the box `r` against: the polygon cut to the view's surroundings for
-   * a box that touches the view, else the whole polygon.
-   */
-  rings(r: Rect): Rings | null {
-    if (this.cut !== null && this.view!.touches(r)) return this.cut;
-    return this.shape.kind === "polygon" ? this.shape.poly.rings : null;
-  }
+  ) {}
 
   fits(c: P): boolean {
-    const r = Rect.fromCenter(c, this.hw, this.hh);
+    return this.fitsLess(c, 0.0);
+  }
+
+  /** Whether a label smaller by `d` on every side fits at `c`. */
+  fitsLess(c: P, d: number): boolean {
+    const r = Rect.fromCenter(c, maxf(this.hw - d, 0.0), maxf(this.hh - d, 0.0));
     // (a box inside the polygon lies in its bounding box: the cheap test first)
-    if (!this.shape.bbox().containsRect(r.inflate(this.pad))) return false;
-    const s = this.shape;
-    const rings = this.rings(r);
-    if (rings !== null && s.kind === "polygon") return containsRect(rings, s.poly.evenOdd, r, this.pad);
-    return s.containsRect(r, this.pad);
+    return this.shape.bbox().containsRect(r.inflate(this.pad)) && this.shape.containsRect(r, this.pad);
   }
 
   /**
@@ -754,11 +807,10 @@ class AreaFrame {
 
   /** The room the label lacks at `c` to 1 em from the polygon's boundary, in em. */
   tight(c: P): number {
+    if (this.shape.kind !== "polygon") return 0.0;
     const r = Rect.fromCenter(c, this.hw, this.hh);
-    const rings = this.rings(r);
-    if (rings === null) return 0.0;
     // (room beyond 1 em lacks nothing: no need to measure it)
-    const room = roomRectWithin(rings, r, this.em);
+    const room = roomRectWithin(this.shape.poly.rings, r, this.em);
     return maxf(0.0, 1.0 - room / this.em);
   }
 
@@ -769,57 +821,51 @@ class AreaFrame {
 
   /**
    * The points of the sampling grid with spacing `step`, row by row from the top (spec
-   * §6.5): from the bounding box's top-left corner plus half the label size. In a window:
-   * its rows and columns from the last before the view to the last whose label boxes can
-   * touch it, however large the area is.
+   * §6.5): from the bounding box's top-left corner plus half the label size.
    */
   grid(step: number, f: (c: P) => void): void {
     const bb = this.shape.bbox();
     const hw = this.hw;
     const hh = this.hh;
-    const view = this.view;
-    if (view === null) {
-      let y = bb.y0 + hh;
-      while (y <= bb.y1 - hh + 1e-9) {
-        let x = bb.x0 + hw;
-        while (x <= bb.x1 - hw + 1e-9) {
-          f(new P(x, y));
-          // coordinates so large that a step no longer changes them
-          if (x + step <= x) break;
-          x += step;
-        }
-        if (y + step <= y) break;
-        y += step;
-      }
-      return;
-    }
-    const x0 = bb.x0 + hw;
-    const y0 = bb.y0 + hh;
-    // the last row and column before the view (the first of the grid at least)
-    const first = (lo: number, o: number): number => maxf(floorFast((lo - o) / step), 0.0);
-    const xl = minf(bb.x1 - hw, view.x1 + hw) + 1e-9;
-    const yl = minf(bb.y1 - hh, view.y1 + hh) + 1e-9;
-    let j = first(view.y0 - hh, y0);
-    let y = y0 + j * step;
-    while (y <= yl) {
-      let i = first(view.x0 - hw, x0);
-      let x = x0 + i * step;
-      while (x <= xl) {
+    let y = bb.y0 + hh;
+    while (y <= bb.y1 - hh + 1e-9) {
+      let x = bb.x0 + hw;
+      while (x <= bb.x1 - hw + 1e-9) {
         f(new P(x, y));
-        i += 1.0;
         // coordinates so large that a step no longer changes them
-        if (x0 + i * step <= x) break;
-        x = x0 + i * step;
+        if (x + step <= x) break;
+        x += step;
       }
-      j += 1.0;
-      if (y0 + j * step <= y) break;
-      y = y0 + j * step;
+      if (y + step <= y) break;
+      y += step;
     }
   }
 
-  /** Whether the label box at `c` touches the view of a window (elsewhere: always). */
-  shown(c: P): boolean {
-    return this.view === null || this.view.touches(Rect.fromCenter(c, this.hw, this.hh));
+  /**
+   * The places of a label that fits at no point of the grid with spacing `step` (spec §6.5,
+   * "Narrow places"): each square between the points is split in four, and again, where the
+   * label may still fit, until it fits at the middle of some.
+   */
+  between(step: number): P[] {
+    let s = 0.5 * step;
+    let squares: P[] = [];
+    this.grid(step, (c) => squares.push(c.add(new P(s, s))));
+    while (s >= 0.5 && squares.length > 0 && squares.length <= AREA_SAMPLES) {
+      // the label at a place in the square covers the smaller one at the middle
+      const half = s;
+      squares = squares.filter((m) => this.fitsLess(m, half));
+      const places = squares.filter((m) => this.fits(m));
+      if (places.length > 0) return places;
+      s *= 0.5;
+      const d = s;
+      squares = squares.flatMap((m) => [
+        new P(m.x - d, m.y - d),
+        new P(m.x + d, m.y - d),
+        new P(m.x - d, m.y + d),
+        new P(m.x + d, m.y + d),
+      ]);
+    }
+    return [];
   }
 
   /**
@@ -837,22 +883,20 @@ class AreaFrame {
       const t = this.tight(c);
       return [c, t + this.off(c, this.pole), t];
     };
-    // (in a window: a pole beyond the view is a place, but not one of the view's)
-    let farPole = false;
-    const view = this.view;
-    if (this.fits(this.pole)) {
-      pts.push(sample(this.pole));
-      farPole = view !== null && !view.touches(Rect.fromCenter(this.pole, hw, hh));
-    }
+    if (this.fits(this.pole)) pts.push(sample(this.pole));
     const bb = this.shape.bbox();
     // an area far larger than any picture is sampled more coarsely, at about
-    // `AREA_SAMPLES` places; in a window the grid keeps to the view instead
-    const step =
-      view === null ? maxf(maxf(2.0 * hh, 4.0), Math.sqrt((bb.w() * bb.h()) / AREA_SAMPLES)) : maxf(2.0 * hh, 4.0);
+    // `AREA_SAMPLES` places
+    const step = maxf(
+      maxf(2.0 * hh, 4.0),
+      maxf(Math.sqrt((bb.w() * bb.h()) / AREA_SAMPLES), maxf(bb.w(), bb.h()) / AREA_SAMPLES),
+    );
     const first = pts.length;
     this.grid(step, (c) => {
-      if (this.shown(c) && this.fits(c)) pts.push(sample(c));
+      if (this.fits(c)) pts.push(sample(c));
     });
+    const between = pts.length === 0;
+    if (between) for (const c of this.between(step)) pts.push(sample(c));
     if (pts.length === 0) return [];
     // where the label fits only narrowly, the grid's samples lie in fewer than three rows
     // (columns), and the cells below would have no places above and below (beside) each
@@ -860,8 +904,8 @@ class AreaFrame {
     // the grid's points are sampled too
     let gb = Rect.EMPTY;
     for (let k = first; k < pts.length; k++) gb = gb.addPoint(pts[k]![0]);
-    const rows = gb.h() < 1.5 * step;
-    const cols = gb.w() < 1.5 * step;
+    const rows = !between && gb.h() < 1.5 * step;
+    const cols = !between && gb.w() < 1.5 * step;
     if (rows || cols) {
       const s = step * 0.5;
       const x1 = bb.x1 - hw + 1e-9;
@@ -874,7 +918,7 @@ class AreaFrame {
       this.grid(step, (c) => {
         for (const [on, d] of shifts) {
           const q = c.add(d);
-          if (on && q.x <= x1 && q.y <= y1 && this.shown(q) && this.fits(q)) pts.push(sample(q));
+          if (on && q.x <= x1 && q.y <= y1 && this.fits(q)) pts.push(sample(q));
         }
       });
     }
@@ -882,7 +926,7 @@ class AreaFrame {
     let sb = Rect.EMPTY;
     for (let k = 0; k < pts.length; k++) {
       if (pts[k]![1] < pts[best]![1]) best = k;
-      if (!(farPole && k === 0)) sb = sb.addPoint(pts[k]![0]);
+      sb = sb.addPoint(pts[k]![0]);
     }
     // one sample of each cell: near the cell's middle, where the label has room
     const cell = (v: number, lo: number, hi: number): number =>
@@ -935,41 +979,44 @@ class AreaFrame {
 
 /**
  * Internal candidates of an area anchor for one variant (spec §6.5): upright ones, then
- * the ones turned along the polygon's main axis. `view`: in a window, the working extent,
- * where the grid's places are looked for.
+ * the ones turned along the polygon's main axis; for a polygon that runs out of the view, at
+ * places in its part in view or, without any, at its pole.
  */
-export function area(item: Item, vi: number, v: Variant, rank: number, view: Rect | null, out: Cand[]): void {
+export function area(item: Item, vi: number, v: Variant, rank: number, out: Cand[]): void {
   const ar = item.area;
   if (ar === null) return;
   const hw = v.w * 0.5;
   const hh = v.h * 0.5;
-  const it = item.index;
-  const pole = areaCenter(ar, hh + item.len.innerPadding);
-  const frame = (shape: Shape, view: Rect | null, pole: P): AreaFrame =>
-    new AreaFrame(shape, view, pole, ar.radius, item.em(), hw, hh, item.len.innerPadding);
-  for (const [c, g] of frame(ar.shape, view, pole).places()) {
-    const cd = new Cand(it, vi, v.level, Kind.Internal, SIDE_INTERNAL, rank, Rect.fromCenter(c, hw, hh));
-    cd.inside = g;
-    out.push(cd);
-  }
-  const t = ar.turn;
-  if (t === null || !canTurn(v)) return;
-  // the view in the frame of the turned labels: the bounding box of the view turned back
-  const back = (q: P): P => ar.pole.add(q.sub(ar.pole).unrotate(t.cos, t.sin));
-  let turnedView: Rect | null = null;
-  if (view !== null) {
-    turnedView = Rect.EMPTY;
-    for (const q of view.corners()) turnedView = turnedView.addPoint(back(q));
-  }
-  for (const [cf, g] of frame(t.shape, turnedView, back(pole)).places()) {
-    const c = ar.pole.add(cf.sub(ar.pole).rotate(t.cos, t.sin));
-    const [bbox, turn, shape] = turnOf(c, hw, hh, t.angle, t.cos, t.sin);
-    const cd = new Cand(it, vi, v.level, Kind.Internal, SIDE_INTERNAL, rank, bbox);
-    cd.inside = g;
-    cd.turn = turn;
-    cd.lshape = shape;
-    out.push(cd);
-  }
+  const pad = item.len.innerPadding;
+  const place = (a: Area, poleOnly: boolean): void => {
+    // the label's pole (spec §6.5), and that pole in the frame of a direction
+    const center = areaCenter(a, hh + pad);
+    const places = (shape: Shape, pole: P): [P, number][] => {
+      const f = new AreaFrame(shape, pole, a.radius, item.em(), hw, hh, pad);
+      if (!poleOnly) return f.places();
+      return f.fits(pole) ? [[pole, f.lack(pole)]] : [];
+    };
+    const cand = (rect: Rect, lack: number): Cand => {
+      const cd = new Cand(item.index, vi, v.level, Kind.Internal, SIDE_INTERNAL, rank, rect);
+      cd.inside = lack;
+      return cd;
+    };
+    for (const [c, g] of places(a.shape, center)) out.push(cand(Rect.fromCenter(c, hw, hh), g));
+    const t = a.turn;
+    if (t === null || !canTurn(v)) return;
+    const back = a.pole.add(center.sub(a.pole).unrotate(t.cos, t.sin));
+    for (const [cf, g] of places(t.shape, back)) {
+      const c = a.pole.add(cf.sub(a.pole).rotate(t.cos, t.sin));
+      const [bbox, turn, shape] = turnOf(c, hw, hh, t.angle, t.cos, t.sin);
+      const cd = cand(bbox, g);
+      cd.turn = turn;
+      cd.lshape = shape;
+      out.push(cd);
+    }
+  };
+  const start = out.length;
+  place(ar.part ?? ar, false);
+  if (out.length === start && ar.part !== null) place(ar, true);
 }
 
 /**
@@ -985,7 +1032,7 @@ function areaWarm(model: Model, item: Item, ar: Area, vi: number, v: Variant, re
   const angle = model.warmRotation.get(item.id) ?? 0.0;
   const cd = new Cand(item.index, vi, v.level, Kind.Internal, SIDE_INTERNAL, rank, Rect.fromCenter(c, hw, hh));
   const frame = (shape: Shape, pole: P): AreaFrame =>
-    new AreaFrame(shape, null, pole, ar.radius, item.em(), hw, hh, item.len.innerPadding);
+    new AreaFrame(shape, pole, ar.radius, item.em(), hw, hh, item.len.innerPadding);
   const pole = areaCenter(ar, hh + item.len.innerPadding);
   if (angle === 0.0) {
     const f = frame(ar.shape, pole);
@@ -1020,7 +1067,10 @@ function areaWarm(model: Model, item: Item, ar: Area, vi: number, v: Variant, re
  */
 const LINE_PAIRS = 4.0;
 
-/** The chord of a stretch under a label is at least this share of the stretch's length (spec §6.5a). */
+/**
+ * The chord of a stretch under a label is at least this share of the label's width, or of a
+ * shorter line's length (spec §6.5a).
+ */
 const LINE_CHORD = 0.9;
 
 /** A stretch steeper than this reads upwards (degrees from the horizontal, spec §6.5a). */
@@ -1081,32 +1131,73 @@ interface Stretch {
    */
   lo: number;
   hi: number;
-  /** The length of the stretch. */
-  span: number;
+  /** The arc lengths of its ends. */
+  s0: number;
+  s1: number;
+  /** 1 where the line runs as the label reads, −1 where it runs the other way. */
+  along: number;
   /** The length of the chord. */
   chord: number;
 }
 
 /**
- * The stretch of `ln` under a label of width `w` centered at arc length `s` (null: its
- * ends coincide).
+ * The stretch of `ln` under a label of width `w` centered at arc length `s` (null: its ends
+ * coincide): longer than the label where the line winds, so that its ends are the label's
+ * width apart (spec §6.5a).
  */
 function lineStretch(ln: Line, s: number, w: number): Stretch | null {
-  const s0 = maxf(s - 0.5 * w, 0.0);
-  const s1 = minf(s + 0.5 * w, ln.len);
+  const ends = (t: number): [number, number] => [maxf(s - t, 0.0), minf(s + t, ln.len)];
+  const chord = (t: number): number => {
+    const [s0, s1] = ends(t);
+    return ln.at(s1)[1].sub(ln.at(s0)[1]).len();
+  };
+  let t = 0.5 * w;
+  if (chord(t) < 0.999 * w && chord(w) >= w) {
+    let lo = t;
+    t = w;
+    for (let i = 0; i < 12; i++) {
+      const mid = 0.5 * (lo + t);
+      if (chord(mid) < w) lo = mid;
+      else t = mid;
+    }
+  }
+  const [s0, s1] = ends(t);
   const a = ln.at(s0)[1];
   const b = ln.at(s1)[1];
   const d = b.sub(a);
   if (d.len() <= 1e-9) return null;
   let u = d.norm();
+  let along = 1.0;
   // text reads from left to right, and upwards on a vertical stretch
-  if (u.x < 0.0 || (u.x === 0.0 && u.y > 0.0)) u = u.neg();
+  if (u.x < 0.0 || (u.x === 0.0 && u.y > 0.0)) {
+    u = u.neg();
+    along = -along;
+  }
   let angle = atan2Deg(u.y, u.x);
   // and upwards on every steep stretch, whichever way it leans
-  if (angle > LINE_UP) angle -= 180.0;
+  if (angle > LINE_UP) {
+    angle -= 180.0;
+    along = -along;
+  }
   const [sin, cos] = sinCosDeg(angle);
   const [lo, hi] = ln.deviation(s0, s1, a, new P(-sin, cos));
-  return { m: a.lerp(b, 0.5), angle, cos, sin, lo, hi, span: s1 - s0, chord: d.len() };
+  return { m: a.lerp(b, 0.5), angle, cos, sin, lo, hi, s0, s1, along, chord: d.len() };
+}
+
+/**
+ * The stretch of `ln` that a label of width `w` with its center at `c` lies on or beside,
+ * and the arc length it is centered at (spec §6.5a, "Warm start").
+ */
+function lineStretchAt(ln: Line, c: P, w: number): [number, Stretch] | null {
+  const place = (s: number): number => (ln.len >= w ? clampf(s, 0.5 * w, ln.len - 0.5 * w) : 0.5 * ln.len);
+  const near = place(ln.project(c));
+  const st = lineStretch(ln, near, w);
+  if (st === null) return null;
+  // where the line bends, the middle of the chord is not beside the line's nearest point
+  const off = c.sub(st.m).dot(new P(st.cos, st.sin));
+  const s = place(near + st.along * off);
+  const under = lineStretch(ln, s, w);
+  return under === null ? null : [s, under];
 }
 
 /**
@@ -1122,17 +1213,32 @@ function lineLack(s: number, ra: number, rb: number, bend: number, span: number,
 }
 
 /**
- * The arc lengths of the places of a label of size `w` × `h` on a line of length `len`
- * whose places lie between `ra` and `rb` (spec §6.5a): the middle, then pairs on either
- * side of it, evenly spread, at least a label height apart.
+ * The arc lengths between which the places of a label of variant `v` are spread along a line
+ * (spec §6.5a): the whole line, or its longest piece in view that is long enough for the
+ * label.
  */
-function linePositions(len: number, ra: number, rb: number, w: number, h: number): number[] {
+function lineRange(item: Item, ln: Line, v: Variant): [number, number] {
+  const whole: [number, number] = [0.0, ln.len];
+  const view = item.view;
+  if (view === null) return whole;
+  const long = (r: Rect): [number, number] | null => {
+    const p = ln.pieceIn(r);
+    return p !== null && p[1] - p[0] >= v.w ? p : null;
+  };
+  // the label beside a line that runs along the view's edge can be in view, too
+  const reach = v.h + 0.5 * ln.width + item.len.offset;
+  return long(view) ?? long(view.inflate(reach)) ?? whole;
+}
+
+/**
+ * The arc lengths of the places of a label of size `w` × `h` on a line where they lie
+ * between `ra` and `rb` (spec §6.5a): the middle, then pairs on either side of it, evenly
+ * spread, at least a label height apart.
+ */
+function linePositions(ra: number, rb: number, w: number, h: number): number[] {
   const lo = ra + 0.5 * w;
   const hi = rb - 0.5 * w;
-  if (hi <= lo || hi !== hi || lo !== lo) {
-    const mid = 0.5 * (ra + rb);
-    return [len >= w ? clampf(mid, 0.5 * w, len - 0.5 * w) : 0.5 * len];
-  }
+  if (hi <= lo || hi !== hi || lo !== lo) return [0.5 * (ra + rb)];
   const mid = 0.5 * (lo + hi);
   const pairs = minf(floorFast((hi - lo) / (2.0 * maxf(h, 4.0))), LINE_PAIRS);
   const out = [mid];
@@ -1148,12 +1254,25 @@ function linePositions(len: number, ra: number, rb: number, w: number, h: number
 
 /**
  * Candidates of a line anchor for one variant (spec §6.5a): at places along the line, on
- * it and beside it, turned along it. `view`: in a window, the working extent, on whose
- * piece of the line the places lie.
+ * it and beside it, turned along it.
  */
-export function line(item: Item, vi: number, v: Variant, view: Rect | null, out: Cand[]): void {
+export function line(item: Item, vi: number, v: Variant, out: Cand[]): void {
   const ln = item.line;
   if (ln === null) return;
+  const range = lineRange(item, ln, v);
+  lineAt(item, ln, vi, v, range, linePositions(range[0], range[1], v.w, v.h), out);
+}
+
+/** The candidates of {@link line} at the arc lengths `at`, for places that lie between `ra` and `rb`. */
+function lineAt(
+  item: Item,
+  ln: Line,
+  vi: number,
+  v: Variant,
+  [ra, rb]: readonly [number, number],
+  at: readonly number[],
+  out: Cand[],
+): void {
   const on = lineOnRank(item, ln, v);
   const sides = lineSides(item);
   if ((on === null && sides.length === 0) || ln.pts.length < 2) return;
@@ -1162,20 +1281,19 @@ export function line(item: Item, vi: number, v: Variant, view: Rect | null, out:
   const it = item.index;
   const turnable = canTurn(v);
   const need = 0.5 * ln.width + item.len.offset;
-  const [ra, rb] = ln.range(view);
-  for (const s of linePositions(ln.len, ra, rb, v.w, v.h)) {
+  for (const s of at) {
     const st = lineStretch(ln, s, v.w);
     if (st === null) continue;
     const bend = st.hi - st.lo;
     // a label is straight: not where the line leaves it or folds under it
-    if (bend > v.h + 1e-9 || st.chord < LINE_CHORD * st.span) continue;
+    if (bend > v.h + 1e-9 || st.chord < LINE_CHORD * minf(v.w, st.s1 - st.s0)) continue;
     const turned = turnable && st.angle !== 0.0 && steepness(st.angle) <= ln.maxRotation;
     const n = new P(-st.sin, st.cos);
     // how far the label reaches from its center towards the line
     const e = turned ? hh : hw * Math.abs(n.x) + hh * Math.abs(n.y);
     const cos = turned ? st.cos : 1.0;
     const sin = turned ? st.sin : 0.0;
-    const lack = lineLack(s, ra, rb, bend, st.span, v.w, v.h);
+    const lack = lineLack(s, ra, rb, bend, st.s1 - st.s0, v.w, v.h);
     const cand = (c: P, side: Side, rank: number): Cand => {
       const cd = new Cand(it, vi, v.level, Kind.Internal, side, rank, Rect.fromCenter(c, hw, hh));
       cd.inside = lack;
@@ -1187,7 +1305,10 @@ export function line(item: Item, vi: number, v: Variant, view: Rect | null, out:
       }
       return cd;
     };
-    if (on !== null) out.push(cand(st.m.add(n.mul(0.5 * (st.lo + st.hi))), SIDE_INTERNAL, on));
+    if (on !== null) {
+      const down = turned ? n : new P(0.0, 1.0);
+      out.push(cand(st.m.add(n.mul(0.5 * (st.lo + st.hi))).add(down.mul(v.inner.drop)), SIDE_INTERNAL, on));
+    }
     for (const [p, rank, sign] of sides) {
       const d = sign < 0.0 ? st.lo - need - e : st.hi + need + e;
       const c = st.m.add(n.mul(d));
@@ -1210,41 +1331,42 @@ function lineWarm(model: Model, item: Item, ln: Line, vi: number, v: Variant, re
   const angle = model.warmRotation.get(item.id) ?? 0.0;
   const turned = angle !== 0.0;
   if (turned && !canTurn(v)) return null;
-  const sp = ln.project(c);
-  const s = ln.len >= v.w ? clampf(sp, hw, ln.len - hw) : 0.5 * ln.len;
-  const st = lineStretch(ln, s, v.w);
-  if (st === null) return null;
-  // a turned label still goes along the line (within 5°, the same at ±90°)
-  const off = Math.abs(angle - st.angle);
-  if (turned && minf(off, 180.0 - off) > 5.0) return null;
+  const under = lineStretchAt(ln, c, v.w);
+  if (under === null) return null;
+  const [s, st] = under;
   let sin = 0.0;
   let cos = 1.0;
   if (turned) [sin, cos] = sinCosDeg(angle);
   const n = turned ? new P(-sin, cos) : new P(-st.sin, st.cos);
   const e = turned ? hh : hw * Math.abs(n.x) + hh * Math.abs(n.y);
-  const [lo, hi] = ln.deviation(maxf(s - hw, 0.0), minf(s + hw, ln.len), c, n);
+  const [lo, hi] = ln.deviation(st.s0, st.s1, c, n);
   const tol = 1.0 + 0.25 * v.h;
   const bend = hi - lo;
-  if (bend > v.h + tol) return null;
+  // a turned label still goes along the line: within 5° (the same at ±90°), or where the
+  // line bends, lying at it almost as well as the label turned by the chord's angle
+  const off = Math.abs(angle - st.angle);
+  const askew = turned && minf(off, 180.0 - off) > 5.0 && bend > st.hi - st.lo + tol;
+  if (askew || bend > v.h + tol) return null;
   const need = 0.5 * ln.width + item.len.offset;
+  // on, above or below the line, whichever of the places the item has is the nearest
   const sides = lineSides(item);
-  let side: Side;
-  let rank: number | null;
-  if (Math.abs(0.5 * (lo + hi)) <= tol) {
-    side = SIDE_INTERNAL;
-    rank = lineOnRank(item, ln, v);
-  } else if (Math.abs(lo - (need + e)) <= tol) {
-    side = Pos.Top;
-    rank = sides.find((x) => x[0] === Pos.Top)?.[1] ?? null;
-  } else if (Math.abs(hi + need + e) <= tol) {
-    side = Pos.Bottom;
-    rank = sides.find((x) => x[0] === Pos.Bottom)?.[1] ?? null;
-  } else return null;
+  const rankOf = (p: Pos) => sides.find((x) => x[0] === p)?.[1] ?? null;
+  const drop = v.inner.drop * (turned ? 1.0 : n.y);
+  let side: Side = SIDE_INTERNAL;
+  let rank: number | null = null;
+  let least = tol;
+  for (const [off, at, r] of [
+    [Math.abs(0.5 * (lo + hi) + drop), SIDE_INTERNAL, lineOnRank(item, ln, v)],
+    [Math.abs(lo - (need + e)), Pos.Top, rankOf(Pos.Top)],
+    [Math.abs(hi + need + e), Pos.Bottom, rankOf(Pos.Bottom)],
+  ] as const) {
+    if (r !== null && (rank === null ? off <= tol : off < least)) [side, rank, least] = [at, r, off];
+  }
   if (rank === null) return null;
   if (side !== SIDE_INTERNAL && !ln.clear(c, hw, hh, cos, sin, maxf(need - tol, 0.0))) return null;
   const cd = new Cand(item.index, vi, v.level, Kind.Internal, side, rank, Rect.fromCenter(c, hw, hh));
-  const [ra, rb] = ln.range(model.areaView());
-  cd.inside = lineLack(s, ra, rb, bend, st.span, v.w, v.h);
+  const [ra, rb] = lineRange(item, ln, v);
+  cd.inside = lineLack(s, ra, rb, bend, st.s1 - st.s0, v.w, v.h);
   if (turned) {
     const [bbox, turn, shape] = turnOf(c, hw, hh, angle, cos, sin);
     cd.rect = bbox;
@@ -1257,54 +1379,34 @@ function lineWarm(model: Model, item: Item, ln: Line, vi: number, v: Variant, re
 /**
  * With `warm_start.pin: "yield"` (spec §10.1), the warm-start box of a line item that no
  * longer lies along the line as {@link lineWarm} wants it (the view was zoomed: the stretch
- * under the label runs and bends otherwise): the label of {@link line} at the point of the
- * line nearest to the box's center, on the line, above or below it, whichever of these
- * places has its center nearest across the line to the box's (the first on ties).
+ * under the label runs and bends otherwise): of the places of {@link line} at the stretch
+ * that the box lies at and up to two label heights along the line from it, the one whose
+ * center is nearest to the box's (the first on ties).
  */
-function lineReseat(item: Item, ln: Line, vi: number, v: Variant, rect: Rect, view: Rect | null): Cand | null {
-  const on = lineOnRank(item, ln, v);
-  const sides = lineSides(item);
-  if ((on === null && sides.length === 0) || ln.pts.length < 2) return null;
-  const hw = v.w * 0.5;
-  const hh = v.h * 0.5;
+function lineReseat(item: Item, ln: Line, vi: number, v: Variant, rect: Rect): Cand | null {
   const c0 = rect.center();
-  const sp = ln.project(c0);
-  const s = ln.len >= v.w ? clampf(sp, hw, ln.len - hw) : 0.5 * ln.len;
-  const st = lineStretch(ln, s, v.w);
-  if (st === null) return null;
-  const bend = st.hi - st.lo;
-  if (bend > v.h + 1e-9 || st.chord < LINE_CHORD * st.span) return null;
-  const turned = canTurn(v) && st.angle !== 0.0 && steepness(st.angle) <= ln.maxRotation;
-  const n = new P(-st.sin, st.cos);
-  const e = turned ? hh : hw * Math.abs(n.x) + hh * Math.abs(n.y);
-  const cos = turned ? st.cos : 1.0;
-  const sin = turned ? st.sin : 0.0;
-  const need = 0.5 * ln.width + item.len.offset;
-  // the places of this stretch, by their offset across the line, as `line` makes them
-  const places: [number, Side, number][] = [];
-  if (on !== null) places.push([0.5 * (st.lo + st.hi), SIDE_INTERNAL, on]);
-  for (const [p, rank, sign] of sides) {
-    const d = sign < 0.0 ? st.lo - need - e : st.hi + need + e;
-    if (ln.clear(st.m.add(n.mul(d)), hw, hh, cos, sin, need - 1e-6)) places.push([d, p, rank]);
+  const under = lineStretchAt(ln, c0, v.w);
+  if (under === null) return null;
+  const s = under[0];
+  const from = 0.5 * v.w;
+  const to = ln.len - 0.5 * v.w;
+  const at = [s];
+  for (let j = 1; j <= 4; j++) {
+    const d = 0.5 * v.h * j;
+    for (const t of [s + d, s - d]) if (t >= from && t <= to) at.push(t);
   }
-  const d0 = c0.sub(st.m).dot(n);
-  let best: [number, Side, number] | null = null;
-  for (const pl of places) {
-    if (best === null || Math.abs(pl[0] - d0) < Math.abs(best[0] - d0)) best = pl;
+  const near: Cand[] = [];
+  lineAt(item, ln, vi, v, lineRange(item, ln, v), at, near);
+  let best: Cand | null = null;
+  let bestD = Infinity;
+  for (const cd of near) {
+    const d = cd.upright().center().dist(c0);
+    if (d < bestD) {
+      bestD = d;
+      best = cd;
+    }
   }
-  if (best === null) return null;
-  const [d, side, rank] = best;
-  const c = st.m.add(n.mul(d));
-  const cd = new Cand(item.index, vi, v.level, Kind.Internal, side, rank, Rect.fromCenter(c, hw, hh));
-  const [ra, rb] = ln.range(view);
-  cd.inside = lineLack(s, ra, rb, bend, st.span, v.w, v.h);
-  if (turned) {
-    const [bbox, turn, shape] = turnOf(c, hw, hh, st.angle, cos, sin);
-    cd.rect = bbox;
-    cd.turn = turn;
-    cd.lshape = shape;
-  }
-  return cd;
+  return best;
 }
 
 /** Internal candidates of one variant (spec §6.3; area anchors: {@link area}). */
@@ -1312,9 +1414,10 @@ export function internal(item: Item, vi: number, v: Variant, rank: number, out: 
   const hw = v.w * 0.5;
   const hh = v.h * 0.5;
   const pad = item.len.innerPadding;
+  const inner = v.innerHalf(pad);
   const it = item.index;
   const push = (c: P): void => {
-    const r = Rect.fromCenter(c, hw, hh);
+    const r = Rect.fromCenter(c.add(new P(0.0, v.inner.drop)), hw, hh);
     const dup = out.some((x) => x.item === it && x.variant === vi && x.kind === Kind.Internal && x.rect.eq(r));
     if (!dup) out.push(new Cand(it, vi, v.level, Kind.Internal, SIDE_INTERNAL, rank, r));
   };
@@ -1323,6 +1426,6 @@ export function internal(item: Item, vi: number, v: Variant, rank: number, out: 
   if (shape.kind === "polygon") centers.unshift(item.pole());
   else centers.unshift(shape.bbox().center());
   for (const c of centers) {
-    if (shape.containsRect(Rect.fromCenter(c, hw, hh), pad)) push(c);
+    if (shape.containsRect(Rect.fromCenter(c, hw, inner), pad)) push(c);
   }
 }

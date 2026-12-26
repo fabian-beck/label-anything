@@ -1,13 +1,13 @@
 cff-version: 1.2.0
-message: "If you use Label Anything in research, please cite the software and the methods it builds on."
+message: "If you use Label Anything, please cite it as below."
 title: "Label Anything: a label placement engine for charts, maps and diagrams"
 type: software
 license: MIT
 version: 0.1.0
-date-released: 2026-10-16
 repository-code: "https://github.com/fabian-beck/label-anything"
 authors:
-  - name: "Label Anything contributors"
+  - family-names: "Beck"
+    given-names: "Fabian"
 keywords:
   - label placement
   - map labeling
@@ -15,89 +15,3 @@ keywords:
   - external labeling
   - leader lines
   - visualization
-references:
-  - type: conference-paper
-    title: "Label Placement for Outliers in Scatterplots"
-    authors:
-      - family-names: Mumtaz
-        given-names: Haris
-      - family-names: van Garderen
-        given-names: Mereke
-      - family-names: Beck
-        given-names: Fabian
-      - family-names: Weiskopf
-        given-names: Daniel
-    collection-title: "EuroVis 2019 - Short Papers"
-    publisher:
-      name: "The Eurographics Association"
-    year: 2019
-    start: 1
-    end: 5
-    doi: 10.2312/evs.20191161
-    notes: "Cost-based greedy labeling of scatterplots with leaders and label buffers."
-  - type: conference-paper
-    title: "Fast and Flexible Overlap Detection for Chart Labeling with Occupancy Bitmap"
-    authors:
-      - family-names: Kittivorawong
-        given-names: Chanwut
-      - family-names: Moritz
-        given-names: Dominik
-      - family-names: Wongsuphasawat
-        given-names: Kanit
-      - family-names: Heer
-        given-names: Jeffrey
-    collection-title: "IEEE VIS 2020 Short Papers"
-    year: 2020
-    doi: 10.1109/VIS47514.2020.00027
-  - type: article
-    title: "Rapid Labels: Point-Feature Labeling on GPU"
-    authors:
-      - family-names: Pavlovec
-        given-names: Václav
-      - family-names: Čmolík
-        given-names: Ladislav
-    journal: "IEEE Transactions on Visualization and Computer Graphics"
-    year: 2022
-    doi: 10.1109/TVCG.2021.3114854
-  - type: article
-    title: "Mixed Labeling: Integrating Internal and External Labels"
-    authors:
-      - family-names: Čmolík
-        given-names: Ladislav
-      - family-names: Pavlovec
-        given-names: Václav
-      - family-names: Wu
-        given-names: Hsiang-Yun
-      - family-names: Nöllenburg
-        given-names: Martin
-    journal: "IEEE Transactions on Visualization and Computer Graphics"
-    year: 2022
-    doi: 10.1109/TVCG.2020.3027368
-  - type: article
-    title: "External Labeling Techniques: A Taxonomy and Survey"
-    authors:
-      - family-names: Bekos
-        given-names: Michael A.
-      - family-names: Niedermann
-        given-names: Benjamin
-      - family-names: Nöllenburg
-        given-names: Martin
-    journal: "Computer Graphics Forum"
-    year: 2019
-    doi: 10.1111/cgf.13729
-  - type: article
-    title: "From Top-Right to User-Right: Perceptual Prioritization of Point-Feature Label Positions"
-    authors:
-      - family-names: Bobák
-        given-names: Petr
-      - family-names: Čmolík
-        given-names: Ladislav
-      - family-names: Čadík
-        given-names: Martin
-    journal: "Computational Visual Media"
-    year: 2026
-    url: "https://arxiv.org/abs/2407.11996"
-    identifiers:
-      - type: other
-        value: "arXiv:2407.11996"
-        description: "Preprint; accepted in Computational Visual Media, DOI not yet registered (checked 2026-11-15)."

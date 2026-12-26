@@ -1,5 +1,5 @@
 {
- "note": "Images: scikit-image sample data (public domain / CC0). Polygons: Label Anything contributors, CC0 1.0 (bench/scenarios/08-illustration/polygons.json).",
+ "note": "Images: scikit-image sample data (public domain / CC0). Polygons: made for this repository, CC0 1.0 (bench/scenarios/08-illustration/polygons.json).",
  "pictures": [
   {
    "id": "astronaut",

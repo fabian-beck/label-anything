@@ -1,5 +1,6 @@
 package io.github.fabianbeck.labelanything;
 
+import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -11,7 +12,7 @@ import java.util.List;
  * @param code machine-readable code, e.g. {@code required}, {@code range}, {@code unknown_property}
  * @param message human-readable message
  */
-public record Issue(String pointer, String code, String message) {
+public record Issue(String pointer, String code, String message) implements Serializable {
   @Override
   public String toString() {
     return (pointer == null || pointer.isEmpty() ? "/" : pointer) + " [" + code + "] " + message;

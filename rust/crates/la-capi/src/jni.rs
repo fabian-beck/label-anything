@@ -23,12 +23,14 @@
 //! append-only since JNI 1.1), so the feature adds no dependency.
 
 use crate::{
-    error_json, place_text, render_text, validate_text, validate_unreadable, LA_ERROR, LA_INVALID,
+    error_json, pixel_memory, place_text, render_text, validate_text, validate_unreadable, wrong,
+    Options, DEFAULT_OPTIONS, LA_ERROR, LA_INVALID,
 };
-use label_anything::RgbaImage;
+use label_anything::{NativeEnv, RgbaImage};
 use std::ffi::c_void;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr::null_mut;
+use std::time::Instant;
 
 type JObject = *mut c_void;
 type JInt = i32;
@@ -79,16 +81,26 @@ impl Jni {
         f(self.0) != 0
     }
 
-    /// Copy `len` bytes of `array` starting at `start`; `None` if Java threw.
-    unsafe fn read_region(&self, array: JObject, start: JInt, len: JInt) -> Option<Vec<u8>> {
+    /// Copy `len` bytes of `array` starting at `start` into the empty `out`; `None` if Java
+    /// threw.
+    unsafe fn read_region(
+        &self,
+        array: JObject,
+        start: JInt,
+        len: JInt,
+        mut out: Vec<u8>,
+    ) -> Option<Vec<u8>> {
         let f: unsafe extern "system" fn(Env, JObject, JInt, JInt, *mut i8) =
             self.func(GET_BYTE_ARRAY_REGION);
-        let mut v = vec![0u8; len.max(0) as usize];
-        f(self.0, array, start, len, v.as_mut_ptr() as *mut i8);
+        let n = len.max(0) as usize;
+        out.reserve_exact(n);
+        f(self.0, array, start, len, out.as_mut_ptr() as *mut i8);
         if self.exception_pending() {
             None
         } else {
-            Some(v)
+            // SAFETY: there is room for `n` bytes, and the JVM wrote them all
+            out.set_len(n);
+            Some(out)
         }
     }
 
@@ -99,7 +111,7 @@ impl Jni {
         }
         let len: unsafe extern "system" fn(Env, JObject) -> JInt = self.func(GET_ARRAY_LENGTH);
         let n = len(self.0, array);
-        self.read_region(array, 0, n)
+        self.read_region(array, 0, n, Vec::new())
     }
 
     /// A new `byte[]` holding `parts` concatenated (null if Java threw, e.g. OOM).
@@ -210,57 +222,42 @@ pub unsafe extern "system" fn Java_io_github_fabianbeck_labelanything_JniNative_
         };
         let mut img = None;
         if width > 0 && height > 0 && !(rgba_direct.is_null() && rgba_array.is_null()) {
-            let len = width as u64 * height as u64 * 4;
-            let too_large = || {
-                Out::Reply(
-                    LA_ERROR,
-                    error_json(
-                        "invalid_value",
-                        &format!("raster of {width}x{height} pixels is too large"),
-                    ),
-                )
-            };
-            let data = if !rgba_direct.is_null() {
-                let Some((addr, cap)) = jni.direct_buffer(rgba_direct) else {
-                    return Out::Reply(
-                        LA_ERROR,
-                        error_json(
-                            "invalid_value",
-                            "the rgba buffer is not a direct ByteBuffer",
-                        ),
-                    );
+            let (width, height) = (width as u32, height as u32);
+            if !rgba_direct.is_null() {
+                let Some((pixels, size)) = jni.direct_buffer(rgba_direct) else {
+                    return Out::Reply(LA_ERROR, wrong("the rgba buffer is not direct"));
                 };
-                if (cap as u64) < len {
-                    return Out::Reply(
-                        LA_ERROR,
-                        error_json(
-                            "invalid_value",
-                            &format!("the rgba buffer holds {cap} bytes, {width}x{height}x4 = {len} needed"),
-                        ),
-                    );
+                let options = Options {
+                    pixels,
+                    pixels_size: size as usize,
+                    width,
+                    height,
+                    ..DEFAULT_OPTIONS
+                };
+                // SAFETY: the JVM guarantees `size` readable bytes at `pixels` while the
+                // buffer is reachable (it is an argument of this call)
+                match options.image() {
+                    Ok(image) => img = image,
+                    Err(e) => return Out::Reply(LA_ERROR, e),
                 }
-                let Ok(n) = usize::try_from(len) else {
-                    return too_large();
-                };
-                // SAFETY: the JVM guarantees `cap` readable bytes at `addr` while the
-                // buffer is reachable (it is an argument of this call); `n <= cap`.
-                std::slice::from_raw_parts(addr, n).to_vec()
             } else {
-                let Ok(n) = JInt::try_from(len) else {
-                    return too_large();
+                let (memory, len) = match pixel_memory(width, height) {
+                    Ok(memory) => memory,
+                    Err(e) => return Out::Reply(LA_ERROR, e),
                 };
-                match jni.read_region(rgba_array, rgba_offset, n) {
-                    Some(d) => d,
-                    None => return Out::Pending,
-                }
-            };
-            img = Some(RgbaImage {
-                width: width as u32,
-                height: height as u32,
-                data,
-            });
+                // (the JVM throws for a length that no array has)
+                let n = JInt::try_from(len).unwrap_or(JInt::MAX);
+                let Some(data) = jni.read_region(rgba_array, rgba_offset, n, memory) else {
+                    return Out::Pending;
+                };
+                img = Some(RgbaImage {
+                    width,
+                    height,
+                    data,
+                });
+            }
         }
-        let (code, out) = place_text(&text, img);
+        let (code, out) = place_text(&text, &DEFAULT_OPTIONS.env(Instant::now(), img));
         Out::Reply(code, out)
     })
 }
@@ -312,7 +309,7 @@ pub unsafe extern "system" fn Java_io_github_fabianbeck_labelanything_JniNative_
             Ok(t) => t,
             Err(out) => return out,
         };
-        let (code, out) = render_text(&p, &r);
+        let (code, out) = render_text(&p, &r, &NativeEnv::new());
         Out::Reply(code, out)
     })
 }

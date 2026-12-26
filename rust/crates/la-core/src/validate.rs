@@ -6,6 +6,7 @@
 //! The TypeScript implementation is a line-by-line port.
 
 use crate::generated::spec_data::{PRESETS, PROBLEM_SCHEMA_JSON};
+use crate::math::{maxf, minf};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::borrow::Cow;
@@ -14,6 +15,7 @@ use std::sync::OnceLock;
 
 /// One validation error or warning.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[non_exhaustive]
 pub struct Issue {
     pub pointer: String,
     pub code: String,
@@ -30,8 +32,21 @@ impl Issue {
     }
 }
 
+/// `pointer code: message`; the pointer of the problem itself is written `/`.
+impl std::fmt::Display for Issue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let pointer = if self.pointer.is_empty() {
+            "/"
+        } else {
+            &self.pointer
+        };
+        write!(f, "{pointer} {}: {}", self.code, self.message)
+    }
+}
+
 /// Result of `validate`.
 #[derive(Clone, Debug, Default, Serialize)]
+#[non_exhaustive]
 pub struct Report {
     pub valid: bool,
     pub errors: Vec<Issue>,
@@ -39,8 +54,15 @@ pub struct Report {
 }
 
 /// Reserved obstacle classes.
-pub const RESERVED_CLASSES: [&str; 6] =
-    ["items", "labels", "leaders", "canvas_edge", "ink", "text"];
+pub const RESERVED_CLASSES: [&str; 7] = [
+    "items",
+    "labels",
+    "leaders",
+    "canvas_edge",
+    "points",
+    "ink",
+    "text",
+];
 
 /// The interpreter of the embedded schema.
 fn interp() -> &'static Interp<'static> {
@@ -81,7 +103,7 @@ pub fn validate_str(text: &str) -> Report {
 
 /// Validate a problem value.
 pub fn validate(problem: &Value) -> Report {
-    let mut errors = Vec::new();
+    let mut errors = Issues::default();
     let interp = interp();
     interp.check(
         &interp.root,
@@ -91,16 +113,50 @@ pub fn validate(problem: &Value) -> Report {
         false,
         &mut Sink::Collect(&mut errors),
     );
-    let mut warnings = Vec::new();
-    semantic(problem, &mut errors, &mut warnings);
-    errors.sort();
-    errors.dedup_by(|a, b| a.pointer == b.pointer && a.code == b.code);
-    warnings.sort();
-    warnings.dedup_by(|a, b| a.pointer == b.pointer && a.code == b.code);
+    let mut warnings = Issues::default();
+    if !errors.full() {
+        semantic(problem, &mut errors, &mut warnings);
+    }
+    let errors = errors.listed("errors");
     Report {
         valid: errors.is_empty(),
         errors,
-        warnings,
+        warnings: warnings.listed("warnings"),
+    }
+}
+
+/// The most errors, and the most warnings, that a report lists (ADR architecture/validation).
+const MAX_ISSUES: usize = 1000;
+
+/// The issues found so far, at most one more than a report lists.
+#[derive(Default)]
+struct Issues(Vec<Issue>);
+
+impl Issues {
+    fn push(&mut self, issue: Issue) {
+        if !self.full() {
+            self.0.push(issue);
+        }
+    }
+
+    /// Whether there are more issues than a report lists.
+    fn full(&self) -> bool {
+        self.0.len() > MAX_ISSUES
+    }
+
+    /// In the order of a report, one for each pointer and code; a last one says when there
+    /// are more.
+    fn listed(self, what: &str) -> Vec<Issue> {
+        let full = self.full();
+        let mut issues = self.0;
+        issues.truncate(MAX_ISSUES);
+        issues.sort();
+        issues.dedup_by(|a, b| a.pointer == b.pointer && a.code == b.code);
+        if full {
+            let message = format!("there are more {what}: a report lists the first {MAX_ISSUES}");
+            issues.push(Issue::new("", "limit", message));
+        }
+        issues
     }
 }
 
@@ -174,9 +230,10 @@ impl Path<'_> {
 }
 
 /// The known property `k` was most likely meant as: equal up to ASCII case, `_` and `-`,
-/// else within an edit distance of a third of its length (at least 1); ties go to the
-/// alphabetically first.
-fn suggest<'a>(k: &str, known: impl Iterator<Item = &'a str>) -> Option<&'a str> {
+/// else within an edit distance of a third of its length; ties go to the alphabetically
+/// first. Else the only one of which `k` is the first letter, or which is that of `k`
+/// (`w` for `width`).
+fn suggest<'a>(k: &str, known: &[&'a str]) -> Option<&'a str> {
     let norm = |s: &str| -> Vec<char> {
         s.chars()
             .filter(|&c| c != '_' && c != '-')
@@ -184,15 +241,39 @@ fn suggest<'a>(k: &str, known: impl Iterator<Item = &'a str>) -> Option<&'a str>
             .collect()
     };
     let a = norm(k);
-    let limit = (a.len() / 3).max(1);
+    let limit = a.len() / 3;
     let mut best: Option<(usize, &str)> = None;
-    for cand in known {
-        let d = edit_distance(&a, &norm(cand));
+    for &cand in known {
+        let b = norm(cand);
+        if a.len().abs_diff(b.len()) > limit {
+            continue;
+        }
+        let d = edit_distance(&a, &b);
         if d <= limit && best.is_none_or(|(bd, bs)| d < bd || (d == bd && cand < bs)) {
             best = Some((d, cand));
         }
     }
-    best.map(|(_, s)| s)
+    let letter = |s: &&&str| {
+        let b = norm(s);
+        a.len().min(b.len()) == 1 && a[0] == b[0]
+    };
+    best.map(|(_, s)| s).or_else(|| {
+        let mut initials = known.iter().filter(letter);
+        let only = initials.next();
+        only.filter(|_| initials.next().is_none()).copied()
+    })
+}
+
+/// The hint ` (did you mean 'mark'?)` with the name of [`suggest`] in the quotes `q`, empty
+/// without one.
+fn did_you_mean(k: &str, known: &[&str], q: char) -> String {
+    let near = suggest(k, known);
+    near.map_or_else(String::new, |s| format!(" (did you mean {q}{s}{q}?)"))
+}
+
+/// The message for a property `k` that is none of the `known` ones.
+fn unknown_property(k: &str, known: &[&str]) -> String {
+    format!("unknown property '{k}'{}", did_you_mean(k, known, '\''))
 }
 
 /// Edit distance of two code point sequences: insertions, deletions, substitutions and
@@ -267,7 +348,7 @@ fn short(v: &Value) -> String {
 
 /// Where errors go: collected with pointers, or just "did anything fail" (fail fast).
 enum Sink<'o> {
-    Collect(&'o mut Vec<Issue>),
+    Collect(&'o mut Issues),
     Quick(bool),
 }
 
@@ -286,9 +367,13 @@ impl Sink<'_> {
             Sink::Quick(f) => *f = true,
         }
     }
+    /// Whether further errors make no difference.
     #[inline]
-    fn failed(&self) -> bool {
-        matches!(self, Sink::Quick(true))
+    fn done(&self) -> bool {
+        match self {
+            Sink::Collect(v) => v.full(),
+            Sink::Quick(failed) => *failed,
+        }
     }
 }
 
@@ -323,9 +408,6 @@ struct Kw<'s> {
     all_of: Vec<Schema<'s>>,
     any_of: Vec<Schema<'s>>,
     one_of: Vec<Schema<'s>>,
-    r#if: Option<Schema<'s>>,
-    then: Option<Schema<'s>>,
-    r#else: Option<Schema<'s>>,
     unevaluated_properties: Option<Schema<'s>>,
 }
 
@@ -401,9 +483,6 @@ impl<'s> Interp<'s> {
                 "allOf" => k.all_of = Schema::list(v),
                 "anyOf" => k.any_of = Schema::list(v),
                 "oneOf" => k.one_of = Schema::list(v),
-                "if" => k.r#if = Some(Schema::new(v)),
-                "then" => k.then = Some(Schema::new(v)),
-                "else" => k.r#else = Some(Schema::new(v)),
                 "unevaluatedProperties" => k.unevaluated_properties = Some(Schema::new(v)),
                 _ => {}
             }
@@ -415,19 +494,19 @@ impl<'s> Interp<'s> {
     fn valid(&self, s: &Schema<'s>, v: &Value, unit: bool) -> bool {
         let mut q = Sink::Quick(false);
         self.check(s, v, &Path::Root(""), unit, false, &mut q);
-        !q.failed()
+        !q.done()
     }
 
     /// Property names evaluated by `s` at `v` (for `unevaluatedProperties`); `v` is valid.
     fn evaluated_of<'v>(&self, s: &Schema<'s>, v: &'v Value, unit: bool) -> Vec<&'v str> {
-        let mut sink_vec = Vec::new();
+        let mut errors = Issues::default();
         self.check(
             s,
             v,
             &Path::Root(""),
             unit,
             true,
-            &mut Sink::Collect(&mut sink_vec),
+            &mut Sink::Collect(&mut errors),
         )
     }
 
@@ -452,7 +531,7 @@ impl<'s> Interp<'s> {
         let need = collect || k.unevaluated_properties.is_some();
         if let Some((i, length)) = k.r#ref {
             let ev = self.check(&self.defs[i].1, v, ptr, unit || length, need, sink);
-            if sink.failed() {
+            if sink.done() {
                 return evaluated;
             }
             if need {
@@ -484,26 +563,15 @@ impl<'s> Interp<'s> {
         if let Some(c) = k.r#const {
             if !json_eq(c, v) {
                 sink.err(ptr, "const", || format!("must be {}", short(c)));
-                if sink.failed() {
+                if sink.done() {
                     return evaluated;
                 }
             }
         }
         if let Some(e) = k.r#enum {
             if !e.iter().any(|x| json_eq(x, v)) {
-                sink.err(ptr, "enum", || {
-                    let list: Vec<String> = e.iter().map(short).collect();
-                    let near = v
-                        .as_str()
-                        .and_then(|s| suggest(s, e.iter().filter_map(|x| x.as_str())));
-                    match near {
-                        Some(n) => {
-                            format!("must be one of {} (did you mean \"{n}\"?)", list.join(", "))
-                        }
-                        None => format!("must be one of {}", list.join(", ")),
-                    }
-                });
-                if sink.failed() {
+                sink.err(ptr, "enum", || not_in_enum(e, v));
+                if sink.done() {
                     return evaluated;
                 }
             }
@@ -556,12 +624,12 @@ impl<'s> Interp<'s> {
                         sink.err(ptr, "length", || format!("must have at most {m} items"));
                     }
                 }
-                if sink.failed() {
+                if sink.done() {
                     return evaluated;
                 }
                 for (i, (ps, item)) in k.prefix_items.iter().zip(a).enumerate() {
                     self.check(ps, item, &Path::Idx(ptr, i), unit, false, sink);
-                    if sink.failed() {
+                    if sink.done() {
                         return evaluated;
                     }
                 }
@@ -576,19 +644,17 @@ impl<'s> Interp<'s> {
                             }
                         }
                         self.check(is, item, &Path::Idx(ptr, i), unit, false, sink);
-                        if sink.failed() {
+                        if sink.done() {
                             return evaluated;
                         }
                     }
                 }
+                // (all of these lists are lists of names)
                 if k.unique_items {
-                    'outer: for i in 0..a.len() {
-                        for j in 0..i {
-                            if json_eq(&a[i], &a[j]) {
-                                sink.err(&Path::Idx(ptr, i), "unique", || "duplicate entry".into());
-                                break 'outer;
-                            }
-                        }
+                    let mut seen = BTreeSet::new();
+                    let again = |x: &'v Value| x.as_str().is_some_and(|name| !seen.insert(name));
+                    if let Some(i) = a.iter().position(again) {
+                        sink.err(&Path::Idx(ptr, i), "unique", || "duplicate entry".into());
                     }
                 }
             }
@@ -600,7 +666,7 @@ impl<'s> Interp<'s> {
                         });
                     }
                 }
-                if sink.failed() {
+                if sink.done() {
                     return evaluated;
                 }
                 // the properties the schema names, then the others
@@ -613,7 +679,7 @@ impl<'s> Interp<'s> {
                         continue;
                     };
                     self.check(ps, val, &Path::Key(ptr, key), false, false, sink);
-                    if sink.failed() {
+                    if sink.done() {
                         return evaluated;
                     }
                     if need {
@@ -624,18 +690,13 @@ impl<'s> Interp<'s> {
                     for (key, val) in others {
                         if ap.src == &Value::Bool(false) {
                             sink.err(&Path::Key(ptr, key), "unknown_property", || {
-                                let known = k.properties.iter().map(|(name, _)| *name);
-                                match suggest(key, known) {
-                                    Some(s) => {
-                                        format!("unknown property '{key}' (did you mean '{s}'?)")
-                                    }
-                                    None => format!("unknown property '{key}'"),
-                                }
+                                let known: Vec<&str> = k.properties.iter().map(|p| p.0).collect();
+                                unknown_property(key, &known)
                             });
                         } else {
                             self.check(ap, val, &Path::Key(ptr, key), false, false, sink);
                         }
-                        if sink.failed() {
+                        if sink.done() {
                             return evaluated;
                         }
                         if need {
@@ -653,7 +714,7 @@ impl<'s> Interp<'s> {
                             false,
                             sink,
                         );
-                        if sink.failed() {
+                        if sink.done() {
                             return evaluated;
                         }
                     }
@@ -672,12 +733,12 @@ impl<'s> Interp<'s> {
             }
             _ => {}
         }
-        if sink.failed() {
+        if sink.done() {
             return evaluated;
         }
         for sub in &k.all_of {
             let ev = self.check(sub, v, ptr, unit, need, sink);
-            if sink.failed() {
+            if sink.done() {
                 return evaluated;
             }
             if need {
@@ -701,7 +762,7 @@ impl<'s> Interp<'s> {
                         format!("one of {names} is required"),
                     ));
                 } else {
-                    self.push_best(any, v, ptr, unit, sink);
+                    evaluated.extend(self.push_best(any, v, ptr, unit, need, sink));
                 }
             } else if need {
                 for s in valid {
@@ -730,7 +791,7 @@ impl<'s> Interp<'s> {
                             format!("exactly one of {} is required", required_names(one)),
                         ));
                     } else {
-                        self.push_best(one, v, ptr, unit, sink);
+                        evaluated.extend(self.push_best(one, v, ptr, unit, need, sink));
                     }
                 }
                 _ => {
@@ -741,33 +802,9 @@ impl<'s> Interp<'s> {
                             "value matches more than one alternative".to_string()
                         }
                     });
-                    if sink.failed() {
+                    if sink.done() {
                         return evaluated;
                     }
-                }
-            }
-        }
-        if let Some(cond) = &k.r#if {
-            if self.valid(cond, v, unit) {
-                if need {
-                    evaluated.extend(self.evaluated_of(cond, v, unit));
-                }
-                if let Some(t) = &k.then {
-                    let ev = self.check(t, v, ptr, unit, need, sink);
-                    if sink.failed() {
-                        return evaluated;
-                    }
-                    if need {
-                        evaluated.extend(ev);
-                    }
-                }
-            } else if let Some(e) = &k.r#else {
-                let ev = self.check(e, v, ptr, unit, need, sink);
-                if sink.failed() {
-                    return evaluated;
-                }
-                if need {
-                    evaluated.extend(ev);
                 }
             }
         }
@@ -778,12 +815,12 @@ impl<'s> Interp<'s> {
                 }
                 if up.src == &Value::Bool(false) {
                     sink.err(&Path::Key(ptr, k), "unknown_property", || {
-                        format!("unknown property '{k}'")
+                        unknown_property(k, &self.names(s, v))
                     });
                 } else {
                     self.check(up, val, &Path::Key(ptr, k), false, false, sink);
                 }
-                if sink.failed() {
+                if sink.done() {
                     return evaluated;
                 }
                 evaluated.push(k.as_str());
@@ -793,17 +830,65 @@ impl<'s> Interp<'s> {
     }
 
     /// Reports the errors of the most plausible of the alternatives `alts`, all of which
-    /// failed.
-    fn push_best(&self, alts: &[Schema<'s>], v: &Value, ptr: &Path, unit: bool, sink: &mut Sink) {
-        let errors_of = |s| {
-            let mut errs = Vec::new();
-            self.check(s, v, ptr, unit, false, &mut Sink::Collect(&mut errs));
-            errs
+    /// failed; returns the property names it evaluates (`need`), or all when none is meant.
+    fn push_best<'v>(
+        &self,
+        alts: &[Schema<'s>],
+        v: &'v Value,
+        ptr: &Path,
+        unit: bool,
+        need: bool,
+        sink: &mut Sink,
+    ) -> Vec<&'v str> {
+        let mut names = Vec::new();
+        let mut errors_of = |s| {
+            let mut errs = Issues::default();
+            names.push(self.check(s, v, ptr, unit, need, &mut Sink::Collect(&mut errs)));
+            errs.0
         };
-        for e in best_alternative(alts.iter().map(errors_of).collect(), &ptr.render()) {
+        let results = alts.iter().map(&mut errors_of).collect();
+        let (best, errors) = best_alternative(results, v, &ptr.render());
+        for e in errors {
             sink.push(e);
         }
+        match (best, v) {
+            (Some(i), _) => names.swap_remove(i),
+            (None, Value::Object(m)) => m.keys().map(String::as_str).collect(),
+            _ => Vec::new(),
+        }
     }
+
+    /// The properties that `s` knows for the object `v`: of its alternatives, those of the
+    /// one with the `type` or `shape` of `v`.
+    fn names(&self, s: &Schema<'s>, v: &Value) -> Vec<&'s str> {
+        let k = s.kw.get_or_init(|| Box::new(self.read(s.src)));
+        let other = |(name, p): &(&str, Schema)| p.src.get("const").is_some_and(|c| *c != v[*name]);
+        if k.properties.iter().any(other) {
+            return Vec::new();
+        }
+        let mut names: Vec<&str> = k.properties.iter().map(|(name, _)| *name).collect();
+        let to = k.r#ref.map(|(i, _)| &self.defs[i].1);
+        for sub in to.into_iter().chain(&k.all_of).chain(&k.one_of) {
+            names.extend(self.names(sub, v));
+        }
+        names
+    }
+}
+
+/// The message for a value `v` outside the enum `e`.
+fn not_in_enum(e: &[Value], v: &Value) -> String {
+    let list = e.iter().map(short).collect::<Vec<_>>().join(", ");
+    let known: Vec<&str> = e.iter().filter_map(Value::as_str).collect();
+    let hint = did_you_mean(v.as_str().unwrap_or_default(), &known, '"');
+    format!("must be one of {list}{hint}")
+}
+
+/// The values that an error of the code `const` or `enum` asks for.
+fn wanted(e: &Issue) -> Option<Vec<Value>> {
+    let list = e.message.strip_prefix("must be ")?;
+    let list = list.strip_prefix("one of ").unwrap_or(list);
+    let list = list.split(" (did you mean").next()?;
+    serde_json::from_str(&format!("[{list}]")).ok()
 }
 
 fn required_only(alts: &[Schema]) -> bool {
@@ -819,12 +904,37 @@ fn required_names(alts: &[Schema]) -> String {
     alts.iter().map(names).collect::<Vec<_>>().join(" | ")
 }
 
-/// Choose the most plausible failed alternative: no type error at the location, no
-/// discriminator (`type`/`shape`) mismatch, then the fewest errors; ties → first.
-fn best_alternative(results: Vec<Vec<Issue>>, ptr: &str) -> Vec<Issue> {
-    let disc_type = ptr_join(ptr, "type");
-    let disc_shape = ptr_join(ptr, "shape");
-    let mut best: Option<((u8, u8, usize), Vec<Issue>)> = None;
+/// The most plausible of the failed alternatives for the value `v`, and its errors: no type
+/// error at the location, the `type` or `shape` of `v`, then the fewest errors; ties → first.
+/// None is meant when `v` has the `type` or `shape` of none: then that is the error, and what
+/// may stand for it.
+fn best_alternative(results: Vec<Vec<Issue>>, v: &Value, ptr: &str) -> (Option<usize>, Vec<Issue>) {
+    let tags = ["type", "shape"].map(|tag| (tag, ptr_join(ptr, tag)));
+    let is_tag = |e: &&Issue| {
+        tags.iter().any(|(_, at)| *at == e.pointer)
+            && matches!(&*e.code, "const" | "enum" | "required")
+    };
+    for (tag, at) in &tags {
+        let own = |errs: &Vec<Issue>| errs.iter().find(|e| is_tag(e) && e.pointer == *at).cloned();
+        let Some(mut errs) = results.iter().map(own).collect::<Option<Vec<_>>>() else {
+            continue;
+        };
+        if v.get(tag).is_none() {
+            errs.truncate(1);
+            let meant = |k: &&String| {
+                suggest(k, &[*tag]).is_some() || (*tag, k.as_str()) == ("shape", "type")
+            };
+            if let Some(k) = v.as_object().and_then(|m| m.keys().filter(meant).min()) {
+                let message = format!("unknown property '{k}' (did you mean '{tag}'?)");
+                errs.push(Issue::new(ptr_join(ptr, k), "unknown_property", message));
+            }
+            return (None, errs);
+        }
+        let all: Vec<Value> = errs.iter().filter_map(wanted).flatten().collect();
+        let message = not_in_enum(&all, &v[*tag]);
+        return (None, vec![Issue::new(at.as_str(), "enum", message)]);
+    }
+    let mut best: Option<((bool, bool, usize), usize)> = None;
     // the types of the alternatives that failed on the value's type alone
     let other_types: Vec<String> = results
         .iter()
@@ -837,20 +947,22 @@ fn best_alternative(results: Vec<Vec<Issue>>, ptr: &str) -> Vec<Issue> {
             _ => None,
         })
         .collect();
-    for errs in results {
-        let root_type = errs.iter().any(|e| e.pointer == ptr && e.code == "type") as u8;
-        let disc = errs.iter().any(|e| {
-            (e.pointer == disc_type || e.pointer == disc_shape)
-                && (e.code == "const" || e.code == "enum")
-        }) as u8;
-        let score = (root_type, disc, errs.len());
-        if best.as_ref().map(|b| score < b.0).unwrap_or(true) {
-            best = Some((score, errs));
+    // (a list or an object is of another type than every value of an enum)
+    let composite = v.is_array() || v.is_object();
+    for (i, errs) in results.iter().enumerate() {
+        let root_type = errs.iter().any(|e| {
+            e.pointer == ptr
+                && (e.code == "type" || composite && matches!(&*e.code, "enum" | "const"))
+        });
+        let score = (root_type, errs.iter().any(|e| is_tag(&e)), errs.len());
+        if best.as_ref().is_none_or(|b| score < b.0) {
+            best = Some((score, i));
         }
     }
-    let Some((_, mut out)) = best else {
-        return vec![];
+    let Some((_, i)) = best else {
+        return (None, vec![]);
     };
+    let mut out = results.into_iter().nth(i).unwrap_or_default();
     // a value outside an enum, where other alternatives take other types: name them too
     // (`must be one of "hard", "ignore", or a number`)
     if let [e] = out.as_mut_slice() {
@@ -865,7 +977,7 @@ fn best_alternative(results: Vec<Vec<Issue>>, ptr: &str) -> Vec<Issue> {
             }
         }
     }
-    out
+    (Some(i), out)
 }
 
 /// `a number`, `an integer`, `null`.
@@ -881,24 +993,15 @@ fn with_article(t: &str) -> String {
 // Semantic checks
 // ---------------------------------------------------------------------------------------
 
+/// The longest text of a label, in code points (spec §5.1).
+const MAX_TEXT_LENGTH: usize = 10_000;
+
 /// The value at `/k1/k2`.
 fn get_path<'v>(v: &'v Value, k1: &str, k2: &str) -> Option<&'v Value> {
     v.get(k1)?.get(k2)
 }
 
-/// A label or part with shape `polygon` needs polygon points; `base` is its pointer.
-fn check_poly(l: &Value, base: impl FnOnce() -> String, errors: &mut Vec<Issue>) {
-    let polygon = l.get("shape").and_then(|s| s.as_str()) == Some("polygon");
-    if polygon && l.get("polygon").is_none() {
-        errors.push(Issue::new(
-            format!("{}/polygon", base()),
-            "required",
-            "shape 'polygon' needs 'polygon' points",
-        ));
-    }
-}
-
-fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
+fn semantic(p: &Value, errors: &mut Issues, warnings: &mut Issues) {
     let Some(root) = p.as_object() else { return };
     let items = root.get("items").and_then(|v| v.as_array());
     // ids
@@ -931,12 +1034,11 @@ fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
                     }
                 }
             }
-            // icon/box with shape polygon need polygon points
             if let Some(label) = it.get("label") {
-                check_poly(label, || format!("/items/{i}/label"), errors);
+                check_label(label, || format!("/items/{i}/label"), errors);
                 if let Some(Value::Array(parts)) = label.get("parts") {
                     for (j, part) in parts.iter().enumerate() {
-                        check_poly(part, || format!("/items/{i}/label/parts/{j}"), errors);
+                        check_label(part, || format!("/items/{i}/label/parts/{j}"), errors);
                     }
                 }
             }
@@ -948,13 +1050,7 @@ fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
                         .iter()
                         .filter_map(|q| Some((q.get(0)?.as_f64()?, q.get(1)?.as_f64()?)))
                         .collect();
-                    let mut a = 0.0;
-                    for k in 0..pts.len() {
-                        let (x0, y0) = pts[k];
-                        let (x1, y1) = pts[(k + 1) % pts.len()];
-                        a += x0 * y1 - x1 * y0;
-                    }
-                    if pts.len() >= 3 && a.abs() < 1e-12 {
+                    if pts.len() >= 3 && is_flat(&pts) {
                         errors.push(Issue::new(
                             format!("/items/{i}/anchor/polygon"),
                             "invalid_value",
@@ -982,8 +1078,9 @@ fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
             }
         }
     }
+    ignored_in_parts(items.map_or(&[], |v| v), warnings);
     // expressions
-    let check_expr = |ptr: String, v: Option<&Value>, errors: &mut Vec<Issue>| {
+    let check_expr = |ptr: String, v: Option<&Value>, errors: &mut Issues| {
         if let Some(Value::String(src)) = v {
             if let Err(e) = la_expr::parse(src) {
                 errors.push(Issue::new(
@@ -1024,7 +1121,7 @@ fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
         }
     }
     // unknown classes in avoid → warnings
-    let known = known_classes(root);
+    let given = source_classes(root);
     if let Some(av) = root.get("avoid").and_then(|a| a.as_object()) {
         for section in ["label", "leader"] {
             if let Some(Value::Object(m)) = av.get(section) {
@@ -1032,15 +1129,12 @@ fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
                     if k == "*"
                         || (section == "label" && k == "own_mark")
                         || k == "lower_items"
-                        || known.contains(k.as_str())
+                        || RESERVED_CLASSES.contains(&k.as_str())
+                        || given.contains(k.as_str())
                     {
                         continue;
                     }
-                    warnings.push(Issue::new(
-                        format!("/avoid/{section}/{}", ptr_token(k)),
-                        "unknown_class",
-                        format!("class '{k}' is not produced by any obstacle source"),
-                    ));
+                    warnings.push(unknown_class(section, k, &given));
                 }
             }
         }
@@ -1054,7 +1148,7 @@ fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
         "boundary",
         "omit",
     ];
-    for e in errors.iter_mut() {
+    for e in &mut errors.0 {
         let Some(i) = e.pointer.strip_prefix("/degrade/") else {
             continue;
         };
@@ -1076,9 +1170,7 @@ fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
                 short(v)
             )
         } else {
-            let hint = suggest(step, STEPS.into_iter())
-                .map(|s| format!(" (did you mean \"{s}\"?)"))
-                .unwrap_or_default();
+            let hint = did_you_mean(step, &STEPS, '"');
             format!(
                 "unknown step {}{hint}: the steps are {}, shrink:f with 0 < f ≤ 1 and distant:f with f > 1",
                 short(v),
@@ -1086,41 +1178,147 @@ fn semantic(p: &Value, errors: &mut Vec<Issue>, warnings: &mut Vec<Issue>) {
             )
         };
     }
-    // priority terms on attributes that no item has → warnings (a term on it is 0 everywhere)
-    if let Some(Value::Array(terms)) = p.pointer("/priority/terms") {
-        let has = |name: &str| {
-            items.is_some_and(|its| {
-                its.iter()
-                    .any(|it| it.get("attrs").and_then(|a| a.get(name)).is_some())
-            })
+    // attributes that no item has → warnings (a term on one is 0 everywhere)
+    let Some(items) = items.filter(|items| !items.is_empty()) else {
+        return;
+    };
+    let mut attrs: BTreeSet<&str> = BTreeSet::new();
+    for it in items {
+        if let Some(Value::Object(m)) = it.get("attrs") {
+            attrs.extend(m.keys().map(String::as_str));
+        }
+    }
+    let known: Vec<&str> = attrs.iter().copied().collect();
+    let mut check = |pointer: String, name: &str, effect: &str| {
+        if attrs.contains(name) {
+            return;
+        }
+        let hint = did_you_mean(name, &known, '\'');
+        let message = format!("no item has '{name}' in its attrs{hint}: {effect} for every item");
+        warnings.push(Issue::new(pointer, "unknown_attr", message));
+    };
+    let list = |key| p.pointer(key).and_then(|v| v.as_array());
+    let mut exprs = Vec::new();
+    for (i, t) in list("/priority/terms").into_iter().flatten().enumerate() {
+        if let Some(name) = t.get("attr").and_then(|a| a.as_str()) {
+            check(format!("/priority/terms/{i}/attr"), name, "the term is 0");
+        }
+        exprs.push((format!("/priority/terms/{i}/expr"), t.get("expr")));
+    }
+    for (i, t) in list("/priority/tiers").into_iter().flatten().enumerate() {
+        exprs.push((format!("/priority/tiers/{i}/where"), t.get("where")));
+    }
+    let by = "/priority/coverage/by";
+    exprs.push((by.into(), p.pointer(by)));
+    for (pointer, expr) in exprs {
+        let Some(Ok(e)) = expr.and_then(|e| e.as_str()).map(la_expr::parse) else {
+            continue;
         };
-        for (i, t) in terms.iter().enumerate() {
-            if let Some(name) = t.get("attr").and_then(|a| a.as_str()) {
-                if !has(name) {
-                    warnings.push(Issue::new(
-                        format!("/priority/terms/{i}/attr"),
-                        "unknown_attr",
-                        format!("no item has the attribute '{name}' (in attrs): the term is 0 for every item"),
-                    ));
-                }
-            }
-            let expr = t.get("expr").and_then(|e| e.as_str());
-            if let Some(e) = expr.and_then(|e| la_expr::parse(e).ok()) {
-                for name in e.attr_names().into_iter().filter(|name| !has(name)) {
-                    warnings.push(Issue::new(
-                        format!("/priority/terms/{i}/expr"),
-                        "unknown_attr",
-                        format!("no item has the attribute '{name}' (in attrs): it is null for every item"),
-                    ));
-                }
-            }
+        for name in e.attr_names() {
+            check(pointer.clone(), name, "it is null");
         }
     }
 }
 
-/// Classes produced by the problem's obstacle sources, plus reserved classes.
-fn known_classes(root: &Map<String, Value>) -> BTreeSet<String> {
-    let mut k: BTreeSet<String> = RESERVED_CLASSES.iter().map(|s| s.to_string()).collect();
+/// The checks of a label or a part of one, whose pointer is `base`: a polygon has points, no
+/// text is over the limit.
+fn check_label(label: &Value, base: impl Fn() -> String, errors: &mut Issues) {
+    if label.get("shape").and_then(|s| s.as_str()) == Some("polygon")
+        && label.get("polygon").is_none()
+    {
+        errors.push(Issue::new(
+            format!("{}/polygon", base()),
+            "required",
+            "shape 'polygon' needs 'polygon' points",
+        ));
+    }
+    let mut check_text = |ptr: &dyn Fn() -> String, text: &Value| {
+        // (a text has at least as many bytes)
+        let long = text.as_str().filter(|s| s.len() > MAX_TEXT_LENGTH);
+        let n = long.map_or(0, |s| s.chars().count());
+        if n > MAX_TEXT_LENGTH {
+            errors.push(Issue::new(
+                ptr(),
+                "limit",
+                format!("the text has {n} characters (at most {MAX_TEXT_LENGTH})"),
+            ));
+        }
+    };
+    check_text(&|| format!("{}/text", base()), &label["text"]);
+    let alternatives = label["alternatives"].as_array().into_iter().flatten();
+    for (k, text) in alternatives.enumerate() {
+        check_text(&|| format!("{}/alternatives/{k}", base()), text);
+    }
+}
+
+/// Whether a polygon has no area to speak of in the box around it (spec §6.5), in whatever
+/// units it is given.
+fn is_flat(pts: &[(f64, f64)]) -> bool {
+    let first = pts[0];
+    let (mut lo, mut hi) = ((0.0, 0.0), (0.0, 0.0));
+    let mut twice = 0.0;
+    for k in 0..pts.len() {
+        let at = |k: usize| (pts[k].0 - first.0, pts[k].1 - first.1);
+        let (p, q) = (at(k), at((k + 1) % pts.len()));
+        lo = (minf(lo.0, p.0), minf(lo.1, p.1));
+        hi = (maxf(hi.0, p.0), maxf(hi.1, p.1));
+        twice += p.0 * q.1 - q.0 * p.1;
+    }
+    twice == 0.0 || twice.abs() < 1e-12 * ((hi.0 - lo.0) * (hi.1 - lo.1))
+}
+
+/// One warning for each setting without effect in parts of composites (spec §5.1), at the
+/// first part that has it. `null`, 0 and an empty list ask for nothing.
+fn ignored_in_parts(items: &[Value], warnings: &mut Issues) {
+    for key in ["wrap", "alternatives", "padding"] {
+        let mut set = Vec::new();
+        for (i, it) in items.iter().enumerate() {
+            let parts = it["label"]["parts"].as_array().into_iter().flatten();
+            for (j, part) in parts.enumerate() {
+                let v = &part[key];
+                let none = v.is_null()
+                    || v.as_f64() == Some(0.0)
+                    || v.as_array().is_some_and(Vec::is_empty);
+                if !none {
+                    set.push(format!("/items/{i}/label/parts/{j}/{key}"));
+                }
+            }
+        }
+        if let Some(first) = set.first() {
+            warnings.push(Issue::new(
+                first,
+                "ignored",
+                format!(
+                    "{key} has no effect in a part of a composite label ({} part{})",
+                    set.len(),
+                    if set.len() == 1 { "" } else { "s" }
+                ),
+            ));
+        }
+    }
+}
+
+/// The warning for `k` in a map of `avoid`, a class that is none of the sources' (`given`).
+pub(crate) fn unknown_class(section: &str, k: &str, given: &BTreeSet<String>) -> Issue {
+    let given: Vec<&str> = given.iter().map(String::as_str).collect();
+    let mut known = [&RESERVED_CLASSES[..], &given].concat();
+    known.retain(|&c| c != k);
+    let mut hint = did_you_mean(k, &known, '\'');
+    if hint.is_empty() && !given.is_empty() {
+        let more = if given.len() > 10 { ", …" } else { "" };
+        let names = given[..given.len().min(10)].join(", ");
+        hint = format!(" (there are: {names}{more})");
+    }
+    Issue::new(
+        format!("/avoid/{section}/{}", ptr_token(k)),
+        "unknown_class",
+        format!("class '{k}' is not produced by any obstacle source{hint}"),
+    )
+}
+
+/// The classes that the problem's obstacle sources can produce.
+pub(crate) fn source_classes(root: &Map<String, Value>) -> BTreeSet<String> {
+    let mut k: BTreeSet<String> = BTreeSet::new();
     let preset = root
         .get("preset")
         .and_then(|p| p.as_str())
@@ -1139,6 +1337,7 @@ fn known_classes(root: &Map<String, Value>) -> BTreeSet<String> {
             _ => vec![],
         };
         for s in svgs {
+            k.insert("ink".into()); // (what no rule matches)
             match s.get("classes") {
                 Some(Value::Array(rules)) => {
                     for r in rules {
@@ -1168,13 +1367,17 @@ fn known_classes(root: &Map<String, Value>) -> BTreeSet<String> {
             _ => vec![],
         };
         for r in rasters {
-            if let Some(c) = r.get("class").and_then(|c| c.as_str()) {
-                k.insert(c.to_string());
+            let text = |key: &str| r.get(key).and_then(|v| v.as_str());
+            if text("mode") != Some("classmap") {
+                k.insert(text("class").unwrap_or("ink").to_string());
+                continue;
             }
-            if let Some(Value::Object(cm)) = r.get("classmap") {
-                for c in cm.values().filter_map(|c| c.as_str()) {
-                    k.insert(c.to_string());
-                }
+            if text("unmatched") != Some("ignore") {
+                k.insert("ink".into());
+            }
+            let map = r.get("classmap").and_then(|m| m.as_object());
+            for c in map.into_iter().flat_map(|m| m.values()) {
+                k.extend(c.as_str().map(str::to_string));
             }
         }
     }
@@ -1203,6 +1406,19 @@ mod tests {
     }
 
     #[test]
+    fn a_report_lists_a_limited_number_of_issues() {
+        let r = validate(&json!({"items": vec![0; 1000]}));
+        assert!(r.errors.len() == 1000 && r.errors.iter().all(|e| e.code == "type"));
+        let r = validate(&json!({"items": vec![0; 5000], "colour": 1}));
+        assert_eq!(r.errors.len(), 1001);
+        assert_eq!(codes(&r)[1000], ("".to_string(), "limit".to_string()));
+        assert!(codes(&r).contains(&("/items/999".to_string(), "type".to_string())));
+        let weights: Map<String, Value> = (0..2000).map(|i| (format!("c{i}"), json!(1))).collect();
+        let r = validate(&json!({"items": [], "avoid": {"label": weights}}));
+        assert!(r.valid && r.warnings.len() == 1001 && r.warnings[1000].code == "limit");
+    }
+
+    #[test]
     fn unknown_properties_suggest_close_names() {
         let r = validate(&json!({"items": [], "priorty": {}, "fontsize": 10,
             "canvas": {"widht": 8, "height": 6}, "defaults": {"font": {"lineHeight": 1.4}}}));
@@ -1211,10 +1427,7 @@ mod tests {
         assert!(msgs.contains(&"unknown property 'widht' (did you mean 'width'?)"));
         assert!(msgs.contains(&"unknown property 'lineHeight' (did you mean 'line_height'?)"));
         assert!(msgs.contains(&"unknown property 'fontsize'"));
-        assert_eq!(
-            suggest("marx", ["mark", "margin"].into_iter()),
-            Some("mark")
-        );
+        assert_eq!(suggest("marx", &["mark", "margin"]), Some("mark"));
         assert_eq!(edit_distance(&['a', 'b', 'c'], &['b', 'a', 'c']), 1);
         // enum values and the alternatives' types; degradation steps
         let r = validate(&json!({"items": [], "avoid": {"label": {"lines": "Hard"}},
@@ -1282,6 +1495,74 @@ mod tests {
             "{c:?}"
         );
         assert_eq!(r.warnings[0].code, "unknown_class");
+    }
+
+    #[test]
+    fn texts_have_a_length_limit() {
+        let problem = |n: usize| {
+            let anchor = json!({"type": "point", "x": 1, "y": 2});
+            let long = "\u{1f600}".repeat(n);
+            json!({"items": [
+                {"anchor": anchor, "label": {"type": "text", "text": "A", "alternatives": ["B", long]}},
+                {"anchor": anchor, "label": {"type": "composite", "parts": [{"type": "text", "text": long}]}}
+            ]})
+        };
+        assert!(validate(&problem(10_000)).valid);
+        let r = validate(&problem(10_001));
+        let limit = |pointer: &str| (pointer.to_string(), "limit".to_string());
+        assert_eq!(
+            codes(&r),
+            [
+                limit("/items/0/label/alternatives/1"),
+                limit("/items/1/label/parts/0/text")
+            ]
+        );
+        assert_eq!(
+            r.errors[0].message,
+            "the text has 10001 characters (at most 10000)"
+        );
+    }
+
+    #[test]
+    fn settings_without_effect_in_parts_warn_once() {
+        let composite = |part: Value| {
+            json!({"anchor": {"type": "point", "x": 1, "y": 2}, "label": {"type": "composite",
+                "padding": 2, "parts": [{"type": "text", "text": "A"}, part]}})
+        };
+        let r = validate(
+            &json!({"defaults": {"wrap": {"max_width": 9}, "padding": 1}, "items": [
+                composite(json!({"type": "text", "text": "B", "wrap": null, "alternatives": [], "padding": 0})),
+                composite(json!({"type": "text", "text": "B", "wrap": {"max_lines": 2}, "alternatives": ["b"]})),
+                composite(json!({"type": "icon", "width": 9, "height": 9, "padding": "1em"})),
+                composite(json!({"type": "text", "text": "B", "padding": 1})),
+            ]}),
+        );
+        assert!(r.valid, "{:?}", r.errors);
+        let warnings: Vec<_> = r
+            .warnings
+            .iter()
+            .map(|w| (w.pointer.as_str(), w.code.as_str(), w.message.as_str()))
+            .collect();
+        assert_eq!(
+            warnings,
+            [
+                (
+                    "/items/1/label/parts/1/alternatives",
+                    "ignored",
+                    "alternatives has no effect in a part of a composite label (1 part)"
+                ),
+                (
+                    "/items/1/label/parts/1/wrap",
+                    "ignored",
+                    "wrap has no effect in a part of a composite label (1 part)"
+                ),
+                (
+                    "/items/2/label/parts/1/padding",
+                    "ignored",
+                    "padding has no effect in a part of a composite label (2 parts)"
+                ),
+            ]
+        );
     }
 
     #[test]

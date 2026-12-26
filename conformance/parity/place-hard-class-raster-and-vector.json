@@ -1,0 +1,149 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 300,
+      "height": 120,
+      "allow_outside": true
+    },
+    "placement": {
+      "position_order": [
+        "top"
+      ]
+    },
+    "degrade": [
+      "omit"
+    ],
+    "avoid": {
+      "label": {
+        "wall": "hard"
+      },
+      "leader": {
+        "wall": "hard"
+      }
+    },
+    "obstacles": {
+      "raster": {
+        "rgba": {
+          "width": 10,
+          "height": 12,
+          "data": "AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/"
+        },
+        "scale": 0.1,
+        "mode": "classmap",
+        "classmap": {
+          "#000000": "wall"
+        }
+      },
+      "vector": [
+        {
+          "class": "wall",
+          "rects": [
+            [
+              0,
+              -17,
+              300,
+              4
+            ]
+          ]
+        }
+      ]
+    },
+    "items": [
+      {
+        "id": "label",
+        "anchor": {
+          "type": "point",
+          "x": 160,
+          "y": -3
+        },
+        "label": {
+          "type": "text",
+          "text": "Alpha"
+        },
+        "placement": {
+          "models": [
+            "adjacent"
+          ]
+        }
+      },
+      {
+        "id": "leader",
+        "anchor": {
+          "type": "point",
+          "x": 240,
+          "y": -3
+        },
+        "label": {
+          "type": "text",
+          "text": "Beta"
+        },
+        "placement": {
+          "models": [
+            "distant"
+          ]
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "label",
+        "placed": false,
+        "reason": "no_feasible_candidate",
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        },
+        "degrade_steps": [
+          "omit"
+        ]
+      },
+      {
+        "id": "leader",
+        "placed": false,
+        "reason": "no_feasible_candidate",
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        },
+        "degrade_steps": [
+          "omit"
+        ]
+      }
+    ],
+    "stats": {
+      "placed": 0,
+      "total": 2,
+      "placed_weighted": -0.0,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 2000,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 26,
+      "omission_order": [
+        "leader",
+        "label"
+      ],
+      "priority_inversions": 0,
+      "total_cost": 0.0,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 100,
+        "rows": 40,
+        "classes": [
+          "wall"
+        ]
+      }
+    },
+    "debug_svg": null
+  }
+}

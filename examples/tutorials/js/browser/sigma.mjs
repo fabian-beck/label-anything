@@ -1,5 +1,6 @@
-// sigma.js v2/v3 (docs/tutorials/node-link.md): replaces sigma's label renderer. Checked by
-// ../browser-checks.mjs (with a stand-in renderer: sigma needs WebGL).
+// sigma.js 2 and 3 (docs/tutorials/node-link.md): replaces sigma's label renderer. Checked by
+// ../browser-checks.mjs (with a stand-in renderer: sigma needs WebGL) and, in a browser, by
+// ts/packages/playground/test/graphs.pw.mjs.
 // --8<-- [start:sigma]
 import { labelSigma } from "@label-anything/extras/sigma";
 

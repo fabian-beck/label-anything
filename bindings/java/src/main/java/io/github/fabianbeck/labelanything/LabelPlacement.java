@@ -17,7 +17,8 @@ import java.util.Map;
  * @param model the candidate model (null when not placed)
  * @param leader the leader, or null
  * @param fanLeaders fan leaders of a group label, one per member (else empty)
- * @param lines text lines as placed (wrapped, truncated or alternative text; empty for non-text labels)
+ * @param lines text lines as placed (wrapped, truncated or alternative text; empty for non-text
+ *     labels); {@link #textLayout()} says where to draw them
  * @param reason why the item is not labeled (null when placed)
  * @param members group members sharing this label (else empty)
  * @param degradeSteps ladder steps used for this label
@@ -25,7 +26,7 @@ import java.util.Map;
  *     candidates, most frequent first (else empty)
  * @param blockedBy likewise: placed items occupying its space
  * @param priority the resolved priority key
- * @param raw the complete placement JSON object (text metrics, parts, cost, ...)
+ * @param raw the complete placement JSON object (cost, item shape, ...)
  */
 public record LabelPlacement(
     String id,
@@ -71,6 +72,16 @@ public record LabelPlacement(
   /** The placed text, lines joined by {@code \n} (empty for non-text labels). */
   public String text() {
     return String.join("\n", lines);
+  }
+
+  /** The lines of a text label with their positions and font, for drawing them (else null). */
+  public LabelText textLayout() {
+    return LabelText.fromJson(raw.get("text"));
+  }
+
+  /** The parts of a composite label, in the order they were given (else empty). */
+  public List<LabelPart> parts() {
+    return Parse.list(raw.get("parts")).stream().map(LabelPart::fromJson).toList();
   }
 
   static LabelPlacement fromJson(Object o) {

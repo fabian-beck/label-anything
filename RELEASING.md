@@ -14,9 +14,13 @@ and the JAR. A release is a tag `vX.Y.Z` on `main` whose CI run is green.
    and today's date into `CITATION.cff`.
 3. **The changelog.** Rename *Unreleased* in `CHANGELOG.md` to the version and its date,
    and open a new *Unreleased* section.
-4. **The names.** Before the first release, check again that `label-anything` is free on
-   crates.io and PyPI, the scope `@label-anything` on npm and the namespace
-   `io.github.fabian-beck` on Maven Central.
+4. **The first release only.**
+    * Check again that `label-anything` is free on crates.io and PyPI, and create the
+      organization `label-anything` on npm, which gives the scope `@label-anything`.
+    * The site of the tag is the documentation of the release. Replace what it says about
+      packages that are not published yet: the note in `docs/getting-started/index.md`, the
+      sections *Install* of the pages for Python, JavaScript, Rust and the command line, the
+      end of `docs/reference/cli.md`, and the first lines of `CHANGELOG.md`.
 
 ## The tag
 
@@ -30,17 +34,20 @@ documentation of the tag and the playground.
 
 ## Publishing
 
-Nothing is published automatically yet. From the tagged commit, in this order (a package
-needs the ones before it):
+Nothing is published automatically yet. From a clean clone of the tagged commit, in this
+order (a package needs the ones before it):
 
 ```sh
-# crates.io: the parts, then the facade, the CLI and the C ABI
-cd rust && cargo publish --workspace --exclude label-anything-py --exclude label-anything-wasm
+# crates.io (cargo 1.90 or newer): the parts, then the facade, the CLI and the C ABI
+(cd rust && cargo publish --workspace --exclude label-anything-py --exclude label-anything-wasm)
+# The first release only: crates.io takes five new crates at once and then one every ten
+# minutes, so the command above stops after the fifth ("429 Too Many Requests"). The rest:
+(cd rust && for p in -render "" -cli -capi; do sleep 600; cargo publish -p label-anything$p || break; done)
 
 # npm: `prepack` builds each package; the WebAssembly package needs its toolchain
 # (rustup target add wasm32-unknown-unknown, wasm-bindgen-cli at the version of Cargo.lock)
 npm ci
-for p in text svg raster core cli wasm extras; do npm publish -w @label-anything/$p; done
+for p in text svg raster core cli wasm extras; do npm publish -w @label-anything/$p || break; done
 
 # PyPI: the engine, then the plotting helpers (each needs the other at the same version)
 maturin sdist -m rust/crates/la-py/Cargo.toml --out dist
@@ -49,6 +56,12 @@ twine upload dist/*
 ```
 
 Then create the GitHub release of the tag with the changelog section as its text.
+
+**When a step fails.** No registry takes the same version twice, and a tag that was pushed
+stays where it is. Go on from the tagged commit with the packages that are missing. If the
+commit itself is at fault, fix it on `main` and release the next patch version with every
+package. The packages of a release need each other at exactly its version, so nobody gets a
+mix in the meantime.
 
 ## Not automated yet
 
@@ -61,4 +74,9 @@ Then create the GitHub release of the tag with the changelog section as its text
   the machine that builds it only. A release needs the library built for every platform
   and collected into one JAR.
 * **Binaries of the command line** and of `liblabelanything` attached to the GitHub
-  release.
+  release. On Linux, programs look for the shared library under its name with the version,
+  `liblabelanything.so.X.Y.Z`; the linker looks for `liblabelanything.so`, a link to it.
+
+Wheels, JARs and binaries contain the code of other crates, whose licenses ask for a notice
+in every copy. Put the output of `node tools/check-licenses.mjs --notices <crate>` into each of
+them, as the build of `@label-anything/wasm` does (`wasm/THIRD-PARTY-LICENSES.txt`).

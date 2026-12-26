@@ -71,8 +71,8 @@ def build_result(scene: Scene, boxes: dict[str, Box], ports: dict[str, Point | N
             side, model = "internal", "internal"
         else:
             side, model = side_of(box, lab.x, lab.y), "slider"
-        p = {"id": it.id, "placed": True, "box": box.as_dict(), "anchor_side": side, "model": model,
-             "leader": leader, "priority": prio}
+        p = {"id": it.id, "placed": True, "box": box.as_dict(), "anchor": [lab.x, lab.y], "anchor_side": side,
+             "model": model, "leader": leader, "priority": prio}
         t = text_info(it.label)
         if t is not None:
             p["text"] = t

@@ -73,6 +73,31 @@ describe("occupancy", () => {
     expect(occ.isEmpty()).toBe(true);
   });
 
+  it("a_polygon_marks_the_cells_inside_it", () => {
+    // marking a polygon edge by edge gives the cells whose centers lie inside it by more than
+    // the margin: with both rules, over the grid's edges, for any vertices and for ones that
+    // lie on cell centers
+    const rng = new Pcg32(13);
+    for (let t = 0; t < 400; t++) {
+      const occ = new Occupancy(new Rect(0, 0, 160, 60)); // cell 2: 80 × 30 cells
+      const v = (to: number): number => {
+        const x = rng.nextF64() * (to + 40) - 20;
+        return t % 2 === 0 ? x : 2 * Math.floor(0.5 * x) + 1;
+      };
+      const rings = [0, 1].map(() => Array.from({ length: 6 }, () => new P(v(160), v(60))));
+      const s = Shape.polygon(rings, t % 4 < 2, new P(0, 0));
+      occ.markShape(s);
+      let wrong = 0;
+      for (let y = 1; y < 60; y += 2) {
+        for (let x = 1; x < 160; x += 2) {
+          const inside = s.signedDistance(new P(x, y)) < -OCC_MARGIN;
+          if (occ.blocked(new Rect(x - 0.5, y - 0.5, x + 0.5, y + 0.5)) !== inside) wrong++;
+        }
+      }
+      expect(wrong).toBe(0);
+    }
+  });
+
   it("window_matches_the_cell_definition", () => {
     const extent = new Rect(-5, -3, 795, 597);
     const occ = new Occupancy(extent);

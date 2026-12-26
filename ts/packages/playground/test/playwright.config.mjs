@@ -22,6 +22,8 @@ export default defineConfig({
     { name: "hero", testMatch: /hero\.pw\.mjs$/, dependencies: ["playground"] },
     { name: "showcase", testMatch: /showcase\.pw\.mjs$/, dependencies: ["playground"] },
     { name: "worker", testMatch: /worker\.pw\.mjs$/, dependencies: ["playground"] },
+    { name: "charts", testMatch: /charts\.pw\.mjs$/, dependencies: ["playground"] },
+    { name: "graphs", testMatch: /graphs\.pw\.mjs$/, dependencies: ["playground"] },
   ],
   use: {
     browserName: "chromium",

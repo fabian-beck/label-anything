@@ -849,7 +849,7 @@ export class ExplainApp {
         const deg = st.degraded as Record<string, number> | undefined;
         if (deg && Object.keys(deg).length) add("degraded", Object.entries(deg).map(([a, b]) => `${b} ${a}`).join(", "));
         out.push(kv);
-        const omitted = ex.result.placements.filter((p) => !p.placed);
+        const omitted = ex.result.placements.filter((p) => !p.placed && p.reason !== "no_label");
         if (omitted.length) {
           out.push(h("p", { class: "hint" }, `Without a label: ${omitted.map((p) => `${tr.items.find((x) => x.id === p.id)?.text ?? p.id} (${String(p.reason ?? "").replace(/_/g, " ")})`).join(", ")}.`));
         }
@@ -1151,7 +1151,7 @@ function storyLabel(ex: Explained, e: TraceEvent, i: number, k: number): string 
     case "defer":
       return "deferred";
     case "ladder":
-      return `ladder: ${e.step}${e.chosen !== null ? " ✓" : ""}`;
+      return `ladder: ${e.step}${e.chosen !== null && !e.last ? " ✓" : ""}`;
     case "omit":
       return "no label";
     case "visit": {

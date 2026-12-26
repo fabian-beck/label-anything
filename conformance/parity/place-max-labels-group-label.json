@@ -166,7 +166,7 @@
         "priority": {
           "tier": 0,
           "score": 1.0,
-          "rank": 3
+          "rank": 1
         },
         "members": [
           "H",
@@ -226,7 +226,7 @@
         "priority": {
           "tier": 0,
           "score": 3.0,
-          "rank": 1
+          "rank": 2
         }
       },
       {
@@ -236,19 +236,19 @@
         "priority": {
           "tier": 0,
           "score": 2.0,
-          "rank": 2
+          "rank": 3
         }
       }
     ],
     "stats": {
       "placed": 2,
       "total": 4,
-      "placed_weighted": 0.4144299250118474,
+      "placed_weighted": 0.44149241373678083,
       "required_placed": true,
       "hard_violations": 0,
       "leader_crossings": 0,
       "strategy_used": "local",
-      "iterations": 1013,
+      "iterations": 1012,
       "time_guard_hit": false,
       "cancelled": false,
       "candidates": 5,

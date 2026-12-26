@@ -28,7 +28,7 @@ are stale. The documentation's Defaults page shows the tables.
 | `canvas.region` | `null` | `[x, y, w, h]` or null | A rectangle that labels must stay in; leaders may leave it. With `canvas.overscan`: the bounds of the whole drawing. |
 | `canvas.background` | `"#ffffff"` | #rrggbb | The canvas color where no raster image lies, for `weights.contrast`. |
 | `y_axis` | `"down"` | down \| up | `up`: input y grows upwards. |
-| `transform` | `null` | 6 numbers or null | Affine map `[a, b, c, d, e, f]` from input coordinates to pixels. |
+| `transform` | `null` | 6 numbers | Affine map `[a, b, c, d, e, f]` from input coordinates to pixels. |
 | `preset` | `"auto"` | auto \| scatter \| map \| graph \| illustration \| none | Option values for one kind of graphic. |
 <!-- --8<-- [end:canvas] -->
 
@@ -63,12 +63,12 @@ are stale. The documentation's Defaults page shows the tables.
 | `placement.min_distance` | `"1.5em"` | length ≥ 0 | Smallest distance between a mark and its label on a leader. |
 | `placement.free_space_seeds` | `"auto"` | auto \| true \| false | Also try the emptiest spots of the picture for labels on leaders. `auto`: only with regions. |
 | `placement.internal` | `"auto"` | auto \| prefer \| allow \| never | Labels inside their mark, area or line. `auto`: preferred in areas and in rect, ellipse, polygon and path marks, allowed in large circles, and on lines as wide as the text is high. |
-| `placement.inner_padding` | `"0.2em"` | length ≥ 0 | Space between a label inside its mark and the mark's outline. |
+| `placement.inner_padding` | `"0.2em"` | length ≥ 0 | Space between a label inside its mark and the mark's outline; above and below a text it counts from the capitals and is at least the depth of a `p`. |
 | `placement.rotation` | `null` | null or 0–90 degrees | How far a label may turn to follow its area or line. `null`: 45 for areas, 90 for lines. `0`: labels stay horizontal. |
 | `placement.fallback` | `"point"` | point \| none | A label without room inside its area or along its line goes beside a point there (`point`) or is omitted (`none`). |
 | `placement.prune_factor` | `4` | ≥ 1 | Candidates that cost more than this factor × the item's cheapest + 1 are dropped. |
 | `placement.boundary.sides` | `["right", "left"]` | list | The canvas sides that take labels in the margins. |
-| `placement.boundary.align` | `"stack"` | stack \| spread | `stack`: as close to the height of their marks as possible. `spread`: evenly distributed. |
+| `placement.boundary.align` | `"stack"` | stack \| spread | `stack`: as close to the height of their marks as possible. `spread`: evenly distributed, where the hard rules allow it. |
 | `placement.boundary.margin` | `4` | length ≥ 0 | Distance of labels in the margins from the edge. |
 | `placement.fan` | `"auto"` | auto \| always \| off | Stack the labels of a crowd in a column beside it. `auto`: where that places more labels. `always`: for every crowd of two or more items. |
 | `placement.own_nearest` | `true` | true \| items \| false | Keep labels nearer to their own mark than to other marks and unlabeled points. `"items"`: than to other marks only. |
@@ -84,7 +84,7 @@ are stale. The documentation's Defaults page shows the tables.
 | Key | Default | Values | Description |
 |---|---|---|---|
 | `leaders.style` | `"straight"` | straight \| angles \| orthogonal \| elbow \| curved | The shape of the leaders. |
-| `leaders.angles` | `[0, 45, 90, 135, 180, 225, 270, 315]` | list of degrees | The directions of `angles` leaders and of the first segment of `elbow` leaders: 0 is right, 90 is up. |
+| `leaders.angles` | `[0, 45, 90, 135, 180, 225, 270, 315]` | list of degrees, at most 360 | The directions of `angles` leaders and of the first segment of `elbow` leaders: 0 is right, 90 is up. |
 | `leaders.port` | `"nearest"` | nearest \| side-center \| baseline | Where the leader meets the label: at the nearest point, at the middle of a side, or as a line under the text. |
 | `leaders.attach` | `"auto"` | auto \| boundary \| center | Where the leader starts: at the mark's outline or its center. `auto`: at the outline, for icons at the tip. |
 | `leaders.min_length` | `6` | length ≥ 0 | Shortest leader. Stubs may be shorter. |
@@ -97,8 +97,8 @@ are stale. The documentation's Defaults page shows the tables.
 <!-- --8<-- [start:avoid] -->
 | Key | Default | Values | Description |
 |---|---|---|---|
-| `avoid.label` | `{"labels": "hard", "items": "hard", "text": "hard", "canvas_edge": "hard", "own_mark": "hard", "ink": 0.1, "*": 1.0}` | map | What a label may cover, per class. `*`: the classes not listed. `own_mark`: its own mark. `lower_items`: the marks of less important items, by default as `items`. |
-| `avoid.leader` | `{"leaders": "hard", "labels": "hard", "items": "hard", "ink": 0.05, "*": 0.2}` | map | What a leader may cross, per class. `lower_items` as above. |
+| `avoid.label` | `{"labels": "hard", "items": "hard", "text": "hard", "canvas_edge": "hard", "own_mark": "hard", "ink": 0.1, "*": 1.0}` | map | What a label may cover, per class. `*`: the classes not listed. `own_mark`: its own mark. `lower_items`: the marks of less important items, by default as `items`; with a weight, only where the label finds no other place. |
+| `avoid.leader` | `{"leaders": "hard", "labels": "hard", "items": "hard", "ink": 0.05, "*": 0.2}` | map | What a leader may cross, per class. `lower_items`: the marks of less important items, by default as `items`. |
 <!-- --8<-- [end:avoid] -->
 
 ## Priority
@@ -106,7 +106,7 @@ are stale. The documentation's Defaults page shows the tables.
 <!-- --8<-- [start:priority] -->
 | Key | Default | Values | Description |
 |---|---|---|---|
-| `priority.terms` | `[]` | list | The terms whose sum is the score of an item without a `priority`. Without terms, the score is 0. |
+| `priority.terms` | `[]` | list, at most 100 | The terms whose sum is the score of an item without a `priority`. Without terms, the score is 0. |
 | `priority.tiers` | `[]` | list | Rules `{where, tier}`. The first that matches sets the item's tier. |
 | `priority.omission` | `"strict"` | strict \| prefix | `strict`: a label is omitted only if more or equally important ones leave it no place. `prefix`: with a label, all less important ones are omitted, too. |
 | `priority.coverage` | `null` | object or null | `{by, min_per_group}`: the first items of every group come before all others of their tier. |
@@ -160,7 +160,7 @@ are stale. The documentation's Defaults page shows the tables.
 | `obstacles.vector.region` | `null` | each \| open \| none \| name | What the layer's shapes are on the region map. |
 | `obstacles.vector.fill_rule` | `"nonzero"` | nonzero \| evenodd | Fill rule of `polygons`. |
 | `obstacles.svg.auto_mark_items` | `false` | bool | Take the marks of items from the SVG elements their `svg_id` names. |
-| `obstacles.svg.regions` | `null` | selector, rules or null | The regions of the picture. |
+| `obstacles.svg.regions` | `null` | selector or rules | The regions of the picture. |
 | `obstacles.svg.tolerance` | `0.25` | > 0 | How far a curve may deviate from its approximation by lines, in px. |
 | `obstacles.raster.mode` | `"ink"` | ink \| alpha \| cost \| classmap \| saliency | What counts in the image. |
 | `obstacles.raster.class` | `"ink"` | class | The class of what counts, in all modes but `classmap`. |

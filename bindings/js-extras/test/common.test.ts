@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
-import { place, type LabelResult } from "@label-anything/core";
+import { describe, expect, it, vi } from "vitest";
+import { place, type LabelResult, type PlacedLabel } from "@label-anything/core";
 import { LatestRunner, resolveEngine, setDefaultEngine, type AsyncEngine } from "../src/engine.js";
 import { buildProblem, keepHostText, labelOf, resolveFont, type LabelOptions } from "../src/options.js";
-import { drawLabels, followAnchors, leaderPath, renderLabels, type Placement, type RenderOptions } from "../src/render.js";
+import { followAnchors, leaderPath, readingLines, renderLabels, type RenderOptions } from "../src/render.js";
 import { LabelMemory } from "../src/stable.js";
-import { fakeEngine } from "./engines.js";
+import { fakeEngine, placedLabel, textInfo } from "./engines.js";
 
 const font = resolveFont({ family: "Arial", size: 10 });
 
@@ -13,7 +13,7 @@ describe("buildProblem", () => {
   const base = { canvas: { width: 100, height: 80 }, items: [] };
 
   it("sets the font and merges the option sections", () => {
-    const p = buildProblem(base, { preset: "scatter", padding: 3, avoid: { label: { points: 0.5 } } }, font);
+    const p = buildProblem(base, { preset: "scatter", canvasPadding: 3, avoid: { label: { points: 0.5 } } }, font);
     expect(p.defaults?.font).toEqual({ family: "Arial", size: 10, weight: 400, style: "normal" });
     expect(p.preset).toBe("scatter");
     expect(p.canvas).toEqual({ width: 100, height: 80, padding: 3 });
@@ -43,6 +43,9 @@ describe("buildProblem", () => {
     const p = buildProblem(base, { priority: { omission: "prefix" }, problem: { canvas: { width: 5, height: 5 } } }, font);
     expect(p.priority).toEqual({ omission: "prefix" });
     expect(p.canvas).toEqual({ width: 5, height: 5 });
+    // (its defaults leave the helper's font, in which the labels are drawn)
+    const { defaults } = buildProblem(base, { problem: { defaults: { padding: 2, font: { file: "Arial.woff2" } } } }, font);
+    expect(defaults).toEqual({ padding: 2, font: { family: "Arial", size: 10, weight: 400, style: "normal", file: "Arial.woff2" } });
   });
 
   it("lets important labels cover the dots of less important items when there is a priority", () => {
@@ -143,24 +146,16 @@ describe("engines", () => {
   });
 });
 
+const alpha = placedLabel("a", { x: 10, y: 20, w: 30, h: 12 }, {
+  text: textInfo({ lines: ["Alpha"], baseline_offsets: [9.5], x_offset: 1, font_size: 10 }),
+  leader: { points: [[0, 0], [5, 5], [10, 26]], style: "straight", port: [10, 26] },
+});
+const beta = placedLabel("b", { x: 50, y: 50, w: 20, h: 24 }, {
+  text: textInfo({ lines: ["Be", "ta"], baseline_offsets: [9.5, 21.5], x_offset: 1, font_size: 12 }),
+});
 const result: LabelResult = {
   version: "1",
-  placements: [
-    {
-      id: "a",
-      placed: true,
-      box: { x: 10, y: 20, w: 30, h: 12 },
-      text: { lines: ["Alpha"], used: "original", baseline_offsets: [9.5], x_offset: 1, font_size: 10 },
-      leader: { points: [[0, 0], [5, 5], [10, 26]], style: "straight", port: [10, 26] },
-    },
-    {
-      id: "b",
-      placed: true,
-      box: { x: 50, y: 50, w: 20, h: 24 },
-      text: { lines: ["Be", "ta"], used: "original", baseline_offsets: [9.5, 21.5], x_offset: 1, font_size: 12 },
-    },
-    { id: "c", placed: false, reason: "omitted_by_priority" },
-  ],
+  placements: [alpha, beta, { id: "c", placed: false, reason: "omitted_by_priority" }],
   stats: {} as LabelResult["stats"],
 };
 
@@ -187,6 +182,61 @@ describe("renderLabels", () => {
     expect(g.querySelectorAll("text").length).toBe(0);
   });
 
+  it("keeps the words of a wrapped text apart, for the search in the page and the clipboard", () => {
+    const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    const textOf = (...lines: string[]) => {
+      renderLabels(g, { ...result, placements: [{ ...beta, text: textInfo({ ...beta.text, lines }) }] }, { font });
+      return g.textContent;
+    };
+    expect(textOf("United Kingdom", "of Britain")).toBe("United Kingdom of Britain");
+    expect(textOf("1990 -", "2000")).toBe("1990 - 2000");
+    expect(textOf("Baden-", "Württemberg")).toBe("Baden-Württemberg");
+    expect(textOf("東京", "都庁")).toBe("東京都庁");
+  });
+
+  it("draws the texts as they were measured, whatever the page's style sheets say", () => {
+    document.body.innerHTML = `<style>text { font: 20px Georgia; letter-spacing: 2px; text-anchor: middle; text-transform: uppercase; direction: rtl }</style><svg><g/></svg>`;
+    const g = document.querySelector("g")!;
+    const italic = textInfo({ ...beta.text, lines: ["Be", "ta"], font_family: "Courier", font_weight: 700, font_style: "italic" });
+    renderLabels(g, { ...result, placements: [alpha, { ...beta, text: italic }] }, { font });
+    const drawn = Array.from(g.querySelectorAll("text"), (t) => {
+      const css = getComputedStyle(t);
+      return [css.font, css.letterSpacing, css.getPropertyValue("text-anchor"), css.textTransform, css.direction];
+    });
+    expect(drawn).toEqual([
+      ["400 10px Arial", "0", "start", "none", "ltr"],
+      ["italic 700 12px Courier", "0", "start", "none", "ltr"],
+    ]);
+    // without CSS, by the attributes
+    expect(g.querySelectorAll("text")[1]!.getAttribute("font-family")).toBe("Courier");
+  });
+
+  it("holds against rules for every element and for icons, also those with !important", () => {
+    document.body.innerHTML = `<style>* { font-family: Georgia; letter-spacing: 1px; transition: all 1s } text { font-size: 20px !important } path { fill: black; stroke: red }</style><svg><g/></svg>`;
+    const g = document.querySelector("g")!;
+    renderLabels(g, result, { font });
+    const css = (selector: string) => getComputedStyle(g.querySelector(selector)!);
+    for (const lines of ["text", "tspan"]) expect([css(lines).fontFamily, css(lines).letterSpacing]).toEqual(["Arial", "0"]);
+    expect(g.querySelector("text")!.style.getPropertyPriority("letter-spacing")).toBe("important");
+    expect([css(".la-item").transition, css(".la-leader").transition]).toEqual(["none", "none"]);
+    expect([css(".la-leader").getPropertyValue("fill"), css(".la-leader").getPropertyValue("stroke")]).toEqual(["none", "red"]); // (the colour is the page's)
+  });
+
+  it("reads all lines of a label in the direction of its first letter", () => {
+    const [right, left] = ["\u200F", "\u200E"];
+    expect(readingLines(["مصر"])).toEqual(["مصر"]);
+    expect(readingLines(["مصر", "1990–1975", "(مصر) 3", "Apple"])).toEqual(["مصر", `${right}1990–1975`, "(مصر) 3", `${right}Apple`]);
+    expect(readingLines(["12 %", "ירושלים"])).toEqual([`${right}12 %`, "ירושלים"]);
+    expect(readingLines(["Growth in", "مصر 2024", "2025"])).toEqual(["Growth in", `${left}مصر 2024`, "2025"]);
+  });
+
+  it("draws the texts of a problem that names no font in the caller's", () => {
+    const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    const items = [{ id: "a", anchor: { type: "point" as const, x: 50, y: 50 }, label: { type: "text" as const, text: "Alpha" } }];
+    renderLabels(g, place({ canvas: { width: 100, height: 100 }, items }), { font });
+    expect(g.querySelector("text")!.style.fontFamily).toBe("Arial");
+  });
+
   it("dims labels and leaders that fade", () => {
     const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
     renderLabels(g, result, { font, opacity: new Map([["a", 0.5]]), leaderOpacity: new Map([["a", 0.25]]) });
@@ -195,29 +245,53 @@ describe("renderLabels", () => {
     expect(g.querySelector('g[data-id="b"]')!.hasAttribute("opacity")).toBe(false);
   });
 
-  it("changes the elements of the drawing before it, for the frames of a moving view", () => {
-    const group = () => document.createElementNS("http://www.w3.org/2000/svg", "g");
-    const g = group();
-    const [a, b] = result.placements as [Placement, Placement];
-    let last = drawLabels(g, result, { font });
-    const text = g.querySelector('text[data-id="a"]');
-    const frame = (placements: Placement[], options: RenderOptions = { font }) => {
-      const fresh = group();
-      renderLabels(fresh, { ...result, placements }, options);
-      last = drawLabels(g, { ...result, placements }, options, last);
-      expect(g.isEqualNode(fresh)).toBe(true);
-      return g.querySelector('text[data-id="a"]') === text;
+  it("keeps the element of a label that only moves, with what decorate added", () => {
+    const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    const decorate = vi.fn();
+    const [a, b] = [alpha, beta];
+    let first: Element[] = [];
+    /** Draws these labels: which of the first elements they have. */
+    const draw = (placements: PlacedLabel[], more: Partial<RenderOptions> = {}) => {
+      renderLabels(g, { ...result, placements }, { font, decorate, ...more });
+      const items = Array.from(g.querySelectorAll(".la-item"));
+      if (!first.length) first = items;
+      return items.map((e) => first.indexOf(e));
     };
-    // a label moves and fades while its leader and another label go, then all are back
-    expect(frame([{ ...a, leader: null, box: { ...a.box!, x: 40 } }], { font, opacity: new Map([["a", 0.5]]) })).toBe(true);
-    expect(frame([b, a])).toBe(true);
-    expect(frame([a, { ...b, text: a.text }])).toBe(true);
-    // new elements beside something of the host's, and for its hooks
-    g.append(group());
-    expect(frame([a, b])).toBe(false);
-    const titled = g.querySelector('text[data-id="a"]');
-    frame([a, b], { font, decorate: (t) => t.setAttribute("title", "T") });
-    expect(g.querySelector('text[data-id="a"]')).not.toBe(titled);
+    draw([a, b]);
+    expect(decorate.mock.calls.map((c) => c[1].id)).toEqual(["a", "b"]);
+    // (a new label stands where it is in the result, the others do not move for it)
+    const moved = { ...a, box: { ...a.box, x: 15, y: 17.5 }, rotation: 30 };
+    expect(draw([moved, { ...b, id: "new" }, b], { opacity: new Map([["a", 0.5]]) })).toEqual([0, -1, 1]);
+    expect(first[0]!.getAttribute("transform")).toBe("translate(5 -2.5) rotate(30 25 26)");
+    expect(first[0]!.getAttribute("opacity")).toBe("0.5");
+    expect(draw([a, b])).toEqual([0, 1]);
+    expect(first[0]!.getAttributeNames()).toEqual(["class", "data-id", "style"]);
+    expect(decorate).toHaveBeenCalledTimes(3);
+    // another text and another side of the item make another element, another function makes all anew
+    expect(draw([{ ...a, text: textInfo({ ...a.text, lines: ["Omega"] }) }, { ...b, anchor_side: "internal" }])).toEqual([-1, -1]);
+    expect(decorate).toHaveBeenCalledTimes(5);
+    first = [];
+    draw([a, b]);
+    expect(draw([a, b], { decorate: () => {} })).toEqual([-1, -1]);
+  });
+
+  it("changes the leaders that are there, for the frames of a moving view", () => {
+    const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    const [a, b] = [alpha, beta];
+    const led: PlacedLabel = { ...b, leader: { points: [[55, 10], [60, 10]], style: "straight", port: [60, 10] } };
+    /** Draws these labels: their leaders, which are as in a new drawing. */
+    const draw = (placements: PlacedLabel[], more: Partial<RenderOptions> = {}) => {
+      const fresh = g.cloneNode() as SVGGElement;
+      for (const into of [fresh, g]) renderLabels(into, { ...result, placements }, { font, ...more });
+      expect(g.querySelector(".la-leaders")!.isEqualNode(fresh.querySelector(".la-leaders"))).toBe(true);
+      expect(Array.from(g.querySelectorAll("text"), (t) => t.textContent)).toEqual(Array.from(fresh.querySelectorAll("text"), (t) => t.textContent));
+      return [...g.querySelectorAll("path")];
+    };
+    const [first, second] = draw([a, led]);
+    const moved: PlacedLabel = { ...a, leader: { points: [[0, 0], [9, 9]], style: "straight", port: [9, 9] } };
+    expect(draw([led, moved], { opacity: new Map([["a", 0.5]]) })).toEqual([second, first]);
+    expect(draw([{ ...a, leader: null }, led])).toEqual([second]);
+    expect(draw([a, { ...led, text: a.text }])[1]).toBe(second);
   });
 
   it("writes leader paths, curves and underlines", () => {
@@ -244,7 +318,7 @@ describe("following anchors", () => {
     m.remember(result, new Map([["a", [0, 0] as const], ["c", [1, 1] as const]]));
     expect(m.warmStart(new Map([["a", [10, -5] as const], ["c", [2, 2] as const]]))).toEqual({
       placements: [
-        { id: "a", placed: true, box: { x: 20, y: 15, w: 30, h: 12 }, leader: { points: [[10, -5], [15, 0], [20, 21]], style: "straight" } },
+        { id: "a", placed: true, box: { x: 20, y: 15, w: 30, h: 12 }, model: "adjacent", leader: { points: [[10, -5], [15, 0], [20, 21]], style: "straight" } },
         { id: "c", placed: false },
       ],
     });
@@ -267,6 +341,52 @@ describe("following anchors", () => {
         { id: "l", placed: true, box: { x: 50, y: 30, w: 30, h: 12 }, leader: { points: [[40, 60], [50, 42]], style: "straight" } },
       ],
     });
+    // a boundary label moves along its margin only, with all that belongs to its leader
+    const column = {
+      ...result,
+      placements: [
+        {
+          id: "m",
+          placed: true,
+          model: "boundary",
+          box: { x: 4, y: 20, w: 30, h: 12 },
+          leader: { points: [[60, 40], [34, 26]], style: "curved", port: [34, 26], curve: [[60, 40], [50, 30], [34, 26]] },
+        },
+      ],
+    } as unknown as typeof result;
+    m.remember(column, new Map([["m", [60, 40] as const]]));
+    expect(m.warmStart(new Map([["m", [70, 45] as const]]))!.placements).toEqual([
+      {
+        id: "m",
+        placed: true,
+        model: "boundary",
+        box: { x: 4, y: 25, w: 30, h: 12 },
+        leader: { points: [[60, 45], [34, 31]], style: "curved", curve: [[60, 45], [50, 35], [34, 31]] },
+      },
+    ]);
+    // the label of a group takes the leaders of all members along
+    const group = {
+      ...result,
+      placements: [
+        {
+          id: "g",
+          placed: true,
+          model: "distant",
+          box: { x: 10, y: 10, w: 30, h: 12 },
+          leader: { points: [[20, 40], [20, 22]], style: "straight", port: [20, 22], member: "g" },
+          leaders: [
+            { points: [[20, 40], [20, 22]], style: "straight", port: [20, 22], member: "g" },
+            { points: [[35, 45], [35, 22]], style: "straight", port: [35, 22], member: "h" },
+          ],
+        },
+      ],
+    } as unknown as typeof result;
+    m.remember(group, new Map([["g", [20, 40] as const]]));
+    expect(m.warmStart(new Map([["g", [22, 41] as const]]))!.placements[0]!.leaders).toEqual([
+      { points: [[22, 41], [22, 23]], style: "straight" },
+      { points: [[37, 46], [37, 23]], style: "straight" },
+    ]);
+    m.remember(turned, new Map([["t", [0, 0] as const], ["l", [50, 50] as const]]));
     // pinned: after a pan every label; after a zoom those that sit at their items, while
     // one on a leader is free to take a better place
     const now = new Map([["t", [5, 5] as const], ["l", [40, 60] as const]]);

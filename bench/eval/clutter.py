@@ -1,11 +1,7 @@
 """Clutter: how much visual detail the labels and leaders add to the picture.
 
-Edge density, the share of a picture's pixels that lie on an edge, measures how cluttered a
-picture looks: it predicts judgments of visual complexity (Mack & Oliva 2004) and the effect
-of clutter on visual search about as well as the more elaborate feature-congestion and
-subband-entropy measures (Rosenholtz, Li & Nakano 2007; Henderson, Chanceaux & Smith 2009).
-The labels' part of it is computed here from the geometry, not from a rendering
-(ADR project/benchmark-measures):
+Edge density is the share of a picture's pixels that lie on an edge. The labels' part of it is
+computed here from the geometry, not from a rendering (ADR project/benchmark-measures):
 
 * **text**: the length of the outlines of the glyphs of every placed text (the bundled Noto
   Sans; a glyph the font lacks counts as its ``.notdef`` box), at the reported font size;

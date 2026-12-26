@@ -1,5 +1,5 @@
 /**
- * Exact Euclidean distance transform (Felzenszwalb & Huttenlocher 2012) on the grid and
+ * Exact Euclidean distance transform (Felzenszwalb–Huttenlocher) on the grid and
  * its local maxima, the free-space seeds of spec §4.7 (port of
  * `rust/crates/la-core/src/grid/dt.rs`).
  *

@@ -9,7 +9,7 @@ import type { Cand } from "../candidates.js";
 import { leadersCross } from "../leaders.js";
 import { Omission } from "../model/index.js";
 import { Reason, type Solve } from "./index.js";
-import { lacksPlace, placeUnit, restore } from "./unit.js";
+import { lacksPlace, overLower, setPlaces } from "./unit.js";
 
 export interface Verification {
   hardViolations: number;
@@ -69,7 +69,8 @@ export function verify(s: Solve): Verification {
     const ci = led[a]!;
     for (let b = a + 1; b < led.length; b++) {
       const cj = led[b]!;
-      if (ci.bbox().touches(cj.bbox()) && leadersCross(ci, cj)) v.leaderCrossings += 1;
+      if (!ci.bbox().inflate(s.state.rootGap).touches(cj.bbox())) continue;
+      if (leadersCross(ci, cj, s.state.spacing(ci.item, cj.item))) v.leaderCrossings += 1;
     }
   }
   v.priorityInversions = inversions(s);
@@ -80,23 +81,14 @@ export function verify(s: Solve): Verification {
 export function inversions(s: Solve): number {
   const n = s.model.items.length;
   if (s.model.omission === Omission.Prefix) {
-    // the labels after the first omitted item that ends the prefix (spec §9.2); a
-    // `keep_with` set stands where its first member does
-    const { order, prio } = s.pri;
-    const end = s.prefixEnd(0);
-    return order.slice(end).filter((i) => s.state.placed[i]! >= 0 && prio[s.pri.unit(i)[0]!]!.rank >= end).length;
+    // the labels after the first omitted item that ends the prefix (spec §9.2)
+    return s.pri.order.slice(s.prefixEnd(0)).filter((i) => s.state.placed[i]! >= 0).length;
   }
   let count = 0;
   const holders = s.budgetHolders();
   const buf: number[] = [];
-  for (let h = 0; h < n; h++) if (s.pri.setOf[h]! < 0 && inverted(s, h, holders, null, buf)) count += 1;
-  // a `keep_with` set as a whole: whether the priority repair would give it places
-  for (const set of s.pri.sets) {
-    if (!set.every((i) => lacksPlace(s, i))) continue;
-    const [before, failed] = placeUnit(s, set, holders, false);
-    if (failed < 0 && before.length > set.length) count += 1;
-    restore(s, before);
-  }
+  // (a `keep_with` set once)
+  for (let h = 0; h < n; h++) if (s.pri.unit(h)[0] === h && inverted(s, h, holders, null, buf)) count += 1;
   return count;
 }
 
@@ -104,8 +96,9 @@ export function inversions(s: Solve): number {
  * Whether item `h` is omitted (by priority, or without a feasible candidate) although only
  * labels of strictly lower key keep one of its usable candidates from it, by standing in
  * its way or by their share of the budget: the removal test of strict
- * omission (spec §9.2). `holders`: `Solve.budgetHolders`. With `only`, the test is made
- * over these of its candidates.
+ * omission (spec §9.2). A `keep_with` set is tested as a whole, by any of its members.
+ * `holders`: `Solve.budgetHolders`. With `only`, the test of an item is made over these of
+ * its candidates.
  */
 export function inverted(
   s: Solve,
@@ -114,28 +107,16 @@ export function inverted(
   only: readonly number[] | null,
   buf: number[],
 ): boolean {
-  if (s.state.placed[h]! >= 0) return false;
-  const rh = s.reasons[h];
-  if (rh !== Reason.OmittedByPriority && rh !== Reason.NoFeasibleCandidate) return false;
-  const keyH = s.pri.prio[h]!.key;
+  const unit = s.pri.unit(h);
+  if (!unit.every((m) => lacksPlace(s, m))) return false;
+  if (unit.length > 1) {
+    const places = setPlaces(s, unit, holders, () => true);
+    return places !== null && places[1].length > 0;
+  }
   const below = s.budgetBelow(h, holders);
-  const ids = only ?? s.byItem[h]!.slice();
-  for (const c of ids) {
-    // cheap rejection first: a conflict with a higher- or equal-key label
-    let cand = s.cands[c]!;
-    if (cand.evaluated && !cand.feasible) continue;
-    if (s.state.firstConflict(cand, s.cands, s.obs, h, keyH) >= 0) continue;
-    s.ensureEval(c);
-    cand = s.cands[c]!;
-    if (!cand.feasible) continue;
-    s.state.conflicts(cand, s.cands, s.obs.dynamic, h, buf);
+  for (const c of only ?? s.byItem[h]!.slice()) {
     // placeable once the (strictly) lower-key labels in its way are removed
-    if (
-      buf.every((j) => s.pri.prio[j]!.key > keyH) &&
-      (buf.length > 0 || !s.budgetAllows()) &&
-      s.budgetAllows(below.length)
-    )
-      return true;
+    if (overLower(s, h, c, buf) && (buf.length > 0 || !s.budgetAllows()) && s.budgetAllows(below.length)) return true;
   }
   return false;
 }

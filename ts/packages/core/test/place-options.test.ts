@@ -23,6 +23,35 @@ describe("place options", () => {
     expect(bad({ raster: { width: 1, height: 1, data: [0, 0, 0, 0] } })).toThrow("options.raster.data must be a Uint8Array");
   });
 
+  it("rejects options that there are not", () => {
+    const message = 'label-anything: there is no option "preset", only priority, cost, measure, progress, readFile, signal, raster: what concerns the labels is in the problem';
+    expect(bad({ preset: "map" })).toThrow(new TypeError(message));
+    expect(place(problem, { onProgress: undefined } as PlaceOptions).stats.placed).toBe(2);
+  });
+
+  it("a raster source is a path unless it starts like an image", () => {
+    const asked: string[] = [];
+    const readFile = (path: string): never => {
+      asked.push(path);
+      throw new Error("no such file");
+    };
+    // (names as upload stores and temporary files have them)
+    const paths = ["/tmp/tmpt6u1xtgh", "uploads/078b8427-7930-4a4e-b6a5-1f0c", "map.png"];
+    const image = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+    for (const source of paths) {
+      expect(() => place({ ...problem, obstacles: { raster: { source } } }, { readFile })).toThrow("no such file");
+    }
+    expect(place({ ...problem, obstacles: { raster: { source: image } } }, { readFile }).stats.placed).toBe(2);
+    expect(asked).toEqual(paths);
+  });
+
+  it("the pixels of a host have the class of an image", () => {
+    const raster = { width: 200, height: 100, data: new Uint8Array(200 * 100 * 4).fill(255) };
+    const warnings = (cls: string) => place({ ...problem, avoid: { label: { [cls]: "hard" } } }, { raster }).warnings?.map((w) => w.message);
+    expect(warnings("ink")).toBeUndefined();
+    expect(warnings("points")).toEqual(["class 'points' is not produced by any obstacle source (there are: ink)"]);
+  });
+
   it("null counts as not set", () => {
     const options = { measure: null, cost: null, priority: null, signal: null, raster: null, readFile: null };
     expect(place(problem, options as unknown as PlaceOptions).stats.placed).toBe(2);
@@ -30,7 +59,8 @@ describe("place options", () => {
   });
 
   it("checks what the callbacks return", () => {
-    expect(bad({ cost: () => Number.NaN })).toThrow('the cost callback must return a finite number (got NaN for item "a")');
+    expect(bad({ cost: () => Number.NaN })).toThrow('the cost callback must return a finite number >= 0 (got NaN for item "a")');
+    expect(bad({ cost: () => -1 })).toThrow("(got -1 for item");
     expect(bad({ cost: () => undefined })).toThrow(TypeError);
     expect(bad({ measure: () => ({ width: Number.NaN, ascent: 8, descent: 2 }) })).toThrow("the measure callback must return null or {width, ascent, descent}");
     expect(bad({ priority: () => Number.NaN })).toThrow("the priority callback must return a finite number or [tier, score]");

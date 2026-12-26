@@ -1,6 +1,6 @@
 # Tutorials
 
-Each tutorial solves one task, with code and a picture of the result.
+Each tutorial solves one task, with its code.
 
 * [Label the outliers of a chart](outliers.md): the basic steps, in Python, JavaScript,
   Java, C, Go and on the command line.

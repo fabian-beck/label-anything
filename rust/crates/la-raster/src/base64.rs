@@ -78,7 +78,7 @@ fn b64_error(message: String) -> RasterError {
 pub fn decode_base64(input: &str) -> Result<Vec<u8>, RasterError> {
     let bytes = input.as_bytes();
     #[cfg(feature = "parallel")]
-    if bytes.len() >= 1 << 20 {
+    if bytes.len() >= 1 << 20 && crate::workers() {
         if let Some(out) = decode_parallel(bytes) {
             return out;
         }

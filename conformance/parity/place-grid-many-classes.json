@@ -1,0 +1,199 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 4000,
+      "height": 3000
+    },
+    "avoid": {
+      "label": {
+        "c0": "hard"
+      }
+    },
+    "obstacles": {
+      "raster": {
+        "rgba": {
+          "width": 10,
+          "height": 12,
+          "data": "AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/"
+        },
+        "scale": 0.004,
+        "mode": "classmap",
+        "unmatched": "ignore",
+        "classmap": {
+          "#000000": "c0",
+          "#000001": "c1",
+          "#000002": "c2",
+          "#000003": "c3",
+          "#000004": "c4",
+          "#000005": "c5",
+          "#000006": "c6",
+          "#000007": "c7",
+          "#000008": "c8",
+          "#000009": "c9",
+          "#00000a": "c10",
+          "#00000b": "c11",
+          "#00000c": "c12",
+          "#00000d": "c13",
+          "#00000e": "c14",
+          "#00000f": "c15",
+          "#000010": "c16",
+          "#000011": "c17",
+          "#000012": "c18",
+          "#000013": "c19",
+          "#000014": "c20",
+          "#000015": "c21",
+          "#000016": "c22",
+          "#000017": "c23",
+          "#000018": "c24",
+          "#000019": "c25",
+          "#00001a": "c26",
+          "#00001b": "c27",
+          "#00001c": "c28",
+          "#00001d": "c29",
+          "#00001e": "c30",
+          "#00001f": "c31",
+          "#000020": "c32",
+          "#000021": "c33",
+          "#000022": "c34",
+          "#000023": "c35",
+          "#000024": "c36",
+          "#000025": "c37",
+          "#000026": "c38",
+          "#000027": "c39",
+          "#000028": "c40",
+          "#000029": "c41",
+          "#00002a": "c42",
+          "#00002b": "c43",
+          "#00002c": "c44",
+          "#00002d": "c45",
+          "#00002e": "c46",
+          "#00002f": "c47",
+          "#000030": "c48",
+          "#000031": "c49",
+          "#000032": "c50",
+          "#000033": "c51",
+          "#000034": "c52",
+          "#000035": "c53",
+          "#000036": "c54",
+          "#000037": "c55",
+          "#000038": "c56",
+          "#000039": "c57",
+          "#00003a": "c58",
+          "#00003b": "c59",
+          "#00003c": "c60",
+          "#00003d": "c61",
+          "#00003e": "c62",
+          "#00003f": "c63",
+          "#000040": "c64",
+          "#000041": "c65",
+          "#000042": "c66",
+          "#000043": "c67",
+          "#000044": "c68",
+          "#000045": "c69",
+          "#000046": "c70",
+          "#000047": "c71",
+          "#000048": "c72",
+          "#000049": "c73",
+          "#00004a": "c74",
+          "#00004b": "c75",
+          "#00004c": "c76",
+          "#00004d": "c77",
+          "#00004e": "c78",
+          "#00004f": "c79"
+        }
+      }
+    },
+    "items": [
+      {
+        "id": "a",
+        "anchor": {
+          "type": "point",
+          "x": 2510,
+          "y": 2000
+        },
+        "label": {
+          "type": "text",
+          "text": "Alpha"
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "a",
+        "placed": true,
+        "box": {
+          "x": 2513.0,
+          "y": 1992.2,
+          "w": 35.891999999999825,
+          "h": 15.599999999999909
+        },
+        "anchor": [
+          2510.0,
+          2000.0
+        ],
+        "anchor_side": "right",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Alpha"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            32.292
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.09999999999999999,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        }
+      }
+    ],
+    "stats": {
+      "placed": 1,
+      "total": 1,
+      "placed_weighted": 1.0,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "greedy",
+      "iterations": 0,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 40,
+      "omission_order": [],
+      "priority_inversions": 0,
+      "total_cost": 0.09999999999999999,
+      "degraded": {},
+      "grid": {
+        "cell": 4.841229182759271,
+        "cols": 827,
+        "rows": 620,
+        "classes": [
+          "c0"
+        ]
+      }
+    },
+    "debug_svg": null
+  }
+}

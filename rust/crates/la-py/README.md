@@ -32,4 +32,5 @@ All functions and options: [reference](https://fabian-beck.github.io/label-anyth
 To build it from source, run `maturin build --release`
 ([maturin](https://www.maturin.rs/)) in this directory.
 
-MIT License.
+MIT License. The wheel embeds the metrics of a subset of Noto Sans, Copyright 2022 The Noto
+Project Authors, under the SIL Open Font License 1.1 (`OFL.txt`).

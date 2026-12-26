@@ -1,6 +1,6 @@
 # Fuzzing
 
-Coverage-guided fuzzing of the untrusted inputs with [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz)
+Coverage-guided fuzzing of the inputs with [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz)
 (nightly Rust, libFuzzer). Targets: `place_json` (problem JSON → validate + place),
 `svg_parse` (SVG backgrounds), `raster_decode` (PNG/JPEG/WebP). Every input must give a
 result or a structured error, never a panic, an abort or a hang.

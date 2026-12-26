@@ -9,7 +9,7 @@ from pathlib import Path
 
 import label_anything as la
 
-cities = json.loads(Path("../problems/priority-cities.json").read_text())["items"]
+cities = json.loads(Path("../problems/priority-cities.json").read_bytes())["items"]
 world = {c["id"]: (c["anchor"]["x"], c["anchor"]["y"]) for c in cities}
 pop = {c["id"]: c["attrs"]["pop"] for c in cities}
 frames = []

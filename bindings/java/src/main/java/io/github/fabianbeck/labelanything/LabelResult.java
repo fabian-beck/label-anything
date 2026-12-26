@@ -2,6 +2,8 @@ package io.github.fabianbeck.labelanything;
 
 import io.github.fabianbeck.labelanything.json.Json;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -29,9 +31,17 @@ public record LabelResult(
     warnings = List.copyOf(warnings);
   }
 
-  /** Parse a result JSON text (e.g. written by the CLI). */
+  /**
+   * Parse a result JSON text (e.g. written by the CLI).
+   *
+   * @throws IllegalArgumentException if the text is not JSON or not a result of version 1
+   */
   public static LabelResult parse(String json) {
     Map<String, Object> root = Parse.map(Json.freeze(Json.parseObject(json)));
+    if (!"1".equals(root.get("version"))) {
+      throw new IllegalArgumentException(
+          "the version of a result must be \"1\", not " + Json.write(root.get("version")));
+    }
     List<LabelPlacement> placements = new ArrayList<>();
     for (Object p : Parse.list(root.get("placements"))) {
       placements.add(LabelPlacement.fromJson(p));
@@ -46,7 +56,7 @@ public record LabelResult(
         json);
   }
 
-  /** The placement of an item. */
+  /** The placement of an item, looked up in the list; for many lookups, use {@link #byId()}. */
   public Optional<LabelPlacement> placement(String id) {
     for (LabelPlacement p : placements) {
       if (p.id() != null && p.id().equals(id)) {
@@ -54,6 +64,15 @@ public record LabelResult(
       }
     }
     return Optional.empty();
+  }
+
+  /** A new map from the item ids to the placements, in input order. */
+  public Map<String, LabelPlacement> byId() {
+    Map<String, LabelPlacement> out = new LinkedHashMap<>();
+    for (LabelPlacement p : placements) {
+      out.putIfAbsent(p.id(), p);
+    }
+    return Collections.unmodifiableMap(out);
   }
 
   /** The placed labels only. */

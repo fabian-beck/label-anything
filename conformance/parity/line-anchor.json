@@ -181,7 +181,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.07059067829648145,
+        "cost": 0.17779701507674756,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -193,12 +193,11 @@
         "id": "bc",
         "placed": true,
         "box": {
-          "x": 231.6395925779215,
-          "y": 158.36464350568136,
-          "w": 64.79999999999998,
+          "x": 214.93909955970958,
+          "y": 143.7517121147459,
+          "w": 64.80000000000001,
           "h": 12.839999999999975
         },
-        "rotation": -48.81407483429036,
         "anchor": [
           270.0,
           170.0
@@ -228,7 +227,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.29822232871114684,
+        "cost": 0.004001750515535584,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -241,11 +240,10 @@
         "placed": true,
         "box": {
           "x": 95.82400000000001,
-          "y": 148.718,
+          "y": 148.64,
           "w": 68.35199999999998,
           "h": 12.564000000000021
         },
-        "rotation": 53.61564818416411,
         "anchor": [
           130.0,
           155.0
@@ -275,7 +273,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.07393235606712252,
+        "cost": -0.075,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -321,7 +319,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.5792533333333344,
+        "cost": 1.0923200000000013,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -341,10 +339,10 @@
       "iterations": 0,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 190,
+      "candidates": 189,
       "omission_order": [],
       "priority_inversions": 0,
-      "total_cost": 1.1719986964080853,
+      "total_cost": 1.3491187655922845,
       "degraded": {},
       "grid": {
         "cell": 3.0,

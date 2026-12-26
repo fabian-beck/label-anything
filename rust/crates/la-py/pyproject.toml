@@ -7,10 +7,10 @@ name = "label-anything"
 description = "Label Anything: a label placement engine for charts, maps and diagrams (labels, icons, leaders; avoids SVG/raster backgrounds; priority-driven omission)."
 readme = "README.md"
 requires-python = ">=3.9"
-license = "MIT"
-# the wheel embeds the metrics of the bundled font (SIL OFL 1.1)
+# OFL-1.1: the wheel embeds the metrics of the bundled font
+license = "MIT AND OFL-1.1"
 license-files = ["LICENSE", "NOTICE", "OFL.txt"]
-authors = [{ name = "Label Anything contributors" }]
+authors = [{ name = "Fabian Beck" }]
 keywords = ["label-placement", "labeling", "visualization", "leader-lines", "cartography", "matplotlib", "plotly"]
 classifiers = [
     "Development Status :: 3 - Alpha",

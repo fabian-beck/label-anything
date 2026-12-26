@@ -1,0 +1,288 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 100
+    },
+    "items": [
+      {
+        "id": "Go18.5",
+        "anchor": {
+          "type": "point",
+          "x": 50,
+          "y": 50,
+          "mark": {
+            "shape": "circle",
+            "r": 18.5
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Go"
+        }
+      },
+      {
+        "id": "Up18.5",
+        "anchor": {
+          "type": "point",
+          "x": 140,
+          "y": 50,
+          "mark": {
+            "shape": "circle",
+            "r": 18.5
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Up"
+        }
+      },
+      {
+        "id": "Go18",
+        "anchor": {
+          "type": "point",
+          "x": 230,
+          "y": 50,
+          "mark": {
+            "shape": "circle",
+            "r": 18
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Go"
+        }
+      },
+      {
+        "id": "Up18",
+        "anchor": {
+          "type": "point",
+          "x": 320,
+          "y": 50,
+          "mark": {
+            "shape": "circle",
+            "r": 18
+          }
+        },
+        "label": {
+          "type": "text",
+          "text": "Up"
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "Go18.5",
+        "placed": true,
+        "box": {
+          "x": 40.202,
+          "y": 43.796,
+          "w": 19.596000000000004,
+          "h": 12.408000000000001
+        },
+        "anchor": [
+          50.0,
+          50.0
+        ],
+        "anchor_side": "internal",
+        "model": "internal",
+        "text": {
+          "lines": [
+            "Go"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.488
+          ],
+          "line_widths": [
+            15.996
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.0,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "Up18.5",
+        "placed": true,
+        "box": {
+          "x": 130.124,
+          "y": 43.916000000000004,
+          "w": 19.75200000000001,
+          "h": 15.048000000000002
+        },
+        "anchor": [
+          140.0,
+          50.0
+        ],
+        "anchor_side": "internal",
+        "model": "internal",
+        "text": {
+          "lines": [
+            "Up"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.367999999999999
+          ],
+          "line_widths": [
+            16.152
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.0,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        }
+      },
+      {
+        "id": "Go18",
+        "placed": true,
+        "box": {
+          "x": 220.202,
+          "y": 18.592,
+          "w": 19.596000000000004,
+          "h": 12.408000000000001
+        },
+        "anchor": [
+          230.0,
+          50.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Go"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.488
+          ],
+          "line_widths": [
+            15.996
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.024999999999999998,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 2
+        }
+      },
+      {
+        "id": "Up18",
+        "placed": true,
+        "box": {
+          "x": 310.124,
+          "y": 15.951999999999998,
+          "w": 19.751999999999953,
+          "h": 15.048000000000002
+        },
+        "anchor": [
+          320.0,
+          50.0
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Up"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.367999999999999
+          ],
+          "line_widths": [
+            16.152
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.02580000000000002,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 3
+        }
+      }
+    ],
+    "stats": {
+      "placed": 4,
+      "total": 4,
+      "placed_weighted": 1.0,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 0,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 162,
+      "omission_order": [],
+      "priority_inversions": 0,
+      "total_cost": 0.05080000000000002,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 134,
+        "rows": 34,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

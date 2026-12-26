@@ -1,0 +1,133 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 160,
+      "height": 100,
+      "overscan": 40
+    },
+    "items": [
+      {
+        "id": "street",
+        "anchor": {
+          "type": "line",
+          "points": [
+            [
+              -400,
+              50
+            ],
+            [
+              400,
+              50
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "Line",
+          "width": 60,
+          "height": 14,
+          "padding": 0
+        }
+      }
+    ],
+    "warm_start": {
+      "pin": true,
+      "placements": [
+        {
+          "id": "street",
+          "placed": true,
+          "box": {
+            "x": -65,
+            "y": 34.5,
+            "w": 60,
+            "h": 14
+          }
+        }
+      ]
+    }
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "street",
+        "placed": true,
+        "box": {
+          "x": 49.99999999999997,
+          "y": 34.5,
+          "w": 60.0,
+          "h": 14.0
+        },
+        "anchor": [
+          0.0,
+          50.0
+        ],
+        "anchor_side": "top",
+        "model": "internal",
+        "text": {
+          "lines": [
+            "Line"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            11.200000000000001
+          ],
+          "line_widths": [
+            60.0
+          ],
+          "x_offset": 0.0,
+          "x_offsets": [
+            0.0
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 2.0,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        },
+        "displacement": 114.99999999999997
+      }
+    ],
+    "stats": {
+      "placed": 1,
+      "total": 1,
+      "placed_weighted": 1.0,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "greedy",
+      "iterations": 0,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 14,
+      "omission_order": [],
+      "priority_inversions": 0,
+      "total_cost": 2.0,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 80,
+        "rows": 60,
+        "classes": []
+      },
+      "pinned": 0,
+      "flicker": {
+        "moved": 1,
+        "added": 0,
+        "removed": 0,
+        "mean_displacement": 114.99999999999997
+      }
+    },
+    "debug_svg": null
+  }
+}

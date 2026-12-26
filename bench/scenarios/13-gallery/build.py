@@ -7,6 +7,9 @@ does, at the size the page shows it. ``bench/gallery.py`` gives them their order
 
 ``python bench/scenarios/13-gallery/build.py [PART ...]`` builds only some of the ``PARTS`` (for trying one out; the
 manifest then lists only those).
+
+The same pictures for a phone (``style.phone``) go to a directory of their own (``paths.PHONE``): they are for the
+page alone, not problems of the regression suite.
 """
 from __future__ import annotations
 
@@ -15,6 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
+from bench.common import paths  # noqa: E402
 from bench.common.scenario import Writer  # noqa: E402
 from bench.scenarios import load_module  # noqa: E402
 
@@ -26,12 +30,17 @@ PARTS = ("charts", "photos", "networks", "maps", "sky", "motion")
 
 
 def main(only: list[str]) -> None:
-    wr = Writer(SCENARIO, "Pictures of the Gallery", SOURCES,
-                notes="Made for the documentation's Gallery page; the data are those of the other scenarios and of the "
-                      "playground.")
-    for part in only or PARTS:
-        load_module("13", part).build(wr)
-    wr.finish()
+    def make(root: Path | None = None) -> None:
+        wr = Writer(SCENARIO, "Pictures of the Gallery", SOURCES, root=root,
+                    notes="Made for the documentation's Gallery page; the data are those of the other scenarios and "
+                          "of the playground.")
+        for part in only or PARTS:
+            load_module("13", part).build(wr)
+        wr.finish()
+
+    make()
+    with load_module("13", "style").phone():
+        make(paths.PHONE)
 
 
 if __name__ == "__main__":

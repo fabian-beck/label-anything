@@ -1,0 +1,95 @@
+{
+  "kind": "validate",
+  "name": "area-zero",
+  "problem": {
+    "items": [
+      {
+        "anchor": {
+          "type": "area",
+          "polygon": [
+            [
+              0.53,
+              0.33
+            ],
+            [
+              0.53000006,
+              0.33
+            ],
+            [
+              0.53000006,
+              0.33000004
+            ],
+            [
+              0.53,
+              0.33000004
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "A"
+        }
+      },
+      {
+        "anchor": {
+          "type": "area",
+          "polygon": [
+            [
+              0,
+              0
+            ],
+            [
+              30,
+              10
+            ],
+            [
+              60,
+              20
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "A"
+        }
+      },
+      {
+        "anchor": {
+          "type": "area",
+          "polygon": [
+            [
+              7,
+              7
+            ],
+            [
+              7,
+              7
+            ],
+            [
+              7,
+              7
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "A"
+        }
+      }
+    ]
+  },
+  "expect": {
+    "valid": false,
+    "errors": [
+      {
+        "pointer": "/items/1/anchor/polygon",
+        "code": "invalid_value"
+      },
+      {
+        "pointer": "/items/2/anchor/polygon",
+        "code": "invalid_value"
+      }
+    ],
+    "warnings": []
+  }
+}

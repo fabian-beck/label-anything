@@ -1,4 +1,4 @@
-//! Exact Euclidean distance transform (Felzenszwalb & Huttenlocher 2012) on the grid.
+//! Exact Euclidean distance transform (Felzenszwalb–Huttenlocher) on the grid.
 
 use super::GridSpec;
 use crate::geom::P;

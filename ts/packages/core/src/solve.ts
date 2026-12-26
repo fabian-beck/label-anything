@@ -13,11 +13,11 @@ import type { Backends } from "./backends.js";
 import { type Env, envNow, envProgress } from "./env.js";
 import type { Rect } from "./geom/index.js";
 import { sliderBoxes } from "./generate.js";
-import { FontError, Measurer, baseVariants, missingGlyphs, userFonts } from "./labels.js";
+import { FontError, Measurer, baseVariants, missingGlyphs, simplyShaped, unknownFonts, userFonts } from "./labels.js";
 import { minf, toIndex } from "./math.js";
 import { BuildError, Effort, type Model, build } from "./model/index.js";
-import { MAX_GRID_CELLS, gridCell, gridCells, prepare } from "./obstacles.js";
-import { errorMessage, fmtF64 } from "./json.js";
+import { prepare } from "./obstacles.js";
+import { errorMessage } from "./json.js";
 import { compute, fontClasses } from "./priority.js";
 import { type DebugData, debugSvg } from "./render.js";
 import { build as buildResult } from "./result.js";
@@ -64,29 +64,31 @@ export function solveValidated(
   try {
     return pipeline(problem, env, warnings, profile, backends, trace);
   } catch (e) {
-    if (e instanceof FontError) throw new PlaceError([new Issue(e.pointer, "invalid_value", e.message)]);
-    throw e;
+    throw placeError(e);
   }
+}
+
+/** The error `e`; what a problem lacks to be solved is a {@link PlaceError}. */
+function placeError(e: unknown): unknown {
+  if (e instanceof FontError) return new PlaceError([new Issue(e.pointer, "invalid_value", e.message)]);
+  if (e instanceof BuildError) return new PlaceError([new Issue(e.pointer, e.code, e.message)]);
+  return e;
 }
 
 function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: BudgetProfile, backends: Backends, trace: Tracer | null): Placed {
   const t0 = envNow(env);
-  let m: Model;
-  try {
-    m = build(problem, env, profile, backends);
-  } catch (e) {
-    if (e instanceof BuildError) throw new PlaceError([new Issue(e.pointer, e.code, e.message)]);
-    throw e;
-  }
+  const m = build(problem, env, profile, backends);
   for (const w of warnings) m.warnings.push(w);
   const fonts = userFonts(m, problem, env, backends) ?? backends.fontBook();
   const measurer = new Measurer(fonts, env, m.shaping);
-  const missing = missingGlyphs(measurer, m.items);
+  const unknown = unknownFonts(measurer, problem, m.items);
+  const unmeasured = [missingGlyphs(measurer, m.items), simplyShaped(measurer, m.items)];
   const variants = m.items.map((it) => baseVariants(measurer, it));
   const pri = compute(m, problem, variants, env);
   // font classes (spec §9.4): the priorities stay those of the nominal sizes
   m.fontClass = fontClasses(m, pri);
-  if (missing !== null) m.warnings.push(missing);
+  for (const w of unknown) m.warnings.push(w);
+  for (const w of unmeasured) if (w !== null) m.warnings.push(w);
   m.keyLevel = pri.prio.map((p) => p.key);
   for (let i = 0; i < m.items.length; i++) {
     const k = m.fontClass[i];
@@ -105,22 +107,6 @@ function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: Budget
     }
   }
   if (!Number.isFinite(minFont)) minFont = m.defaultEm;
-  // the grids cover the working extent: it must be finite and not too finely divided
-  const ew = m.extent.w();
-  const eh = m.extent.h();
-  if (!(Number.isFinite(ew) && Number.isFinite(eh))) {
-    throw new PlaceError([new Issue("", "limit", `the working extent (${fmtF64(ew)} × ${fmtF64(eh)} px) is not finite`)]);
-  }
-  const cells = gridCells(m, gridCell(m, minFont));
-  if (cells > MAX_GRID_CELLS) {
-    throw new PlaceError([
-      new Issue(
-        "/solver/grid_cell",
-        "limit",
-        `the grid would have ${fmtF64(cells)} cells (at most ${fmtF64(MAX_GRID_CELLS)}): use a larger solver.grid_cell`,
-      ),
-    ]);
-  }
   const obs = prepare(m, minFont);
   obs.setPointsRule(m, variants, sliderBoxes);
   obs.setLowerRule(m, variants);
@@ -136,6 +122,7 @@ function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: Budget
   envProgress(env, "greedy", 0);
   if (trace !== null) trace.phase("greedy");
   greedy.run(s);
+  s.first = s.state.placed.slice();
   const t3 = envNow(env);
   // pinned labels (spec §10.1): the solve only adds labels around them, in the greedy pass
   // and the priority repair; what lies between would move labels
@@ -143,7 +130,7 @@ function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: Budget
   const rate = profile === "rust" ? local.STEPS_PER_MS_RUST : local.STEPS_PER_MS;
   const steps = toIndex(m.solver.timeBudgetMs * rate);
   const search = !pinned && m.solver.effort !== Effort.Low && m.items.length > 1 && steps > 0;
-  const deadline = t0 > 0 || envNow(env) > 0 ? envNow(env) + 3 * m.solver.guardMs() : 0;
+  const deadline = t0 > 0 || envNow(env) > 0 ? envNow(env) + 10 * m.solver.guardMs() : 0;
   const phase = (name: TracePhase): void => {
     if (trace !== null) trace.phase(name);
   };
@@ -173,7 +160,7 @@ function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: Budget
       built = s.state.placed.slice();
     }
     phase("repair");
-    repair.priorityRepair(s);
+    repair.priorityRepair(s, search ? null : deadline);
     if (!search || same(searched)) break;
     ls.follow(s, searched);
   }
@@ -182,11 +169,8 @@ function pipeline(problem: unknown, env: Env, warnings: Issue[], profile: Budget
   if (search) {
     phase("align");
     alignPass(s);
-    if (pri.sets.length > 0) {
-      // (the moves can leave a `keep_with` set without labels places that it did not have)
-      phase("repair");
-      repair.priorityRepair(s);
-    }
+    phase("repair");
+    repair.priorityRepair(s, deadline);
   }
   const strategy = search ? "local" : "greedy";
   const t4 = envNow(env);
@@ -261,6 +245,7 @@ const now: () => number =
   typeof performance !== "undefined" && typeof performance.now === "function" ? () => performance.now() : () => Date.now();
 
 const CALLBACKS = ["priority", "cost", "measure", "progress", "readFile"] as const;
+const OPTIONS: readonly string[] = [...CALLBACKS, "signal", "raster"] satisfies (keyof PlaceOptions)[];
 
 /** The bytes of an ArrayBuffer view or an ArrayBuffer, without copying. */
 function byteView(v: unknown): Uint8Array | null {
@@ -271,8 +256,8 @@ function byteView(v: unknown): Uint8Array | null {
 }
 
 /**
- * Checks the options of a solve, with the errors of `@label-anything/wasm`: a wrong type
- * is a `TypeError`, a wrong pixel count a `RangeError`. `null` counts as not set.
+ * Checks the options of a solve, with the errors of `@label-anything/wasm`: a wrong name or
+ * type is a `TypeError`, a wrong pixel count a `RangeError`. `null` counts as not set.
  */
 function checkOptions(options: unknown): PlaceOptions {
   if (options === undefined || options === null) return {};
@@ -280,6 +265,10 @@ function checkOptions(options: unknown): PlaceOptions {
     throw new TypeError("label-anything: the options must be an object (PlaceOptions)");
   }
   const o = options as Record<string, unknown>;
+  const wrong = Object.keys(o).find((key) => !OPTIONS.includes(key) && o[key] !== undefined && o[key] !== null);
+  if (wrong !== undefined) {
+    throw new TypeError(`label-anything: there is no option "${wrong}", only ${OPTIONS.join(", ")}: what concerns the labels is in the problem`);
+  }
   const out: Record<string, unknown> = {};
   for (const key of CALLBACKS) {
     const f = o[key];
@@ -353,17 +342,13 @@ export class OptionsEnv implements Env {
     );
   }
 
-  hasPriorityCallback(): boolean {
-    return this.options.priority !== undefined;
-  }
-
   extraCost(itemId: string, bbox: Rect, leader: boolean): number {
     const c = this.options.cost;
     if (c === undefined) return 0;
     const info: CandidateInfo = { itemId, box: { x: bbox.x0, y: bbox.y0, w: bbox.w(), h: bbox.h() }, leader };
     const v = c(info);
-    if (typeof v !== "number" || !Number.isFinite(v)) {
-      throw new TypeError(`label-anything: the cost callback must return a finite number (got ${String(v)} for item "${itemId}")`);
+    if (typeof v !== "number" || !Number.isFinite(v) || v < 0) {
+      throw new TypeError(`label-anything: the cost callback must return a finite number >= 0 (got ${String(v)} for item "${itemId}")`);
     }
     return v;
   }
@@ -440,14 +425,19 @@ export function validate(problem: unknown): ValidationReport {
   return { valid: r.valid, errors: r.errors, warnings: r.warnings };
 }
 
-/** Debug SVG overlay of a problem and a result (spec §11). */
+/** Debug SVG overlay of a problem and a result. Throws {@link PlaceError} as `place` does. */
 export function debugSvgUsing(backends: Backends, problem: LabelProblem | string, result: LabelResult, env: Env): string {
-  let model: Model | null = null;
+  const p = typeof problem === "string" ? parseProblem(problem) : problem;
+  const report = validateProblem(p);
+  if (!report.valid) throw new PlaceError(report.errors);
+  if ((result as LabelResult | null)?.version !== "1") {
+    throw new PlaceError([new Issue("/version", "const", 'the version of the result must be "1"')]);
+  }
+  let model: Model;
   try {
-    const p = typeof problem === "string" ? JSON.parse(problem) : problem;
-    model = build(p, env, "ts", backends);
-  } catch {
-    model = null;
+    model = build(p, env, "ts", backends, true);
+  } catch (e) {
+    throw placeError(e);
   }
   return debugSvg(model, result, null);
 }

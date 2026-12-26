@@ -1,5 +1,6 @@
 // Affine matrices and bounding boxes. Mirrors geom.rs (same operation order).
 
+import { sinCosDeg } from "./generated/detmath.js";
 import type { Point } from "./types.js";
 
 /** `x' = a·x + c·y + e`, `y' = b·x + d·y + f` (SVG matrix order). */
@@ -27,18 +28,18 @@ export function scale(sx: number, sy: number): Affine {
 }
 
 export function rotate(deg: number): Affine {
-  const r = (deg * Math.PI) / 180;
-  const s = Math.sin(r);
-  const c = Math.cos(r);
+  const [s, c] = sinCosDeg(deg);
   return { a: c, b: s, c: -s, d: c, e: 0, f: 0 };
 }
 
 export function skewX(deg: number): Affine {
-  return { a: 1, b: 0, c: Math.tan((deg * Math.PI) / 180), d: 1, e: 0, f: 0 };
+  const [s, c] = sinCosDeg(deg);
+  return { a: 1, b: 0, c: s / c, d: 1, e: 0, f: 0 };
 }
 
 export function skewY(deg: number): Affine {
-  return { a: 1, b: Math.tan((deg * Math.PI) / 180), c: 0, d: 1, e: 0, f: 0 };
+  const [s, c] = sinCosDeg(deg);
+  return { a: 1, b: s / c, c: 0, d: 1, e: 0, f: 0 };
 }
 
 function isIdentity(m: Affine): boolean {

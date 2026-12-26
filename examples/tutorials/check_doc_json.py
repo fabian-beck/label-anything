@@ -48,6 +48,17 @@ def blocks() -> list[tuple[Path, int, str]]:
     return out
 
 
+def closed(schema: Any) -> Any:
+    """The schema without room for other fields: that of the results is open for those of later releases."""
+    if isinstance(schema, list):
+        return [closed(s) for s in schema]
+    if not isinstance(schema, dict):
+        return schema
+    own = {"additionalProperties": False} if "properties" in schema else {}
+    # (the parts of a condition name only some of the fields)
+    return {**own, **{k: v if k in ("if", "then", "else") else closed(v) for k, v in schema.items()}}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--cli", help="label-anything executable for semantic validation")
@@ -55,7 +66,7 @@ def main() -> int:
     from jsonschema import Draft202012Validator
 
     problem_schema = Draft202012Validator(json.loads((ROOT / "spec/schema/problem.v1.json").read_text()))
-    result_schema = Draft202012Validator(json.loads((ROOT / "spec/schema/result.v1.json").read_text()))
+    result_schema = Draft202012Validator(closed(json.loads((ROOT / "spec/schema/result.v1.json").read_text())))
     problem_keys = set(json.loads((ROOT / "spec/schema/problem.v1.json").read_text())["properties"])
     failures = []
     count = 0

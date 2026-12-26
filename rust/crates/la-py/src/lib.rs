@@ -217,9 +217,6 @@ fn place_json(
     progress: Option<Bound<'_, PyAny>>,
     cancelled: Option<Bound<'_, PyAny>>,
 ) -> PyResult<String> {
-    // The facade builds the model a second time for `output.debug_svg`; the raster is then
-    // cloned instead of moved (a conservative test on the text, parsed later without the GIL).
-    let keep_raster = problem.contains("\"debug_svg\"");
     let image = optional_raster(rgba.as_ref(), width, height)?;
     let cancel = match cancelled {
         Some(c) if !c.is_none() => match c.cast::<CancelToken>() {
@@ -242,7 +239,7 @@ fn place_json(
         // Ctrl-C is delivered to the main thread only
         signals: on_main_thread(py),
     };
-    let env = PyEnv::new(image, keep_raster, cb);
+    let env = PyEnv::new(image, cb);
     if env.poll_cancel(true) {
         return Err(env.take_error().unwrap_or_else(|| cancelled_error(py)));
     }
@@ -251,12 +248,9 @@ fn place_json(
     let outcome = py.detach(move || {
         catch_unwind(AssertUnwindSafe(move || {
             let env = env_ref;
-            let value: Value = match serde_json::from_str(&problem) {
+            let value = match label_anything::parse_json(&problem) {
                 Ok(v) => v,
-                Err(e) => {
-                    let msg = format!("invalid problem JSON: {e}");
-                    return Outcome::Invalid(vec![Issue::new("", "parse", msg)], vec![]);
-                }
+                Err(e) => return Outcome::Invalid(vec![e], vec![]),
             };
             drop(problem);
             let report = label_anything::validate(&value);
@@ -294,27 +288,16 @@ fn place_json(
 fn validate_json(py: Python<'_>, problem: String) -> PyResult<String> {
     let report = py.detach(|| {
         catch_unwind(AssertUnwindSafe(|| {
-            let r = match serde_json::from_str::<Value>(&problem) {
-                Ok(v) => label_anything::validate(&v),
-                Err(e) => label_anything::Report {
-                    valid: false,
-                    errors: vec![Issue::new(
-                        "",
-                        "parse",
-                        format!("invalid problem JSON: {e}"),
-                    )],
-                    warnings: vec![],
-                },
-            };
-            serde_json::to_string(&r).unwrap_or_default()
+            let report = label_anything::validate_json(&problem);
+            serde_json::to_string(&report).unwrap_or_default()
         }))
         .map_err(panic_message)
     });
     report.map_err(PyRuntimeError::new_err)
 }
 
-/// Render the debug SVG overlay of a problem and a result (both JSON text). Pass the same
-/// `rgba` raster as to `place_json` when the problem's raster source is a placeholder.
+/// Render the debug SVG overlay of a problem and a result (both JSON text). Of the `rgba`
+/// raster given to `place_json` only the size counts, for a problem without a `canvas`.
 #[pyfunction]
 #[pyo3(signature = (problem, result, *, rgba=None, width=0, height=0))]
 fn render_svg(
@@ -331,13 +314,14 @@ fn render_svg(
     let svg = py.detach(|| {
         catch_unwind(AssertUnwindSafe(|| match image {
             Some(img) => {
-                label_anything::render_svg(&p, &r, &PyEnv::new(Some(img), false, Callbacks::none()))
+                label_anything::render_svg(&p, &r, &PyEnv::new(Some(img), Callbacks::none()))
             }
             None => label_anything::render_svg(&p, &r, &NativeEnv::new()),
         }))
         .map_err(panic_message)
     });
-    svg.map_err(PyRuntimeError::new_err)
+    svg.map_err(PyRuntimeError::new_err)?
+        .map_err(|e| validation_error(py, &e.errors, &[]))
 }
 
 /// Version of the engine (e.g. `"0.1.0"`).

@@ -1,5 +1,5 @@
 Label Anything
-Copyright (c) 2026 Label Anything contributors
+Copyright (c) 2026 Fabian Beck
 
 This product is licensed under the MIT License (see LICENSE).
 
@@ -7,11 +7,13 @@ This product is licensed under the MIT License (see LICENSE).
 Bundled font
 ---------------------------------------------------------------------------
 fonts/NotoSans-Regular.ttf, fonts/NotoSans-Bold.ttf and their *.metrics.ttf
-derivatives (also embedded, base64-encoded, in @label-anything/text and in the
-label-anything-text crate) are subsets of Noto Sans 2.015,
+derivatives are subsets of Noto Sans 2.015,
 Copyright 2022 The Noto Project Authors
 (https://github.com/notofonts/latin-greek-cyrillic),
 licensed under the SIL Open Font License, Version 1.1 (fonts/OFL.txt).
+The command line (label-anything-cli) holds the fonts. The crate
+label-anything-text, @label-anything/text and what is built with them (the
+libraries, the WebAssembly module, the Python wheels, the JAR) hold the metrics.
 
 ---------------------------------------------------------------------------
 Third-party dependencies
@@ -19,7 +21,8 @@ Third-party dependencies
 All runtime dependencies are licensed under MIT, Apache-2.0, BSD, ISC, Zlib or
 compatible permissive licenses. tools/check-licenses.mjs verifies this for the
 Rust workspace (cargo metadata) and the npm workspace (package-lock.json), and
-CI runs it on every change.
+CI runs it on every change. Their licenses are in the packages that contain
+their code (wasm/THIRD-PARTY-LICENSES.txt in @label-anything/wasm).
 
 ---------------------------------------------------------------------------
 Benchmark data

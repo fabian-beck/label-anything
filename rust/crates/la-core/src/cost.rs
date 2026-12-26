@@ -3,9 +3,10 @@
 use crate::candidates::{Block, Cand, Kind, Leader, Side};
 use crate::env::Env;
 use crate::geom::{Rect, EPS, P};
+use crate::grid::Sat;
 use crate::labels::Variant;
 use crate::math::{clampf, maxf, minf};
-use crate::model::opts::RegionMode;
+use crate::model::opts::{Attach, RegionMode};
 use crate::model::{Item, Model};
 use crate::obstacles::{may_meet, AvoidW, Obstacles, OwnMark, PointsRule};
 
@@ -148,6 +149,19 @@ fn covered(c: &Cand, f: impl Fn(&Rect) -> f64) -> f64 {
             }
         }
     }
+}
+
+/// The area of the label of `c` under the stroke of its own line where the class of `sat`
+/// lies, measured as the class is by [`covered`]: in each box, `width` px along the `parts`
+/// of the line's segments in it (spec §6.5a).
+fn own_stroke(c: &Cand, (parts, width): &(Vec<(P, P)>, f64), obs: &Obstacles, sat: &Sat) -> f64 {
+    covered(c, |b| {
+        let inside = parts
+            .iter()
+            .filter_map(|&(p, q)| crate::geom::seg_in_rect(p, q, b));
+        let len: f64 = inside.map(|(p, q)| obs.touched_len(sat, p, q)).sum();
+        minf(width * len, b.area())
+    })
 }
 
 fn finish(c: &mut Cand, acc: Acc) {
@@ -340,7 +354,7 @@ impl<'a> Evaluator<'a> {
                 if !near_rule
                     || !obs.lower_rule.get(i).copied().unwrap_or(false)
                     || !model.is_lower(i, j)
-                    || (r.contains_rect(&sj.bbox()) && c.label_overlaps_shape(sj))
+                    || (v.hides(&r, &sj.bbox()) && c.label_overlaps_shape(sj))
                 {
                     continue;
                 }
@@ -376,7 +390,7 @@ impl<'a> Evaluator<'a> {
             } else {
                 0.0
             };
-            if let Some(pc) = obs.point_nearer(model, item, &r, d_own, clear) {
+            if let Some(pc) = obs.point_nearer(model, item, v, &r, d_own, clear) {
                 acc.violate(Block::Class(pc as u16));
                 if acc.unusable(quick) {
                     return finish(c, acc);
@@ -425,11 +439,14 @@ impl<'a> Evaluator<'a> {
             };
             let mut nearest = reach;
             let mut along = false;
-            for &(j, bb) in &obs.line_items {
-                if j as usize == i || bb.dist_rect(&r) >= reach {
+            let own = item.label.text();
+            for (j, bb, text) in &obs.line_items {
+                let j = *j as usize;
+                // (lines of one name are parts of one street)
+                if j == i || bb.dist_rect(&r) >= reach || !own.is_empty() && *text == own {
                     continue;
                 }
-                let Some(lj) = &model.items[j as usize].line else {
+                let Some(lj) = &model.items[j].line else {
                     continue;
                 };
                 let half = 0.5 * lj.width;
@@ -454,30 +471,17 @@ impl<'a> Evaluator<'a> {
         // 3. static classes (an internal label of a mark covers only the mark, which hides
         // what lies under it: no soft coverage costs)
         let on_mark = c.kind == Kind::Internal && !item.extended();
-        // (a label on its line covers the line: what the class has under its stroke is free)
-        let on_line = match &item.line {
-            Some(line) if c.kind == Kind::Internal && c.side == Side::Internal => {
-                let b = c.upright();
-                let (hw, hh) = (0.5 * b.w(), 0.5 * b.h());
-                let (sin, cos) = match &c.turn {
-                    Some(t) => crate::math::sin_cos_deg(t.angle),
-                    None => (0.0, 1.0),
-                };
-                Some((
-                    line.inside(b.center(), hw, hh, cos, sin),
-                    minf(line.width, b.h()),
-                ))
-            }
-            _ => None,
-        };
+        // (what a class has under the stroke of the label's own line is free: a label on its
+        // line covers the line, and the cover of a turned label beside it reaches over it)
+        let own_line = item.line.as_ref().filter(|_| c.kind == Kind::Internal);
+        let own_line = own_line.map(|line| (line.inside(&r), line.width));
         for (ci, cl) in obs.classes.iter().enumerate() {
             let Some(sat) = &cl.sat else { continue };
             match cl.label {
                 AvoidW::Hard => {
-                    let mut hit = false;
-                    if cl.has_raster {
-                        hit = c.boxes().iter().any(|b| sat.any(&obs.grid, b));
-                    } else if cl.has_prims && may_meet(&obs.grid, sat, &r) {
+                    // (both sources of a class: the grid ends at the canvas, vectors do not)
+                    let mut hit = cl.has_raster && c.boxes().iter().any(|b| sat.any(&obs.grid, b));
+                    if !hit && cl.has_prims && may_meet(&obs.grid, sat, &r) {
                         let hits = |p: u32| {
                             let (pc, prim) = obs.prim(model, p);
                             pc == ci && c.boxes().iter().any(|b| prim.overlaps_rect(b))
@@ -494,10 +498,8 @@ impl<'a> Evaluator<'a> {
                 AvoidW::Soft(wt) => {
                     if !on_mark && c.boxes().iter().any(|b| sat.any(&obs.grid, b)) {
                         let mut cov = covered(c, |b| sat.covered_area(&obs.grid, b));
-                        if let Some((parts, width)) = &on_line {
-                            let len: f64 =
-                                parts.iter().map(|&(a, b)| obs.touched_len(sat, a, b)).sum();
-                            cov = maxf(cov - width * len, 0.0);
+                        if let Some(line) = &own_line {
+                            cov = maxf(cov - own_stroke(c, line, obs, sat), 0.0);
                         }
                         acc.add(&cl.name, wt * cov / em2);
                     }
@@ -544,13 +546,7 @@ impl<'a> Evaluator<'a> {
         }
         // 4. leaders
         for l in &c.leaders {
-            self.leader_terms(
-                i,
-                l,
-                &r,
-                matches!(c.kind, Kind::Fan | Kind::Boundary),
-                &mut acc,
-            );
+            self.leader_terms(i, l, c, &mut acc);
             if acc.unusable(quick) {
                 return finish(c, acc);
             }
@@ -619,10 +615,10 @@ impl<'a> Evaluator<'a> {
         }
         // 12. host cost
         if self.env.has_cost_callback() {
-            acc.add(
-                "user",
-                self.env.extra_cost(&item.id, &r, !c.leaders.is_empty()),
-            );
+            let v = self.env.extra_cost(&item.id, &r, !c.leaders.is_empty());
+            let ok = v.is_finite() && v >= 0.0;
+            assert!(ok, "Env::extra_cost: {v} for item {:?}", item.id);
+            acc.add("user", v);
         }
         finish(c, acc)
     }
@@ -673,7 +669,8 @@ impl<'a> Evaluator<'a> {
         }
     }
 
-    fn leader_terms(&mut self, i: usize, l: &Leader, own_rect: &Rect, column: bool, acc: &mut Acc) {
+    /// The terms of leader `l` of candidate `c`.
+    fn leader_terms(&mut self, i: usize, l: &Leader, c: &Cand, acc: &mut Acc) {
         let model = self.model;
         let obs = self.obs;
         let item = &model.items[i];
@@ -690,6 +687,11 @@ impl<'a> Evaluator<'a> {
                 w.leader + w.leader_length * l.len / em + w.bends * l.bends as f64,
             );
         }
+        // (one that goes on from the label's box to its shape can get too long)
+        let limited = c.kind != Kind::Boundary && !l.stub && l.member.is_none();
+        if limited && l.len > item.len.leader_max + 1e-9 {
+            acc.violate(Block::Leaders);
+        }
         // region borders on the way
         if let Some(rm) = &obs.regions {
             acc.add("leader_borders", f64::from(rm.crossings(&l.pts)));
@@ -704,10 +706,10 @@ impl<'a> Evaluator<'a> {
             }
         }
         let n_main = l.pts.len().saturating_sub(1);
-        // a leader from the tip of an icon or from inside the mark leaves it on its first
-        // segment
-        let leaves =
-            item.tip || (model.starts_inside(item) && l.member.unwrap_or(i as u32) == i as u32);
+        // the mark it starts at: that of a group's member, or the item's. A leader from the tip
+        // of an icon or from inside the mark leaves it on its first segment
+        let (anchor, mark, tip) = model.leader_mark(i, l.member);
+        let leaves = tip || model.leaders.attach == Attach::Center;
         for (k, (a, b)) in l.segments().enumerate() {
             // not through the own shape (skip a tiny start piece for tips/boundary starts)
             let a2 = if k == 0 {
@@ -715,11 +717,15 @@ impl<'a> Evaluator<'a> {
             } else {
                 a
             };
-            if (!leaves || k > 0) && item.shape.dist_segment(a2, b) <= EPS {
+            if (!leaves || k > 0) && mark.dist_segment(a2, b) <= EPS {
                 acc.violate(Block::Items);
             }
             // not into the own label except at the port (underline is on the label edge)
-            if k < n_main && crate::geom::seg_overlaps_rect(a, b, &own_rect.inflate(-0.5)) {
+            let enters = || match &c.lshape {
+                Some(s) => s.covered_len(a, b, 0.5) > 0.5,
+                None => crate::geom::seg_overlaps_rect(a, b, &c.rect.inflate(-0.5)),
+            };
+            if k < n_main && enters() {
                 acc.violate(Block::Labels);
             }
             if acc.unusable(self.quick) {
@@ -728,7 +734,7 @@ impl<'a> Evaluator<'a> {
         }
         // other items: clearance (not from the group's members, and not from a mark that
         // covers the leader's anchor, or a column leader's start: no leader avoids it). A
-        // leader must only not cross a mark closer than the clearance to its start when it
+        // leader must only not cross a mark near its start (`Kind::start_reach`) when it
         // is a fan or boundary label's (it leaves a crowd of touching marks, in the order of
         // its column) or when that mark touches the box of its own mark (it leaves a spot of
         // touching marks, which no leader could keep the clearance from)
@@ -736,13 +742,9 @@ impl<'a> Evaluator<'a> {
         self.buf.clear();
         obs.item_index.query(&bb, &mut self.buf);
         let clearance = item.len.clearance;
-        let (anchor, own_box) = match l.member {
-            Some(m) => (
-                model.items[m as usize].anchor,
-                model.items[m as usize].shape.bbox(),
-            ),
-            None => (item.anchor, item.shape.bbox()),
-        };
+        let near = clearance * c.kind.start_reach();
+        let column = c.kind.in_column();
+        let own_box = mark.bbox();
         let start = l.pts[0];
         for &j in &self.buf {
             let j = j as usize;
@@ -764,7 +766,7 @@ impl<'a> Evaluator<'a> {
             };
             match pol {
                 AvoidW::Hard => {
-                    let lim = if sj.signed_distance(start) < clearance
+                    let lim = if sj.signed_distance(start) < near
                         && (column || sj.dist_rect(&own_box) <= EPS)
                     {
                         EPS
@@ -797,10 +799,9 @@ impl<'a> Evaluator<'a> {
             let Some(sat) = &cl.sat else { continue };
             match cl.leader {
                 AvoidW::Hard => {
-                    let mut hit = false;
-                    if cl.has_raster {
-                        hit = l.segments().any(|(a, b)| obs.covered_len(sat, a, b) > 0.0);
-                    } else if cl.has_prims && may_meet(&obs.grid, sat, &near) {
+                    let mut hit = cl.has_raster
+                        && l.segments().any(|(a, b)| obs.covered_len(sat, a, b) > 0.0);
+                    if !hit && cl.has_prims && may_meet(&obs.grid, sat, &near) {
                         let hits = |p: u32| {
                             let (pc, prim) = obs.prim(model, p);
                             pc == ci

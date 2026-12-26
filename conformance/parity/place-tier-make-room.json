@@ -1,0 +1,285 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 140,
+      "height": 68
+    },
+    "avoid": {
+      "label": {
+        "lower_items": 1
+      }
+    },
+    "placement": {
+      "models": [
+        "adjacent",
+        "slider"
+      ]
+    },
+    "items": [
+      {
+        "id": "a",
+        "anchor": {
+          "type": "point",
+          "x": 38,
+          "y": 54
+        },
+        "label": {
+          "type": "text",
+          "text": "Dorothea"
+        },
+        "tier": 1
+      },
+      {
+        "id": "b",
+        "anchor": {
+          "type": "point",
+          "x": 46,
+          "y": 49
+        },
+        "label": {
+          "type": "text",
+          "text": "Anna"
+        },
+        "tier": 1
+      },
+      {
+        "id": "c",
+        "anchor": {
+          "type": "point",
+          "x": 45,
+          "y": 15
+        },
+        "label": {
+          "type": "text",
+          "text": "Emil"
+        },
+        "tier": 0
+      },
+      {
+        "id": "d",
+        "anchor": {
+          "type": "point",
+          "x": 69,
+          "y": 51
+        },
+        "label": {
+          "type": "text",
+          "text": "Benedikt"
+        },
+        "tier": 0
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "a",
+        "placed": true,
+        "box": {
+          "x": 9.578,
+          "y": 19.660000000000004,
+          "w": 56.843999999999994,
+          "h": 12.839999999999996
+        },
+        "anchor": [
+          38.0,
+          54.0
+        ],
+        "anchor_side": "distant",
+        "model": "distant",
+        "text": {
+          "lines": [
+            "Dorothea"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            53.244
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              38.0,
+              50.5
+            ],
+            [
+              38.0,
+              32.5
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            38.0,
+            32.5
+          ]
+        },
+        "cost": 2.241676649564745,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 1,
+          "score": 0.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "b",
+        "placed": true,
+        "box": {
+          "x": 49.0,
+          "y": 42.838,
+          "w": 32.831999999999994,
+          "h": 12.323999999999998
+        },
+        "anchor": [
+          46.0,
+          49.0
+        ],
+        "anchor_side": "right",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "Anna"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.404
+          ],
+          "line_widths": [
+            29.232
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.830150980392157,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 1,
+          "score": 0.0,
+          "rank": 1
+        }
+      },
+      {
+        "id": "c",
+        "placed": true,
+        "box": {
+          "x": 73.44277313169368,
+          "y": 20.65761933846772,
+          "w": 27.683999999999997,
+          "h": 12.719999999999999
+        },
+        "anchor": [
+          45.0,
+          15.0
+        ],
+        "anchor_side": "distant",
+        "model": "distant",
+        "text": {
+          "lines": [
+            "Emil"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            24.084
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              48.43274848141131,
+              15.682816127056448
+            ],
+            [
+              73.44277313169368,
+              20.65761933846772
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            73.44277313169368,
+            20.65761933846772
+          ]
+        },
+        "cost": 2.13125,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 2
+        }
+      },
+      {
+        "id": "d",
+        "placed": false,
+        "reason": "omitted_by_priority",
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 3
+        }
+      }
+    ],
+    "stats": {
+      "placed": 3,
+      "total": 4,
+      "placed_weighted": 0.8318724637288826,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 9442,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 442,
+      "omission_order": [
+        "d"
+      ],
+      "priority_inversions": 0,
+      "total_cost": 5.203077629956902,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 47,
+        "rows": 23,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

@@ -1,7 +1,9 @@
 /** Options shared by all helpers and the problem they turn into. */
 import type { LabelProblem, PlaceOptions, Polyline } from "@label-anything/core";
 import type { AnyEngine } from "./engine.js";
-import { canvasMeasure, numericWeight, type CssFont, type MeasureFn } from "./measure.js";
+import { checkOptions, type Kinds, type KindsOf } from "./check.js";
+import type { RenderOptions } from "./render.js";
+import { measureIn, numericWeight, type CssFont, type MeasureFn } from "./measure.js";
 
 export type Item = LabelProblem["items"][number];
 export type Label = Item["label"];
@@ -79,20 +81,26 @@ export interface FontOptions {
 export interface LabelOptions<D = unknown> {
   /** Solver: `@label-anything/core` (default), `@label-anything/wasm` or a worker engine. */
   engine?: AnyEngine;
-  /** Label text, or a full label object (`{type: "text", ...}`, icons, composites). */
+  /** Label text, or a full label object (`{type: "text", ...}`, icons, composites); a string names the field that holds it. */
   text?: ((d: D, i: number) => string | Label | null | undefined) | string;
-  /** Stable item ids (needed for warm starts across updates). Default: the index. */
-  id?: (d: D, i: number) => string | number;
+  /** Stable item ids (needed for warm starts across updates), or the field that holds them. Default: the index. */
+  id?: ((d: D, i: number) => string | number) | string;
   /**
-   * Item priority: a number per datum (higher = more important, kept when space runs out),
-   * or the problem's `priority` section (terms, omission, budget, ...).
+   * Item priority: a number per datum (higher = more important, kept when space runs out; a
+   * number in a string, as in the rows of a CSV file, will do) or the field that holds it, or
+   * the problem's `priority` section (terms, omission, budget, ...). A label that finds no other
+   * place may then cover the marks of less important items, unless `avoid.label.lower_items` is
+   * `"hard"`.
    */
-  priority?: ((d: D, i: number) => number | null | undefined) | LabelProblem["priority"];
+  priority?: ((d: D, i: number) => number | string | null | undefined) | string | LabelProblem["priority"];
   /** Free data per item for priority terms and expressions (`item.attrs`). */
   attrs?: (d: D, i: number) => Record<string, unknown> | undefined;
   /** Preset: auto (default), scatter, map, graph, illustration, none. */
   preset?: LabelProblem["preset"];
-  /** Label font; the helper renders labels with exactly this font. */
+  /**
+   * Label font: the labels are measured and drawn in it, whatever the page's style sheets say.
+   * A label object can have another family, size or weight (`font`), but no other style.
+   */
   font?: FontOptions;
   /** Avoidance policy (`{label: {points: 0.3, ...}, leader: {...}}`). */
   avoid?: LabelProblem["avoid"];
@@ -103,9 +111,12 @@ export interface LabelOptions<D = unknown> {
   leaders?: false | LeaderStyle | LabelProblem["leaders"];
   placement?: LabelProblem["placement"];
   solver?: LabelProblem["solver"];
-  /** Keep labels this far inside the canvas edge (px). */
-  padding?: number;
-  /** Any other problem fields, merged last (top-level keys replace the helper's). */
+  /** Keep labels this far inside the canvas edge (px): `canvas.padding` of the problem. */
+  canvasPadding?: number;
+  /**
+   * Any other problem fields, merged last: they replace the helper's. Only the fields of
+   * `defaults` and its `font` are added to those of the helper, which hold the font.
+   */
   problem?: Partial<LabelProblem>;
   /**
    * Text measurement. Default: the browser's canvas (`canvasMeasure()`), which matches how
@@ -114,6 +125,31 @@ export interface LabelOptions<D = unknown> {
   measure?: MeasureFn | false;
   /** Further solve options (progress, signal, cost, ...). */
   placeOptions?: Omit<PlaceOptions, "measure">;
+}
+
+export const SHARED: Kinds<LabelOptions> = {
+  engine: ["object"],
+  text: ["function", "string"],
+  id: ["function", "string"],
+  priority: ["function", "string", "object"],
+  attrs: ["function"],
+  preset: ["string"],
+  font: ["object"],
+  avoid: ["object"],
+  leaders: ["string", "object", false],
+  placement: ["object"],
+  solver: ["object"],
+  canvasPadding: ["number"],
+  problem: ["object"],
+  measure: ["function", false],
+  placeOptions: ["object"],
+};
+const FONT: Kinds<FontOptions> = { family: ["string"], size: ["number"], weight: ["number", "string"], style: ["string"] };
+
+/** Checks the options of a helper, and in them its `font`. */
+export function checkHelper(helper: string, options: object & { font?: FontOptions }, kinds: KindsOf): void {
+  checkOptions(helper, options, kinds);
+  if (options.font) checkOptions(`${helper}: font`, options.font, FONT);
 }
 
 export function resolveFont(font: FontOptions | undefined, fallback: Partial<CssFont> = {}): CssFont {
@@ -149,6 +185,15 @@ export function inView(x: number, y: number, w: number, h: number, margin: numbe
 }
 
 /**
+ * How labels on a map look by default: dark on a white halo, whatever the page's colours (a dark
+ * page has light text). With another halo, or none, the text has the colour of the page.
+ */
+export function mapLook<O extends Pick<RenderOptions, "fill" | "halo" | "leaderStroke">>(options: O): O {
+  const { halo = "white", fill = "#222", leaderStroke = "#222" } = options;
+  return halo === "white" ? { ...options, halo, fill, leaderStroke } : options;
+}
+
+/**
  * How far beyond a view its points are passed to the engine, in px: three times the
  * overscan. The engine labels those within the overscan; the points beyond it are marks
  * only (reason `outside`), known two overscans ahead, so that the labels in the overscan
@@ -159,27 +204,40 @@ export function marksMargin(overscan: number | null): number | null {
   return overscan === null ? null : 3 * overscan;
 }
 
-/** The label of a datum (`null` when it has no text). */
+/** What an accessor gives for a datum: the value of a function, or that of the field it names. */
+function valueOf<D>(accessor: ((d: D, i: number) => unknown) | string, d: D, i: number): unknown {
+  return typeof accessor === "string" ? (d as Record<string, unknown> | null)?.[accessor] : accessor(d, i);
+}
+
+/** The label of a datum (`null` when it has no text). `fallback`: its text in a helper that needs no `text`. */
 export function labelOf<D>(options: LabelOptions<D>, d: D, i: number, fallback?: (d: D) => unknown): Label | null {
   let t: unknown;
-  if (typeof options.text === "function") t = options.text(d, i);
-  else if (typeof options.text === "string") t = (d as Record<string, unknown> | null)?.[options.text];
-  else t = fallback ? fallback(d) : undefined;
+  if (options.text) t = valueOf(options.text, d, i);
+  else if (fallback) t = fallback(d);
+  else throw new Error("no text for the labels: set `text`");
   if (t === null || t === undefined || t === "") return null;
   if (typeof t === "object") return t as Label;
   return { type: "text", text: String(t) };
 }
 
 export function idOf<D>(options: LabelOptions<D>, d: D, i: number): string {
-  return String(options.id ? options.id(d, i) : i);
+  return String(options.id ? valueOf(options.id, d, i) : i);
 }
 
-/** Per-item fields from the accessors: priority and attrs. */
-export function itemExtras<D>(options: LabelOptions<D>, d: D, i: number): Partial<Item> {
+/** A priority as the number the engine takes; `null`, `undefined` and `""` are no priority. */
+export function priorityOf(value: unknown, item: string): number | undefined {
+  if (value === null || value === undefined || value === "") return undefined;
+  const p = Number(value);
+  if (!Number.isFinite(p)) throw new TypeError(`the priority of ${item} is not a finite number: ${value}`);
+  return p;
+}
+
+/** Per-item fields from the accessors: priority and attrs of the item `id`. */
+export function itemExtras<D>(options: LabelOptions<D>, d: D, i: number, id: string): Partial<Item> {
   const out: Partial<Item> = {};
-  if (typeof options.priority === "function") {
-    const p = options.priority(d, i);
-    if (typeof p === "number" && Number.isFinite(p)) out.priority = p;
+  if (typeof options.priority === "function" || typeof options.priority === "string") {
+    const p = priorityOf(valueOf(options.priority, d, i), `item "${id}"`);
+    if (p !== undefined) out.priority = p;
   }
   if (options.attrs) {
     const a = options.attrs(d, i);
@@ -203,10 +261,10 @@ export function buildProblem<D>(
     ...base.defaults,
     font: { family: font.family, size: font.size, weight: font.weight, style: font.italic ? "italic" : "normal" },
   };
-  if (options.padding !== undefined && p.canvas) p.canvas = { ...p.canvas, padding: options.padding };
+  if (options.canvasPadding !== undefined && p.canvas) p.canvas = { ...p.canvas, padding: options.canvasPadding };
   if (options.avoid) p.avoid = options.avoid;
-  // with a priority, important labels may cover the dots of less important items, which
-  // then go unlabeled (ADR priority/lower-items); the caller's own lower_items wins
+  // with a priority, important labels without another place may cover the dots of less important
+  // items, which then go unlabeled (ADR priority/lower-items); the caller's own lower_items wins
   if (options.priority !== undefined || base.items.some((it) => it.priority !== undefined || it.tier !== undefined)) {
     const a = p.avoid ?? {};
     p.avoid = { ...a, label: { lower_items: 10, ...a.label }, leader: { lower_items: 2.5, ...a.leader } };
@@ -226,7 +284,9 @@ export function buildProblem<D>(
   }
   if (options.priority && typeof options.priority === "object") p.priority = options.priority;
   if (options.solver) p.solver = options.solver;
-  return { ...p, ...options.problem };
+  const { defaults, ...rest } = options.problem ?? {};
+  if (defaults) p.defaults = { ...p.defaults, ...defaults, font: { ...p.defaults.font, ...defaults.font } };
+  return { ...p, ...rest };
 }
 
 /**
@@ -239,19 +299,31 @@ export function keepHostText(problem: LabelProblem): LabelProblem {
   return { ...problem, degrade: ladder };
 }
 
-/** `name` as an obstacle class if it is a valid class name, else `fallback`. */
-export function obstacleClass(name: string | undefined, fallback: string): string {
-  return name && /^[A-Za-z_][A-Za-z0-9_.:-]*$/.test(name) ? name : fallback;
+/**
+ * An obstacle class for each name that a library gives to what is avoided (a style layer, a
+ * mark): the name, changed where it is no class name or has another meaning in `avoid`.
+ */
+export function classesOf(names: readonly string[]): Map<string, string> {
+  const taken = new Set(["items", "labels", "leaders", "canvas_edge", "own_mark", "lower_items"]);
+  const classes = new Map<string, string>();
+  for (const name of new Set(names)) {
+    let id = name.replace(/[^A-Za-z0-9_.:-]/g, "_").replace(/^(?![A-Za-z_])/, "_");
+    while (taken.has(id)) id += "_";
+    taken.add(id);
+    classes.set(name, id);
+  }
+  return classes;
 }
 
-/** Solve options: the measurement (canvas by default) plus `placeOptions`. */
-export function placeOptionsOf<D>(options: LabelOptions<D>, measure?: MeasureFn): PlaceOptions {
-  const m = options.measure === false ? undefined : (options.measure ?? measure ?? defaultMeasure());
+/** `avoid` with the costs that are given by the names of the library under their classes. */
+export function avoidByClass(avoid: LabelOptions["avoid"], classes: ReadonlyMap<string, string>): NonNullable<LabelOptions["avoid"]> {
+  const rename = (costs: object) => Object.fromEntries(Object.entries(costs).map(([name, cost]) => [classes.get(name) ?? name, cost]));
+  const { label, leader } = avoid ?? {};
+  return { ...avoid, ...(label && { label: rename(label) }), ...(leader && { leader: rename(leader) }) };
+}
+
+/** Solve options: the measurement (default: `measure`) plus `placeOptions`. */
+export function placeOptionsOf<D>(options: LabelOptions<D>, measure: MeasureFn | undefined = measureIn()): PlaceOptions {
+  const m = options.measure === false ? undefined : (options.measure ?? measure);
   return m ? { ...options.placeOptions, measure: m } : { ...options.placeOptions };
-}
-
-let sharedMeasure: MeasureFn | undefined | null = null;
-function defaultMeasure(): MeasureFn | undefined {
-  if (sharedMeasure === null) sharedMeasure = canvasMeasure();
-  return sharedMeasure;
 }

@@ -258,10 +258,10 @@
       "expect": [
         {
           "class": "dark",
-          "fnv1a32": "0e697206",
-          "sum": 765,
-          "nonzero": 3,
-          "coverage": "AAAA/wD/AAAAAAAA/wAA"
+          "fnv1a32": "f04bb0d9",
+          "sum": 2040,
+          "nonzero": 8,
+          "coverage": "AP8A////AP8AAAD//wD/"
         },
         {
           "class": "ink",

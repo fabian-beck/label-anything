@@ -1,0 +1,446 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 300
+    },
+    "placement": {
+      "models": [
+        "distant"
+      ]
+    },
+    "items": [
+      {
+        "id": "g0",
+        "anchor": {
+          "type": "point",
+          "x": 222,
+          "y": 150
+        },
+        "label": {
+          "type": "text",
+          "text": "Eight in a ring"
+        },
+        "group": "r"
+      },
+      {
+        "id": "g1",
+        "anchor": {
+          "type": "point",
+          "x": 216,
+          "y": 166
+        },
+        "label": {
+          "type": "text",
+          "text": "Eight in a ring"
+        },
+        "group": "r"
+      },
+      {
+        "id": "g2",
+        "anchor": {
+          "type": "point",
+          "x": 200,
+          "y": 172
+        },
+        "label": {
+          "type": "text",
+          "text": "Eight in a ring"
+        },
+        "group": "r"
+      },
+      {
+        "id": "g3",
+        "anchor": {
+          "type": "point",
+          "x": 184,
+          "y": 166
+        },
+        "label": {
+          "type": "text",
+          "text": "Eight in a ring"
+        },
+        "group": "r"
+      },
+      {
+        "id": "g4",
+        "anchor": {
+          "type": "point",
+          "x": 178,
+          "y": 150
+        },
+        "label": {
+          "type": "text",
+          "text": "Eight in a ring"
+        },
+        "group": "r"
+      },
+      {
+        "id": "g5",
+        "anchor": {
+          "type": "point",
+          "x": 184,
+          "y": 134
+        },
+        "label": {
+          "type": "text",
+          "text": "Eight in a ring"
+        },
+        "group": "r"
+      },
+      {
+        "id": "g6",
+        "anchor": {
+          "type": "point",
+          "x": 200,
+          "y": 128
+        },
+        "label": {
+          "type": "text",
+          "text": "Eight in a ring"
+        },
+        "group": "r"
+      },
+      {
+        "id": "g7",
+        "anchor": {
+          "type": "point",
+          "x": 216,
+          "y": 134
+        },
+        "label": {
+          "type": "text",
+          "text": "Eight in a ring"
+        },
+        "group": "r"
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "g0",
+        "placed": true,
+        "box": {
+          "x": 159.026,
+          "y": 90.8975880070594,
+          "w": 81.94799999999998,
+          "h": 15.599999999999994
+        },
+        "anchor": [
+          200.0,
+          150.0
+        ],
+        "anchor_side": "distant",
+        "model": "distant",
+        "text": {
+          "lines": [
+            "Eight in a ring"
+          ],
+          "used": "group",
+          "truncated": false,
+          "baseline_offsets": [
+            10.919999999999998
+          ],
+          "line_widths": [
+            78.348
+          ],
+          "x_offset": 1.7999999999999998,
+          "x_offsets": [
+            1.7999999999999998
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": {
+          "points": [
+            [
+              222.0,
+              146.5
+            ],
+            [
+              222.0,
+              106.49758800705939
+            ]
+          ],
+          "style": "straight",
+          "port": [
+            222.0,
+            106.49758800705939
+          ],
+          "member": "g0"
+        },
+        "leaders": [
+          {
+            "points": [
+              [
+                222.0,
+                146.5
+              ],
+              [
+                222.0,
+                106.49758800705939
+              ]
+            ],
+            "style": "straight",
+            "port": [
+              222.0,
+              106.49758800705939
+            ],
+            "member": "g0"
+          },
+          {
+            "points": [
+              [
+                216.0,
+                162.5
+              ],
+              [
+                216.0,
+                106.49758800705939
+              ]
+            ],
+            "style": "straight",
+            "port": [
+              216.0,
+              106.49758800705939
+            ],
+            "member": "g1"
+          },
+          {
+            "points": [
+              [
+                200.0,
+                168.5
+              ],
+              [
+                200.0,
+                106.49758800705939
+              ]
+            ],
+            "style": "straight",
+            "port": [
+              200.0,
+              106.49758800705939
+            ],
+            "member": "g2"
+          },
+          {
+            "points": [
+              [
+                184.0,
+                162.5
+              ],
+              [
+                184.0,
+                106.49758800705939
+              ]
+            ],
+            "style": "straight",
+            "port": [
+              184.0,
+              106.49758800705939
+            ],
+            "member": "g3"
+          },
+          {
+            "points": [
+              [
+                178.0,
+                146.5
+              ],
+              [
+                178.0,
+                106.49758800705939
+              ]
+            ],
+            "style": "straight",
+            "port": [
+              178.0,
+              106.49758800705939
+            ],
+            "member": "g4"
+          },
+          {
+            "points": [
+              [
+                184.0,
+                130.5
+              ],
+              [
+                184.0,
+                106.49758800705939
+              ]
+            ],
+            "style": "straight",
+            "port": [
+              184.0,
+              106.49758800705939
+            ],
+            "member": "g5"
+          },
+          {
+            "points": [
+              [
+                200.0,
+                124.5
+              ],
+              [
+                200.0,
+                106.49758800705939
+              ]
+            ],
+            "style": "straight",
+            "port": [
+              200.0,
+              106.49758800705939
+            ],
+            "member": "g6"
+          },
+          {
+            "points": [
+              [
+                216.0,
+                130.5
+              ],
+              [
+                216.0,
+                106.49758800705939
+              ]
+            ],
+            "style": "straight",
+            "port": [
+              216.0,
+              106.49758800705939
+            ],
+            "member": "g7"
+          }
+        ],
+        "cost": 15.267068665490102,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        },
+        "members": [
+          "g0",
+          "g1",
+          "g2",
+          "g3",
+          "g4",
+          "g5",
+          "g6",
+          "g7"
+        ]
+      },
+      {
+        "id": "g1",
+        "placed": false,
+        "reason": "grouped",
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        }
+      },
+      {
+        "id": "g2",
+        "placed": false,
+        "reason": "grouped",
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 2
+        }
+      },
+      {
+        "id": "g3",
+        "placed": false,
+        "reason": "grouped",
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 3
+        }
+      },
+      {
+        "id": "g4",
+        "placed": false,
+        "reason": "grouped",
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 4
+        }
+      },
+      {
+        "id": "g5",
+        "placed": false,
+        "reason": "grouped",
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 5
+        }
+      },
+      {
+        "id": "g6",
+        "placed": false,
+        "reason": "grouped",
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 6
+        }
+      },
+      {
+        "id": "g7",
+        "placed": false,
+        "reason": "grouped",
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 7
+        }
+      }
+    ],
+    "stats": {
+      "placed": 1,
+      "total": 8,
+      "placed_weighted": 0.2529427027676571,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 1000,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 128,
+      "omission_order": [
+        "g7",
+        "g6",
+        "g5",
+        "g4",
+        "g3",
+        "g2",
+        "g1"
+      ],
+      "priority_inversions": 0,
+      "total_cost": 15.267068665490102,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 134,
+        "rows": 100,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

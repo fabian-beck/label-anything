@@ -10,7 +10,7 @@ import { EPS, P, Rect, bboxOf, distSegRect, segOverlapsConvexXY, segOverlapsRect
 import { RoundRectShape, Shape, shapesOverlap } from "./geom/shape.js";
 import type { Ink, Variant } from "./labels.js";
 import { ceilFast, clampf, minf } from "./math.js";
-import { type LabelShape, type LeaderStyle, Pos, posName } from "./model/index.js";
+import { type LabelShape, LeaderStyle, Pos, posName } from "./model/index.js";
 
 /** Candidate model. */
 export const Kind = { Adjacent: 0, Slider: 1, Internal: 2, Distant: 3, Boundary: 4, Fan: 5 } as const;
@@ -21,6 +21,20 @@ const KIND_NAMES = ["adjacent", "slider", "internal", "distant", "boundary", "fa
 /** `Kind::name`. */
 export function kindName(k: Kind): string {
   return KIND_NAMES[k];
+}
+
+/** Whether such labels stand in a column (`Kind::in_column`). */
+export function inColumn(k: Kind): boolean {
+  return k === Kind.Boundary || k === Kind.Fan;
+}
+
+/**
+ * How near its start, in clearances, a leader of such a label may pass another start or mark
+ * closer than the clearance (spec §7). At 45°, the steepest that most leaders of columns are,
+ * one passes what is √2 clearances from its start at one clearance (`Kind::start_reach`).
+ */
+export function startReach(k: Kind): number {
+  return inColumn(k) ? Math.SQRT2 : 1;
 }
 
 /**
@@ -101,6 +115,32 @@ export class Leader {
     const out: [P, P][] = [];
     for (let k = 0; k < this.segCount(); k++) out.push([this.segA(k), this.segB(k)]);
     return out;
+  }
+
+  /**
+   * Goes straight on from the port on the label's box `rect` to its shape `s` (up to 0.01 px).
+   * A straight leader that would miss the shape turns to its nearest point; one in a given
+   * direction (`angles`) stays on the box.
+   */
+  reach(s: Shape, v: Variant, rect: Rect): void {
+    const was = this.port;
+    const d = was.sub(this.pts[this.pts.length - 2]!).norm();
+    let on = 0;
+    for (let k = 0; k < 64; k++) {
+      const p = was.add(d.mul(on));
+      const left = s.signedDistance(p);
+      if (left <= 0.01) return this.endAt(p);
+      on += left;
+    }
+    if (this.pts.length === 2 && this.style !== LeaderStyle.Angles) this.endAt(v.closestPoint(rect, was));
+  }
+
+  private endAt(p: P): void {
+    const n = this.pts.length;
+    this.len += this.pts[n - 2]!.dist(p) - this.pts[n - 2]!.dist(this.port);
+    this.pts[n - 1] = p;
+    this.port = p;
+    this.bb = null;
   }
 
   /** Cache of {@link bbox} (computed on first use, once the underline is set). */
@@ -360,13 +400,14 @@ export class Cand {
   }
 
   /**
-   * Take the label's exact shape and text outline from its variant `v` (a turned label keeps
-   * its own shape and has no outline).
+   * Take the label's exact shape, on which its leaders end, and text outline from its variant
+   * `v` (a turned label keeps its own shape and has no outline).
    */
   setVariantShape(v: Variant): void {
     if (this.turn === null) {
       this.lshape = labelShape(this.rect, v.shape);
       this.ink = v.ink;
+      if (this.lshape !== null) for (const l of this.leaders) l.reach(this.lshape, v, this.rect);
     }
   }
 

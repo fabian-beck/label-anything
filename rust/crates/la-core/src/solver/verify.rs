@@ -1,6 +1,6 @@
 //! Independent verification of the final placement (spec §10.3).
 
-use super::unit::{lacks_place, place_unit, restore};
+use super::unit::{lacks_place, over_lower, set_places};
 use super::{Reason, Solve};
 use crate::candidates::Cand;
 use crate::geom::Rect;
@@ -81,15 +81,13 @@ pub fn verify(s: &mut Solve) -> Verification {
         .flatten()
         .map(|&c| &s.cands[c as usize])
         .filter(|c| !c.leaders.is_empty())
-        .map(|c| (c, c.bbox()))
+        .map(|c| (c, c.bbox().inflate(s.state.root_gap())))
         .collect();
     for (a, &(ci, bi)) in led.iter().enumerate() {
         for &(cj, bj) in &led[a + 1..] {
-            if !bi.touches(&bj) {
-                continue;
-            }
-            if leaders_cross(ci, cj) {
-                v.leader_crossings += 1;
+            if bi.touches(&bj) {
+                let sp = s.state.spacing(ci.item as usize, cj.item as usize);
+                v.leader_crossings += usize::from(leaders_cross(ci, cj, sp));
             }
         }
     }
@@ -99,35 +97,21 @@ pub fn verify(s: &mut Solve) -> Verification {
 
 /// Count priority inversions (removal test for strict/weighted, prefix property for prefix).
 pub fn inversions(s: &mut Solve) -> usize {
-    let pri = s.pri;
+    let n = s.model.items.len();
     if s.model.omission == Omission::Prefix {
-        // the labels after the first omitted item that ends the prefix (spec §9.2); a
-        // `keep_with` set stands where its first member does
+        // the labels after the first omitted item that ends the prefix (spec §9.2)
         let end = s.prefix_end(0);
-        return pri.order[end..]
-            .iter()
-            .filter(|&i| s.state.placed[*i].is_some() && pri.prio[pri.unit(i)[0]].rank >= end)
-            .count();
+        let after = s.pri.order[end..].iter();
+        return after.filter(|&&i| s.state.placed[i].is_some()).count();
     }
-    let keys: Vec<usize> = pri.prio.iter().map(|p| p.key).collect();
     let mut count = 0;
     let holders = s.budget_holders();
     let mut buf = Vec::new();
-    for (h, set) in pri.set_of.iter().enumerate() {
-        if set.is_none() && inverted(s, h, &keys, &holders, None, &mut buf) {
+    for h in 0..n {
+        // (a `keep_with` set once)
+        if s.pri.unit(h)[0] == h && inverted(s, h, &holders, None, &mut buf) {
             count += 1;
         }
-    }
-    // a `keep_with` set as a whole: whether the priority repair would give it places
-    for set in &pri.sets {
-        if !set.iter().all(|&i| lacks_place(s, i)) {
-            continue;
-        }
-        let (before, failed) = place_unit(s, set, &holders, false);
-        if failed.is_none() && before.len() > set.len() {
-            count += 1;
-        }
-        restore(s, before);
     }
     count
 }
@@ -135,46 +119,28 @@ pub fn inversions(s: &mut Solve) -> usize {
 /// Whether item `h` is omitted (by priority, or without a feasible candidate) although only
 /// labels of strictly lower key keep one of its usable candidates from it, by standing in
 /// its way or by their share of the budget: the removal test of strict
-/// omission (spec §9.2). `holders`: [`Solve::budget_holders`]. With `only`, the test
-/// is made over these of its candidates.
+/// omission (spec §9.2). A `keep_with` set is tested as a whole, by any of its members.
+/// `holders`: [`Solve::budget_holders`]. With `only`, the test of an item is made over
+/// these of its candidates.
 pub fn inverted(
     s: &mut Solve,
     h: usize,
-    keys: &[usize],
     holders: &[u32],
     only: Option<&[u32]>,
     buf: &mut Vec<u32>,
 ) -> bool {
-    if s.state.placed[h].is_some() {
+    let unit = s.pri.unit(h);
+    if !unit.iter().all(|&m| lacks_place(s, m)) {
         return false;
     }
-    match s.reasons[h] {
-        Some(Reason::OmittedByPriority) | Some(Reason::NoFeasibleCandidate) => {}
-        _ => return false,
+    if unit.len() > 1 {
+        return set_places(s, unit, holders, |_, _| true).is_some_and(|(_, out)| !out.is_empty());
     }
-    let key_h = keys[h];
     let below = s.budget_below(h, holders);
     let ids = only.map_or_else(|| s.by_item[h].clone(), <[u32]>::to_vec);
     for c in ids {
-        // cheap rejection first: a conflict with a higher- or equal-key label
-        let cand = &s.cands[c as usize];
-        if cand.evaluated && !cand.feasible {
-            continue;
-        }
-        if s.state
-            .first_conflict(cand, &s.cands, s.obs, h, |j| keys[j] <= key_h)
-            .is_some()
-        {
-            continue;
-        }
-        s.ensure_eval(c);
-        let cand = &s.cands[c as usize];
-        if !cand.feasible {
-            continue;
-        }
-        s.state.conflicts(cand, &s.cands, &s.obs.dynamic, h, buf);
         // placeable once the (strictly) lower-key labels in its way are removed
-        if buf.iter().all(|&j| keys[j as usize] > key_h)
+        if over_lower(s, h, c, buf)
             && (!buf.is_empty() || !s.budget_allows(0))
             && s.budget_allows(below.len())
         {

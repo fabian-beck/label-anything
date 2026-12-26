@@ -315,6 +315,15 @@ export class Affine {
     return this.eq(Affine.IDENTITY);
   }
 
+  /** How much the map enlarges at most: its largest singular value. */
+  maxScale(): number {
+    const [a, b, c, d] = this.m;
+    const p = a * a + b * b;
+    const q = c * c + d * d;
+    const r = a * c + b * d;
+    return Math.sqrt(0.5 * (p + q + Math.sqrt((p - q) * (p - q) + 4 * r * r)));
+  }
+
   /** `self == o` (float equality per coefficient). */
   eq(o: Affine): boolean {
     for (let i = 0; i < 6; i++) if (this.m[i] !== o.m[i]) return false;
@@ -470,6 +479,12 @@ export function sampleRangeInRect(a: P, b: P, n: number, r: Rect, grow: number):
   const k1 = k1f > 0 ? Math.min(toIndex(k1f), n) : 0;
   SAMPLES[0] = k0;
   SAMPLES[1] = Math.max(k1, k0);
+}
+
+/** The part of the segment `ab` inside `r`. */
+export function segInRect(a: P, b: P, r: Rect): [P, P] | null {
+  const t = clipSegRect(a, b, r);
+  return t === null ? null : [a.lerp(b, t[0]), a.lerp(b, t[1])];
 }
 
 /** Liang–Barsky clipping: the parameter interval `[t0, t1]` of `ab` inside `r`. */

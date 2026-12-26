@@ -32,13 +32,15 @@ pub use serde_json;
 
 use serde_json::Value;
 use std::path::PathBuf;
+use std::time::Instant;
 
 /// The native environment: system clock, file access relative to a base directory, and
 /// the SVG/raster backends compiled into this build.
 #[derive(Clone, Debug)]
 pub struct NativeEnv {
-    #[cfg(feature = "std-clock")]
-    start: std::time::Instant,
+    /// The start of the clock. The WebAssembly of a browser has none (its `Instant::now`
+    /// panics): there `now_ms()` is 0.
+    start: Option<Instant>,
     /// Base directory for relative file paths (`svg.path`, raster/font file paths).
     pub base_dir: Option<PathBuf>,
     /// Allow reading files at all.
@@ -50,9 +52,9 @@ pub struct NativeEnv {
 
 impl Default for NativeEnv {
     fn default() -> Self {
+        let browser = cfg!(all(target_family = "wasm", target_os = "unknown"));
         NativeEnv {
-            #[cfg(feature = "std-clock")]
-            start: std::time::Instant::now(),
+            start: (!browser).then(Instant::now),
             base_dir: None,
             allow_files: true,
             clock: true,
@@ -72,6 +74,13 @@ impl NativeEnv {
             ..NativeEnv::default()
         }
     }
+    /// An environment that reads no files.
+    pub fn without_files() -> NativeEnv {
+        NativeEnv {
+            allow_files: false,
+            ..NativeEnv::default()
+        }
+    }
 }
 
 impl Env for NativeEnv {
@@ -86,11 +95,8 @@ impl Env for NativeEnv {
         std::fs::read(&p).map_err(|e| format!("cannot read {}: {e}", p.display()))
     }
     fn now_ms(&self) -> f64 {
-        #[cfg(feature = "std-clock")]
-        if self.clock {
-            return self.start.elapsed().as_secs_f64() * 1000.0;
-        }
-        0.0
+        let start = self.start.filter(|_| self.clock);
+        start.map_or(0.0, |t| t.elapsed().as_secs_f64() * 1000.0)
     }
     fn has_measure_callback(&self) -> bool {
         false
@@ -111,11 +117,11 @@ pub fn parse_json(text: &str) -> Result<Value, Issue> {
 pub fn validate_json(problem: &str) -> Report {
     match parse_json(problem) {
         Ok(v) => validate(&v),
-        Err(e) => Report {
-            valid: false,
-            errors: vec![e],
-            warnings: vec![],
-        },
+        Err(e) => {
+            let mut report = Report::default();
+            report.errors.push(e);
+            report
+        }
     }
 }
 
@@ -137,14 +143,11 @@ pub fn place_validated(
     report: Report,
 ) -> Result<Value, PlaceError> {
     if !report.valid {
-        return Err(PlaceError {
-            errors: report.errors,
-        });
+        return Err(report.errors.into());
     }
     let (mut result, debug) = la_core::place_validated(problem, env, report.warnings)?;
-    if let Some(d) = debug {
-        let model = la_core::model::build(problem, env).ok();
-        let svg = la_render::debug_svg(model.as_ref(), &result, Some(&d));
+    if let Some((model, d)) = debug {
+        let svg = la_render::debug_svg(Some(&model), &result, Some(&d));
         result["debug_svg"] = Value::String(svg);
     }
     Ok(result)
@@ -165,10 +168,20 @@ pub fn place_json_with(problem: &str, env: &dyn Env) -> Result<String, String> {
     }
 }
 
-/// Render the debug overlay for a problem and an existing result.
-pub fn render_svg(problem: &Value, result: &Value, env: &dyn Env) -> String {
-    let model = la_core::model::build(problem, env).ok();
-    la_render::debug_svg(model.as_ref(), result, None)
+/// Render the debug overlay for a problem and an existing result. The errors are those of
+/// [`place`], and one for a result of another format version. The overlay draws no images,
+/// so they are not read; only a problem without a `canvas` needs the first one, for its size.
+pub fn render_svg(problem: &Value, result: &Value, env: &dyn Env) -> Result<String, PlaceError> {
+    let report = validate(problem);
+    if !report.valid {
+        return Err(report.errors.into());
+    }
+    if result["version"] != "1" {
+        let message = "the version of the result must be \"1\"";
+        return Err(vec![Issue::new("/version", "const", message)].into());
+    }
+    let model = la_core::model::build_for_overlay(problem, env)?;
+    Ok(la_render::debug_svg(Some(&model), result, None))
 }
 
 /// The examples of the README are tested with the documentation.

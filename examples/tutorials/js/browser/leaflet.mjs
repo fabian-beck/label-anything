@@ -18,9 +18,11 @@ export function addCityLabels(L, map, cities) {
 
 // --8<-- [start:streets]
 // streets: [{ id, name, latLngs: [[lat, lon], ...], width }]
-export function addStreetLabels(L, map, streets) {
-  return labelLayer(L, streets, {
+// places: [{ id, name, lat, lon }]
+export function addStreetLabels(L, map, streets, places) {
+  return labelLayer(L, [...streets, ...places], {
     line: (d) => d.latLngs,
+    latLng: (d) => [d.lat, d.lon],    // of the data without a line
     text: (d) => d.name,
     id: (d) => d.id,
     strokeWidth: (d) => d.width,

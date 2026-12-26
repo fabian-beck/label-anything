@@ -133,9 +133,9 @@ class Placed:
     @functools.cached_property
     def ink(self) -> list[Point] | None:
         """The outline of what the label draws, in the frame where it is upright, as the engine outlines
-        text for leaders (spec §7): the convex hull of the cells of the glyphs of its text (bundled
-        Noto Sans, at the reported font size, line starts and baselines) and of a composite's text
-        parts, and of the boxes of its icon and box parts; None for a label drawn as its box (one
+        text for leaders (spec §7), but not grown: the convex hull of the cells of the glyphs of its text
+        (bundled Noto Sans, at the reported font size, line starts and baselines) and of a composite's
+        text parts, and of the boxes of its icon and box parts; None for a label drawn as its box (one
         without text, or without the text's lines)."""
         pts: list[Point] = []
 
@@ -501,6 +501,11 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
     def clearance(it):
         return 0.4 * it.label.em
 
+    def start_reach(*leadered):
+        # the clearances around its start in which a leader need not keep them: the leaders of
+        # columns are up to 45° steep and pass what is √2 clearances away at one (spec §7)
+        return math.sqrt(2.0) if all(p.model in ("fan", "boundary") for p in leadered) else 1.0
+
     if spec.is_hard(a_leader, "leaders"):
         hard["leader_leader"] = leader_crossings
         conf_pairs.update(crossing_pairs)
@@ -529,7 +534,7 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
                 near = max(pk.item.label.em, pk2.item.label.em)
                 for A in vis.label_leaders(pk):
                     for B in vis.label_leaders(pk2):
-                        d = vis.leader_approach(A, B, clr)
+                        d = vis.leader_approach(A, B, start_reach(pk, pk2) * clr)
                         if d is not None and d < clr - tol:
                             near_pairs.add((k, k2))
                         if (min_angle > 0 and pk.model == "distant" and pk2.model == "distant"
@@ -606,7 +611,7 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
                         if p.model in ("fan", "boundary"):
                             if other.own_shape.contains(start):
                                 continue
-                            if other.own_shape.sdist(start) < clearance(p.item):
+                            if other.own_shape.sdist(start) < start_reach(p) * clearance(p.item):
                                 rr = 0.0
                         elif other.own_shape.sdist(start) < clearance(p.item) and other.shape.dist_box(own_box) <= tol:
                             rr = 0.0
@@ -917,7 +922,7 @@ REGION_EM = 8.0
 def _region_coverage(prob: Problem, placed_ids: set[str], em: float) -> dict:
     """Of the populated regions (cells of ``REGION_EM`` em of the default font holding an item's reference
     point), the share with at least one label: whether the labels spread over the data or crowd where it is
-    sparse (even distribution, Imhof 1975)."""
+    sparse."""
     cell = REGION_EM * em
     populated: dict[tuple[int, int], bool] = {}
     for it in prob.items:

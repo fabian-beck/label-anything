@@ -1,8 +1,8 @@
 //! Property test: random problems (several priority bands, obstacles, leaders, composite
-//! labels, `keep_with` sets) must always solve with 0 hard violations, 0 priority inversions
-//! and 0 leader crossings, every set whole or without labels, deterministically. The solver's
-//! own verification would *repair* a violation (and report it), so any non-zero count here is
-//! a solver bug.
+//! labels, groups, `keep_with` sets, label budgets) must always solve with 0 hard violations,
+//! 0 priority inversions and 0 leader crossings, with each set labeled as a whole or not at
+//! all, deterministically. The solver's own verification would *repair* a violation (and
+//! report it), so any non-zero count here is a solver bug.
 use label_anything_core::env::BasicEnv;
 use label_anything_core::place;
 use serde_json::{json, Value};
@@ -44,8 +44,11 @@ const WORDS: [&str; 12] = [
     "A much longer label",
 ];
 
-/// The random problem of `seed`, and its items that belong together (`keep_with`).
-fn problem(seed: u64) -> (Value, Vec<usize>) {
+/// `leaders.max_length` (px) of the problems that set it.
+const MAX_LENGTH: f64 = 40.0;
+
+/// The random problem of `seed` and the items of its `keep_with` sets.
+fn problem(seed: u64) -> (Value, Vec<Vec<usize>>) {
     let mut r = Rng(seed);
     let (w, h) = (r.range(200.0, 500.0), r.range(150.0, 400.0));
     let n = 5 + r.below(40) as usize;
@@ -109,17 +112,36 @@ fn problem(seed: u64) -> (Value, Vec<usize>) {
         // labels may cover the marks of less important items (spec §4.4)
         avoid["lower_items"] = json!(2.0);
     }
-    // a set by a common name, or by the ids of all on its first member
-    let set: Vec<usize> = (0..r.below(6))
-        .map(|_| r.below(n as u64) as usize)
-        .collect();
-    if r.below(2) == 0 {
-        for &i in &set {
-            items[i]["keep_with"] = json!("set");
+    let mut sets = Vec::new();
+    for first in (0..n - 2).step_by(6) {
+        if r.below(3) == 0 {
+            let set: Vec<usize> = (first..first + 2 + r.below(2) as usize).collect();
+            // by name, or by the ids of the other members
+            if r.below(2) == 0 {
+                for &i in &set {
+                    items[i]["keep_with"] = json!(format!("set{first}"));
+                }
+            } else {
+                let ids: Vec<String> = set[1..].iter().map(|i| format!("i{i}")).collect();
+                items[first]["keep_with"] = json!(ids);
+            }
+            sets.push(set);
         }
-    } else if let Some(&first) = set.first() {
-        let ids: Vec<String> = set.iter().map(|i| format!("i{i}")).collect();
-        items[first]["keep_with"] = json!(ids);
+        if first + 4 < n && r.below(6) == 0 {
+            for item in &mut items[first + 3..first + 5] {
+                item["group"] = json!(format!("group{first}"));
+            }
+        }
+    }
+    let mut priority = json!({"omission": omission});
+    if r.below(4) == 0 {
+        priority["budget"] = json!({"max_labels": 3 + r.below(n as u64)});
+    }
+    let mut leaders = json!({"style": style});
+    if r.below(4) == 0 {
+        // the limit holds from the mark's center, too
+        leaders["attach"] = json!("center");
+        leaders["max_length"] = json!(MAX_LENGTH);
     }
     let p = json!({
         "canvas": {"width": w, "height": h, "padding": 2},
@@ -127,11 +149,40 @@ fn problem(seed: u64) -> (Value, Vec<usize>) {
         "obstacles": obstacles,
         "avoid": {"label": avoid},
         "placement": {"models": models, "stubs": stubs},
-        "leaders": {"style": style},
-        "priority": {"omission": omission},
+        "leaders": leaders,
+        "priority": priority,
         "solver": {"effort": effort, "time_budget_ms": 0.3}
     });
-    (p, set)
+    (p, sets)
+}
+
+/// Whether the leader of placement `p` is longer than a problem that limits it allows (it
+/// does not limit those of a column and of a group).
+fn too_long(p: &Value) -> bool {
+    let points: Vec<[f64; 2]> =
+        serde_json::from_value(p["leader"]["points"].clone()).unwrap_or_default();
+    let length = |s: &[[f64; 2]]| (s[1][0] - s[0][0]).hypot(s[1][1] - s[0][1]);
+    p["model"] != "boundary"
+        && p["members"].is_null()
+        && points.windows(2).map(length).sum::<f64>() > MAX_LENGTH + 1e-6
+}
+
+/// Whether the label of placement `b` stands where that of `a` does, with the same leader.
+fn stays(a: &Value, b: &Value) -> bool {
+    let near = |x: &Value, y: &Value| (x.as_f64().unwrap() - y.as_f64().unwrap()).abs() < 1e-6;
+    let ends = |p: &Value| {
+        p["leader"]["points"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+    };
+    let (l, m) = (ends(a), ends(b));
+    b["placed"] == true
+        && ["x", "y", "w", "h"]
+            .iter()
+            .all(|k| near(&a["box"][k], &b["box"][k]))
+        && l.len() == m.len()
+        && (l.iter().zip(&m)).all(|(p, q)| near(&p[0], &q[0]) && near(&p[1], &q[1]))
 }
 
 #[test]
@@ -142,7 +193,7 @@ fn random_problems_keep_the_guarantees() {
         .unwrap_or(150);
     let mut failures = Vec::new();
     for seed in 0..n {
-        let (p, set) = problem(seed);
+        let (p, sets) = problem(seed);
         let r = place(&p, &BasicEnv).unwrap_or_else(|e| panic!("seed {seed}: {e}"));
         let st = &r["stats"];
         for k in ["hard_violations", "priority_inversions", "leader_crossings"] {
@@ -150,15 +201,32 @@ fn random_problems_keep_the_guarantees() {
                 failures.push(format!("seed {seed}: {k} = {}", st[k]));
             }
         }
-        let labeled = set
-            .iter()
-            .filter(|&&i| r["placements"][i]["placed"] == true);
-        if ![0, set.len()].contains(&labeled.count()) {
-            failures.push(format!("seed {seed}: the set {set:?} is split"));
+        if p["leaders"]["max_length"].is_number() {
+            for l in r["placements"].as_array().unwrap() {
+                if too_long(l) {
+                    failures.push(format!("seed {seed}: a leader is too long: {l}"));
+                }
+            }
+        }
+        for set in sets {
+            let placed = |&i: &usize| r["placements"][i]["placed"] == true;
+            if set.iter().any(placed) != set.iter().all(placed) {
+                failures.push(format!("seed {seed}: the set {set:?} is split"));
+            }
         }
         let r2 = place(&p, &BasicEnv).unwrap();
         if r["placements"] != r2["placements"] {
             failures.push(format!("seed {seed}: not deterministic"));
+        }
+        // with its own result pinned, every label stays where it is (spec §10.1)
+        let mut again = p.clone();
+        again["warm_start"] = json!({"pin": true, "placements": r["placements"]});
+        let r3 = place(&again, &BasicEnv).unwrap();
+        let both = r["placements"].as_array().unwrap().iter();
+        for (a, b) in both.zip(r3["placements"].as_array().unwrap()) {
+            if a["placed"] == true && !stays(a, b) {
+                failures.push(format!("seed {seed}: pinned {a} is now {b}"));
+            }
         }
     }
     assert!(

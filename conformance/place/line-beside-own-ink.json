@@ -1,0 +1,84 @@
+{
+  "kind": "place",
+  "name": "a turned label beside its line does not pay for the line",
+  "$comment": "The label is clear of the stroke by the offset. The boxes that a turned label is measured by (spec §6.5) reach over it, and what lies under the stroke in them is free (spec §6.5a): else the label would cost more there than on a leader.",
+  "problem": {
+    "canvas": {
+      "width": 300,
+      "height": 200
+    },
+    "placement": {
+      "models": [
+        "adjacent",
+        "distant"
+      ]
+    },
+    "items": [
+      {
+        "id": "street",
+        "anchor": {
+          "type": "line",
+          "points": [
+            [
+              60,
+              180
+            ],
+            [
+              220,
+              20
+            ]
+          ],
+          "width": 2
+        },
+        "label": {
+          "type": "text",
+          "text": "Line",
+          "width": 60,
+          "height": 14,
+          "padding": 0
+        }
+      }
+    ],
+    "avoid": {
+      "label": {
+        "roads": 10
+      }
+    },
+    "obstacles": {
+      "vector": [
+        {
+          "class": "roads",
+          "polylines": [
+            [
+              [
+                60,
+                180
+              ],
+              [
+                220,
+                20
+              ]
+            ]
+          ],
+          "width": 2
+        }
+      ]
+    }
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 1,
+    "anchor_side": {
+      "street": "top"
+    },
+    "rotation": {
+      "street": -45
+    },
+    "has_leader": {
+      "street": false
+    }
+  }
+}

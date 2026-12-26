@@ -41,7 +41,7 @@
 //!   [`regions`] finds the fills of the picture's regions (spec §4.8) as [`RegionFill`]s.
 //!
 //! Not modelled (documented in spec §4.5): clipping, masks, filters, markers, dashes,
-//! patterns/gradients (any valid paint server counts as opaque), `textLength`, per-glyph
+//! patterns/gradients (any valid paint server counts as opaque), per-glyph
 //! positioning (only the first value of `x`/`y`/`dx`/`dy` is used), `textPath` layout.
 
 #![forbid(unsafe_code)]

@@ -1,4 +1,4 @@
-"""Synthetic metrics-only fonts for the text conformance cases (conformance/text/fonts/).
+"""Synthetic fonts for the text conformance cases (conformance/text/fonts/); their glyphs are boxes.
 
 They exercise parts of simple shaping (spec §5.2) that the bundled Noto Sans does not use:
 
@@ -9,10 +9,11 @@ They exercise parts of simple shaping (spec §5.2) that the bundled Noto Sans do
                        subtable whose class-0 match hides a later format 1 pair, an extension
                        lookup, a chained-context lookup (ignored), a lookup reachable only as
                        the required feature of Greek/ELL (included: union over all language
-                       systems), and a PairPos lookup only in `dist` (excluded)
+                       systems), and a PairPos lookup only in `dist` (excluded); short `loca`
+                       offsets and a composite glyph
 * synthetic-kern.ttf   no GPOS; Microsoft `kern` table with two summed horizontal subtables
                        and ignored cross-stream and minimum subtables; GDEF marks; typo
-                       metrics (USE_TYPO_METRICS)
+                       metrics (USE_TYPO_METRICS); long `loca` offsets
 * synthetic-kern-apple.ttf  Apple `kern` table (version 1.0) with an ignored vertical subtable
 * synthetic-cff.otf    CFF outlines (sfnt version 'OTTO') with GPOS kerning
 * synthetic.ttc        collection of synthetic-kern.ttf and synthetic-gpos.ttf (the first
@@ -36,6 +37,10 @@ LATIN = {
     "C": (1150, [0x43]), "T": (1100, [0x54]), "V": (1250, [0x56]), "a": (980, [0x61]),
     "o": (1000, [0x6F]), "y": (900, [0x79]), "period": (500, [0x2E]), "acutecomb": (0, [0x301]),
 }
+
+# yMin and yMax of the outlines in 1/1000 em; other glyphs have none
+INK = {"A": (0, 700), "B": (0, 700), "C": (-10, 710), "T": (0, 700), "V": (0, 700), "a": (-10, 540), "o": (-10, 540),
+       "y": (-230, 530), "period": (-10, 110), "acutecomb": (590, 760), "Alpha": (0, 700)}
 
 GPOS_FEA = """
 languagesystem DFLT dflt;
@@ -113,6 +118,22 @@ feature kern { pos A V -100; pos V A -90; } kern;
 """
 
 
+def _outline(name, glyphs, upm):
+    """A box; for a letter with an accent, the letter and, above it, the accent."""
+    pen = TTGlyphPen(glyphs)
+    if name == "Aacute":
+        pen.addComponent("A", (1, 0, 0, 1, 0, 0))
+        pen.addComponent("acutecomb", (1, 0, 0, 1, 300, upm // 5))
+    elif name in INK:
+        left, right = upm // 20, max(glyphs[name][0], upm // 4) - upm // 20
+        bottom, top = (y * upm // 1000 for y in INK[name])
+        pen.moveTo((left, bottom))
+        for point in ((left, top), (right, top), (right, bottom)):
+            pen.lineTo(point)
+        pen.closePath()
+    return pen.glyph()
+
+
 def _build(glyphs, upm, hhea, typo, use_typo_metrics, cff=False):
     fb = FontBuilder(upm, isTTF=not cff)
     fb.setupGlyphOrder(list(glyphs))
@@ -121,7 +142,7 @@ def _build(glyphs, upm, hhea, typo, use_typo_metrics, cff=False):
         charstrings = {name: T2CharStringPen(adv, None).getCharString() for name, (adv, _) in glyphs.items()}
         fb.setupCFF("LabelAnythingTest", {"FullName": "Label Anything Test"}, charstrings, {})
     else:
-        fb.setupGlyf({name: TTGlyphPen(None).glyph() for name in glyphs})
+        fb.setupGlyf({name: _outline(name, glyphs, upm) for name in glyphs})
     fb.setupHorizontalMetrics({name: (adv, 0) for name, (adv, _) in glyphs.items()})
     ascent, descent, line_gap = hhea
     fb.setupHorizontalHeader(ascent=ascent, descent=descent, lineGap=line_gap)
@@ -150,7 +171,8 @@ def _bytes(font):
 
 def build_fonts():
     """{file name: bytes} of all synthetic fonts."""
-    gpos_glyphs = dict(LATIN, Alpha=(1300, [0x391]), smile=(2000, [0x1F600]), deseret=(1500, [0x10400]))
+    gpos_glyphs = dict(LATIN, Alpha=(1300, [0x391]), smile=(2000, [0x1F600]), deseret=(1500, [0x10400]),
+                       Aacute=(1300, [0xC1]))
     gpos = _build(gpos_glyphs, 2048, (1900, -500, 67), (1600, -448, 0), use_typo_metrics=False)
     addOpenTypeFeaturesFromString(gpos.font, GPOS_FEA)
     # lookups are numbered in definition order: NUDGE, PAIRS, CLASSES, FALLTHROUGH, FIRSTWINS, …
@@ -169,6 +191,7 @@ def build_fonts():
         _kern_subtable({("A", "V"): -2000}, 0x03),  # minimum values: ignored
     ]
     kern.font["kern"] = table
+    kern.font["glyf"].padding = 0  # odd offsets, which only long ones can express
 
     apple = _build(LATIN, 1000, (950, -250, 0), (800, -200, 100), use_typo_metrics=False)
     table = newTable("kern")

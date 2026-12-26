@@ -9,6 +9,7 @@ import {
   BLOCK_EDGE,
   BLOCK_ITEMS,
   BLOCK_LABELS,
+  BLOCK_LEADERS,
   BLOCK_REGIONS,
   type Block,
   type Cand,
@@ -16,14 +17,16 @@ import {
   type Leader,
   SIDE_INTERNAL,
   WARM_MARGIN,
+  inColumn,
+  startReach,
 } from "./candidates.js";
 import type { Env } from "./env.js";
 import type { GridSpec, Sat } from "./grid/index.js";
 import type { SplitScratch } from "./grid/regions.js";
-import { EPS, P, Rect, segOverlapsRectXY } from "./geom/index.js";
+import { EPS, P, Rect, segInRect, segOverlapsRectXY } from "./geom/index.js";
 import type { Variant } from "./labels.js";
 import { clampf, maxf, minf, sinCosDeg } from "./math.js";
-import { type Item, type Model, type Prim, RegionMode } from "./model/index.js";
+import { Attach, type Item, type Model, type Prim, RegionMode, labelText } from "./model/index.js";
 import { AvoidKind, type Obstacles, PointsRule, mayMeet, primDistSegment, primOverlapsRect } from "./obstacles.js";
 import { IdList } from "./spatial.js";
 
@@ -162,6 +165,22 @@ function turnedOverlaps(c: Cand, p: Prim): boolean {
 
 function turnedArea(c: Cand, sat: Sat, grid: GridSpec): number {
   return covered(c, (b) => sat.coveredArea(grid, b));
+}
+
+/**
+ * The area of the label of `c` under the stroke of its own line where the class of `sat`
+ * lies, measured as the class is by {@link covered}: in each box, `width` px along the
+ * `parts` of the line's segments in it (spec §6.5a).
+ */
+function ownStroke(c: Cand, parts: readonly [P, P][], width: number, obs: Obstacles, sat: Sat): number {
+  return covered(c, (b) => {
+    let len = 0;
+    for (const [p, q] of parts) {
+      const s = segInRect(p, q, b);
+      if (s !== null) len += obs.touchedLen(sat, s[0], s[1]);
+    }
+    return minf(width * len, b.area());
+  });
 }
 
 function turnedItems(c: Cand, obs: Obstacles): number {
@@ -319,7 +338,7 @@ export class Evaluator {
           !nearRule ||
           obs.lowerRule[i] !== true ||
           !model.isLower(i, j) ||
-          (r.containsRect(sj.bbox()) && c.labelOverlapsShape(sj))
+          (v.hides(r, sj.bbox()) && c.labelOverlapsShape(sj))
         ) {
           continue;
         }
@@ -346,7 +365,7 @@ export class Evaluator {
     // or only nearer to its own mark (spec §4.4)
     const pointsRule = obs.pointsRule[i] ?? PointsRule.Off;
     if (nearRule && acc.feasible && pointsRule !== PointsRule.Off) {
-      const pc = obs.pointNearer(item, r, dOwn, pointsRule === PointsRule.Clear ? clear : 0);
+      const pc = obs.pointNearer(item, v, r, dOwn, pointsRule === PointsRule.Clear ? clear : 0);
       if (pc !== null) {
         acc.violate(pc);
         if (acc.unusable(quick)) return finish(c, acc);
@@ -375,8 +394,10 @@ export class Evaluator {
       if (c.turn !== null) [sin, cos] = sinCosDeg(c.turn.angle);
       let nearest = reach;
       let along = false;
-      for (const [j, bb] of obs.lineItems) {
-        if (j === i || bb.distRect(r) >= reach) continue;
+      const own = labelText(item.label);
+      for (const [j, bb, text] of obs.lineItems) {
+        // (lines of one name are parts of one street)
+        if (j === i || bb.distRect(r) >= reach || (own !== "" && text === own)) continue;
         const lj = model.items[j]!.line;
         if (lj === null) continue;
         const half = 0.5 * lj.width;
@@ -395,15 +416,10 @@ export class Evaluator {
     // 3. static classes (an internal label of a mark covers only the mark, which hides what
     // lies under it: no soft coverage costs)
     const onMark = c.kind === Kind.Internal && !item.extended();
-    // (a label on its line covers the line: what the class has under its stroke is free)
-    let online: [P, P][] | null = null;
-    let onWidth = 0;
-    if (item.line !== null && c.kind === Kind.Internal && c.side === SIDE_INTERNAL) {
-      const b = c.upright();
-      const [sin, cos] = c.turn === null ? [0, 1] : sinCosDeg(c.turn.angle);
-      online = item.line.inside(b.center(), 0.5 * b.w(), 0.5 * b.h(), cos, sin);
-      onWidth = minf(item.line.width, b.h());
-    }
+    // (what a class has under the stroke of the label's own line is free: a label on its
+    // line covers the line, and the cover of a turned label beside it reaches over it)
+    const ownLine = c.kind === Kind.Internal ? item.line : null;
+    const ownParts = ownLine === null ? null : ownLine.inside(r);
     const classes = obs.classes;
     const grid = obs.grid;
     for (let ci = 0; ci < classes.length; ci++) {
@@ -412,9 +428,9 @@ export class Evaluator {
       if (sat === null) continue;
       const lk = cl.label.kind;
       if (lk === AvoidKind.Hard) {
-        let hit = false;
-        if (cl.hasRaster) hit = turned ? turnedAny(c, sat, grid) : sat.any(grid, r);
-        else if (cl.hasPrims && mayMeet(grid, sat, r)) {
+        // (both sources of a class: the grid ends at the canvas, vectors do not)
+        let hit = cl.hasRaster && (turned ? turnedAny(c, sat, grid) : sat.any(grid, r));
+        if (!hit && cl.hasPrims && mayMeet(grid, sat, r)) {
           const ix = obs.primIndex();
           ix.scanStart(r);
           for (let k = ix.scanNext(); k >= 0 && !hit; k = ix.scanNext()) {
@@ -430,11 +446,7 @@ export class Evaluator {
       } else if (lk === AvoidKind.Soft) {
         if (!onMark && (turned ? turnedAny(c, sat, grid) : sat.any(grid, r))) {
           let cov = turned ? turnedArea(c, sat, grid) : sat.coveredArea(grid, r);
-          if (online !== null) {
-            let len = 0;
-            for (const [a, b] of online) len += obs.touchedLen(sat, a, b);
-            cov = maxf(cov - onWidth * len, 0);
-          }
+          if (ownParts !== null) cov = maxf(cov - ownStroke(c, ownParts, ownLine!.width, obs, sat), 0);
           acc.add(cl.name, (cl.label.w * cov) / em2);
         }
       }
@@ -464,7 +476,7 @@ export class Evaluator {
     }
     // 4. leaders
     for (const l of c.leaders) {
-      this.leaderTerms(i, l, r, c.kind === Kind.Fan || c.kind === Kind.Boundary, acc);
+      this.leaderTerms(i, l, c, acc);
       if (acc.unusable(quick)) return finish(c, acc);
     }
     if (!acc.feasible) return finish(c, acc);
@@ -555,7 +567,8 @@ export class Evaluator {
     return dOther < reach && dOther < own ? clampf(1 - dOther / reach, 0, 1) : 0;
   }
 
-  private leaderTerms(i: number, l: Leader, ownRect: Rect, column: boolean, acc: Acc): void {
+  /** The terms of leader `l` of candidate `c`. */
+  private leaderTerms(i: number, l: Leader, c: Cand, acc: Acc): void {
     const model = this.model;
     const obs = this.obs;
     const item = model.items[i]!;
@@ -566,6 +579,9 @@ export class Evaluator {
     // a stub (spec §6.9) costs its length, not a leader
     if (l.stub) acc.add("stub", (w.leaderLength * l.len) / em);
     else acc.add("leader", w.leader + (w.leaderLength * l.len) / em + w.bends * l.bends);
+    // (one that goes on from the label's box to its shape can get too long)
+    const limited = c.kind !== Kind.Boundary && !l.stub && l.member === null;
+    if (limited && l.len > item.len.leaderMax + 1e-9) acc.violate(BLOCK_LEADERS);
     // region borders on the way
     const rm = obs.regions;
     if (rm !== null) acc.add("leader_borders", rm.crossings(l.pts));
@@ -577,37 +593,45 @@ export class Evaluator {
     }
     const nseg = l.segCount();
     const nMain = l.pts.length > 0 ? l.pts.length - 1 : 0;
-    // a leader from the tip of an icon or from inside the mark leaves it on its first
-    // segment
-    const leaves = item.tip || (model.startsInside(item) && (l.member ?? i) === i);
-    // ownRect.inflate(-0.5)
-    const ox0 = ownRect.x0 + 0.5;
-    const oy0 = ownRect.y0 + 0.5;
-    const ox1 = ownRect.x1 - 0.5;
-    const oy1 = ownRect.y1 - 0.5;
+    // the mark it starts at: that of a group's member, or the item's. A leader from the tip
+    // of an icon or from inside the mark leaves it on its first segment
+    const [anchor, mark, tip] = model.leaderMark(i, l.member);
+    const leaves = tip || model.leaders.attach === Attach.Center;
+    // c.rect.inflate(-0.5)
+    const ox0 = c.rect.x0 + 0.5;
+    const oy0 = c.rect.y0 + 0.5;
+    const ox1 = c.rect.x1 - 0.5;
+    const oy1 = c.rect.y1 - 0.5;
     for (let k = 0; k < nseg; k++) {
       const a = l.segA(k);
       const b = l.segB(k);
       // not through the own shape (skip a tiny start piece for tips/boundary starts)
       const a2 = k === 0 ? a.lerp(b, minf(0.5 / maxf(a.dist(b), 1e-9), 0.5)) : a;
-      if ((!leaves || k > 0) && item.shape.distSegment(a2, b) <= EPS) acc.violate(BLOCK_ITEMS);
+      if ((!leaves || k > 0) && mark.distSegment(a2, b) <= EPS) acc.violate(BLOCK_ITEMS);
       // not into the own label except at the port (underline is on the label edge)
-      if (k < nMain && segOverlapsRectXY(a.x, a.y, b.x, b.y, ox0, oy0, ox1, oy1)) acc.violate(BLOCK_LABELS);
+      if (
+        k < nMain &&
+        (c.lshape !== null
+          ? c.lshape.coveredLen(a, b, 0.5) > 0.5
+          : segOverlapsRectXY(a.x, a.y, b.x, b.y, ox0, oy0, ox1, oy1))
+      ) {
+        acc.violate(BLOCK_LABELS);
+      }
       if (acc.unusable(this.quick)) return;
     }
     // other items: clearance (not from the group's members, and not from a mark that
     // covers the leader's anchor, or a column leader's start: no leader avoids it). A
-    // leader must only not cross a mark closer than the clearance to its start when it
+    // leader must only not cross a mark near its start (`startReach`) when it
     // is a fan or boundary label's (it leaves a crowd of touching marks, in the order of
     // its column) or when that mark touches the box of its own mark (it leaves a spot of
     // touching marks, which no leader could keep the clearance from)
     const clearance = item.len.clearance;
+    const near = clearance * startReach(c.kind);
+    const column = inColumn(c.kind);
     const buf = this.buf;
     obs.itemIndex.query(l.bbox().inflate(clearance), buf);
     const lowerRule = !dy.leaderLower.equals(dy.leaderItems);
-    const own = l.member !== null ? model.items[l.member]! : item;
-    const anchor = own.anchor;
-    const ownBox = own.shape.bbox();
+    const ownBox = mark.bbox();
     const start = l.pts[0]!;
     for (let q = 0; q < buf.len; q++) {
       const j = buf.get(q);
@@ -623,7 +647,7 @@ export class Evaluator {
         dmin = minf(dmin, sj.distSegmentXY(a.x, a.y, b.x, b.y));
       }
       if (li.kind === AvoidKind.Hard) {
-        const crossOnly = sj.signedDistance(start) < clearance && (column || sj.distRect(ownBox) <= EPS);
+        const crossOnly = sj.signedDistance(start) < near && (column || sj.distRect(ownBox) <= EPS);
         const lim = crossOnly ? EPS : clearance - EPS;
         if (dmin < lim) {
           acc.violate(BLOCK_ITEMS);
@@ -635,7 +659,7 @@ export class Evaluator {
       }
     }
     // static classes
-    let near: Rect | null = null;
+    let around: Rect | null = null;
     const classes = obs.classes;
     for (let ci = 0; ci < classes.length; ci++) {
       const cl = classes[ci]!;
@@ -646,11 +670,12 @@ export class Evaluator {
         let hit = false;
         if (cl.hasRaster) {
           for (let k = 0; k < nseg && !hit; k++) hit = obs.coveredLen(sat, l.segA(k), l.segB(k)) > 0;
-        } else if (cl.hasPrims) {
-          near ??= l.bbox().inflate(hw + 1);
-          if (mayMeet(obs.grid, sat, near)) {
+        }
+        if (!hit && cl.hasPrims) {
+          around ??= l.bbox().inflate(hw + 1);
+          if (mayMeet(obs.grid, sat, around)) {
             const ix = obs.primIndex();
-            ix.scanStart(near);
+            ix.scanStart(around);
             for (let q = ix.scanNext(); q >= 0 && !hit; q = ix.scanNext()) {
               if (obs.primClass(q) !== ci) continue;
               const p = obs.prim(q);

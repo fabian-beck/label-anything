@@ -2,10 +2,15 @@
 
 The page shows two pictures side by side or a wide one over the full width, about 590 and 1190 px wide. The
 canvases are close to that (``HALF``, ``WIDE``), so that a label is readable on the page, not only enlarged.
+
+On a phone the page is about 360 px wide. Every picture is made a second time for it (``phone``): on a narrow
+canvas, upright where it is wide on the page, with type of the same size and fewer things named. ``pick`` chooses
+between what the two take.
 """
 from __future__ import annotations
 
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
@@ -16,6 +21,25 @@ from bench.common.scene import Scene  # noqa: E402
 HALF = (720.0, 500.0)
 WIDE = (1200.0, 640.0)
 THIRD = (480.0, 360.0)  # a frame of a sequence, three side by side
+PHONE = False  # whether the pictures for a phone are being made
+
+
+@contextmanager
+def phone():
+    """While it runs, ``HALF`` and ``WIDE`` are the canvases for a phone, and ``pick`` its choice."""
+    global HALF, WIDE, PHONE
+    page = HALF, WIDE
+    HALF, WIDE, PHONE = (400.0, 380.0), (400.0, 460.0), True
+    try:
+        yield
+    finally:
+        (HALF, WIDE), PHONE = page, False
+
+
+def pick(page, phone):
+    """What a picture takes on the page, or on a phone."""
+    return phone if PHONE else page
+
 
 TEXT, MUTED, AXIS, GRID = "#1f2328", "#5f6670", "#9aa1a9", "#e9ebee"
 CONTEXT = "#b4bac1"  # what gives context: unlabeled points, lines that are not the subject

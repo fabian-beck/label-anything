@@ -2,7 +2,7 @@
 
 use crate::unicode_data::COMBINING_MARKS;
 
-/// Unicode `White_Space` (trimmed at line starts and ends).
+/// Unicode `White_Space` and the zero width space.
 pub(crate) fn is_space(c: char) -> bool {
     matches!(
         c,
@@ -11,7 +11,7 @@ pub(crate) fn is_space(c: char) -> bool {
             | '\u{85}'
             | '\u{A0}'
             | '\u{1680}'
-            | '\u{2000}'..='\u{200A}'
+            | '\u{2000}'..='\u{200B}'
             | '\u{2028}'
             | '\u{2029}'
             | '\u{202F}'
@@ -20,24 +20,39 @@ pub(crate) fn is_space(c: char) -> bool {
     )
 }
 
-/// White space, control characters and the marks that only steer shaping (soft hyphen,
-/// joiners, direction marks, variation selectors): no one misses their glyph.
-pub fn is_invisible(c: char) -> bool {
-    is_space(c)
-        || c.is_control()
-        || matches!(
-            c,
-            '\u{AD}'
-                | '\u{200B}'..='\u{200F}'
-                | '\u{202A}'..='\u{202E}'
-                | '\u{2060}'..='\u{206F}'
-                | '\u{FE00}'..='\u{FE0F}'
-                | '\u{FEFF}'
-                | '\u{E0100}'..='\u{E01EF}'
-        )
+/// The soft hyphen (U+00AD): where a word may be broken with a hyphen. Labels leave it out.
+pub const SOFT_HYPHEN: char = '\u{AD}';
+
+/// What a line neither starts nor ends with: white space and soft hyphens.
+pub(crate) fn is_trimmed(c: char) -> bool {
+    is_space(c) || c == SOFT_HYPHEN
 }
 
-/// `White_Space` except the no-break spaces U+00A0, U+2007 and U+202F: a line may end
+/// Code points without a glyph, which only steer how others are drawn (spec §5.2): the soft
+/// hyphen, joiners, zero width spaces, direction marks, variation selectors and tags.
+pub(crate) fn is_ignorable(c: char) -> bool {
+    matches!(
+        c,
+        SOFT_HYPHEN
+            | '\u{34F}'
+            | '\u{61C}'
+            | '\u{180B}'..='\u{180F}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{FE00}'..='\u{FE0F}'
+            | '\u{FEFF}'
+            | '\u{E0000}'..='\u{E0FFF}'
+    )
+}
+
+/// White space, control characters and what only steers how others are drawn: no one misses
+/// their glyph.
+pub fn is_invisible(c: char) -> bool {
+    is_space(c) || c.is_control() || is_ignorable(c)
+}
+
+/// White space except the no-break spaces U+00A0, U+2007 and U+202F: a line may end
 /// after it.
 pub(crate) fn is_break_space(c: char) -> bool {
     is_space(c) && !matches!(c, '\u{A0}' | '\u{2007}' | '\u{202F}')
@@ -53,6 +68,11 @@ pub(crate) fn is_mark(c: char) -> bool {
     COMBINING_MARKS
         .get(index)
         .is_some_and(|&(start, _)| start <= cp)
+}
+
+/// Hangul syllables.
+pub(crate) fn is_hangul(c: char) -> bool {
+    matches!(c, '\u{AC00}'..='\u{D7AF}')
 }
 
 /// CJK ideographs, syllables and full-width forms between which a line may break.
@@ -121,7 +141,8 @@ mod tests {
     fn white_space_matches_the_unicode_property() {
         for cp in 0..0x11_0000 {
             if let Some(c) = char::from_u32(cp) {
-                assert_eq!(is_space(c), c.is_whitespace(), "U+{cp:04X}");
+                let space = c.is_whitespace() || c == '\u{200B}';
+                assert_eq!(is_space(c), space, "U+{cp:04X}");
             }
         }
         assert!(!is_break_space('\u{A0}') && !is_break_space('\u{202F}') && is_break_space(' '));

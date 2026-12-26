@@ -31,17 +31,18 @@ pub struct Priorities {
     pub prio: Vec<Prio>,
     pub order: Vec<usize>,
     pub n_keys: usize,
-    /// The `keep_with` sets, members in total order, and the set of each item.
+    /// The `keep_with` sets, each in total order, and the set of each item.
     pub sets: Vec<Vec<usize>>,
     pub set_of: Vec<Option<usize>>,
 }
 
 impl Priorities {
-    /// What is placed or omitted as a whole with item `i`: its `keep_with` set, or it alone.
-    pub fn unit<'a>(&'a self, i: &'a usize) -> &'a [usize] {
-        match self.set_of[*i] {
-            Some(k) => &self.sets[k],
-            None => std::slice::from_ref(i),
+    /// The items that get their labels together or not at all with item `i`: its
+    /// `keep_with` set, or `i` alone.
+    pub fn unit(&self, i: usize) -> &[usize] {
+        match self.set_of[i] {
+            Some(si) => &self.sets[si],
+            None => std::slice::from_ref(&self.order[self.prio[i].rank]),
         }
     }
 }
@@ -396,14 +397,17 @@ pub fn compute(
     // scores
     let mut scores = vec![0.0; n];
     let mut contribs: Vec<Vec<(String, f64)>> = vec![Vec::new(); n];
-    let callback = env.has_priority_callback();
-    if callback {
-        for (i, it) in model.items.iter().enumerate() {
-            if let Some((t, s)) = env.priority(&problem["items"][i], i) {
-                scores[i] = s;
-                if let (Some(t), None) = (t, it.explicit_tier) {
-                    tiers[i] = t;
-                }
+    let items = &problem["items"];
+    let hosted: Vec<_> = (model.items.iter())
+        .map(|it| env.priority(&items[it.input], it.index))
+        .collect();
+    if hosted.iter().any(Option::is_some) {
+        for (i, (it, hosted)) in model.items.iter().zip(hosted).enumerate() {
+            let Some((t, s)) = hosted else { continue };
+            assert!(s.is_finite(), "Env::priority: {s} for item {:?}", it.id);
+            scores[i] = s;
+            if let (Some(t), None) = (t, it.explicit_tier) {
+                tiers[i] = t;
             }
         }
     } else if let Some(terms) = pv.get("terms").and_then(|t| t.as_array()) {
@@ -503,7 +507,7 @@ pub fn compute(
     // total order
     let mut order: Vec<usize> = (0..n).collect();
     crate::sort::sort_by(&mut order, |&a, &b| cmp_items(a, b, &reserved));
-    // key levels
+    // key levels, by the place in this order
     let mut prio: Vec<Prio> = (0..n)
         .map(|i| Prio {
             required: model.items[i].required,
@@ -517,6 +521,8 @@ pub fn compute(
         })
         .collect();
     let mut level = 0usize;
+    let mut keys = vec![0; n];
+    let mut place = vec![0; n];
     for (r, &i) in order.iter().enumerate() {
         if r > 0 {
             let p = order[r - 1];
@@ -528,29 +534,32 @@ pub fn compute(
                 level += 1;
             }
         }
-        prio[i].rank = r;
-        prio[i].key = level;
-        prio[i].gain = std::f64::consts::LN_2 / crate::math::ln(r as f64 + 2.0);
+        keys[r] = level;
+        place[i] = r;
     }
-    // a group label carries the best key of its members
+    // a group's label goes to the place of its first member, a `keep_with` set to that of its
+    // first label
+    let first = |members: &[usize], place: &[usize]| members.iter().map(|&i| place[i]).min();
     for (rep, members) in &model.groups {
-        let best = members
-            .iter()
-            .map(|&i| prio[i].key)
-            .min()
-            .unwrap_or(prio[*rep].key);
-        prio[*rep].key = best;
+        place[*rep] = first(members, &place).unwrap_or(place[*rep]);
     }
-    // keep_with sets carry the best key of their members
     let mut sets = keep_with_sets(model);
     let mut set_of = vec![None; n];
-    for (k, set) in sets.iter_mut().enumerate() {
-        crate::sort::sort_by_key(set, |&i| prio[i].rank);
-        let best = set.iter().map(|&i| prio[i].key).min().unwrap_or(0);
-        for &i in set.iter() {
-            prio[i].key = best;
-            set_of[i] = Some(k);
+    for (si, set) in sets.iter().enumerate() {
+        let r = first(set, &place).unwrap_or(0);
+        for &i in set {
+            place[i] = r;
+            set_of[i] = Some(si);
         }
+    }
+    crate::sort::sort_by_key(&mut order, |&i| place[i]);
+    for (r, &i) in order.iter().enumerate() {
+        prio[i].rank = r;
+        prio[i].key = keys[place[i]];
+        prio[i].gain = std::f64::consts::LN_2 / crate::math::ln(r as f64 + 2.0);
+    }
+    for set in &mut sets {
+        crate::sort::sort_by_key(set, |&i| prio[i].rank);
     }
     Priorities {
         prio,
@@ -591,8 +600,8 @@ pub fn font_classes(model: &Model, pri: &Priorities) -> Vec<Option<usize>> {
     out
 }
 
-/// All-or-none sets (each with ≥ 2 members), members in input order. A grouped item stands
-/// for its group's label.
+/// All-or-none sets (each with ≥ 2 members), members in input order; the representative of a
+/// group stands for its members.
 fn keep_with_sets(model: &Model) -> Vec<Vec<usize>> {
     if model.items.iter().all(|it| it.keep_with.is_none()) {
         return Vec::new();
@@ -619,16 +628,16 @@ fn joined_items(model: &Model) -> Vec<Vec<usize>> {
         }
         r
     }
+    let labeled = |i: usize| model.group_rep(i).unwrap_or(i);
     let mut by_name: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
     let ids: std::collections::BTreeMap<&str, usize> = model
         .items
         .iter()
-        .map(|it| (it.id.as_str(), it.index))
+        .map(|it| (it.id.as_str(), labeled(it.index)))
         .collect();
     let mut involved = vec![false; n];
-    let label_of = |i: usize| model.group_rep(i).unwrap_or(i);
     for it in &model.items {
-        let i = label_of(it.index);
+        let i = labeled(it.index);
         match &it.keep_with {
             Some(KeepWith::Set(name)) => {
                 involved[i] = true;
@@ -642,7 +651,6 @@ fn joined_items(model: &Model) -> Vec<Vec<usize>> {
             Some(KeepWith::Ids(list)) => {
                 for id in list {
                     if let Some(&j) = ids.get(id.as_str()) {
-                        let j = label_of(j);
                         involved[i] = true;
                         involved[j] = true;
                         let (a, b) = (find(&mut parent, j), find(&mut parent, i));

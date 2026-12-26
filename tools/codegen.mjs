@@ -10,6 +10,8 @@
 //          ts/packages/core/src/generated/spec-data.ts
 //          ts/packages/core/src/generated/problem.ts, result.ts   (types from the schemas)
 //          ts/packages/text/src/generated/fonts.ts                 (base64 metrics fonts)
+//          ts/packages/svg/src/generated/detmath.ts                (copy of the core's, whose
+//                                                                   package depends on svg)
 //          rust/crates/la-text/assets/                             (copies of the metrics fonts + OFL.txt)
 //          rust/crates/la-cli/assets/                              (copies of the fonts with outlines + OFL.txt)
 //          LICENSE in every published package, and OFL.txt and NOTICE where the font is embedded
@@ -311,48 +313,9 @@ function draft07Tuples(node) {
   return out;
 }
 
-// The schemas describe a tagged union as `allOf: [{if: {tag: const}, then: {...}}, ...]`,
-// which says exactly what each variant allows. json-schema-to-typescript drops `if`/`then`
-// and would type such a value as "any object with a tag", so an anchor without
-// coordinates would type-check. Rewrite those to `oneOf` of closed objects (for the types
-// only: validation is hand-written against the real schema).
-function taggedUnions(node) {
-  if (Array.isArray(node)) return node.map(taggedUnions);
-  if (node === null || typeof node !== "object") return node;
-  const out = {};
-  for (const [k, v] of Object.entries(node)) out[k] = taggedUnions(v);
-  const all = out.allOf;
-  const tagOf = (branch) => {
-    const props = Object.entries(branch.if?.properties ?? {});
-    return branch.then && props.length === 1 && "const" in props[0][1] ? [props[0][0], props[0][1].const] : null;
-  };
-  if (!Array.isArray(all) || all.length === 0 || !all.every((b) => tagOf(b) !== null)) return out;
-  const tag = tagOf(all[0])[0];
-  if (!all.every((b) => tagOf(b)[0] === tag)) return out;
-  const { allOf: _allOf, properties, required, type: _type, ...rest } = out;
-  // a variant that asks for one of several properties (`oneOf: [{required}, ...]`) is one
-  // variant per alternative
-  const alternatives = (then) => {
-    const { oneOf, ...plain } = then;
-    const alts = Array.isArray(oneOf) && oneOf.every((o) => Object.keys(o).join() === "required") ? oneOf : null;
-    return alts ? alts.map((o) => ({ ...plain, required: [...(plain.required ?? []), ...o.required] })) : [then];
-  };
-  return {
-    ...rest,
-    oneOf: all.flatMap((b) =>
-      alternatives(b.then).map((then) => ({
-        type: "object",
-        ...then,
-        required: [...new Set([tag, ...(then.required ?? [])])],
-        properties: { ...then.properties, [tag]: { const: tagOf(b)[1] } },
-      })),
-    ),
-  };
-}
-
 // Two constraints that TypeScript would express in a way that rejects or hides more than it
 // checks; the validators check them.
-//  - `minItems` without `maxItems` becomes a tuple with a rest (`[Point, Point, ...Point[]]`),
+//  - `minItems` of a list of any length becomes a tuple with a rest (`[Point, Point, ...Point[]]`),
 //    to which an array computed at run time is not assignable.
 //  - alternatives that only name required properties (`anyOf: [{required}, ...]`) become an
 //    intersection with an object of any properties, which lets misspelled ones pass.
@@ -361,7 +324,7 @@ function loosened(node) {
   if (node === null || typeof node !== "object") return node;
   const out = {};
   for (const [k, v] of Object.entries(node)) out[k] = loosened(v);
-  if (out.type === "array" && out.maxItems === undefined && !Array.isArray(out.items)) delete out.minItems;
+  if (out.type === "array" && out.maxItems !== out.minItems && !Array.isArray(out.items)) delete out.minItems;
   const names = (b) => Object.entries(b).every(([k, v]) => k === "required" || (k === "not" && names(v)));
   for (const k of ["allOf", "anyOf", "oneOf"]) {
     if (out.properties && Array.isArray(out[k]) && out[k].every(names)) delete out[k];
@@ -399,7 +362,7 @@ async function tsTypes() {
   const { compile } = require("json-schema-to-typescript");
   const out = {};
   for (const [name, file] of [["problem", "problem.v1.json"], ["result", "result.v1.json"]]) {
-    const schema = loosened(taggedUnions(draft07Tuples(readSchema(file))));
+    const schema = loosened(draft07Tuples(readSchema(file)));
     if (name === "problem") {
       // TypeScript requires named properties to match the index signature; widen the
       // index type of avoid.label so `own_mark` (partial:f) type-checks. Validation is
@@ -411,6 +374,21 @@ async function tsTypes() {
       // an object that may be null would become an intersection of the object with itself
       schema.$defs.warmStart.type = "object";
       schema.properties.warm_start = { anyOf: [{ $ref: "#/$defs/warmStart" }, { type: "null" }] };
+    } else {
+      // A placed and an omitted label are types of their own, told apart by `placed`. The
+      // fields of the one are `undefined` in the other, so that `if (p.box)` tells, too.
+      const { if: _, then: placed, else: omitted, description, ...all } = schema.$defs.placement;
+      const kind = (value, { required, properties }, text) => ({
+        ...all,
+        description: text,
+        required: [...all.required, ...required],
+        properties: { ...all.properties, ...Object.fromEntries(Object.keys(properties).map((k) => [k, { tsType: "undefined" }])), placed: { const: value } },
+      });
+      Object.assign(schema.$defs, {
+        placement: { description, oneOf: [{ $ref: "#/$defs/placedLabel" }, { $ref: "#/$defs/omittedLabel" }] },
+        placedLabel: kind(true, placed, "A placed label: its box, text and leader."),
+        omittedLabel: kind(false, omitted, "An item without its label, and the reason."),
+      });
     }
     const ts = await compile(schema, schema.title, {
       bannerComment: `/* ${banner} (spec/schema/${file}) */`,
@@ -482,6 +460,8 @@ let stale = false;
 stale = emit("rust/crates/la-core/src/generated/spec_data.rs", rustSpecData(defaults, levels, presets)) || stale;
 stale = emit("ts/packages/core/src/generated/spec-data.ts", tsSpecData(defaults, levels, presets)) || stale;
 stale = emit("ts/packages/text/src/generated/fonts.ts", tsFonts()) || stale;
+const detmath = readFileSync(join(root, "ts/packages/core/src/detmath.ts"), "utf8");
+stale = emit("ts/packages/svg/src/generated/detmath.ts", `// Copied from ts/packages/core/src/detmath.ts by tools/codegen.mjs. DO NOT EDIT.\n${detmath}`) || stale;
 stale = copyPackageFiles() || stale;
 const types = await tsTypes();
 stale = emit("ts/packages/core/src/generated/problem.ts", types.problem) || stale;

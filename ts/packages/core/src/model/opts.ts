@@ -83,10 +83,7 @@ export function posFromAngularIndex(i: number): Pos {
   return POS_BY_ANGLE[i % 8]!;
 }
 
-/**
- * Perceptual order: the engine's own, inspired by Bobák et al. (2026) in putting top
- * first; not their measured PerceptPPO order (top, bottom, right, top-right, ...).
- */
+/** Perceptual order: the sides from the top on, then the corners. */
 export const PERCEPTUAL: readonly Pos[] = [
   Pos.Top,
   Pos.Right,
@@ -98,7 +95,7 @@ export const PERCEPTUAL: readonly Pos[] = [
   Pos.BottomLeft,
 ];
 
-/** Cartographic order (Yoeli 1972). */
+/** Cartographic order: the corners from the top right on, then the sides. */
 export const CARTOGRAPHIC: readonly Pos[] = [
   Pos.TopRight,
   Pos.TopLeft,

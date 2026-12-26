@@ -40,20 +40,20 @@
 <g class="leaders" fill="none" stroke="#333333" stroke-width="1" stroke-linejoin="round">
 </g>
 <g class="labels">
-<text x="287.75 293.51 300.77 305.48" y="193.22" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">core</text>
-<text x="161.4 168.13 175.51" y="122.98" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">api</text>
-<text x="432.62 440" y="104.5" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">db</text>
-<text x="433.78 439.54 446.27 452.03 459.45" y="264.5" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">cache</text>
-<text x="147.05 153.78 161.2 165.53" y="279.5" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">auth</text>
+<text x="287.75 293.51 300.77 305.48" y="194.28" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">core</text>
+<text x="161.4 168.13 175.51" y="124.28" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">api</text>
+<text x="432.62 440" y="104.28" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">db</text>
+<text x="433.78 439.54 446.27 452.03 459.45" y="264.28" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">cache</text>
+<text x="147.05 153.78 161.2 165.53" y="279.28" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">auth</text>
 <text x="48.21 57.64 64.41" y="42.08" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">web</text>
 <text x="35.59 46.81 54.07 61.45 64.55 67.64" y="172.08" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">mobile</text>
 <text x="92.8 99.53 106.91 118.13 121.23" y="354.5" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">admin</text>
-<text x="282.13 289.51 296.92 303.69 311.11" y="309.32" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">queue</text>
+<text x="282.13 289.51 296.92 303.69 311.11" y="354.35" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">queue</text>
 <text x="472.8 482.23 489.49 494.45 500.86 507.62" y="354.5" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">worker</text>
 <text x="587.8 593.55 600.32 607.05 611.76 617.52" y="184.5" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">search</text>
 <text x="574.62 577.71 585.13 592.51 599.04" y="37.08" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">index</text>
 <text x="564.06 575.28 582.05 586.38 591.34 594.43 600.19" y="282.08" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">metrics</text>
-<text x="288.26 291.35 298.61 305.99" y="48.12" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">logs</text>
+<text x="288.26 291.35 298.61 305.99" y="49.28" font-size="12" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" fill="#000000">logs</text>
 </g>
 <g class="unplaced" stroke="#d62728" stroke-width="1.2" stroke-linecap="round">
 </g>
