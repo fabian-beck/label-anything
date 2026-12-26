@@ -876,9 +876,7 @@ pub fn ladder_variants(
                 Length::Px(px) => smallest_font(&item.label).map_or(0.0, |size| px / size),
             };
             let mut out = Vec::new();
-            let mut s = *f;
-            let mut k = 0;
-            while s >= min_scale - 1e-12 && s < 1.0 && k < 8 {
+            let mut shrink = |s: f64| {
                 for e in existing.iter().filter(|e| e.scale == 1.0) {
                     if let Some(mut v) = rescale(m, item, e, s) {
                         v.penalty = e.penalty + 2.0 * (1.0 - s);
@@ -887,8 +885,18 @@ pub fn ladder_variants(
                         out.push(v);
                     }
                 }
+            };
+            let (mut s, mut last) = (*f, 1.0);
+            let mut k = 0;
+            while s >= min_scale - 1e-12 && s < 1.0 && k < 8 {
+                shrink(s);
+                last = s;
                 s *= f;
                 k += 1;
+            }
+            // the smallest size itself, where the next factor would pass it
+            if k < 8 && s < 1.0 && min_scale < last - 1e-12 {
+                shrink(min_scale);
             }
             dedup(out)
         }

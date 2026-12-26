@@ -1176,40 +1176,41 @@ CASES["font-classes"] = case(
     "padding.")
 
 CASES["font-class-shrink-floor"] = case(
-    "the shrink step stops at min_font_size, in em of the size before a smaller font class",
-    {"canvas": {"width": 53, "height": 60, "padding": 0}, "defaults": {"font": {"size": 10}},
+    "the shrink step ends at min_font_size, in em of the size before a smaller font class",
+    {"canvas": {"width": 51, "height": 60, "padding": 0}, "defaults": {"font": {"size": 10}},
      "degrade": ["shrink:0.85", "omit"], "placement": {"models": ["adjacent"], "position_order": ["right"]},
      "priority": {"font_classes": [{"first": 1, "scale": 1}, {"scale": 0.9}]},
      "items": [pt("a", 10, 15, "Abcdefghij", priority=2), pt("b", 10, 45, "Abcdefghij", priority=1)]},
-    {"placed": 1, "placed_ids": ["a"], "unplaced_ids": ["b"], "reasons": {"b": "no_feasible_candidate"},
-     "font": {"a": {"size": 7.225, "class": 0}, "b": {"class": 1}}},
-    "The text fits the canvas only at 0.7225 of 10 px (0.85², the last shrink factor above "
-    "min_font_size 0.7em): a, in a class of scale 1, gets it; b's class (0.9) keeps it at or above "
-    "0.7 × 10 px, i.e. factors down to 0.7 / 0.9 = 0.778: 0.85 × 9 px is too wide.")
+    {"placed": 2, "font": {"a": {"size": 7, "class": 0}, "b": {"size": 7, "class": 1}}},
+    "The text fits the canvas at 7 px, not at 7.225 px (0.85² of 10 px). The next factor would "
+    "pass min_font_size (0.7em), so a, in a class of scale 1, gets the smallest size itself, "
+    "0.7 × 10 px. So does b: its class (0.9) makes it 9 px, and its limit is 0.7 em of the size "
+    "before the class, 7 px, not 6.3 px.")
 
 CASES["shrink-min-font-size"] = case(
     "the shrink step makes no text smaller than min_font_size",
-    {"canvas": {"width": 53, "height": 90, "padding": 0}, "defaults": {"font": {"size": 10}},
+    {"canvas": {"width": 51, "height": 90, "padding": 0}, "defaults": {"font": {"size": 10}},
      "degrade": ["shrink:0.85", "omit"], "degrade_options": {"min_font_size": 7},
      "placement": {"models": ["adjacent"], "position_order": ["right"]},
      "items": [pt("large", 10, 15, "Abcdefghij"),
                pt("small", 10, 45, "x", label={"type": "text", "text": "Abcdefghijkl", "font": {"size": 8}}),
                pt("mixed", 10, 75, "x", label={"type": "composite", "direction": "column", "parts": [
                    {"type": "text", "text": "Abcdefghij"}, {"type": "text", "text": "2015", "font": {"size": 7}}]})]},
-    {"placed": 1, "placed_ids": ["large"], "font": {"large": {"size": 7.225}}},
-    "At 0.7225 (0.85²) the text of 10 px fits, and 7.225 px is allowed. The one of 8 px would "
-    "need 6.8 px, and the composite's small line is at the limit already.")
+    {"placed": 1, "placed_ids": ["large"], "font": {"large": {"size": 7}}},
+    "At 0.7225 (0.85²) the text of 10 px is still too wide, and the next factor would make it "
+    "smaller than 7 px: it gets 7 px, where it fits. The one of 8 px may shrink to 7 px, too, "
+    "where it is too wide, and the composite's small line is at the limit already.")
 
 CASES["shrink-min-font-size-em"] = case(
     "min_font_size in em is a share of the size each label has",
-    {"canvas": {"width": 53, "height": 60, "padding": 0}, "defaults": {"font": {"size": 10}},
+    {"canvas": {"width": 50, "height": 60, "padding": 0}, "defaults": {"font": {"size": 10}},
      "degrade": ["shrink:0.85", "omit"], "degrade_options": {"min_font_size": "0.6em"},
      "placement": {"models": ["adjacent"], "position_order": ["right"]},
      "items": [pt("a", 10, 15, "Abcdefghijkl"),
                pt("b", 10, 45, "x", label={"type": "text", "text": "Abcdefghijklmnop", "font": {"size": 9}})]},
-    {"placed": 1, "placed_ids": ["a"], "font": {"a": {"size": 6.14125}}},
-    "At 0.614 (0.85³) the text of 10 px fits, and more than 60 % of its size is left. The longer "
-    "one of 9 px would need 0.522 (0.85⁴).")
+    {"placed": 1, "placed_ids": ["a"], "font": {"a": {"size": 6}}},
+    "At 0.614 (0.85³) the text of 10 px is still too wide; at 60 % of its size, 6 px, it fits. "
+    "The longer one of 9 px may shrink to 5.4 px, where it is too wide.")
 
 # --- own mark nearest, stubs -------------------------------------------------------------
 # Beta's mark overlaps Alpha's, so the label margin does not keep it from Alpha's label; above

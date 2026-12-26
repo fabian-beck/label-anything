@@ -817,6 +817,12 @@ its shape penalty `shape_penalty` (sum): `0.25` per extra line, `0.5` per altern
 index + 0.5, `1.0` if truncated, `2·(1 − scale)` for shrinking. A
 candidate that turns the label (§6.5, §6.5a) adds `|rotation| / 180`.
 
+The `shrink:f` ladder step (§10.1) adds every variant of scale 1 again at the scales
+`f, f², …` (at most 8), as long as no text of the label gets smaller than
+`degrade_options.min_font_size` (§9.4). When the next of them would make one smaller, the
+scale at which the label's smallest text has exactly that size comes last. A label whose
+smallest text has that size or less is not shrunk.
+
 ---
 
 ## 6. Candidates

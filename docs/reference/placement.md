@@ -57,7 +57,7 @@ To see why a label took its place, ask for its cost per term:
 | `distant` | places on leaders, even if `placement.models` has no `distant` |
 | `distant:f` | places on leaders up to f × `placement.max_distance` away |
 | `boundary` | places at the edge of the canvas |
-| `shrink:f` | the font size × f, f², …, down to `degrade_options.min_font_size` |
+| `shrink:f` | the font size × f, f², …, and last `degrade_options.min_font_size` itself |
 | `omit` | nothing: the label is omitted |
 
 The default is `["alternatives", "wrap", "distant", "distant:2", "omit"]`. Each step builds on

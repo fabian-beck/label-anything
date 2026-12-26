@@ -3536,7 +3536,7 @@
       "iterations": 7500,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 2113,
+      "candidates": 2314,
       "omission_order": [
         "i35",
         "i32",

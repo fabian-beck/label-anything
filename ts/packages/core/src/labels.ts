@@ -792,9 +792,7 @@ export function ladderVariants(
       const size = smallestFont(item.label);
       const floor = min.kind === "Em" ? min.value / minf(item.classScale, 1) : size !== null ? min.value / size : 0;
       const out: Variant[] = [];
-      let s = f;
-      let k = 0;
-      while (s >= floor - 1e-12 && s < 1 && k < 8) {
+      const shrink = (s: number): void => {
         for (const e of existing) {
           if (e.scale !== 1) continue;
           const v = rescale(m, item, e, s);
@@ -805,9 +803,18 @@ export function ladderVariants(
             out.push(v);
           }
         }
+      };
+      let s = f;
+      let last = 1;
+      let k = 0;
+      while (s >= floor - 1e-12 && s < 1 && k < 8) {
+        shrink(s);
+        last = s;
         s *= f;
         k += 1;
       }
+      // the smallest size itself, where the next factor would pass it
+      if (k < 8 && s < 1 && floor < last - 1e-12) shrink(floor);
       return dedup(out);
     }
     default:
