@@ -19,5 +19,4 @@ from machine to machine and between languages.
 
 ## Consequences
 Results reproduce across machines, runs and threads, and the parity fixtures compare Rust
-and TypeScript bit for bit. Every new floating-point computation follows these rules
-(CONTRIBUTING, ground rule 5).
+and TypeScript bit for bit. Every new floating-point computation follows these rules.
