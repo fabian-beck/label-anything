@@ -1436,26 +1436,28 @@ font size.
   of each laid-out column).
 * **Rows.** Each crowd's column stands as far out as its own leaders need, so the columns
   beside one row of marks stand on different lines. After the last columns and repairs
-  (§10.3) the columns of each side are joined, the right side first. A column is the
-  labels of model `fan` on a side (center x ≥ the anchor's: right) with the same near
-  side. Two columns stand in a **row** when the gap between the vertical extents of their
-  labels' boxes is at most 3 times the tallest label of the two columns, and the gap
-  between the horizontal extents of their members' mark boxes is at most the largest `em`
-  of their members; so do two columns that stand in a row with a third. In the order of
-  their first members (by index), the members of each row of two or more columns, at most
-  40, are laid out as one column (Layout above, without the repair), which replaces their
-  labels when no member fails and the priority rule above allows it. Then each column of
-  the side, in that order, takes in the labels with a leader beside it. A placed label of
-  the `distant` model on that side that is upright and has one leader, of an item that
-  takes part in fans and allows the side, counts as a column of its own here; the column's
-  row is the column,
-  the labels that stand in a row with it and those that stand in a row with one of these.
-  A row of two or more, at most 40 members, is laid out as one column, which replaces
-  their labels as before. When a label taken in fails, the row is found again without it;
-  when a member of the column fails, the column takes in none. A label that has joined a
-  column joins no other. The pass has a work budget of its own, as large as the fans',
-  and is left out where there are no fans (`off` and the cases above) and in a pinned
-  solve (§10.1).
+  (§10.3) the columns of each side are joined, the right side first. Two columns stand in
+  a **row** when the gap between the vertical extents of their labels' boxes is at most 3
+  times the tallest label of the two columns, and the gap between the horizontal extents
+  of their members' mark boxes is at most the largest `em` of their members. A column is
+  made of labels of model `fan` on a side (center x ≥ the anchor's: right) with the same
+  near side: each label is a column, and two of them that stand in a row become one, until
+  no two do. (Labels far apart can have one near side, beside marks at one x or where the
+  canvas ends: they are columns of their own.) The columns so found form rows: two that
+  stand in a row are in one, and so are two that are in a row with a third. In the order
+  of their first members (by index), the members of each row of two or more columns, at
+  most 40, are laid out as one column (Layout above, without the repair), which replaces
+  their labels when no member fails and the priority rule above allows it. Then each
+  column of the side, in that order, takes in the labels with a leader beside it. A placed
+  label of the `distant` model on that side that is upright and has one leader, of an item
+  that takes part in fans and allows the side, counts as a column of its own here; the
+  column's row is the column, the labels that stand in a row with it and those that stand
+  in a row with one of these. A row of two or more, at most 40 members, is laid out as one
+  column, which replaces their labels as before. When a label taken in fails, the row is
+  found again without it; when a member of the column fails, the column takes in none. A
+  label that has joined a column joins no other. The pass has a work budget of its own, as
+  large as the fans', and is left out where there are no fans (`off` and the cases above)
+  and in a pinned solve (§10.1).
 
 ### 6.9 Stubs
 

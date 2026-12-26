@@ -1795,6 +1795,36 @@ CASES["fan-join-apart"] = case(
     "leader, from y = 186.228: 48.2 px from the column's labels, more than three label heights "
     "(46.8 px). It is no row; 2 px higher, theta joins (spec §6.8).")
 
+_TWO_LINES = {"canvas": {"width": 320, "height": 440}, "placement": {"fan": "always", "position_order": ["right"]}}
+_TOP = [pt("a1", 150, 40, "Alpha"), pt("a2", 150, 46, "Beta")]
+_BOTTOM = [pt("b1", 150, 380, "Alpha"), pt("b2", 150, 386, "Beta")]
+_OUTER = {k: {"x": 170.0, "y": y, "w": 35.892, "h": 15.6, "tol": 0.01} for k, y in (("a1", 25.828), ("b1", 365.828))}
+CASES["fan-join-line"] = case(
+    "labels on one line that are far apart are columns of their own, and take in what is beside them",
+    {**_TWO_LINES, "items": _TOP + [pt("eta", 150, 200, "I"), pt("theta", 150, 214, "Theta")] + _BOTTOM},
+    {"placed": 6, "inside_canvas": True,
+     "model": {"a1": "fan", "a2": "fan", "b1": "fan", "b2": "fan", "eta": "adjacent", "theta": "distant"},
+     "box": {**_OUTER, "theta": {"x": 169.863, "y": 222.228, "w": 35.52, "h": 12.84, "tol": 0.01}}},
+    "Two pairs of ends 340 px apart, with `always`: each gets a column at the least run of 1.5 em, "
+    "so that both stand on the line x = 170. Between them theta's label stands on a leader, "
+    "163.7 px below the upper column's labels and 130.8 px above the lower one's: more than "
+    "three label heights (46.8 px) from either. The two columns are not one column that reaches "
+    "from the first label to the last: theta's label is beside none and keeps its place "
+    "(spec §6.8).")
+
+CASES["fan-row-line"] = case(
+    "two columns on one line are no row with a column between them that is far from both",
+    {**_TWO_LINES,
+     "items": _TOP + [pt(f"z{k}", 150, 200 + 3 * k, n) for k, n in enumerate(_COLUMN)] + _BOTTOM},
+    {"placed": 9, "inside_canvas": True,
+     "model": {k: "fan" for k in ["a1", "a2", "b1", "b2"] + [f"z{k}" for k in range(5)]},
+     "box": {**_OUTER, "z0": {"x": 182.278, "y": 162.142, "w": 35.892, "h": 15.6, "tol": 0.01},
+             "z4": {"x": 182.278, "y": 234.478, "w": 44.268, "h": 15.6, "tol": 0.01}}},
+    "The pairs of `fan-join-line` with five ends 3 px apart between them, whose column stands "
+    "farther out (x = 182.278): 103.6 px below the upper pair's labels and 115.8 px above the "
+    "lower pair's. The pairs' columns share a line, but each is a column of its own, in a row "
+    "with nothing: the three keep their lines (spec §6.8).")
+
 CASES["fan-max-labels"] = case(
     "fan labels keep to the label budget",
     {"canvas": {"width": 320, "height": 200}, "placement": {"position_order": ["right"]},

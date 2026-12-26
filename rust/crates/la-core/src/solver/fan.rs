@@ -32,7 +32,7 @@ use super::{verify, Reason, Solve};
 use crate::boundary::{boundary_leader, slot_area};
 use crate::candidates::{Cand, Kind, Side};
 use crate::geom::{Rect, P};
-use crate::math::{maxf, minf};
+use crate::math::{cmp_f64, maxf, minf};
 use crate::model::opts::{FanMode, LeaderStyle, Models, Omission, Pos, Step};
 use crate::model::Item;
 
@@ -167,6 +167,7 @@ fn allows(item: &Item, right: bool) -> bool {
 
 /// A column as the pass left it: the line of its labels' near sides, its members, the strip
 /// of their marks, the extent of its labels, the tallest of them and the largest type.
+#[derive(Default)]
 struct Column {
     x: f64,
     members: Vec<usize>,
@@ -183,7 +184,7 @@ impl Column {
     /// labels with a leader there that may join one: of the items that take part in fans
     /// and allow a column on that side.
     fn of_side(s: &Solve, right: bool, alone: bool) -> Vec<Column> {
-        let mut cols: Vec<Column> = Vec::new();
+        let mut labels: Vec<Column> = Vec::new();
         for (i, it) in s.model.items.iter().enumerate() {
             let Some(c) = s.state.placed[i] else { continue };
             let c = &s.cands[c as usize];
@@ -201,28 +202,66 @@ impl Column {
             if !of_kind || (c.rect.center().x >= it.anchor.x) != right {
                 continue;
             }
-            let x = if right { c.rect.x0 } else { c.rect.x1 };
-            let known = cols.iter().position(|k| !alone && k.x == x);
-            let at = known.unwrap_or_else(|| {
-                cols.push(Column {
-                    x,
-                    members: Vec::new(),
-                    strip: (f64::INFINITY, f64::NEG_INFINITY),
-                    ys: (f64::INFINITY, f64::NEG_INFINITY),
-                    h: 0.0,
-                    em: 0.0,
-                    row: cols.len(),
-                });
-                cols.len() - 1
+            let b = it.shape.bbox();
+            labels.push(Column {
+                x: if right { c.rect.x0 } else { c.rect.x1 },
+                members: vec![i],
+                strip: (b.x0, b.x1),
+                ys: (c.rect.y0, c.rect.y1),
+                h: c.rect.h(),
+                em: it.em(),
+                row: labels.len(),
             });
-            let (k, b) = (&mut cols[at], it.shape.bbox());
-            k.members.push(i);
-            k.strip = (k.strip.0.min(b.x0), k.strip.1.max(b.x1));
-            k.ys = (k.ys.0.min(c.rect.y0), k.ys.1.max(c.rect.y1));
-            k.h = k.h.max(c.rect.h());
-            k.em = k.em.max(it.em());
+        }
+        if alone {
+            return labels;
+        }
+        // a column: the fan labels on one line that stand in a row with one another, as
+        // columns do. (the labels of two columns far apart can have one line: those beside
+        // marks at one x, and those that the edge of the canvas stops.) From the top down,
+        // line after line: a label joins the columns it stands in a row with, and they one
+        // another. Below a gap that no row spans, the columns above are done
+        let tallest = labels.iter().map(|k| k.h).fold(0.0, maxf);
+        let mut order: Vec<usize> = (0..labels.len()).collect();
+        crate::sort::sort_by(&mut order, |&a, &b| {
+            let (p, q) = (&labels[a], &labels[b]);
+            (cmp_f64(p.x, q.x).then(cmp_f64(p.ys.0, q.ys.0))).then(a.cmp(&b))
+        });
+        let mut cols: Vec<Column> = Vec::new();
+        let mut open: Vec<usize> = Vec::new();
+        let (mut line, mut bottom) = (f64::NAN, f64::NEG_INFINITY);
+        for at in order {
+            let mut col = std::mem::take(&mut labels[at]);
+            if col.x != line || col.ys.0 - bottom > ROW_GAP * tallest {
+                open.clear();
+                (line, bottom) = (col.x, f64::NEG_INFINITY);
+            }
+            bottom = maxf(bottom, col.ys.1);
+            while let Some(p) = open.iter().position(|&o| cols[o].beside(&col)) {
+                col.take_in(std::mem::take(&mut cols[open.remove(p)]));
+            }
+            open.push(cols.len());
+            cols.push(col);
+        }
+        // (in the order of their first members)
+        cols.retain(|k| !k.members.is_empty());
+        for k in &mut cols {
+            k.members.sort_unstable();
+        }
+        cols.sort_unstable_by_key(|k| k.members[0]);
+        for (row, k) in cols.iter_mut().enumerate() {
+            k.row = row;
         }
         cols
+    }
+
+    /// The column with the labels of `q` too.
+    fn take_in(&mut self, q: Column) {
+        self.members.extend(q.members);
+        self.strip = (self.strip.0.min(q.strip.0), self.strip.1.max(q.strip.1));
+        self.ys = (self.ys.0.min(q.ys.0), self.ys.1.max(q.ys.1));
+        self.h = self.h.max(q.h);
+        self.em = self.em.max(q.em);
     }
 
     /// Whether the two stand in a row: close to each other, beside the same marks.
@@ -254,6 +293,8 @@ pub fn row_pass(s: &mut Solve) {
         return;
     };
     let mut work = WORK_MIN.max(WORK_PER_ITEM * s.model.items.len());
+    // (no label comes or goes in this pass: the items without one are the same throughout)
+    let mut omitted = None;
     for right in [true, false] {
         let mut cols = Column::of_side(s, right, false);
         // (so do two columns that stand in a row with a third)
@@ -286,7 +327,8 @@ pub fn row_pass(s: &mut Solve) {
                 let cost = |(_, c): &(usize, Cand)| c.cost + s.state.cover_cost(c);
                 let cost = cands.iter().map(cost).sum();
                 let added = Vec::new();
-                apply_unless_inverting(s, Plan { cands, added, cost }, &mut omitted(s));
+                let omitted = omitted.get_or_insert_with(|| self::omitted(s));
+                apply_unless_inverting(s, Plan { cands, added, cost }, omitted);
             }
         }
         // a column takes in the labels with a leader that stand in a row with it, or with
@@ -295,15 +337,26 @@ pub fn row_pass(s: &mut Solve) {
         for col in Column::of_side(s, right, false) {
             let mut out: Vec<usize> = Vec::new();
             loop {
+                // (label after label of the row gathers those beside it, as long as the
+                // row is not too long for a column)
                 let mut row: Vec<&Column> = vec![&col];
                 let mut rest: Vec<&Column> = (alone.iter())
                     .filter(|l| !out.contains(&l.members[0]))
                     .collect();
-                while let Some(at) = rest.iter().position(|l| row.iter().any(|k| k.beside(l))) {
-                    row.push(rest.remove(at));
+                let mut members: Vec<usize> = col.members.clone();
+                let mut at = 0;
+                while at < row.len() && members.len() <= MAX_COLUMN {
+                    let k = row[at];
+                    at += 1;
+                    rest.retain(|l| {
+                        let joins = k.beside(l);
+                        if joins {
+                            row.push(l);
+                            members.push(l.members[0]);
+                        }
+                        !joins
+                    });
                 }
-                let members: Vec<usize> =
-                    row.iter().flat_map(|k| k.members.iter().copied()).collect();
                 if row.len() < 2 || members.len() > MAX_COLUMN {
                     break;
                 }
@@ -318,7 +371,8 @@ pub fn row_pass(s: &mut Solve) {
                         let cost = |(_, c): &(usize, Cand)| c.cost + s.state.cover_cost(c);
                         let cost = cands.iter().map(cost).sum();
                         let added = Vec::new();
-                        if apply_unless_inverting(s, Plan { cands, added, cost }, &mut omitted(s)) {
+                        let omitted = omitted.get_or_insert_with(|| self::omitted(s));
+                        if apply_unless_inverting(s, Plan { cands, added, cost }, omitted) {
                             alone.retain(|l| !members.contains(&l.members[0]));
                         }
                         break;

@@ -175,7 +175,7 @@ interface Column {
  */
 function columnsOf(s: Solve, right: boolean, alone: boolean): Column[] {
   const items = s.model.items;
-  const cols: Column[] = [];
+  const labels: Column[] = [];
   for (let i = 0; i < items.length; i++) {
     const p = s.state.placed[i]!;
     if (p < 0) continue;
@@ -191,22 +191,64 @@ function columnsOf(s: Solve, right: boolean, alone: boolean): Column[] {
         allows(it, right)
       : c.kind === Kind.Fan;
     if (!ofKind || (c.rect.center().x >= it.anchor.x) !== right) continue;
-    const x = right ? c.rect.x0 : c.rect.x1;
-    let k = alone ? undefined : cols.find((q) => q.x === x);
-    if (k === undefined) {
-      k = { x, members: [], sx0: Infinity, sx1: -Infinity, y0: Infinity, y1: -Infinity, h: 0, em: 0, row: cols.length };
-      cols.push(k);
-    }
     const b = it.shape.bbox();
-    k.members.push(i);
-    k.sx0 = minf(k.sx0, b.x0);
-    k.sx1 = maxf(k.sx1, b.x1);
-    k.y0 = minf(k.y0, c.rect.y0);
-    k.y1 = maxf(k.y1, c.rect.y1);
-    k.h = maxf(k.h, c.rect.h());
-    k.em = maxf(k.em, it.em());
+    labels.push({
+      x: right ? c.rect.x0 : c.rect.x1,
+      members: [i],
+      sx0: b.x0,
+      sx1: b.x1,
+      y0: c.rect.y0,
+      y1: c.rect.y1,
+      h: c.rect.h(),
+      em: it.em(),
+      row: labels.length,
+    });
   }
-  return cols;
+  if (alone) return labels;
+  // a column: the fan labels on one line that stand in a row with one another, as columns
+  // do. (the labels of two columns far apart can have one line: those beside marks at one
+  // x, and those that the edge of the canvas stops.) From the top down, line after line: a
+  // label joins the columns it stands in a row with, and they one another. Below a gap that
+  // no row spans, the columns above are done
+  let tallest = 0;
+  for (const k of labels) tallest = maxf(tallest, k.h);
+  const order = labels.map((_, at) => at);
+  order.sort((a, b) => cmpF64(labels[a]!.x, labels[b]!.x) || cmpF64(labels[a]!.y0, labels[b]!.y0) || a - b);
+  const cols: (Column | null)[] = [];
+  let open: number[] = [];
+  let line = NaN;
+  let bottom = -Infinity;
+  for (const at of order) {
+    const col = labels[at]!;
+    if (col.x !== line || col.y0 - bottom > ROW_GAP * tallest) {
+      open = [];
+      line = col.x;
+      bottom = -Infinity;
+    }
+    bottom = maxf(bottom, col.y1);
+    for (;;) {
+      const p = open.findIndex((o) => beside(cols[o]!, col));
+      if (p < 0) break;
+      const q = cols[open[p]!]!;
+      cols[open[p]!] = null;
+      open.splice(p, 1);
+      col.members.push(...q.members);
+      col.sx0 = minf(col.sx0, q.sx0);
+      col.sx1 = maxf(col.sx1, q.sx1);
+      col.y0 = minf(col.y0, q.y0);
+      col.y1 = maxf(col.y1, q.y1);
+      col.h = maxf(col.h, q.h);
+      col.em = maxf(col.em, q.em);
+    }
+    open.push(cols.length);
+    cols.push(col);
+  }
+  // (in the order of their first members)
+  const out = cols.filter((k): k is Column => k !== null);
+  for (const k of out) k.members.sort((a, b) => a - b);
+  out.sort((p, q) => p.members[0]! - q.members[0]!);
+  out.forEach((k, row) => (k.row = row));
+  return out;
 }
 
 /** Whether two columns stand in a row: close to each other, beside the same marks. */
@@ -238,13 +280,16 @@ export function rowPass(s: Solve): void {
   if (area === null) return;
   const pass = { work: Math.max(WORK_MIN, WORK_PER_ITEM * s.model.items.length) };
   let traced = false;
+  // (no label comes or goes in this pass: the items without one are the same throughout)
+  let without: Omitted | null = null;
   // (a trace has the phase only where a row is joined)
   const apply = (what: string, members: number[], cands: [number, Cand][]): boolean => {
     let cost = 0;
     for (const [, c] of cands) cost += c.cost + s.state.coverCost(c);
     if (s.trace !== null && !traced) s.trace.phase("fan");
     traced = true;
-    const kept = applyUnlessInverting(s, { cands, added: [], cost }, omitted(s));
+    without ??= omitted(s);
+    const kept = applyUnlessInverting(s, { cands, added: [], cost }, without);
     if (s.trace !== null) s.trace.pass("fan", what, members, kept, true);
     return kept;
   };
@@ -277,14 +322,22 @@ export function rowPass(s: Solve): void {
     for (const col of columnsOf(s, right, false)) {
       const out: number[] = [];
       for (;;) {
+        // (label after label of the row gathers those beside it, as long as the row is
+        // not too long for a column)
         const row: Column[] = [col];
-        const rest = alone.filter((l) => !out.includes(l.members[0]!));
-        for (;;) {
-          const at = rest.findIndex((l) => row.some((k) => beside(k, l)));
-          if (at < 0) break;
-          row.push(...rest.splice(at, 1));
+        let rest = alone.filter((l) => !out.includes(l.members[0]!));
+        const members = col.members.slice();
+        for (let at = 0; at < row.length && members.length <= MAX_COLUMN; at++) {
+          const k = row[at]!;
+          rest = rest.filter((l) => {
+            const joins = beside(k, l);
+            if (joins) {
+              row.push(l);
+              members.push(l.members[0]!);
+            }
+            return !joins;
+          });
         }
-        const members = row.flatMap((k) => k.members);
         if (row.length < 2 || members.length > MAX_COLUMN) break;
         if (pass.work === 0 || s.pollCancel()) return;
         const r = sized(s, pass, members, (full) => layout(s, area, members, right, full, () => false));

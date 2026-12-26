@@ -43,6 +43,9 @@ stood on leaders below a column of nine, 13 px nearer the lines.
   search then works around the longer leaders. The last pass moves labels and costs none.
 - **Columns in a row however far apart**: a small crowd far from a large one gets leaders
   several times as long as it needs.
+- **All fan labels on one line as one column**: columns far apart can share a line (beside
+  marks at one x, or where the canvas ends), and as one column they took in labels 100 px
+  from either.
 - **The align pass moves a label onto a column's line** (§6.10, with fan labels as
   neighbours): it reaches the line, but the label hangs by a corner on its leader, out of
   the column's order, and where no place on the line is free it stops half-way.
