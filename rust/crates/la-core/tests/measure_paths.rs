@@ -32,11 +32,7 @@ fn assert_same_variants(name: &str, problem: &Value) -> usize {
     let mut m = model::build(problem, &BasicEnv).unwrap_or_else(|e| panic!("{name}: {e:?}"));
     let owned = labels::user_fonts(&mut m, problem, &BasicEnv).unwrap();
     let fonts = owned.as_ref().unwrap_or_else(|| bundled_fonts());
-    let measurer = |env| Measurer {
-        fonts,
-        env,
-        shaping: &m.shaping,
-    };
+    let measurer = |env| Measurer::new(fonts, env, &m.shaping);
     let (fast, closure) = (measurer(&BasicEnv), measurer(&ClosurePath));
     let mut lines = 0;
     for item in &m.items {

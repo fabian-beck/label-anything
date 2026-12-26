@@ -111,11 +111,7 @@ pub fn place_validated(
         Some(b) => b,
         None => crate::fonts::bundled_fonts(),
     };
-    let measurer = labels::Measurer {
-        fonts,
-        env,
-        shaping: &m.shaping,
-    };
+    let measurer = labels::Measurer::new(fonts, env, &m.shaping);
     let missing = labels::missing_glyphs(&measurer, &m.items);
     let mut variants: Vec<Vec<labels::Variant>> = m
         .items

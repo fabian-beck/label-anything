@@ -1360,11 +1360,7 @@ mod tests {
     fn a_skipped_box_has_no_usable_candidate() {
         let p = crowd(150);
         let m = crate::model::build(&p, &BasicEnv).unwrap();
-        let measurer = Measurer {
-            fonts: crate::fonts::bundled_fonts(),
-            env: &BasicEnv,
-            shaping: &m.shaping,
-        };
+        let measurer = Measurer::new(crate::fonts::bundled_fonts(), &BasicEnv, &m.shaping);
         let variants: Vec<_> = (m.items.iter())
             .map(|it| labels::base_variants(&measurer, it))
             .collect();

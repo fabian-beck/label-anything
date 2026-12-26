@@ -88,6 +88,10 @@ pub(crate) fn is_cjk(c: char) -> bool {
 /// | U+11660–1167F | Mongolian Supplement |
 /// | U+11B00–11B5F | Devanagari Extended-A |
 pub fn needs_complex_shaping(text: &str) -> bool {
+    // (the first byte of such a code point, all from U+0590, is 0xD6 or more)
+    if text.bytes().all(|b| b < 0xD6) {
+        return false;
+    }
     text.chars().any(|c| {
         matches!(
             c,
