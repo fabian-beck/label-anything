@@ -1026,8 +1026,8 @@ smaller polygons whose bounding box touches the item's own, and an item whose se
 rest does not cover has no own part. Where the pole is 2 px or more from the own part's
 boundary, the room of a dot, it is the item's reference point, and it is the pole of each
 label that has room there: one whose half height plus `inner_padding` is at most that
-distance. Other labels keep to the polygon's pole. A view may cut the own part's pole off
-(*In view*).
+distance. Other labels keep to the polygon's pole. A view or the canvas may cut the own
+part's pole off (*In view*).
 
 **Directions.** A label is upright or, with a `placement.rotation` (per item:
 `items[].placement.rotation`; 45° for areas when `null`) above 0, **turned**
@@ -1086,9 +1086,10 @@ the other coordinate), rings left with fewer than 3 vertices dropped. The part k
 polygon's pole, `R` and main axis when the bounding box of the polygon's largest circle
 (about the pole, up to the boundary) lies in the view: no larger one fits in the part. Else
 it has its own. The pole of the polygon's own part (*Pole*) counts while the room of the
-dot there, the bounding box of the circle of 2 px about it, lies in the view. Else the item
-has none, as without smaller areas: the dot would stand out of sight, and beyond a hard
-canvas edge no leader would reach it. The part has that pole when the bounding box of its
+dot there, the bounding box of the circle of 2 px about it, lies in the view, or for an
+item without a view in the canvas (§2.3; an unbounded problem has none). Else the item
+has none, as without smaller areas: the dot would stand out of sight, and beyond the
+canvas no leader would reach it. The part has that pole when the bounding box of its
 whole circle (up to the own part's boundary) lies in the view, and else none: its labels
 then keep to the part's pole. A label that fits nowhere in the part has one place per
 direction, its pole in the polygon, if it fits there in the polygon: out of sight in a

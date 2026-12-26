@@ -1143,6 +1143,16 @@ CASES["area-own-part-out-of-view"] = case(
     "The picture ends 90 px lower than in the cases before: the notch, 40 px wide, lies above "
     "the canvas, where no leader may go. The land's leader starts at its pole, (200, 60).")
 
+CASES["area-own-part-off-canvas"] = case(
+    "an own part beyond a soft canvas edge is none either",
+    _notched(40, up=90, placement={"models": ["distant"]}, avoid={"label": {"canvas_edge": 1}}),
+    {"placed": 2, "has_leader": {"land": True, "south": True},
+     "box": {"land": {"x": 219.863, "y": 38.932, "w": 31.416, "h": 12.84, "tol": 0.01}}},
+    "The case before with a canvas edge that costs and does not forbid: the land has no view "
+    "(spec §2.3), and its dot would stand in the notch, 30 px above the canvas, where no "
+    "leader may go: no label. The canvas bounds the dot as a view does, and the leader "
+    "starts at the land's pole, (200, 60).")
+
 CASES["area-own-part-budget"] = case(
     "areas in one another by the dozen use up the budget of the own parts",
     {**_notched(40), "items": _notched(40)["items"]

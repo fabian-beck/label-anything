@@ -1,0 +1,115 @@
+{
+  "kind": "place",
+  "name": "an own part beyond a soft canvas edge is none either",
+  "$comment": "The case before with a canvas edge that costs and does not forbid: the land has no view (spec §2.3), and its dot would stand in the notch, 30 px above the canvas, where no leader may go: no label. The canvas bounds the dot as a view does, and the leader starts at the land's pole, (200, 60).",
+  "problem": {
+    "canvas": {
+      "width": 400,
+      "height": 300
+    },
+    "placement": {
+      "models": [
+        "distant"
+      ]
+    },
+    "avoid": {
+      "label": {
+        "canvas_edge": 1
+      }
+    },
+    "items": [
+      {
+        "id": "land",
+        "anchor": {
+          "type": "area",
+          "polygon": [
+            [
+              40.0,
+              -50.0
+            ],
+            [
+              360.0,
+              -50.0
+            ],
+            [
+              360.0,
+              170.0
+            ],
+            [
+              40.0,
+              170.0
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "Land"
+        }
+      },
+      {
+        "id": "south",
+        "anchor": {
+          "type": "area",
+          "polygon": [
+            [
+              40,
+              -50
+            ],
+            [
+              180.0,
+              -50
+            ],
+            [
+              180.0,
+              -10
+            ],
+            [
+              220.0,
+              -10
+            ],
+            [
+              220.0,
+              -50
+            ],
+            [
+              360,
+              -50
+            ],
+            [
+              360,
+              170
+            ],
+            [
+              40,
+              170
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "South"
+        }
+      }
+    ]
+  },
+  "expect": {
+    "hard_violations": 0,
+    "leader_crossings": 0,
+    "priority_inversions": 0,
+    "deterministic": true,
+    "placed": 2,
+    "has_leader": {
+      "land": true,
+      "south": true
+    },
+    "box": {
+      "land": {
+        "x": 219.863,
+        "y": 38.932,
+        "w": 31.416,
+        "h": 12.84,
+        "tol": 0.01
+      }
+    }
+  }
+}

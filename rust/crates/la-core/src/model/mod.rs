@@ -257,12 +257,13 @@ type Poled = (Rings, P, f64, Option<(P, f64)>);
 
 /// The polygons of the area items among `items` with their poles (spec §6.5). A pole in
 /// the polygon of a smaller one would point at that item: such an item has an own part,
-/// what the smaller ones leave of it, when the dot has room there, in the view of the
-/// item, which `view` gives for the pole of a polygon. The searches have a work budget.
+/// what the smaller ones leave of it, when the dot has room there, in sight: `sight` gives
+/// where the dot of the item with this pole is seen and reached, its view or else the
+/// canvas. The searches have a work budget.
 fn area_poles(
     items: &[Value],
     to_px: &Affine,
-    view: &dyn Fn(Option<P>) -> Option<Rect>,
+    sight: &dyn Fn(Option<P>) -> Option<Rect>,
 ) -> Vec<Option<Poled>> {
     let ring = |v: &Value| -> Vec<P> { points_of(v).into_iter().map(|p| to_px.apply(p)).collect() };
     let mut areas: Vec<Option<Poled>> = (items.iter())
@@ -311,10 +312,10 @@ fn area_poles(
         }
         work -= cut.len();
         let (p, dist) = polygon::polylabel_without(rings, false, &cut, 0.5);
-        // (a view that cuts the polygon may cut off that pole: the dot would be out of
-        // sight and beyond a hard canvas edge no leader would reach it)
+        // (a view that cuts the polygon may cut off that pole, and so may the canvas: the
+        // dot would be out of sight, and beyond the canvas no leader would reach it)
         let dot = Rect::from_center(p, OWN_PART_MIN, OWN_PART_MIN);
-        if dist >= OWN_PART_MIN && view(Some(*pole)).is_none_or(|v| v.contains_rect(&dot)) {
+        if dist >= OWN_PART_MIN && sight(Some(*pole)).is_none_or(|v| v.contains_rect(&dot)) {
             own.push((i, p, dist));
         }
     }
@@ -1622,7 +1623,7 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
             .unwrap_or(false)
     });
     let item_defaults = ItemDefaults::new(&o);
-    let areas = area_poles(items_json, &to_px, &view_of);
+    let areas = area_poles(items_json, &to_px, &|pole| view_of(pole).or(canvas));
     for (i, (it, area)) in items_json.iter().zip(areas).enumerate() {
         let ptr = format!("/items/{i}");
         let item = build_item(

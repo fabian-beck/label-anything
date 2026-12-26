@@ -245,10 +245,11 @@ type Poled = [rings: Rings, pole: P, dist: number, own: [P, number] | null];
 /**
  * The polygons of the area items among `items` with their poles (spec §6.5). A pole in the
  * polygon of a smaller one would point at that item: such an item has an own part, what
- * the smaller ones leave of it, when the dot has room there, in the view of the item,
- * which `view` gives for the pole of a polygon. The searches have a work budget.
+ * the smaller ones leave of it, when the dot has room there, in sight: `sight` gives where
+ * the dot of the item with this pole is seen and reached, its view or else the canvas.
+ * The searches have a work budget.
  */
-function areaPoles(items: readonly unknown[], toPx: Affine, view: (pole: P | null) => Rect | null): (Poled | null)[] {
+function areaPoles(items: readonly unknown[], toPx: Affine, sight: (pole: P | null) => Rect | null): (Poled | null)[] {
   const areas = items.map((it): Poled | null => {
     const a = get(it, "anchor") ?? null;
     if (asStr(get(a, "type")) !== "area") return null;
@@ -285,9 +286,9 @@ function areaPoles(items: readonly unknown[], toPx: Affine, view: (pole: P | nul
     if (cut.length > work) return;
     work -= cut.length;
     const own = polylabelWithout(rings, false, cut, 0.5);
-    // (a view that cuts the polygon may cut off that pole: the dot would be out of sight
-    // and beyond a hard canvas edge no leader would reach it)
-    const seen = view(pole);
+    // (a view that cuts the polygon may cut off that pole, and so may the canvas: the dot
+    // would be out of sight, and beyond the canvas no leader would reach it)
+    const seen = sight(pole);
     const dot = Rect.fromCenter(own[0], OWN_PART_MIN, OWN_PART_MIN);
     if (own[1] >= OWN_PART_MIN && (seen === null || seen.containsRect(dot))) area[3] = own;
   });
@@ -1454,7 +1455,7 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   const curvePoints: CurvePoints = { left: MAX_CURVE_POINTS };
   const autoMarks = svgList.some((s) => asBool(sourceOpt(s, "obstacles.svg", "auto_mark_items")) ?? false);
   const defs = itemDefaults(o);
-  const areas = areaPoles(itemsJson, toPx, viewOf);
+  const areas = areaPoles(itemsJson, toPx, (pole) => viewOf(pole) ?? canvas);
   for (let i = 0; i < itemsJson.length; i++) {
     allItems.push(
       buildItem(i, itemsJson[i], areas[i]!, `/items/${i}`, defs, defaultFont, toPx, svgs, autoMarks, usedSvgIds, globalModels, curvePoints, warnings),
