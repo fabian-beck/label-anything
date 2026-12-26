@@ -1020,10 +1020,14 @@ would point at that item. The item then has an **own part**: its polygon without
 polygons of all area items with a smaller area. The own part's pole is found the same way,
 with `min(d, −d_1, …, −d_k)` for the distance, `d` and `d_j` the signed distances (positive
 inside) of a point from the boundaries of the polygon and of the smaller ones, and in 128
-refinement steps at most. Where it is 2 px or more from the own part's boundary, the room
-of a dot, it is the item's reference point, and it is the pole of each label that has room
-there: one whose half height plus `inner_padding` is at most that distance. Other labels
-keep to the polygon's pole. A view may cut the own part's pole off (*In view*).
+refinement steps at most. The searches of a problem have a budget of 32 per area item: in
+ascending order of the items' areas (ties in input order), a search takes the number of
+smaller polygons whose bounding box touches the item's own, and an item whose search the
+rest does not cover has no own part. Where the pole is 2 px or more from the own part's
+boundary, the room of a dot, it is the item's reference point, and it is the pole of each
+label that has room there: one whose half height plus `inner_padding` is at most that
+distance. Other labels keep to the polygon's pole. A view may cut the own part's pole off
+(*In view*).
 
 **Directions.** A label is upright or, with a `placement.rotation` (per item:
 `items[].placement.rotation`; 45° for areas when `null`) above 0, **turned**

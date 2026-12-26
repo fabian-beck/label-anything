@@ -1143,6 +1143,17 @@ CASES["area-own-part-out-of-view"] = case(
     "The picture ends 90 px lower than in the cases before: the notch, 40 px wide, lies above "
     "the canvas, where no leader may go. The land's leader starts at its pole, (200, 60).")
 
+CASES["area-own-part-budget"] = case(
+    "areas in one another by the dozen use up the budget of the own parts",
+    {**_notched(40), "items": _notched(40)["items"]
+     + [_area(f"s{k}", _slab(90, 220, 2 + 0.5 * k, 2 + 0.5 * k, 0), "") for k in range(65)]},
+    {"placed": 2, "model": {"land": "internal", "south": "internal"},
+     "box": {"land": {"x": 184.292, "y": 143.58, "w": 31.416, "h": 12.84, "tol": 0.01}}},
+    "The land and the province of `area-own-part`, and 65 squares without labels, each around "
+    "the smaller ones. Of the budget of 32 × 67 = 2144 the squares take 1 + 2 + … + 64 = 2080; "
+    "the land's search would cut out 66 polygons, more than the 64 left. The land has no own "
+    "part: its label is centered on its pole, (200, 150), not in the notch.")
+
 # --- line labels (spec §6.5a) -------------------------------------------------------------
 def _sized(id_, points, text="Line", **anchor):
     """A line with a label of 60 × 14 px."""

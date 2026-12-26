@@ -246,6 +246,11 @@ pub const AREA_TURN_MIN: f64 = 10.0;
 /// An area's own part has its pole when a point of it is this far inside (px, spec §6.5).
 pub const OWN_PART_MIN: f64 = 2.0;
 
+/// Smaller polygons that the searches for the poles of own parts cut out in all, per area
+/// item (spec §6.5): areas that lie in one another by the hundred would each be cut out
+/// of every larger one.
+pub const OWN_PART_WORK: usize = 32;
+
 /// An area item's polygon (oriented, in px), its pole with the pole's distance from the
 /// boundary, and the pole of its own part with its distance from the own part's boundary.
 type Poled = (Rings, P, f64, Option<(P, f64)>);
@@ -253,7 +258,7 @@ type Poled = (Rings, P, f64, Option<(P, f64)>);
 /// The polygons of the area items among `items` with their poles (spec §6.5). A pole in
 /// the polygon of a smaller one would point at that item: such an item has an own part,
 /// what the smaller ones leave of it, when the dot has room there, in the view of the
-/// item, which `view` gives for the pole of a polygon.
+/// item, which `view` gives for the pole of a polygon. The searches have a work budget.
 fn area_poles(
     items: &[Value],
     to_px: &Affine,
@@ -286,6 +291,7 @@ fn area_poles(
     crate::sort::sort_by(&mut order, |a, b| crate::math::cmp_f64(a.0, b.0));
     let rings_of = |k: &Sized| areas[k.1].as_ref().map(|a| &a.0);
     let mut own: Vec<(usize, P, f64)> = Vec::new();
+    let mut work = OWN_PART_WORK * order.len();
     for (at, &(size, i, bb)) in order.iter().enumerate() {
         let Some((rings, pole, ..)) = areas[i].as_ref() else {
             continue;
@@ -300,6 +306,10 @@ fn area_poles(
         }
         let near = smaller.iter().filter(|k| k.2.touches(&bb));
         let cut: Vec<&Rings> = near.filter_map(rings_of).collect();
+        if cut.len() > work {
+            continue;
+        }
+        work -= cut.len();
         let (p, dist) = polygon::polylabel_without(rings, false, &cut, 0.5);
         // (a view that cuts the polygon may cut off that pole: the dot would be out of
         // sight and beyond a hard canvas edge no leader would reach it)

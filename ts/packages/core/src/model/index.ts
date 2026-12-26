@@ -230,6 +230,13 @@ export const AREA_TURN_MIN = 10.0;
 export const OWN_PART_MIN = 2.0;
 
 /**
+ * Smaller polygons that the searches for the poles of own parts cut out in all, per area
+ * item (spec §6.5): areas that lie in one another by the hundred would each be cut out of
+ * every larger one.
+ */
+export const OWN_PART_WORK = 32;
+
+/**
  * An area item's polygon (oriented, in px), its pole with the pole's distance from the
  * boundary, and the pole of its own part with its distance from the own part's boundary.
  */
@@ -239,7 +246,7 @@ type Poled = [rings: Rings, pole: P, dist: number, own: [P, number] | null];
  * The polygons of the area items among `items` with their poles (spec §6.5). A pole in the
  * polygon of a smaller one would point at that item: such an item has an own part, what
  * the smaller ones leave of it, when the dot has room there, in the view of the item,
- * which `view` gives for the pole of a polygon.
+ * which `view` gives for the pole of a polygon. The searches have a work budget.
  */
 function areaPoles(items: readonly unknown[], toPx: Affine, view: (pole: P | null) => Rect | null): (Poled | null)[] {
   const areas = items.map((it): Poled | null => {
@@ -258,6 +265,7 @@ function areaPoles(items: readonly unknown[], toPx: Affine, view: (pole: P | nul
     if (a !== null) order.push([polygonArea(a[0].list, false), i, bboxOf(a[0].list.flat())]);
   });
   order.sort((a, b) => cmpF64(a[0], b[0]));
+  let work = OWN_PART_WORK * order.length;
   order.forEach(([size, i, bb], at) => {
     const area = areas[i]!;
     const [rings, pole] = area;
@@ -274,6 +282,8 @@ function areaPoles(items: readonly unknown[], toPx: Affine, view: (pole: P | nul
       const k = order[r]!;
       if (k[2].touches(bb)) cut.push(areas[k[1]]![0]);
     }
+    if (cut.length > work) return;
+    work -= cut.length;
     const own = polylabelWithout(rings, false, cut, 0.5);
     // (a view that cuts the polygon may cut off that pole: the dot would be out of sight
     // and beyond a hard canvas edge no leader would reach it)
