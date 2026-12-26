@@ -22,12 +22,12 @@ import {
 } from "./candidates.js";
 import type { Env } from "./env.js";
 import type { GridSpec, Sat } from "./grid/index.js";
-import type { SplitScratch } from "./grid/regions.js";
+import { Split, type SplitScratch } from "./grid/regions.js";
 import { EPS, P, Rect, segInRect, segOverlapsRectXY } from "./geom/index.js";
 import type { Variant } from "./labels.js";
 import { clampf, maxf, minf, sinCosDeg } from "./math.js";
 import { Attach, type Item, type Model, type Prim, RegionMode, labelText } from "./model/index.js";
-import { AvoidKind, type Obstacles, PointsRule, mayMeet, primDistSegment, primOverlapsRect } from "./obstacles.js";
+import { AvoidKind, MAX_FOREIGN, type Obstacles, PointsRule, mayMeet, primDistSegment, primOverlapsRect } from "./obstacles.js";
 import { IdList } from "./spatial.js";
 
 /** The stroke width of leaders in the tests against obstacles (spec §7), px. */
@@ -44,12 +44,6 @@ const SIDE_MARGIN = 2.5;
  * in regions other than its item's.
  */
 const REGION_WEIGHT = 0.5;
-
-/**
- * The largest share of a label that may lie in other items' regions where it names a region
- * by where it lies (spec §4.8).
- */
-const MAX_FOREIGN = 0.25;
 
 /** Named cost terms (for `cost_breakdown`), in insertion order. */
 export type Breakdown = [string, number][];
@@ -105,7 +99,7 @@ class Acc {
 export function crowded(model: Model, obs: Obstacles, item: Item, r: Rect, buf: IdList): boolean {
   const reach = item.len.stubReach;
   // a label against a mark larger than its font size reads as attached to it
-  const b = item.shape.bbox();
+  const b = (item.bare ? item.area!.shape : item.shape).bbox();
   if (reach <= 0 || maxf(b.w(), b.h()) > item.em()) return false;
   const i = item.index;
   obs.itemIndex.query(r.inflate(reach), buf);
@@ -260,11 +254,12 @@ export class Evaluator {
     // box of a pinned solve: zoomed in, a mark that lay under it or beyond it passes by
     const nearRule =
       model.placement.ownNearest && !c.pin && c.kind !== Kind.Internal && (c.leaders.length === 0 || c.hasStub());
-    const dOwn = nearRule ? item.shape.distRect(r) : 0;
+    const dOwn = nearRule ? item.distRect(r) : 0;
     const clear = nearRule && !c.hasStub() ? margin : 0;
     // a mark that lies more squarely beside a side of the label than its own, where its own
-    // label would go, must be farther still: up to the side margin
-    const side = SIDE_MARGIN * clear;
+    // label would go, must be farther still: up to the side margin (not for an area without a
+    // dot, whose label lies beside its outline)
+    const side = item.bare ? clear : SIDE_MARGIN * clear;
     const ownFacing = side > clear ? facing(r, item.shape.reference()) : 1;
     // no other mark needs more than the side margin's share the own mark leaves
     const reach = maxf(
@@ -462,7 +457,14 @@ export class Evaluator {
     // 3c. regions: a label across a border, in a region other than its item's (none on a mark)
     const rm = obs.regions;
     if (rm !== null && !onMark) {
-      const sp = rm.split(r, obs.home[i]!, this.split);
+      const home = obs.home[i]!;
+      const t = c.turn;
+      let sp = t === null ? rm.split(r, home, this.split) : rm.splitCover(t.cover, t.upright.area(), home, this.split);
+      // (over the edge of its area a label reads as one with the open space it reaches into:
+      // home and open space count as one region)
+      if (item.bare && c.kind === Kind.Adjacent && home !== 0) {
+        sp = new Split(sp.area, sp.squares + 2 * sp.own * (sp.area - sp.own - sp.foreign), sp.foreign, sp.own);
+      }
       // a label that names a region by where it lies (an area's, not inside it, or one on a
       // leader) lies mostly at home or in open space. Not so the box of a pinned solve: the
       // view has moved, and with it the map's cells under a box that had its place
@@ -474,6 +476,12 @@ export class Evaluator {
       acc.add("straddle", (REGION_WEIGHT * (sp.straddle() * c2)) / em2);
       acc.add("foreign", (REGION_WEIGHT * (sp.foreign * c2)) / em2);
     }
+    // (a label over the edge of its area or beside it reads as that area's; the places of a
+    // new one are chosen so)
+    if (item.bare && c.warm && !c.pin && c.kind === Kind.Adjacent && obs.foreignShare(model, i, r, this.split) === null) {
+      acc.violate(BLOCK_REGIONS);
+      return finish(c, acc);
+    }
     // 4. leaders
     for (const l of c.leaders) {
       this.leaderTerms(i, l, c, acc);
@@ -483,7 +491,7 @@ export class Evaluator {
     // 5. position
     acc.add("position", (w.position * c.rank) / 8);
     // 6. distance from own shape (the rule of step 2 measured it already)
-    const gap = c.kind === Kind.Internal ? 0 : nearRule ? dOwn : item.shape.distRect(r);
+    const gap = c.kind === Kind.Internal ? 0 : nearRule ? dOwn : item.distRect(r);
     // (a stub is part of the distance, not a leader to a distant label)
     const stub = c.hasStub();
     if (c.leaders.length === 0 || stub) {
@@ -596,7 +604,7 @@ export class Evaluator {
     // the mark it starts at: that of a group's member, or the item's. A leader from the tip
     // of an icon or from inside the mark leaves it on its first segment
     const [anchor, mark, tip] = model.leaderMark(i, l.member);
-    const leaves = tip || model.leaders.attach === Attach.Center;
+    const leaves = tip || item.bare || model.leaders.attach === Attach.Center;
     // c.rect.inflate(-0.5)
     const ox0 = c.rect.x0 + 0.5;
     const oy0 = c.rect.y0 + 0.5;

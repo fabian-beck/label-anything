@@ -135,6 +135,10 @@ def check(problem: Dict[str, Any], exp: Dict[str, Any]) -> List[str]:
                 f.append(f"{key}.{i}: expected {want}, got {got}")
     if "omission_order" in exp and st["omission_order"] != exp["omission_order"]:
         f.append(f"omission_order: expected {exp['omission_order']}, got {st['omission_order']}")
+    for i, want in exp.get("dot", {}).items():
+        got = by_id.get(i, {}).get("dot") is True
+        if got != want:
+            f.append(f"dot.{i}: expected {want}, got {got}")
     for i, want in exp.get("has_leader", {}).items():
         got = bool(segments(by_id[i])) if i in by_id else False
         if got != want:

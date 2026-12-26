@@ -35,7 +35,7 @@ Notes for working on the engine sit next to what they cover:
 
 ```sh
 # Rust (the Python extension, label-anything-py, is built and tested with maturin)
-(cd rust && cargo test --workspace --exclude label-anything-py && cargo clippy --workspace --all-targets -- -D warnings)
+(cd rust && cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace --exclude label-anything-py)
 # TypeScript and the JavaScript helpers (npm workspace at the repository root)
 npm ci && npm run build && npm run typecheck:tests && npm test
 # Conformance (both)

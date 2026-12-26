@@ -126,21 +126,21 @@
         "leader": {
           "points": [
             [
-              150.26499837196855,
-              103.48995356170451
+              150.0,
+              100.0
             ],
             [
-              151.9514466422487,
+              150.0,
               125.7
             ]
           ],
           "style": "straight",
           "port": [
-            151.9514466422487,
+            150.0,
             125.7
           ]
         },
-        "cost": 4.5579177733171505,
+        "cost": 4.6292931499898575,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -160,10 +160,10 @@
       "iterations": 0,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 105,
+      "candidates": 65,
       "omission_order": [],
       "priority_inversions": 0,
-      "total_cost": 4.5579177733171505,
+      "total_cost": 4.6292931499898575,
       "degraded": {},
       "grid": {
         "cell": 3.0,

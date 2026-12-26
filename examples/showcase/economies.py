@@ -1,6 +1,6 @@
 """A chart: the world's economies as a bubble chart.
 
-Every country of Natural Earth (public domain, 2019 estimates; the playground's
+Every country of Natural Earth (public domain, estimates mostly of 2019; the playground's
 ``world.json``) with at least 100,000 people is a bubble: GDP per person across, population
 up, the bubble's area its GDP, its colour its continent. The chart is an SVG
 (``economies-chart.svg``) that the problem hands the engine as its background, classified

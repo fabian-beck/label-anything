@@ -23,6 +23,7 @@ pub mod math;
 pub mod model;
 pub mod obstacles;
 pub mod options;
+pub mod outside;
 pub mod par;
 pub mod priority;
 pub mod result;

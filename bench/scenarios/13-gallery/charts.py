@@ -111,7 +111,7 @@ def line_ends(wr: Writer) -> None:
     x1 = max(x for pts in smooth.values() for x, _ in pts)
     ax = Axes(S.pick(40, 28), 40, W - S.pick(196, 184), H - 34, (2001.0, x1), (0.0, 20.0))
     sc = S.scene(S.HALF)
-    S.frame(sc, ax, "", "Unemployment rate (%), mean of twelve months", range(2001, 2011, S.pick(1, 3)), range(0, 21, 5),
+    S.frame(sc, ax, "", "US unemployment rate (%), mean of twelve months", range(2001, 2011, S.pick(1, 3)), range(0, 21, 5),
             vertical=False)
     for n in sorted(smooth, key=lambda n: (n in accents, n)):
         sc.polyline([ax.px(*q) for q in smooth[n]], "series", "lines", stroke=accents.get(n, S.CONTEXT),
@@ -124,7 +124,7 @@ def line_ends(wr: Writer) -> None:
                   priority={"terms": [{"attr": "last"}]},
                   placement={"models": ["adjacent"], "position_order": ["right"], "fan": "always"},
                   leaders={"style": "straight"})
-    svg_config(wr, "line-ends", p, sc, "Unemployment in 14 industries: the lines named at their ends.",
+    svg_config(wr, "line-ends", p, sc, "Unemployment in 14 industries of the United States: the lines named at their ends.",
                {"lines": 2.0}, {"lines": 0.5})
 
 
@@ -347,7 +347,7 @@ def driving(wr: Writer) -> None:
     W, H = size = S.pick(S.HALF, (400.0, 520.0))
     ax = Axes(S.pick(46, 38), 40, W - S.pick(18, 12), H - 54, (3500.0, 10500.0), (1.3, 3.4))
     sc = S.scene(size)
-    S.frame(sc, ax, "Miles driven per person and year", "Price of a gallon of gasoline (inflation-adjusted $)",
+    S.frame(sc, ax, "Miles driven per person and year in the US", "Price of a gallon of gasoline (inflation-adjusted $)",
             range(4000, 10001, S.pick(1000, 2000)), [1.5, 2.0, 2.5, 3.0], fmt=lambda v: f"{v:.2f}", xfmt=lambda v: f"{v:,}")
     pts = [ax.px(r["miles"], r["gas"]) for r in rows]
     sc.polyline(pts, "path", "lines", stroke=S.CONTEXT, width=1.8)

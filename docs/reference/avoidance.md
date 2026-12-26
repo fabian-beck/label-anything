@@ -111,11 +111,14 @@ in open space, such as a town on the coast, belongs to the region next to it. Th
 * A label costs more if it lies across a border or in another region, and a leader costs
   more for every border it crosses.
 * A label on a leader may have at most a quarter of its box in other regions, and so may the
-  label of an area that lies outside the area. Otherwise it would seem to name the wrong
-  one.
+  label of an area that lies outside the area. Beside its area, such a label must also be
+  nearer to it than to any other region. Otherwise it would seem to name the wrong one.
 
 The label of a point beside its mark has only the costs: the name of a capital near the
 border stays next to its dot.
+
+The label of an area beside it keeps this rule without a region map, too: the other areas
+that your items label then count as regions.
 
 `placement.regions` is `"strict"` (default, both rules), `"soft"` (only the costs) or
 `"off"`. If no name may cross a border, add the borders as lines

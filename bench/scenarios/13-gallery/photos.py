@@ -19,9 +19,9 @@ S = load_module("13", "style")
 PHOTOS = load_module("08", "build")
 
 PORTRAIT = [
-    ("Eileen Collins", 165, 70), ("US flag", 30, 120), ("STS-93 mission patch", 170, 385), ("Flag patch", 41, 354),
+    ("Eileen Collins", 165, 70), ("US flag", 30, 120), ("STS-93 mission patch", 170, 385), ("Sleeve pocket", 38, 358),
     ("Neck ring", 128, 190), ("Name tag", 304, 359), ("External tank", 417, 66), ("Solid rocket booster", 446, 130),
-    ("Space Shuttle orbiter", 393, 160), ("Helmet", 406, 430), ("Harness strap", 262, 440), ("Wrist ring", 181, 487),
+    ("Space Shuttle orbiter", 393, 160), ("Helmet", 406, 430), ("Harness strap", 262, 440), ("Wrist ring", 133, 495),
 ]
 ROCKET = [
     ("Payload fairing", 323, 139), ("Second stage", 323, 184), ("First stage", 323, 284), ("Launch mount", 320, 417),

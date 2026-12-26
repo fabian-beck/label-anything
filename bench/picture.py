@@ -119,7 +119,10 @@ def picture_svg(problem: dict, result: dict, background_svg: str | Path | None =
                 o.append(_shape_svg(it.area, render.mark_color(it) or MARK, "none", 0.25))
         o.append("</g>")
     marks = ['<g class="marks">'] + [_mark(it, it.id in placed, look) for it in
-                                     sorted(points, key=lambda it: look == "ranking" and it.id in placed)] + ["</g>"]
+                                     sorted(points, key=lambda it: look == "ranking" and it.id in placed)]
+    # the dots of areas too small to see and of lines without a label along them
+    marks += [_shape_svg(it.dot, render.mark_color(it) or MARK, "none", 1.0) for it in prob.items
+              if placed.get(it.id, {}).get("dot")] + ["</g>"]
     leaders = [L for it in prob.items if it.id in placed
                for L in ([placed[it.id]["leader"]] if placed[it.id].get("leader") else [])
                + list(placed[it.id].get("leaders") or [])]

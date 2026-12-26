@@ -52,6 +52,10 @@ export interface PlacedLabel {
     | "boundary"
     | "fan";
   model: "adjacent" | "slider" | "internal" | "distant" | "boundary" | "fan";
+  /**
+   * Of an area or line item whose label is not on it: draw its dot (anchor.dot, by default a circle of radius 2) at anchor. The label stands beside it, or its leader ends there. Absent: no dot. The label is on the area or line, over the edge of the area or beside its outline.
+   */
+  dot?: true;
   text?: TextInfo;
   parts?: Part[];
   leader: Leader | null;
@@ -183,6 +187,10 @@ export interface OmittedLabel {
   anchor?: undefined;
   anchor_side?: undefined;
   model?: undefined;
+  /**
+   * Of an area or line item whose label is not on it: draw its dot (anchor.dot, by default a circle of radius 2) at anchor. The label stands beside it, or its leader ends there. Absent: no dot. The label is on the area or line, over the edge of the area or beside its outline.
+   */
+  dot?: true;
   text?: undefined;
   parts?: undefined;
   leader?: undefined;

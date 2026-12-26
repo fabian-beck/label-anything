@@ -223,11 +223,14 @@ export interface AreaTurn {
   shape: Shape;
 }
 
+/**
+ * The radius of an area's dot (px): the areas it would cover have one, and an own part has
+ * its pole when a point of it is this far inside (spec §6.5).
+ */
+export const AREA_DOT = 2;
+
 /** A main axis less than this far from the horizontal turns no label (degrees). */
 export const AREA_TURN_MIN = 10.0;
-
-/** An area's own part has its pole when a point of it is this far inside (px, spec §6.5). */
-export const OWN_PART_MIN = 2.0;
 
 /**
  * Smaller polygons that the searches for the poles of own parts cut out in all, per area
@@ -287,10 +290,11 @@ function areaPoles(items: readonly unknown[], toPx: Affine, sight: (pole: P | nu
     work -= cut.length;
     const own = polylabelWithout(rings, false, cut, 0.5);
     // (a view that cuts the polygon may cut off that pole, and so may the canvas: the dot
-    // would be out of sight, and beyond the canvas no leader would reach it)
+    // or the leader's end would be out of sight, and beyond the canvas no leader would
+    // reach it)
     const seen = sight(pole);
-    const dot = Rect.fromCenter(own[0], OWN_PART_MIN, OWN_PART_MIN);
-    if (own[1] >= OWN_PART_MIN && (seen === null || seen.containsRect(dot))) area[3] = own;
+    const dot = Rect.fromCenter(own[0], AREA_DOT, AREA_DOT);
+    if (own[1] >= AREA_DOT && (seen === null || seen.containsRect(dot))) area[3] = own;
   });
   return areas;
 }
@@ -667,11 +671,16 @@ export class Item {
     /** Reference point in canvas px. */
     public anchor: P,
     /**
-     * The labeled mark (for area anchors: the fallback dot at the pole; for line anchors:
-     * the one halfway along the line).
+     * The labeled mark (for area anchors: the dot at the pole, unless `bare`; for line
+     * anchors: the one halfway along the line).
      */
     public shape: Shape,
     public area: Area | null,
+    /**
+     * An area without a dot: it is large enough to see, so the area itself is the mark (spec
+     * §6.5). `shape` is then where its leaders end, no mark that others avoid.
+     */
+    public bare: boolean,
     public line: Line | null,
     /** Leaders attach at the tip (icon marks). */
     public tip: boolean,
@@ -722,7 +731,7 @@ export class Item {
 
   /**
    * An area or a line anchor: the label belongs to a polygon or a polyline, and `shape` is
-   * only the dot of a label that fits nowhere in or along it.
+   * at most the dot of a label that fits nowhere in or along it.
    */
   extended(): boolean {
     return this.area !== null || this.line !== null;
@@ -734,6 +743,19 @@ export class Item {
    */
   ownOnly(): boolean {
     return this.extended() && !this.fallback;
+  }
+
+  /** The mark that others keep off: `null` for an area without a dot. */
+  mark(): Shape | null {
+    return this.bare ? null : this.shape;
+  }
+
+  /**
+   * The distance of the label box `r` from what the item is on the drawing: its mark, or the
+   * area itself where that has none.
+   */
+  distRect(r: Rect): number {
+    return this.bare ? this.area!.shape.distRect(r) : this.shape.distRect(r);
   }
 
   /**
@@ -767,13 +789,14 @@ export class Item {
 
   /**
    * The point that a label of the item is reported with and that it moves with on a warm
-   * start (spec §11): the reference point. A label in its area (`internal`) goes with the
-   * polygon: where an own part has the reference point, which the smaller areas move, such
+   * start (spec §11): the reference point. A label that is not `tied` to it by a leader or
+   * by the item's dot goes with the polygon, in the area, over its edge or beside its
+   * outline: where an own part has the reference point, which the smaller areas move, such
    * a label has the polygon's pole.
    */
-  reported(internal: boolean): P {
+  reported(tied: boolean): P {
     const a = this.area;
-    return a !== null && internal && a.own !== null && this.own === null ? a.pole : this.shape.reference();
+    return a !== null && !tied && a.own !== null && this.own === null ? a.pole : this.shape.reference();
   }
 
   /**
@@ -1026,10 +1049,11 @@ export class Model {
 
   /**
    * Whether the item's leaders start inside its mark, at the reference point (`attach:
-   * center` of a mark that is no icon): the first segment crosses the mark.
+   * center` of a mark that is no icon, and every area without a dot): the first segment
+   * crosses the mark.
    */
   startsInside(item: Item): boolean {
-    return !item.tip && this.leaders.attach === Attach.Center;
+    return !item.tip && (item.bare || this.leaders.attach === Attach.Center);
   }
 }
 
@@ -1710,15 +1734,19 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
 
   // --- warm start ---
   // a box that comes with the anchor it was placed for moves with the item's anchor
-  // (spec §6.7): the previous result can be passed as it is. The anchor is the one that a
-  // label beside the item and one in its area are reported with
-  const refs = new Map<string, [beside: P, inside: P]>();
-  for (const it of items) refs.set(it.id, [it.reported(false), it.reported(true)]);
-  // (a group's label is placed for, and reported with, the middle of its members)
-  for (const [rep, members] of groupsOf(items)) {
-    const middle = centroidOf(items, members);
-    refs.set(items[rep]!.id, [middle, middle]);
+  // (spec §6.7): the previous result can be passed as it is. A label that neither a leader
+  // nor the item's dot ties to the reference point is reported with another point where
+  // the item has an own part
+  const refs = new Map<string, P>();
+  const free = new Map<string, P>();
+  for (const it of items) {
+    const tied = it.shape.reference();
+    const p = it.reported(false);
+    refs.set(it.id, tied);
+    if (!p.eq(tied)) free.set(it.id, p);
   }
+  // (a group's label is placed for, and reported with, the middle of its members)
+  for (const [rep, members] of groupsOf(items)) refs.set(items[rep]!.id, centroidOf(items, members));
   const leaders = LeaderOpts.from(o);
   const warm = new Map<string, Rect | null>();
   const warmLeaders = new Map<string, WarmLeader>();
@@ -1740,11 +1768,13 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
     }
     const leader = rect === null ? null : warmLeaderOf(p, rect, leaders.style);
     const model = asStr(get(p, "model"));
+    const lv = get(p, "leader");
+    const tied = (lv !== undefined && lv !== null) || get(p, "dot") === true;
     const av = get(p, "anchor");
     const a = av === undefined ? null : pointsOfSingle(av);
-    const r = refs.get(id);
+    const r = (tied ? undefined : free.get(id)) ?? refs.get(id);
     if (rect !== null && a !== null && r !== undefined) {
-      let d = r[model === "internal" ? 1 : 0].sub(a);
+      let d = r.sub(a);
       if (Number.isFinite(d.x) && Number.isFinite(d.y)) {
         // (a column stays in its margin: its labels move along it)
         if (leader?.kind === "column") d = leader.side <= 1 ? new P(0, d.y) : new P(d.x, 0);
@@ -2188,7 +2218,7 @@ function buildItem(
     area = poledArea(poled[0], poled[1], poled[2], poled[3], rotation ?? 45);
     const pole = areaSpot(area);
     const dotV = get(anchorV, "dot");
-    const dot = dotV !== undefined ? markShape(dotV, pole, toPx, svgs, curvePoints, warnings, `${ptr}/anchor/dot`)[0] : Shape.circle(pole, 2);
+    const dot = dotV !== undefined ? markShape(dotV, pole, toPx, svgs, curvePoints, warnings, `${ptr}/anchor/dot`)[0] : Shape.circle(pole, AREA_DOT);
     anchor = pole;
     shape = dot;
   } else if (asStr(get(anchorV, "type")) === "line") {
@@ -2287,12 +2317,17 @@ function buildItem(
   if (typeof kw === "string") keepWith = { kind: "set", name: kw };
   else if (Array.isArray(kw)) keepWith = { kind: "ids", ids: kw.filter((s): s is string => typeof s === "string") };
   const attrs = get(it, "attrs");
+  const group = asStr(get(it, "group"));
+  // an area that its dot would not cover needs none, nor does one that is labeled inside or
+  // not at all
+  const bare = area !== null && get(anchorV, "dot") === undefined && group === null && (!fallback || area.poleDist >= AREA_DOT);
   return new Item(
     i,
     id,
     anchor,
     shape,
     area,
+    bare,
     line,
     tip,
     label,
@@ -2307,7 +2342,7 @@ function buildItem(
     asF64(get(it, "priority")),
     asI64(get(it, "tier")),
     asBool(get(it, "required")) ?? false,
-    asStr(get(it, "group")),
+    group,
     keepWith,
     asStr(get(it, "region")),
   );

@@ -54,29 +54,35 @@ export class LowerMarks {
   readonly index: StaticIndex;
 
   /**
-   * `groupOf`: the group representative of every item (a group's label may cover its
-   * members); `last`: per item, whether a label covers its mark only where it has no other
+   * `marks`: the item marks (`null`: an area without a dot has none); `groupOf`: the group
+   * representative of every item (a group's label may cover its members); `last`: per item, whether a label covers its mark only where it has no other
    * place: the mark of a point, unless such marks are ignored (the dot of an area or a line
-   * is not drawn).
+   * is drawn only with its label).
    */
   constructor(
-    readonly marks: readonly Shape[],
+    private readonly marks: readonly (Shape | null)[],
     private readonly groupOf: readonly (number | null)[],
     readonly last: readonly boolean[],
     extent: Rect,
     cell: number,
   ) {
     this.index = new StaticIndex(
-      marks.map((m) => m.bbox()),
+      marks.map((m) => (m === null ? Rect.EMPTY : m.bbox())),
       extent,
       cell,
     );
   }
 
+  /** The mark of item `j`, if it has one. */
+  mark(j: number): Shape | null {
+    return this.marks[j] ?? null;
+  }
+
   /** Whether the label of `c` covers the mark of item `j`, which is less important by the priority `keys`. */
   covers(c: Cand, j: number, keys: readonly number[]): boolean {
     const i = c.item;
-    return keys[j]! > keys[i]! && (this.groupOf[j] ?? null) !== i && c.labelOverlapsShape(this.marks[j]!);
+    const m = this.mark(j);
+    return keys[j]! > keys[i]! && (this.groupOf[j] ?? null) !== i && m !== null && c.labelOverlapsShape(m);
   }
 }
 
@@ -206,7 +212,9 @@ export class State {
         if (first) return;
       }
     }
-    this.labelIx.query(lw.marks[i]!.bbox(), buf);
+    const mark = lw.mark(i);
+    if (mark === null) return;
+    this.labelIx.query(mark.bbox(), buf);
     for (let q = 0; q < buf.len; q++) {
       const j = buf.get(q);
       const pid = this.placed[j]!;
@@ -244,8 +252,10 @@ export class State {
   markCovered(i: number, cands: readonly Cand[]): boolean {
     const lw = this.lower;
     if (lw === null) return false;
+    const mark = lw.mark(i);
+    if (mark === null) return false;
     const buf = this.lbuf;
-    this.labelIx.query(lw.marks[i]!.bbox(), buf);
+    this.labelIx.query(mark.bbox(), buf);
     for (let q = 0; q < buf.len; q++) {
       const pid = this.placed[buf.get(q)]!;
       if (pid >= 0 && lw.covers(cands[pid]!, i, this.keys)) return true;
@@ -253,9 +263,9 @@ export class State {
     return false;
   }
 
-  /** The bounding box of item `i`'s mark (when labels may cover less important marks), else null. */
+  /** The bounding box of item `i`'s mark, if it has one (when labels may cover less important marks), else null. */
   markBBox(i: number): Rect | null {
-    return this.lower === null ? null : this.lower.marks[i]!.bbox();
+    return this.lower?.mark(i)?.bbox() ?? null;
   }
 
   /** Whether labels may cover the marks of less important items (see {@link LowerMarks}). */

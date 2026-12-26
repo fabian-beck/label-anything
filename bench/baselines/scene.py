@@ -227,7 +227,8 @@ def build_scene(problem: dict, problem_path: str | Path | None = None, truth: di
     for it in order:
         lab = it.label
         kinds.add(lab.kind)
-        shape = it.mark  # (area and line anchors: the dot at the pole or halfway along the line)
+        # (area and line anchors: a dot at the pole or halfway along the line)
+        shape = it.shape if it.shape is not None else it.dot
         x, y = it.ref
         txt = lab.text if lab.kind in ("text", "composite") else ""
         if not txt.strip():

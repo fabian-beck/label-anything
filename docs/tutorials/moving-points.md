@@ -9,7 +9,7 @@ labels stay beside their points. A d3-force layout, labeled every 4th tick:
 ```
 
 In this example, a label moves 0.7 px per solve on average, relative to its node. Without
-the warm start, it moves 3.4 px.
+the warm start, it moves 4.4 px.
 
 Where so many points move that not all labels fit, as planes on a busy radar, add
 `"pin": "yield"` to the warm start ([pins](interactive-maps.md#pins)). Fewer labels then jump

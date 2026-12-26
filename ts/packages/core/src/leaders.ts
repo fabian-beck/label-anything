@@ -12,12 +12,13 @@ import { EPS, P, Rect, dirOf, distPointSeg, segCrossProper, segIntersects } from
 import type { Shape } from "./geom/shape.js";
 import type { Variant } from "./labels.js";
 import { cmpF64, len2d, maxf, minf, signEps } from "./math.js";
-import { Attach, Effort, type Item, LeaderStyle, type Model, Port, posDir } from "./model/index.js";
+import { Attach, Effort, type Item, LeaderStyle, type Model, Port, type Pos, posAngularIndex, posDir } from "./model/index.js";
 import type { Obstacles } from "./obstacles.js";
 import { IdList } from "./spatial.js";
 
 /** Leader start on the item for a leader toward `toward` (boundary + gap, center or tip). */
 export function leaderStart(model: Model, item: Item, toward: P): P {
+  if (item.bare) return item.shape.reference();
   return startAt(model, item.shape, item.tip, item.len.anchorGap, toward);
 }
 
@@ -82,6 +83,12 @@ function leaderStartIn(model: Model, mark: Shape, tip: boolean, gap: number): bo
       return false;
     }
   }
+  return referenceIn(mark);
+}
+
+/** The reference point of a mark as the start in {@link LS}. */
+function referenceIn(mark: Shape): true {
+  const refp = mark.reference();
   LS[0] = refp.x;
   LS[1] = refp.y;
   return true;
@@ -241,6 +248,31 @@ export function keepsToPositions(item: Item, vx: number, vy: number): boolean {
   return false;
 }
 
+/** Unit directions (`dirOf`) of the 8 fixed positions by angular index. */
+export const POS_DIRS: readonly P[] = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => dirOf(45 * k));
+
+/**
+ * The allowed position of an item that the direction `d` from its mark points to most
+ * closely, with its rank.
+ */
+export function nearestPosition(item: Item, d: P): [Pos, number] | null {
+  const len = Math.sqrt(d.len2());
+  let best = 0;
+  let pos: Pos | null = null;
+  let at = 0;
+  for (let rank = 0; rank < item.positions.length; rank++) {
+    const p = item.positions[rank]!;
+    const pd = POS_DIRS[posAngularIndex(p)]!;
+    const dot = len > 0 ? (pd.x * d.x + pd.y * d.y) / len : 0;
+    if (pos === null || dot > best) {
+      best = dot;
+      pos = p;
+      at = rank;
+    }
+  }
+  return pos === null ? null : [pos, at];
+}
+
 /**
  * Leader directions of distant candidates with their unit vectors (computed once per
  * solve; the trigonometry is the expensive part of candidate generation).
@@ -351,7 +383,7 @@ export function distant(
     // only built for kept candidates
     LS[0] = ref.x + dx;
     LS[1] = ref.y + dy;
-    const startAtRef = leaderStartIn(model, item.shape, item.tip, len.anchorGap);
+    const startAtRef = item.bare ? referenceIn(item.shape) : leaderStartIn(model, item.shape, item.tip, len.anchorGap);
     const sx0 = LS[0]!;
     const sy0 = LS[1]!;
     const from = model.startsInside(item) ? ringStart(model, item, d) : null;

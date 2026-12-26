@@ -1,12 +1,10 @@
-//! Stable sorting with one copy of the standard library's sort in a WebAssembly module.
+//! Stable sorting with one copy of the standard library's sort in WebAssembly.
 //!
 //! A `slice::sort_by` call site with its own comparator closure gets its own copy of the
-//! sort (about 8 KB in WebAssembly, where the copies were a sixth of the module's code),
-//! and with the comparator as a trait object there is still one copy per element type
-//! (16 of them, 95 KB). So WebAssembly builds sort the places of the elements, with the
-//! one copy of the sort for numbers, and move the elements after it; a short slice is
-//! sorted by insertion, without the list of places. Native builds call `slice::sort_by`
-//! directly. All of them are stable sorts: the results are identical.
+//! sort, and so does every element type (6–8 KB each, a sixth of the module's code), so
+//! WebAssembly builds sort the elements' indices, with the comparator as a trait object,
+//! and then move the elements. Native builds call `slice::sort_by` directly. Both sorts are
+//! stable: the results are identical.
 
 use std::cmp::Ordering;
 
@@ -25,81 +23,62 @@ pub fn sort_by_key<T, K: Ord, F: FnMut(&T) -> K>(v: &mut [T], mut key: F) {
     sort_by(v, |a, b| key(a).cmp(&key(b)));
 }
 
-/// A slice of up to this many elements is sorted by insertion.
-#[cfg(any(target_arch = "wasm32", test))]
-const SHORT: usize = 16;
-
-#[cfg(any(target_arch = "wasm32", test))]
+#[cfg(any(test, target_arch = "wasm32"))]
 #[inline(never)]
 fn sort_dyn<T>(v: &mut [T], cmp: &mut dyn FnMut(&T, &T) -> Ordering) {
-    if v.len() <= SHORT {
+    // short slices, the most frequent ones: insertion, without an allocation
+    if v.len() <= 20 {
         for i in 1..v.len() {
-            if cmp(&v[i - 1], &v[i]) != Ordering::Greater {
-                continue;
+            let mut k = i;
+            while k > 0 && cmp(&v[k], &v[k - 1]) == Ordering::Less {
+                v.swap(k, k - 1);
+                k -= 1;
             }
-            // (after the last of the elements before it that are not greater)
-            let (mut lo, mut hi) = (0, i - 1);
-            while lo < hi {
-                let mid = (lo + hi) / 2;
-                if cmp(&v[mid], &v[i]) == Ordering::Greater {
-                    hi = mid;
-                } else {
-                    lo = mid + 1;
-                }
-            }
-            v[lo..=i].rotate_right(1);
         }
         return;
     }
-    // the sorted order of the places, then each element to its place, cycle by cycle
-    let mut order: Vec<u32> = (0..v.len() as u32).collect();
-    sort_places(&mut order, &mut |a, b| cmp(&v[a as usize], &v[b as usize]));
-    for i in 0..order.len() {
-        let mut j = i;
+    let mut from = sorted_indices(v.len(), &mut |a, b| cmp(&v[a], &v[b]));
+    // the element for place `k` is at `from[k]`: move along the cycles
+    for start in 0..v.len() {
+        let mut k = start;
         loop {
-            let k = order[j] as usize;
-            order[j] = j as u32;
-            if k == i {
+            let next = std::mem::replace(&mut from[k], k);
+            if next == start || next == k {
                 break;
             }
-            v.swap(j, k);
-            j = k;
+            v.swap(k, next);
+            k = next;
         }
     }
 }
 
-/// The one copy of the standard library's sort.
-#[cfg(any(target_arch = "wasm32", test))]
+/// The indices `0..n` in the order of `cmp`.
+#[cfg(any(test, target_arch = "wasm32"))]
 #[inline(never)]
-fn sort_places(order: &mut [u32], cmp: &mut dyn FnMut(u32, u32) -> Ordering) {
+fn sorted_indices(n: usize, cmp: &mut dyn FnMut(usize, usize) -> Ordering) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..n).collect();
     order.sort_by(|&a, &b| cmp(a, b));
+    order
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::sort_dyn;
 
-    /// What WebAssembly builds run is the standard library's stable sort.
     #[test]
-    fn sort_dyn_is_the_stable_sort() {
-        // (a linear congruential sequence: lengths around SHORT and long ones, many ties)
-        let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
-        let mut next = move || {
-            x = x
-                .wrapping_mul(6364136223846793005)
-                .wrapping_add(1442695040888963407);
-            (x >> 33) as u32
+    fn the_sort_of_webassembly_builds_is_the_stable_sort() {
+        let mut seed = 7u32;
+        let mut next = |n: u32| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 16) % n
         };
-        for n in (0..40).chain([63, 64, 65, 200, 1000]) {
-            for keys in [1, 3, 7, 1_000_000] {
-                let v: Vec<(u32, usize, String)> = (0..n)
-                    .map(|i| (next() % keys, i, format!("e{i}")))
-                    .collect();
-                let mut want = v.clone();
-                want.sort_by_key(|a| a.0);
-                let mut got = v.clone();
-                sort_dyn(&mut got, &mut |a, b| a.0.cmp(&b.0));
-                assert_eq!(got, want, "{n} elements, {keys} keys");
+        for n in (0..70).chain([500, 3000]) {
+            for keys in [1, 3, 50, 60_000] {
+                let v: Vec<(u32, String)> = (0..n).map(|i| (next(keys), i.to_string())).collect();
+                let (mut a, mut b) = (v.clone(), v);
+                a.sort_by_key(|p| p.0);
+                sort_dyn(&mut b, &mut |p, q| p.0.cmp(&q.0));
+                assert_eq!(a, b, "{n} elements, {keys} keys");
             }
         }
     }

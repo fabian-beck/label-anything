@@ -18,7 +18,8 @@ same.
   border a leader crosses.
 - **One hard rule**: an area's label (internal ones aside) and any
   label on a leader lie at most a quarter in other regions. Labels of points without
-  leaders pay only the cost, so a capital's name stays next to its dot.
+  leaders pay only the cost, so a capital's name stays next to its dot. The name of an area
+  beside it must also be nearest to its own region (ADR placement/areas).
 - **`placement.regions`** is the one option: `strict` (the default) is all of this, `soft`
   the costs alone, `off` none of it.
 - **Free-space seeds** are made only on a region map, where they put labels on leaders in

@@ -133,6 +133,10 @@
           "enum": ["top", "right", "bottom", "left", "top-right", "bottom-right", "top-left", "bottom-left", "internal", "distant", "boundary", "fan"]
         },
         "model": { "enum": ["adjacent", "slider", "internal", "distant", "boundary", "fan"] },
+        "dot": {
+          "const": true,
+          "description": "Of an area or line item whose label is not on it: draw its dot (anchor.dot, by default a circle of radius 2) at anchor. The label stands beside it, or its leader ends there. Absent: no dot. The label is on the area or line, over the edge of the area or beside its outline."
+        },
         "text": { "$ref": "#/$defs/textInfo" },
         "parts": { "type": "array", "items": { "$ref": "#/$defs/part" } },
         "leader": { "oneOf": [{ "$ref": "#/$defs/leader" }, { "type": "null" }] },

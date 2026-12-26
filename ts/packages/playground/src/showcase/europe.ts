@@ -4,9 +4,10 @@
  * The countries of Natural Earth (internationally recognized borders) in a Lambert azimuthal
  * equal-area projection centred on Europe. The map can be panned and zoomed; every view is
  * labeled again, from the labels shown, so they stay where they can. The countries are the
- * map's regions (spec §4.8): a country's name stays inside its country or goes out on a
- * leader into the sea, its type size growing with the country's area. Capitals are points,
- * every one with its dot; zoomed in, more cities, the smallest states and more seas come.
+ * map's regions (spec §4.8): a country's name stays inside its country, or goes over its
+ * coast or out on a leader into the sea, its type size growing with the country's area.
+ * Capitals are points, every one with its dot; zoomed in, more cities, the smallest states and
+ * more seas come.
  * Rivers are lines (spec §6.5a): a river's name goes along the river, turned to its
  * direction, or is left out; zoomed in, more rivers come, and a river longer than the view
  * is named on the piece that shows.
@@ -362,7 +363,7 @@ export class Europe implements Example {
   }
 
   /** The radius of a place's dot, in px of the drawing. */
-  #radius(p: Place): number {
+  #radius(p: Pick<Place, "capital">): number {
     return round((p.capital ? 2.6 : 2) * (this.#compact ? 0.8 * this.#unit : 1), 2);
   }
 
@@ -800,8 +801,8 @@ export class Europe implements Example {
   /**
    * The point of the map a label goes with. A name inside its country has its own middle:
    * it stays at that place of the map when the map is zoomed. Any other label goes with
-   * its item's anchor: a city's name with its dot, a country's name beside the country's
-   * middle or out on a leader with that middle.
+   * its item's anchor: a city's name with its dot, a country's name beside the country or
+   * out on a leader with the country's middle.
    */
   anchorOf(p: Placement): readonly number[] | undefined {
     return p.placed && p.model === "internal" && !this.#places.has(p.id) ? [p.box.x + p.box.w / 2, p.box.y + p.box.h / 2] : p.anchor;
@@ -818,7 +819,7 @@ export class Europe implements Example {
     const count = (k: number, one: string, many: string) => (k ? [`${k} ${k === 1 ? one : many}`] : []);
     const parts = [...count(n.country, "country", "countries"), ...count(n.capital, "capital", "capitals"), ...count(n.city, "other city", "other cities"), ...count(n.river, "river", "rivers")];
     const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : (parts[0] ?? "nothing");
-    this.#stage.caption.textContent = `${this.#whole(this.#solved!) ? "Europe" : "A part of Europe"} with ${list} named (Natural Earth).`;
+    this.#stage.caption.textContent = `${this.#whole(this.#solved!) ? "Europe" : "A part of Europe"} with ${list} named (borders and rivers: Natural Earth).`;
   }
 
   solved(result: LabelResult, solve: Solve): void {
@@ -853,11 +854,15 @@ export class Europe implements Example {
     return out;
   }
 
-  /** Every capital's dot shows (on a phone, those with a name); a city's while its name does. */
+  /**
+   * Every capital's dot shows (on a phone, those with a name); a city's while its name does,
+   * and that of a country too small to see (`dot`; Malta has Valletta's).
+   */
   drawn(frame: MotionFrame): void {
     const seen = new Set<string>();
     for (const p of frame.result.placements) {
-      const place = this.#places.get(p.id);
+      const small = p.placed && p.dot && !this.#places.has(`capital-${p.id}`) ? this.#base.get(p.id) : undefined;
+      const place = this.#places.get(p.id) ?? (small && { at: small, capital: false });
       if (!place || (!p.placed && (this.#compact || !place.capital))) continue;
       seen.add(p.id);
       let dot = this.#dot.get(p.id);
@@ -877,7 +882,7 @@ export class Europe implements Example {
 
   hit(x: number, y: number): string | null {
     for (const id of this.#dot.keys()) {
-      const [px, py] = this.#to(this.view, this.#places.get(id)!.at);
+      const [px, py] = this.#to(this.view, this.#places.get(id)?.at ?? this.#base.get(id)!);
       if (Math.hypot(x - px, y - py) <= 6 * this.#unit) return id;
     }
     const bx = (x - this.view.x) / this.view.k;

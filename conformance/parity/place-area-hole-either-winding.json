@@ -111,16 +111,16 @@
         "id": "same",
         "placed": true,
         "box": {
-          "x": 323.97075,
-          "y": 123.11874999999999,
+          "x": 330.5790000000001,
+          "y": 133.9,
           "w": 35.49599999999998,
-          "h": 15.600000000000009
+          "h": 15.600000000000023
         },
         "anchor": [
           341.71875,
           141.71875
         ],
-        "anchor_side": "top",
+        "anchor_side": "right",
         "model": "adjacent",
         "text": {
           "lines": [
@@ -145,7 +145,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.024999999999999998,
+        "cost": 0.01494899550951649,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -157,16 +157,16 @@
         "id": "opp",
         "placed": true,
         "box": {
-          "x": 23.97075,
-          "y": 123.11874999999999,
+          "x": 30.578999999999997,
+          "y": 133.9,
           "w": 35.49600000000001,
-          "h": 15.600000000000009
+          "h": 15.600000000000023
         },
         "anchor": [
           41.71875,
           141.71875
         ],
-        "anchor_side": "top",
+        "anchor_side": "right",
         "model": "adjacent",
         "text": {
           "lines": [
@@ -191,7 +191,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.024999999999999998,
+        "cost": 0.014948995509512536,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -211,10 +211,10 @@
       "iterations": 0,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 80,
+      "candidates": 37,
       "omission_order": [],
       "priority_inversions": 0,
-      "total_cost": 0.049999999999999996,
+      "total_cost": 0.029897991019029027,
       "degraded": {},
       "grid": {
         "cell": 3.0,

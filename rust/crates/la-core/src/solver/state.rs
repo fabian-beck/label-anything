@@ -38,24 +38,27 @@ const COVER: f64 = 1e3;
 /// (`avoid.label.lower_items` given and not hard, spec §4.4): such a label conflicts with
 /// every label of the item whose mark it covers.
 pub struct LowerMarks {
-    marks: Vec<Shape>,
+    /// (`None`: an area without a dot has no mark.)
+    marks: Vec<Option<Shape>>,
     index: StaticIndex,
     /// The group representative of every item (a group's label may cover its members).
     group_of: Vec<Option<usize>>,
     /// Per item, whether a label covers its mark only where it has no other place: the mark
-    /// of a point, unless such marks are ignored (the dot of an area or a line is not drawn).
+    /// of a point, unless such marks are ignored (the dot of an area or a line is drawn only
+    /// with its label).
     last: Vec<bool>,
 }
 
 impl LowerMarks {
     pub fn new(
-        marks: Vec<Shape>,
+        marks: Vec<Option<Shape>>,
         group_of: Vec<Option<usize>>,
         last: Vec<bool>,
         extent: &Rect,
         cell: f64,
     ) -> LowerMarks {
-        let index = StaticIndex::new(marks.iter().map(|m| m.bbox()).collect(), extent, cell);
+        let bbox = |m: &Option<Shape>| m.as_ref().map_or(Rect::EMPTY, Shape::bbox);
+        let index = StaticIndex::new(marks.iter().map(bbox).collect(), extent, cell);
         LowerMarks {
             marks,
             index,
@@ -68,7 +71,9 @@ impl LowerMarks {
     /// priority `keys`.
     fn covers(&self, c: &Cand, j: usize, keys: &[usize]) -> bool {
         let i = c.item as usize;
-        keys[j] > keys[i] && self.group_of[j] != Some(i) && c.label_overlaps_shape(&self.marks[j])
+        keys[j] > keys[i]
+            && self.group_of[j] != Some(i)
+            && (self.marks[j].as_ref()).is_some_and(|m| c.label_overlaps_shape(m))
     }
 }
 
@@ -207,7 +212,10 @@ impl State {
                 }
             }
         }
-        self.label_ix.query(&lw.marks[i].bbox(), &mut buf);
+        match &lw.marks[i] {
+            Some(mark) => self.label_ix.query(&mark.bbox(), &mut buf),
+            None => buf.clear(),
+        }
         for &j in &buf {
             let j = j as usize;
             let Some(pid) = self.placed[j].filter(|_| j != skip && pred(j)) else {
@@ -247,8 +255,11 @@ impl State {
     /// [`LowerMarks`]): `i` then has no candidate.
     pub fn mark_covered(&mut self, i: usize, cands: &[Cand]) -> bool {
         let Some(lw) = &self.lower else { return false };
+        let Some(mark) = &lw.marks[i] else {
+            return false;
+        };
         let mut buf = std::mem::take(&mut self.lbuf);
-        self.label_ix.query(&lw.marks[i].bbox(), &mut buf);
+        self.label_ix.query(&mark.bbox(), &mut buf);
         let hit = buf.iter().any(|&j| {
             self.placed[j as usize]
                 .is_some_and(|pid| lw.covers(&cands[pid as usize], i, &self.keys))
@@ -257,9 +268,10 @@ impl State {
         hit
     }
 
-    /// The bounding box of item `i`'s mark (when labels may cover less important marks).
+    /// The bounding box of item `i`'s mark, if it has one (when labels may cover less
+    /// important marks).
     pub fn mark_bbox(&self, i: usize) -> Option<Rect> {
-        self.lower.as_ref().map(|lw| lw.marks[i].bbox())
+        self.lower.as_ref()?.marks[i].as_ref().map(Shape::bbox)
     }
 
     /// Whether labels may cover the marks of less important items (see [`LowerMarks`]).

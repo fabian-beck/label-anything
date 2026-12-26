@@ -232,10 +232,13 @@ export function build(s: Solve, ver: Verification, phases: readonly [string, num
       const ub = c.upright();
       m.box = boxJson(ub.x0, ub.y0, ub.w(), ub.h());
       if (c.turn !== null) m.rotation = num(c.turn.angle);
-      const a = item.reported(c.kind === Kind.Internal);
+      // (the dot of an area or a line shows only where the label is not on it)
+      const dot = item.extended() && !item.bare && c.kind !== Kind.Internal;
+      const a = item.reported(dot || c.leaders.length > 0);
       m.anchor = [a.x, a.y];
       m.anchor_side = sideName(c.side);
       m.model = kindName(c.kind);
+      if (dot) m.dot = true;
       if (v.text !== null) m.text = textJson(v.text, item.font);
       if (v.parts.length > 0) m.parts = partsJson(v, c, item.label);
       if (c.leaders.length === 0) m.leader = null;
@@ -296,7 +299,7 @@ export function build(s: Solve, ver: Verification, phases: readonly [string, num
         const t = m.text as Json | undefined;
         if (t !== undefined) t.used = "group";
       }
-      if (model.output.itemShape) m.item_shape = shapeJson(item.shape);
+      if (model.output.itemShape) m.item_shape = shapeJson(item.bare ? item.area!.shape : item.shape);
       if (model.warm.has(item.id)) {
         const prev = model.warm.get(item.id)!;
         if (prev !== null) {

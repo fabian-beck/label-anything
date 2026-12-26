@@ -1,0 +1,195 @@
+{
+  "kind": "parity",
+  "problem": {
+    "canvas": {
+      "width": 300,
+      "height": 200
+    },
+    "items": [
+      {
+        "id": "reef",
+        "anchor": {
+          "type": "area",
+          "polygon": [
+            [
+              149,
+              99
+            ],
+            [
+              152.9,
+              99
+            ],
+            [
+              152.9,
+              102.9
+            ],
+            [
+              149,
+              102.9
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "reef",
+          "width": 60,
+          "height": 14,
+          "padding": 0
+        }
+      },
+      {
+        "id": "atoll",
+        "anchor": {
+          "type": "area",
+          "polygon": [
+            [
+              149,
+              159
+            ],
+            [
+              153.1,
+              159
+            ],
+            [
+              153.1,
+              163.1
+            ],
+            [
+              149,
+              163.1
+            ]
+          ]
+        },
+        "label": {
+          "type": "text",
+          "text": "atoll",
+          "width": 60,
+          "height": 14,
+          "padding": 0
+        }
+      }
+    ]
+  },
+  "result": {
+    "version": "1",
+    "placements": [
+      {
+        "id": "reef",
+        "placed": true,
+        "box": {
+          "x": 120.94999999999999,
+          "y": 83.95,
+          "w": 60.0,
+          "h": 14.0
+        },
+        "anchor": [
+          150.95,
+          100.95
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "dot": true,
+        "text": {
+          "lines": [
+            "reef"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            11.200000000000001
+          ],
+          "line_widths": [
+            60.0
+          ],
+          "x_offset": 0.0,
+          "x_offsets": [
+            0.0
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.024999999999999998,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 0
+        }
+      },
+      {
+        "id": "atoll",
+        "placed": true,
+        "box": {
+          "x": 121.05000000000001,
+          "y": 144.0,
+          "w": 60.0,
+          "h": 14.0
+        },
+        "anchor": [
+          151.05,
+          161.05
+        ],
+        "anchor_side": "top",
+        "model": "adjacent",
+        "text": {
+          "lines": [
+            "atoll"
+          ],
+          "used": "original",
+          "truncated": false,
+          "baseline_offsets": [
+            11.200000000000001
+          ],
+          "line_widths": [
+            60.0
+          ],
+          "x_offset": 0.0,
+          "x_offsets": [
+            0.0
+          ],
+          "align": "center",
+          "font_size": 12.0,
+          "font_family": "default",
+          "font_weight": 400,
+          "scale": 1.0
+        },
+        "leader": null,
+        "cost": 0.4122793666918507,
+        "degrade_steps": [],
+        "priority": {
+          "tier": 0,
+          "score": 0.0,
+          "rank": 1
+        }
+      }
+    ],
+    "stats": {
+      "placed": 2,
+      "total": 2,
+      "placed_weighted": 1.0,
+      "required_placed": true,
+      "hard_violations": 0,
+      "leader_crossings": 0,
+      "strategy_used": "local",
+      "iterations": 0,
+      "time_guard_hit": false,
+      "cancelled": false,
+      "candidates": 52,
+      "omission_order": [],
+      "priority_inversions": 0,
+      "total_cost": 0.43727936669185075,
+      "degraded": {},
+      "grid": {
+        "cell": 3.0,
+        "cols": 100,
+        "rows": 67,
+        "classes": []
+      }
+    },
+    "debug_svg": null
+  }
+}

@@ -18,4 +18,5 @@ Most pictures use the data of other scenarios or of the playground, under the te
 | `europe`, `world`, `ranking-*`, `zoom` | OpenFlights, ODbL 1.0; Natural Earth, public domain | [`05-airports`](../05-airports/LICENSE.md) |
 | `monaco` | OpenStreetMap, ODbL 1.0 | [`06-city-pois`](../06-city-pois/LICENSE.md) |
 
-The Gapminder charts, the maps and the star chart carry their credit line in the picture.
+The Gapminder charts, the maps and the star chart carry their credit line in the picture. The
+[Gallery](../../../docs/gallery.md) credits all of them below the pictures.

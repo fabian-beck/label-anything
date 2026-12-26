@@ -240,11 +240,12 @@ pub struct AreaTurn {
     pub shape: Shape,
 }
 
+/// The radius of an area's dot (px): the areas it would cover have one, and an own part
+/// has its pole when a point of it is this far inside (spec §6.5).
+pub const AREA_DOT: f64 = 2.0;
+
 /// A main axis less than this far from the horizontal turns no label (degrees).
 pub const AREA_TURN_MIN: f64 = 10.0;
-
-/// An area's own part has its pole when a point of it is this far inside (px, spec §6.5).
-pub const OWN_PART_MIN: f64 = 2.0;
 
 /// Smaller polygons that the searches for the poles of own parts cut out in all, per area
 /// item (spec §6.5): areas that lie in one another by the hundred would each be cut out
@@ -313,9 +314,10 @@ fn area_poles(
         work -= cut.len();
         let (p, dist) = polygon::polylabel_without(rings, false, &cut, 0.5);
         // (a view that cuts the polygon may cut off that pole, and so may the canvas: the
-        // dot would be out of sight, and beyond the canvas no leader would reach it)
-        let dot = Rect::from_center(p, OWN_PART_MIN, OWN_PART_MIN);
-        if dist >= OWN_PART_MIN && sight(Some(*pole)).is_none_or(|v| v.contains_rect(&dot)) {
+        // dot or the leader's end would be out of sight, and beyond the canvas no leader
+        // would reach it)
+        let dot = Rect::from_center(p, AREA_DOT, AREA_DOT);
+        if dist >= AREA_DOT && sight(Some(*pole)).is_none_or(|v| v.contains_rect(&dot)) {
             own.push((i, p, dist));
         }
     }
@@ -781,10 +783,13 @@ pub struct Item {
     pub id: String,
     /// Reference point in canvas px.
     pub anchor: P,
-    /// The labeled mark (for area anchors: the fallback dot at the pole; for line anchors:
-    /// the one halfway along the line).
+    /// The labeled mark (for area anchors: the dot at the pole, unless `bare`; for line
+    /// anchors: the one halfway along the line).
     pub shape: Shape,
     pub area: Option<Area>,
+    /// An area without a dot: it is large enough to see, so the area itself is the mark
+    /// (spec §6.5). `shape` is then where its leaders end, no mark that others avoid.
+    pub bare: bool,
     pub line: Option<Line>,
     /// The view that the area or the line runs out of (spec §2.3): the label goes in it.
     pub view: Option<Rect>,
@@ -825,7 +830,7 @@ impl Item {
     }
 
     /// An area or a line anchor: the label belongs to a polygon or a polyline, and
-    /// `shape` is only the dot of a label that fits nowhere in or along it.
+    /// `shape` is at most the dot of a label that fits nowhere in or along it.
     pub fn extended(&self) -> bool {
         self.area.is_some() || self.line.is_some()
     }
@@ -834,6 +839,20 @@ impl Item {
     /// (`placement.fallback`: `none`).
     pub fn own_only(&self) -> bool {
         self.extended() && !self.fallback
+    }
+
+    /// The mark that others keep off: `None` for an area without a dot.
+    pub fn mark(&self) -> Option<&Shape> {
+        (!self.bare).then_some(&self.shape)
+    }
+
+    /// The distance of the label box `r` from what the item is on the drawing: its mark, or
+    /// the area itself where that has none.
+    pub fn dist_rect(&self, r: &Rect) -> f64 {
+        match &self.area {
+            Some(a) if self.bare => a.shape.dist_rect(r),
+            _ => self.shape.dist_rect(r),
+        }
     }
 
     /// Scale the label's text by `f` (font sizes, host-measured text sizes, wrap widths),
@@ -874,12 +893,13 @@ impl Item {
     }
 
     /// The point that a label of the item is reported with and that it moves with on a
-    /// warm start (spec §11): the reference point. A label in its area (`internal`) goes
-    /// with the polygon: where an own part has the reference point, which the smaller
+    /// warm start (spec §11): the reference point. A label that is not `tied` to it by a
+    /// leader or by the item's dot goes with the polygon, in the area, over its edge or
+    /// beside its outline: where an own part has the reference point, which the smaller
     /// areas move, such a label has the polygon's pole.
-    pub fn reported(&self, internal: bool) -> P {
+    pub fn reported(&self, tied: bool) -> P {
         match &self.area {
-            Some(a) if internal && a.own.is_some() && self.own.is_none() => a.pole,
+            Some(a) if !tied && a.own.is_some() && self.own.is_none() => a.pole,
             _ => self.shape.reference(),
         }
     }
@@ -1134,9 +1154,10 @@ impl Model {
     }
 
     /// Whether the item's leaders start inside its mark, at the reference point (`attach:
-    /// center` of a mark that is no icon): the first segment crosses the mark.
+    /// center` of a mark that is no icon, and every area without a dot): the first segment
+    /// crosses the mark.
     pub fn starts_inside(&self, item: &Item) -> bool {
-        !item.tip && self.leaders.attach == Attach::Center
+        !item.tip && (item.bare || self.leaders.attach == Attach::Center)
     }
 }
 
@@ -2118,16 +2139,22 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
 
     // --- warm start ---
     // a box that comes with the anchor it was placed for moves with the item's anchor
-    // (spec §6.7): the previous result can be passed as it is. The anchor is the one that
-    // a label beside the item and one in its area are reported with
-    let mut refs: BTreeMap<&str, (P, P)> = items
-        .iter()
-        .map(|it| (it.id.as_str(), (it.reported(false), it.reported(true))))
-        .collect();
+    // (spec §6.7): the previous result can be passed as it is. A label that neither a
+    // leader nor the item's dot ties to the reference point is reported with another point
+    // where the item has an own part. (Inserted one by one: a map that is collected sorts
+    // with a copy of the standard sort of its own.)
+    let mut refs: BTreeMap<&str, P> = BTreeMap::new();
+    let mut free: BTreeMap<&str, P> = BTreeMap::new();
+    for it in &items {
+        let (tied, p) = (it.shape.reference(), it.reported(false));
+        refs.insert(&it.id, tied);
+        if p != tied {
+            free.insert(&it.id, p);
+        }
+    }
     // (a group's label is placed for, and reported with, the middle of its members)
     for (rep, members) in groups_of(&items) {
-        let middle = centroid_of(&items, &members);
-        refs.insert(&items[rep].id, (middle, middle));
+        refs.insert(&items[rep].id, centroid_of(&items, &members));
     }
     let leaders = LeaderOpts::from(&o);
     let mut warm = BTreeMap::new();
@@ -2152,11 +2179,13 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
             });
             let mut leader = b.and_then(|b| WarmLeader::of(p, &b, leaders.style));
             let model = p.get("model").and_then(|v| v.as_str());
+            let tied = p.get("leader").is_some_and(|l| !l.is_null())
+                || p.get("dot").and_then(|v| v.as_bool()) == Some(true);
             let shift = p
                 .get("anchor")
                 .and_then(points_of_single)
-                .zip(refs.get(id))
-                .map(|(a, r)| if model == Some("internal") { r.1 } else { r.0 } - a)
+                .zip(free.get(id).filter(|_| !tied).or(refs.get(id)))
+                .map(|(a, r)| *r - a)
                 .filter(|d| d.x.is_finite() && d.y.is_finite())
                 // (a column stays in its margin: its labels move along it)
                 .map(|d| match leader {
@@ -2717,7 +2746,7 @@ fn build_item(
                     let ptr = format!("{ptr}/anchor/dot");
                     mark_shape(m, spot, to_px, svgs, curve_points, warnings, &ptr)?.0
                 }
-                None => Shape::circle(spot, 2.0),
+                None => Shape::circle(spot, AREA_DOT),
             };
             (spot, dot, Some(area), None, false)
         }
@@ -2920,6 +2949,12 @@ fn build_item(
         )),
         _ => None,
     };
+    let group = it.get("group").and_then(|v| v.as_str()).map(str::to_string);
+    // an area that its dot would not cover needs none, nor does one that is labeled inside
+    // or not at all
+    let bare = anchor_v.get("dot").is_none()
+        && group.is_none()
+        && (area.as_ref()).is_some_and(|a| !fallback || a.pole_dist >= AREA_DOT);
     Ok(Item {
         index: i,
         input: i,
@@ -2927,6 +2962,7 @@ fn build_item(
         anchor,
         shape,
         area,
+        bare,
         line,
         view: None,
         tip,
@@ -2950,7 +2986,7 @@ fn build_item(
             .get("required")
             .and_then(|v| v.as_bool())
             .unwrap_or(false),
-        group: it.get("group").and_then(|v| v.as_str()).map(str::to_string),
+        group,
         keep_with,
         region: it
             .get("region")

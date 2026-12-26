@@ -692,8 +692,10 @@ def evaluate(problem: dict, result: dict, truth: dict | None = None, *, tol: flo
     eligible = internal_ok = 0
     inner_pad_opt = opts.get("placement", {}).get("inner_padding", "0.2em")
     for p in placed:
-        own = p.item.own_shape if p.item.shape is not None or p.internal else p.item.dot
-        if not p.internal and not p.has_leader and p.model in ("adjacent", "slider", None) and own is not None:
+        # (an area without a dot is its own mark; a label over its edge has no gap)
+        own = p.item.own_shape if p.item.shape is not None or p.internal or p.item.bare else p.item.dot
+        if (not p.internal and not p.has_leader and p.model in ("adjacent", "slider", None) and own is not None
+                and not (p.item.bare and p.hits(own, 0.0))):
             gaps.append(p.sdist(own) - p.item.offset)
         if p.item.line is not None:
             continue  # a line holds no label inside (its labels along it: ``lines``)
@@ -992,7 +994,8 @@ def summary(m: dict) -> dict:
 def _candidate_positions(it: Item) -> list[tuple[str, Box]]:
     """Candidates of the removal test that the item may actually use: the fixed adjacent positions of
     its position order (when the ``adjacent`` model is enabled; an explicit list restricts them, spec
-    §6.1) and, for area anchors, the pole of inaccessibility (unless ``internal: never``). A line
+    §6.1) and, for area anchors, the pole of inaccessibility (unless ``internal: never``), without the
+    fixed positions where the area has no dot. A line
     anchor has none: its labels go along the line, turned to it (spec §6.5a), where the test's
     upright boxes do not stand for them, and beside the dot halfway along it only when no stretch
     of the line takes the label — an omitted line item is untestable."""
@@ -1004,6 +1007,8 @@ def _candidate_positions(it: Item) -> list[tuple[str, Box]]:
         if it.internal != "never":
             c = it.area.inner_center()
             out.append(("internal", Box(c[0] - w / 2, c[1] - h / 2, c[0] + w / 2, c[1] + h / 2)))
+        if it.bare:
+            return out
         shape = it.dot
     else:
         shape = it.shape

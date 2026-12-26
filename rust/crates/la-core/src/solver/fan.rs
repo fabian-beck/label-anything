@@ -248,7 +248,7 @@ impl Column {
         for k in &mut cols {
             k.members.sort_unstable();
         }
-        cols.sort_unstable_by_key(|k| k.members[0]);
+        crate::sort::sort_by_key(&mut cols, |k| k.members[0]);
         for (row, k) in cols.iter_mut().enumerate() {
             k.row = row;
         }

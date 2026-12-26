@@ -1,6 +1,6 @@
 {
   "kind": "place",
-  "name": "without rotation, the label of an area it does not fit in stands beside the pole",
+  "name": "without rotation, the label of an area it does not fit in goes over the area's edge",
   "problem": {
     "canvas": {
       "width": 300,
@@ -51,6 +51,9 @@
     },
     "rotation": {
       "fjord": 0
+    },
+    "dot": {
+      "fjord": false
     }
   }
 }

@@ -203,3 +203,28 @@ fn area_angle_limits() {
     assert_eq!(area_angle(Some(30.0), 0.0), None);
     assert_eq!(area_angle(Some(f64::NAN), 45.0), None);
 }
+
+#[test]
+fn a_leader_of_an_area_without_a_dot_starts_inside_it() {
+    let start = |attach: &str, anchor: Value| {
+        let r = solve(&json!({
+            "canvas": {"width": 300, "height": 200},
+            "placement": {"models": ["distant"]},
+            "leaders": {"attach": attach},
+            "items": [{"id": "a", "anchor": anchor,
+                       "label": {"type": "text", "text": "a", "width": 60, "height": 14, "padding": 0}}],
+        }));
+        let p = &r["placements"][0];
+        let (s, a) = (&p["leader"]["points"][0], &p["anchor"]);
+        let d = |k: usize| s[k].as_f64().unwrap() - a[k].as_f64().unwrap();
+        (d(0).hypot(d(1)), p["dot"] == true)
+    };
+    let square = json!({"type": "area", "polygon": [[140, 90], [160, 90], [160, 110], [140, 110]]});
+    let mut dotted = square.clone();
+    dotted["dot"] = json!({"shape": "circle", "r": 3});
+    for attach in ["auto", "center", "boundary"] {
+        assert_eq!(start(attach, square.clone()), (0.0, false), "{attach}");
+    }
+    let (gap, dot) = start("boundary", dotted);
+    assert!(gap >= 3.0 && dot);
+}

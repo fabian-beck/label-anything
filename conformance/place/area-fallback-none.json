@@ -1,7 +1,7 @@
 {
   "kind": "place",
   "name": "with fallback none, an area without room for its label gets none",
-  "$comment": "The first area is smaller than its label. With fallback none the name goes neither beside a point in it, where the warm start has it, nor on a leader (the distant model); the item that sets fallback point for itself is labeled beside its area.",
+  "$comment": "The first area is smaller than its label. With fallback none the name goes neither over its edge, where the warm start has it, nor on a leader (the distant model); the item that sets fallback point for itself is labeled beside its area.",
   "problem": {
     "canvas": {
       "width": 400,

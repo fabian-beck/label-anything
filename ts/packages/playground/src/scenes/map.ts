@@ -1,7 +1,8 @@
 /**
  * A world map (Natural Earth countries, Equal Earth projection) with a label per country:
  * inside its area where it fits, else next to it or with a leader, abbreviated (an option) when space
- * is short, larger for the more important ones. Pan and zoom: every move is solved again,
+ * is short, larger for the more important ones. The countries are the regions of the map (spec
+ * §4.8): a name lies on its own country or at sea, not on a neighbour. Pan and zoom: every move is solved again,
  * warm-started, so labels stay put and the label set nests as space opens. The view is a
  * window on the map (`canvas.overscan`): a country is passed whole, with what lies a
  * little beyond the view, so a label at the border keeps its place on the map and is cut
@@ -17,6 +18,8 @@ import { OVERSCAN, PanZoom, type Snapshot } from "./panzoom.js";
 import type { Anchors, DrawState, Item, PointerInfo, Scene, SceneHost } from "./scene.js";
 
 type P = [number, number];
+/** A box: left, top, right, bottom. */
+type Box = [number, number, number, number];
 type Placement = LabelResult["placements"][number];
 
 interface Country {
@@ -35,7 +38,7 @@ interface Country {
   path?: Path2D;
   /** The part the label is for (the largest), and its bounds. */
   main: P[][];
-  bounds: [number, number, number, number];
+  bounds: Box;
   labelXY: P;
 }
 
@@ -65,6 +68,9 @@ const SMALL_TYPE: typeof TYPE = {
 };
 /** Narrower than this (px), a view is a phone's: it has the small type, and half as many names. */
 const SMALL_VIEW = 600;
+
+/** The radius of the dot at a country too small to see (px). */
+const DOT = 2;
 
 const AIRLINES = ["LH", "AF", "BA", "KL", "UA", "DL", "AA", "QF", "SQ", "EK", "NH", "TK", "QR", "LX", "IB", "AZ", "CX", "AC", "ET", "LA"];
 
@@ -119,10 +125,10 @@ export class MapScene implements Scene {
   #globe: { sphere: Path2D; graticule: Path2D } | null = null;
   readonly #v = new PanZoom(40, () => this.#host.moved());
   #host!: SceneHost;
-  /** Poles of the area labels of the latest result, in base coordinates. */
-  #poles = new Map<string, P>();
-  /** Simplified outlines by country and zoom band. */
+  /** Simplified outlines of the countries' label parts, by country and zoom band. */
   #simple = new Map<string, P[][]>();
+  /** Those of all their parts, by zoom band: the regions of the map, the largest country first. */
+  #lands = new Map<number, { id: string; rings: { ring: P[]; bounds: Box }[] }[]>();
   #raw: { countries: (Omit<Country, "shapes" | "main" | "bounds" | "labelXY"> & { parts: P[][][] })[] } | null = null;
 
   get animated(): boolean {
@@ -174,22 +180,20 @@ export class MapScene implements Scene {
           if (a > best && i === 0) [best, main] = [a, s];
         }
       }
-      const all = shapes.flat(2);
-      const xs = all.map((p) => p[0]);
-      const ys = all.map((p) => p[1]);
       const lp = this.#proj(c.label) ?? main[0]?.[0] ?? [0, 0];
       return {
         ...c,
         shapes,
         main,
-        bounds: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
+        bounds: boundsOf(shapes.flat(2)),
         labelXY: [lp[0], lp[1]],
       } as Country;
     });
-    this.#poles.clear();
     this.#spots.clear();
+    this.#dots.clear();
     this.#labels.clear();
     this.#simple.clear();
+    this.#lands.clear();
     this.#rankedBy = "";
   }
 
@@ -334,30 +338,32 @@ export class MapScene implements Scene {
       // a window gets the whole outline: the label has its place in the country, wherever
       // the view is. Otherwise only the part in view counts, and the label goes there
       // (and unrounded: the same outline in every view, so that its pole stays put)
-      const view: [number, number, number, number] = [-2, -2, this.#v.w + 2, this.#v.h + 2];
+      const view: Box = [-2, -2, this.#v.w + 2, this.#v.h + 2];
       const part = (r: P[]): P[] => {
         const screen = r.map((p) => this.#v.toScreen(p));
         return win ? screen : clipRing(screen, view).map(roundP);
       };
       const ring = part(outer!);
       let anchor: Record<string, unknown>;
-      if (ring.length >= 3 && Math.abs(ringArea(ring)) >= 12) {
+      if (!isPixel(c, this.#v.k)) {
+        if (ring.length < 3) continue;
         // (a name beside a small country can show while the country is out of reach)
         if (!this.#v.shows(c.bounds, margin) && !this.#labelShows(c.id)) continue;
         anchor = { type: "area", polygon: ring };
         const holes = inner.map(part).filter((h) => h.length >= 3);
         if (holes.length) anchor.holes = holes;
       } else {
-        // a country of a few pixels: a point at its label point
+        // a point at its label point
         const s = this.#v.toScreen(c.labelXY);
         if (!this.#v.inView(s, marks)) continue;
-        anchor = { type: "point", x: at(s[0]), y: at(s[1]), mark: { shape: "circle", r: 2 } };
+        anchor = { type: "point", x: at(s[0]), y: at(s[1]), mark: { shape: "circle", r: DOT } };
       }
       const label: Record<string, unknown> = { type: "text", text: c.name };
       if (this.params.abbrev && c.abbrev) label.alternatives = [c.abbrev];
       const font = this.#fonts.get(c.id);
       if (font) label.font = font;
-      out.push({ id: c.id, anchor, label, priority: this.#score(c), tier: flightsFirst ? 0 : 1 } as unknown as Item);
+      // (its region by name: the pole, where the engine would look it up, can lie beyond the view)
+      out.push({ id: c.id, region: c.id, anchor, label, priority: this.#score(c), tier: flightsFirst ? 0 : 1 } as unknown as Item);
     }
     for (const f of this.#flights) {
       const s = this.#flightXY(f);
@@ -371,6 +377,41 @@ export class MapScene implements Scene {
       } as Item);
     }
     return out;
+  }
+
+  /**
+   * The countries as the regions of the map, all of them, with a name or without, as far as
+   * the view is labeled. A country within another one is on top of it.
+   */
+  obstacles() {
+    const m = (this.#window ? OVERSCAN : 0) + 4;
+    const view: Box = [-m, -m, this.#v.w + m, this.#v.h + m];
+    const vector: { region: string; polygons: P[][] }[] = [];
+    for (const { id, rings } of this.#outlines()) {
+      const polygons = rings
+        .filter((r) => this.#v.shows(r.bounds, m))
+        .map((r) => clipRing(r.ring.map((p) => this.#v.toScreen(p)), view).map(roundP))
+        .filter((r) => r.length >= 3);
+      if (polygons.length) vector.push({ region: id, polygons });
+    }
+    return { vector };
+  }
+
+  #outlines() {
+    const band = levelOf(this.#v.k);
+    let lands = this.#lands.get(band);
+    if (!lands) {
+      const tol = 0.8 / 2 ** (band / 2);
+      lands = this.#countries
+        .map((c) => {
+          // (a part's outer rings, of which d3 may have made several: its holes are other countries)
+          const rings = c.shapes.flatMap((s) => s.filter((r) => ringArea(r) * ringArea(s[0]!) > 0));
+          return { id: c.id, size: rings.reduce((a, r) => a + Math.abs(ringArea(r)), 0), rings: rings.map((r) => ({ ring: simplifyRing(r, tol), bounds: boundsOf(r) })) };
+        })
+        .sort((a, b) => b.size - a.size);
+      this.#lands.set(band, lands);
+    }
+    return lands;
   }
 
   /**
@@ -395,7 +436,7 @@ export class MapScene implements Scene {
     return this.#v.snapshot();
   }
 
-  /** (A name inside its country has its place on the map, a name beside a dot its dot: `anchorOf`.) */
+  /** (A name inside its country has its place on the map, a name beside it goes with its middle: `anchorOf`.) */
   pinSince(at: unknown): Pin | undefined {
     return this.#window ? this.#v.pinSince(at as Snapshot, this.map !== undefined) : undefined;
   }
@@ -403,12 +444,25 @@ export class MapScene implements Scene {
   /**
    * The point of the map a label goes with. A name inside its country has its own middle:
    * it stays at that place of the map when the map is zoomed. Any other label goes with
-   * its item's anchor: a name beside a country's dot or out on a leader with that dot, a
-   * flight's with the flight, wherever that is now.
+   * its item's anchor: a name beside a country's middle or out on a leader with that middle,
+   * a flight's with the flight, wherever that is now.
    */
   anchorOf(p: Placement): readonly number[] | undefined {
     if (p.id.startsWith("f")) return undefined;
     return p.placed && p.model === "internal" ? [p.box.x + p.box.w / 2, p.box.y + p.box.h / 2] : p.anchor;
+  }
+
+  /** Whether a name outside its country has room around the country's middle by now. */
+  outgrown(p: Placement, at: unknown): boolean {
+    if (!p.placed || !p.box || !p.anchor || p.dot || p.model === "internal" || p.id.startsWith("f")) return false;
+    const c = this.#countries.find((q) => q.id === p.id);
+    const v = at as Snapshot;
+    if (!c?.main.length || isPixel(c, v.k)) return false;
+    // (the box on the map, at the scale of now, with a little room around)
+    const [w, h] = [(p.box.w / 2 + 2) / this.#v.k, (p.box.h / 2 + 2) / this.#v.k];
+    const [x, y] = [(p.anchor[0]! - v.x) / v.k, (p.anchor[1]! - v.y) / v.k];
+    const land = c.main.map((r) => Math.abs(ringArea(clipRing(r, [x - w, y - h, x + w, y + h]))));
+    return 2 * land[0]! - land.reduce((a, b) => a + b, 0) > 0.999 * 4 * w * h;
   }
 
   /** (The label moves with the map, not with its country's pole of the moment.) */
@@ -425,23 +479,30 @@ export class MapScene implements Scene {
   }
 
   /**
-   * Remember where the engine put each country's anchor (its pole) and where its label
-   * has its own (`anchorOf`), so labels follow that while the map moves.
+   * Remember where each country's label has its own anchor, and where the label is from it
+   * (`anchorOf`), so labels follow that while the map moves. And which countries are too small
+   * to see: a dot stands for them (the engine says for which areas).
    */
   onResult(result: LabelResult, at: unknown): void {
     const v = at as Snapshot;
     const onMap = (a: readonly number[]): P => [(a[0]! - v.x) / v.k, (a[1]! - v.y) / v.k];
-    this.#external.clear();
+    this.#dots.clear();
+    const byId = new Map(this.#countries.map((c) => [c.id, c]));
     for (const p of result.placements) {
       if (p.id.startsWith("f")) continue;
-      if (p.anchor) this.#poles.set(p.id, onMap(p.anchor));
+      if (p.placed && p.anchor && p.model !== "internal") {
+        const c = byId.get(p.id);
+        if (p.dot || (c && isPixel(c, v.k))) this.#dots.set(p.id, onMap(p.anchor));
+      }
       const a = this.anchorOf(p);
       if (a) this.#spots.set(p.id, onMap(a));
-      if (p.placed && p.model !== "internal") this.#external.add(p.id);
       if (p.placed && a) this.#labels.set(p.id, [p.box.x - a[0]!, p.box.y - a[1]!, p.box.w, p.box.h]);
       else this.#labels.delete(p.id);
     }
   }
+  /** The dots of the labeled countries too small to see, on the map. */
+  #dots = new Map<string, P>();
+
   /** Where each country's label has its anchor on the map (`anchorOf`), as of the latest result. */
   #spots = new Map<string, P>();
 
@@ -544,23 +605,17 @@ export class MapScene implements Scene {
       ctx.fill();
       ctx.restore();
     }
-    // a dot at the anchor of countries labeled outside their area
     ctx.save();
     ctx.fillStyle = "#5d6676";
-    for (const c of this.#countries) {
-      if (!state.placed.has(c.id) || !this.#external.has(c.id) || !this.#v.shows(c.bounds)) continue;
-      const pole = this.#poles.get(c.id);
-      if (!pole) continue;
-      const s = this.#v.toScreen(pole);
+    for (const [id, at] of this.#dots) {
+      if (!state.placed.has(id)) continue;
+      const s = this.#v.toScreen(at);
       ctx.beginPath();
-      ctx.arc(s[0], s[1], 2, 0, Math.PI * 2);
+      ctx.arc(s[0], s[1], DOT, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
   }
-
-  /** Countries labeled outside their area (they get a dot at their anchor). */
-  #external = new Set<string>();
 
   hit(x: number, y: number): string | null {
     for (const f of this.#flights) {
@@ -583,6 +638,17 @@ function pathOf(lines: P[][], closed: boolean): Path2D {
     if (closed) path.closePath();
   }
   return path;
+}
+
+function boundsOf(pts: P[]): Box {
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+
+/** Whether a country is only a few pixels large at the scale `k`: the engine gets a point for it. */
+function isPixel(c: Country, k: number): boolean {
+  return Math.abs(ringArea(c.main[0] ?? [])) * k * k < 12;
 }
 
 /** Douglas–Peucker: vertices closer than `tol` to the outline add nothing at this zoom. */

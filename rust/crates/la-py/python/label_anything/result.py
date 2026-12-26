@@ -109,6 +109,9 @@ class Placement:
     text: Optional[JSONDict] = None
     #: Parts of a composite label (each ``{type, box, text?}``).
     parts: Tuple[JSONDict, ...] = ()
+    #: Whether to draw a dot at ``anchor``: the label belongs to an area too small to see, or
+    #: to a line that it does not fit along.
+    dot: bool = False
     #: The placement object as returned by the engine.
     raw: JSONDict = field(default_factory=dict, repr=False, compare=False)
 
@@ -137,6 +140,7 @@ class Placement:
             blocked_by=tuple(d.get("blocked_by", ())),
             text=dict(text) if text else None,
             parts=tuple(dict(p) for p in d.get("parts", ())),
+            dot=bool(d.get("dot", False)),
             raw=dict(d),
         )
 

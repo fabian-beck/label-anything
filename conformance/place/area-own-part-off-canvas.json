@@ -1,7 +1,7 @@
 {
   "kind": "place",
   "name": "an own part beyond a soft canvas edge is none either",
-  "$comment": "The case before with a canvas edge that costs and does not forbid: the land has no view (spec §2.3), and its dot would stand in the notch, 30 px above the canvas, where no leader may go: no label. The canvas bounds the dot as a view does, and the leader starts at the land's pole, (200, 60).",
+  "$comment": "The case before with a canvas edge that costs and does not forbid: the land has no view (spec §2.3), and its leader would start in the notch, 30 px above the canvas, where no leader may go: no label. The canvas bounds the own part's pole as a view does, and the leader starts at the land's pole, (200, 60).",
   "problem": {
     "canvas": {
       "width": 400,
@@ -104,8 +104,8 @@
     },
     "box": {
       "land": {
-        "x": 219.863,
-        "y": 38.932,
+        "x": 221.5,
+        "y": 53.58,
         "w": 31.416,
         "h": 12.84,
         "tol": 0.01

@@ -73,6 +73,7 @@
         ],
         "anchor_side": "top",
         "model": "slider",
+        "dot": true,
         "text": {
           "lines": [
             "Ring Road"

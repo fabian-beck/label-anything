@@ -54,8 +54,8 @@
         "id": "pond",
         "placed": true,
         "box": {
-          "x": 363.4906796564403,
-          "y": 319.7786796564403,
+          "x": 376.084,
+          "y": 308.4,
           "w": 66.88800000000003,
           "h": 15.600000000000023
         },
@@ -88,7 +88,7 @@
           "scale": 1.0
         },
         "leader": null,
-        "cost": 0.1000000000000006,
+        "cost": 0.5823114945743807,
         "degrade_steps": [],
         "priority": {
           "tier": 0,
@@ -108,10 +108,10 @@
       "iterations": 0,
       "time_guard_hit": false,
       "cancelled": false,
-      "candidates": 49,
+      "candidates": 21,
       "omission_order": [],
       "priority_inversions": 0,
-      "total_cost": 0.025000000000000605,
+      "total_cost": 0.5073114945743807,
       "degraded": {},
       "grid": {
         "cell": 3.0,

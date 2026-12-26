@@ -23,10 +23,10 @@ import * as polygon from "./geom/polygon.js";
 import { distanceTransform, dtMaxima, type Seed } from "./grid/dt.js";
 import { Backdrop, GridSpec, Sat } from "./grid/index.js";
 import { Occupancy } from "./grid/occupancy.js";
-import { RegionMap, regionsAt } from "./grid/regions.js";
+import { type RegionFill, RegionMap, type SplitScratch, regionsAt } from "./grid/regions.js";
 import { MaskRaster } from "./grid/raster.js";
 import { fmtF64, get, parseRustF64 } from "./json.js";
-import { clampf, cmpStr, len2d, maxf, minf, toIndex } from "./math.js";
+import { clampf, cmpF64, cmpStr, len2d, maxf, minf, toIndex } from "./math.js";
 import { type Shape, touchCenter } from "./geom/shape.js";
 import type { Variant } from "./labels.js";
 import { BuildError, type Item, type Model, type Prim, type RasterSrc, RegionMode, SeedMode, labelText, primBboxInto } from "./model/index.js";
@@ -193,6 +193,38 @@ function centerDist(boxes: Float64Array, k: number, p: P): number {
 }
 
 /** Prepared static obstacles. */
+/**
+ * The largest share of a label that may lie in other items' regions where it names a region
+ * by where it lies (spec §4.8).
+ */
+export const MAX_FOREIGN = 0.25;
+
+/** Output of the `areas` of {@link readsAsOwn}. */
+let BOX_ALL = 0;
+let BOX_OWN = 0;
+let BOX_FOREIGN = 0;
+
+/**
+ * Whether a label box `r` outside its area reads as that area's (spec §4.8), and its share in
+ * other regions: that is at most a quarter. Unless half of the label lies at home, no other
+ * region is as near as the home region: there is no more of them than of that within `offset`
+ * of the box, and less within 1 em. `areas` writes a box's area on the map, at home and in
+ * other regions to {@link BOX_ALL}, {@link BOX_OWN} and {@link BOX_FOREIGN}.
+ */
+function readsAsOwn(r: Rect, offset: number, em: number, areas: (r: Rect) => void): number | null {
+  areas(r);
+  const all = BOX_ALL;
+  const foreign = BOX_FOREIGN;
+  if (foreign > MAX_FOREIGN * all) return null;
+  if (BOX_OWN < 0.5 * all) {
+    areas(r.inflate(offset));
+    if (BOX_FOREIGN > BOX_OWN) return null;
+    areas(r.inflate(em));
+    if (BOX_FOREIGN >= BOX_OWN) return null;
+  }
+  return all > 0 ? foreign / all : 0;
+}
+
 export class Obstacles {
   /** The boxes of the exact primitives and their index once built. */
   private boxes: Float64Array | null = null;
@@ -212,6 +244,12 @@ export class Obstacles {
    * `placement.own_nearest`.
    */
   lowerRule: boolean[] = [];
+  /**
+   * Without a region map: the polygons of the area items as its regions (area item `i` at home
+   * in region `i + 1`), for the labels outside their areas; built on first use
+   * (`undefined`: not yet).
+   */
+  private areas: RegionMap | null | undefined = undefined;
   /** {@link itemsSat} and {@link own} once built. */
   private itemsSatCache: Sat | null = null;
   private ownCache: ([GridSpec, Sat] | null)[] | null = null;
@@ -237,6 +275,8 @@ export class Obstacles {
     public itemOcc: Occupancy | null,
     /** The item shapes (for {@link itemsSat}, {@link own} and {@link points}). */
     private readonly itemShapes: readonly Shape[],
+    /** The items without a mark ({@link Item.bare}). */
+    private readonly bare: readonly boolean[],
     /** `placement.own_nearest: true` (whether there are {@link points}). */
     private readonly ownNearestPoints: boolean,
     /** Computes the free space ({@link dt}, {@link seeds}, {@link seedIndex}). */
@@ -389,6 +429,69 @@ export class Obstacles {
       }
     }
     return this.pointIx;
+  }
+
+  /**
+   * The region map that says whose a label outside its area is, with the home region of item
+   * `i` on it: the region map or, without one, the area items' polygons. `null`: labels are
+   * not kept off other regions (`placement.regions`).
+   */
+  private territory(model: Model, i: number): [RegionMap, number] | null {
+    if (model.placement.regions !== RegionMode.Strict) return null;
+    if (this.regions !== null) return [this.regions, this.home[i]!];
+    if (this.areas === undefined) this.areas = areaMap(model, this.grid);
+    return this.areas === null ? null : [this.areas, i + 1];
+  }
+
+  /**
+   * The share of the label box `r`, outside the area of item `i`, that lies in other regions;
+   * `null` where the label does not read as the area's (spec §4.8).
+   */
+  foreignShare(model: Model, i: number, r: Rect, buf: SplitScratch): number | null {
+    const t = this.territory(model, i);
+    if (t === null) return 0;
+    const [rm, home] = t;
+    const it = model.items[i]!;
+    const areas = (b: Rect): void => {
+      const s = rm.split(b, home, buf);
+      BOX_ALL = s.area;
+      BOX_OWN = s.own;
+      BOX_FOREIGN = s.foreign;
+    };
+    return readsAsOwn(r, it.len.offset, it.em(), areas);
+  }
+
+  /** {@link foreignShare} for the many boxes within `window`. */
+  neighbourhood(model: Model, i: number, window: Rect): (r: Rect) => number | null {
+    const t = this.territory(model, i);
+    if (t === null) return () => 0;
+    const [rm, home] = t;
+    const it = model.items[i]!;
+    const offset = it.len.offset;
+    const em = it.em();
+    const g = rm.grid;
+    const [c0, c1, r0, r1] = g.cellRange(window.inflate(maxf(offset, em)));
+    const cols = c1 - c0;
+    const rows = r1 - r0;
+    const grid = new GridSpec(g.ox + c0 * g.cell, g.oy + r0 * g.cell, g.cell, cols, rows);
+    const ownCov = new Uint8Array(cols * rows);
+    const foreignCov = new Uint8Array(cols * rows);
+    for (let row = r0, k = 0; row < r1; row++) {
+      for (let q = row * g.cols + c0, e = row * g.cols + c1; q < e; q++, k++) {
+        const id = rm.ids[q]!;
+        if (id === home) ownCov[k] = 255;
+        else if (id !== 0) foreignCov[k] = 255;
+      }
+    }
+    const own = Sat.fromCoverage(cols, rows, ownCov);
+    const foreign = Sat.fromCoverage(cols, rows, foreignCov);
+    const extent = grid.extent();
+    const areas = (b: Rect): void => {
+      BOX_ALL = extent.overlapArea(b);
+      BOX_OWN = own.coveredArea(grid, b);
+      BOX_FOREIGN = foreign.coveredArea(grid, b);
+    };
+    return (r) => readsAsOwn(r, offset, em, areas);
   }
 
   /**
@@ -546,7 +649,7 @@ export class Obstacles {
     if (s === null) {
       const g = this.grid;
       const allItems = new MaskRaster(g);
-      for (const sh of this.itemShapes) allItems.shape(sh);
+      for (let i = 0; i < this.itemShapes.length; i++) if (!this.bare[i]) allItems.shape(this.itemShapes[i]!);
       s = allItems.intoSat();
       this.itemsSatCache = s;
     }
@@ -880,7 +983,7 @@ export function prepare(model: Model, minFont: number): Obstacles {
     maxf(Math.sqrt(extArea / INDEX_CELLS), minFont / 4),
   );
   const itemIndex = new StaticIndex(
-    model.items.map((it) => it.shape.bbox()),
+    model.items.map((it) => it.mark()?.bbox() ?? Rect.EMPTY),
     model.extent,
     indexCell,
   );
@@ -888,7 +991,10 @@ export function prepare(model: Model, minFont: number): Obstacles {
   let itemOcc: Occupancy | null = null;
   if (dynamic.labelItems.isHard() && dynamic.labelLower.isHard() && dynamic.ownMark.kind === "hard") {
     const occ = new Occupancy(model.extent);
-    for (const it of model.items) occ.markShape(it.shape);
+    for (const it of model.items) {
+      const s = it.mark();
+      if (s !== null) occ.markShape(s);
+    }
     // static from here on: O(1) window queries
     occ.freeze();
     itemOcc = occ.isEmpty() ? null : occ;
@@ -907,6 +1013,7 @@ export function prepare(model: Model, minFont: number): Obstacles {
     itemIndex,
     itemOcc,
     model.items.map((it) => it.shape),
+    model.items.map((it) => it.bare),
     model.placement.ownNearestPoints,
     freeSource,
     model.labelArea,
@@ -915,6 +1022,23 @@ export function prepare(model: Model, minFont: number): Obstacles {
     backdrop,
     regions,
     home,
+  );
+}
+
+/** The polygons of the area items as a region map, the smaller ones on top. */
+function areaMap(model: Model, grid: GridSpec): RegionMap | null {
+  const fills: [number, RegionFill][] = [];
+  for (const it of model.items) {
+    const s = it.area?.shape;
+    if (s === undefined || s.kind !== "polygon") continue;
+    const rings = s.poly.rings.list;
+    fills.push([polygon.area(rings, false), { region: it.index + 1, rings, evenOdd: false }]);
+  }
+  // stable, as Rust's sort
+  fills.sort((a, b) => cmpF64(b[0], a[0]));
+  return RegionMap.of(
+    grid,
+    fills.map((f) => f[1]),
   );
 }
 
@@ -934,7 +1058,12 @@ function freeSpace(
   regions: RegionMap | null,
 ): FreeSpace {
   const hardMask = new MaskRaster(grid);
-  if (dynamic.labelItems.isHard()) for (const it of model.items) hardMask.shape(it.shape);
+  if (dynamic.labelItems.isHard()) {
+    for (const it of model.items) {
+      const s = it.mark();
+      if (s !== null) hardMask.shape(s);
+    }
+  }
   const hardCov = hardMask.intoCoverage();
   const hardSats: Sat[] = [];
   for (const c of classes) if (c.label.isHard() && c.sat !== null) hardSats.push(c.sat);

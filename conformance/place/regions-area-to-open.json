@@ -1,7 +1,7 @@
 {
   "kind": "place",
   "name": "an area's name that fits only in other regions goes out on a leader into open space",
-  "$comment": "Beside its dot the name would lie mostly in the west or the east (more than a quarter of it); the ladder's distant step finds open space below the regions.",
+  "$comment": "Over the edge of the strip the name would lie more than a quarter in the west or the east; the ladder's distant step finds open space below the regions.",
   "problem": {
     "canvas": {
       "width": 300,

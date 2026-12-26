@@ -129,7 +129,7 @@ class Item:
     ref: Point
     shape: Shape | None          # mark (None for area and line anchors)
     area: Polygon | None         # area polygon (area anchors)
-    dot: Shape | None            # fallback mark at the pole (area anchors) or halfway along the line (line anchors)
+    dot: Shape | None            # dot at the pole (area anchors) or halfway along the line (line anchors)
     label: LabelSpec
     attrs: dict
     priority: float | None
@@ -143,6 +143,7 @@ class Item:
     font_class: int | None = None  # priority.font_classes entry (spec §9.4)
     line: list | None = None       # the polyline of a line anchor (spec §6.5a), in px
     line_width: float = 1.0        # its stroke width
+    bare: bool = False             # an area without a dot: it is its own mark (spec §6.5)
     _stroke: Shape | None = field(default=None, repr=False, compare=False)
 
     @property
@@ -159,9 +160,10 @@ class Item:
         return self.area
 
     @property
-    def mark(self) -> Shape:
-        """The mark a label stands beside: the item's mark, or the dot of an area or a line."""
-        return self.shape if self.shape is not None else self.dot
+    def mark(self) -> Shape | None:
+        """The mark a label stands beside: the item's mark, or the dot of an area or a line (None
+        for an area without a dot)."""
+        return self.shape if self.shape is not None else None if self.bare else self.dot
 
     def line_length(self) -> float:
         return geom.polyline_length(self.line) if self.line else 0.0
@@ -481,7 +483,10 @@ def load_problem(problem: dict, ranks: dict[str, int] | None = None) -> Problem:
             pole = geom.polylabel(area, 0.5)
             area.ref = pole
             dot = make_mark(a.get("dot", {"shape": "circle", "r": 2}), pole, tx)
-            items.append(Item(i, iid, "area", pole, None, area, dot, **common))
+            # an area has a dot only where the dot would cover it, or where the problem gives one
+            tiny = ip.get("fallback", pl.get("fallback", "point")) == "point" and area.sdist(pole) > -2
+            items.append(Item(i, iid, "area", pole, None, area, dot, **common,
+                              bare=not ("dot" in a or it.get("group") is not None or tiny)))
     vectors = _layers(problem, tx)
     prob = Problem(problem, opts, width, height, padding, region_box, allow_outside, overscan, items, vectors, tx, warnings)
     classes = (opts.get("priority", {}) or {}).get("font_classes") or []
