@@ -41,12 +41,13 @@ hide:
 <figure markdown data-la-example="economies" data-la-slide="Chart">
 [![The world's economies as a labeled bubble chart](assets/figures/economies.svg)](assets/figures/economies.svg)
 <figcaption>The world's economies: GDP per person across, population up, each bubble
-sized by GDP (Natural Earth, 2019).</figcaption>
+sized by GDP (Natural Earth, mostly 2019).</figcaption>
 </figure>
 
 <figure markdown data-la-example="europe" data-la-slide="Map">
 [![The countries, capitals and main rivers of Europe, labeled](assets/figures/europe.svg)](assets/figures/europe.svg)
-<figcaption>The countries, capitals and main rivers of Europe (Natural Earth).</figcaption>
+<figcaption>The countries, capitals and main rivers of Europe (borders and
+rivers: Natural Earth).</figcaption>
 </figure>
 
 <figure markdown data-la-example="retina" data-la-slide="Photograph">
