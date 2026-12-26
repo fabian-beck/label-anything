@@ -3,9 +3,9 @@
 Every item of both datasets is labeled, far more than fit, so the priority
 function and the omission semantics decide what is shown:
 
-* datasets: ``metrics`` (all 1,206 React Native classes, FQCN labels, CBO vs RFC
-  scatterplot of scenario 01) and ``airports`` (all served airports, city
-  labels, world map of scenario 05),
+* datasets of 1,000 items: ``metrics`` (the React Native classes with the highest
+  RFC, FQCN labels, CBO vs RFC scatterplot of scenario 01) and ``airports`` (the
+  busiest served airports, city labels, world map of scenario 05),
 * priority types: ``attr`` (RFC / routes), ``outlier`` (built-in
   ``{"builtin": "outlierness", "k": 5}``), ``coverage`` (attribute priority plus
   ``priority.coverage``: at least one label per area of the code base / per country),
@@ -33,17 +33,19 @@ A = load_module("05", "airports")
 B5 = load_module("05", "build")
 SCENARIO = "12-priority"
 MODES = ["strict", "prefix"]
+ITEMS = 1000  # of each dataset, the most important by its attribute
 
 
 def metrics_items():
     ms = M.load_metrics()
     ax, pts, _xt, _yt = B1.chart(ms, lambda m: m.cbo, lambda m: m.rfc, "CBO", "RFC")
     outl = M.knn_outlierness(pts, 5)
-    return B1.make_items(ms, pts, outl, range(len(ms)))
+    top = sorted(range(len(ms)), key=lambda k: (-ms[k].rfc, ms[k].name))[:ITEMS]
+    return B1.make_items(ms, pts, outl, sorted(top))
 
 
 def airport_items():
-    aps = [a for a in A.load_airports() if A.WORLD.lat1 + 0.5 <= a.lat <= A.WORLD.lat0 - 0.5]
+    aps = [a for a in A.load_airports() if A.WORLD.lat1 + 0.5 <= a.lat <= A.WORLD.lat0 - 0.5][:ITEMS]
     ids = B5.unique_ids(aps)
     return B5.items_for(aps, A.WORLD, lambda a: a.city, ids)
 

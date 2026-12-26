@@ -23,7 +23,7 @@ room overlapped labels already placed.
 
 ## Consequences
 No leader crosses the picture by default; the labels that needed one are omitted and
-reported. Filtering cut the 2,000-label stress problem from 3.0 to 0.5 s.
+reported. Filtering cut a stress problem of 2,000 labels from 3.0 to 0.5 s.
 
 ## Alternatives
 - **A pretest before the ladder**: labels fail on exact rules that no cheaper test sees,
