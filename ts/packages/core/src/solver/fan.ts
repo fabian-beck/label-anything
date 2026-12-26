@@ -497,19 +497,35 @@ function layout(
   return fit(s, fresh, joins);
 }
 
-/** The omitted items (but those in `keep_with` sets) with the box around their candidates. */
-export function omitted(s: Solve): [number, Rect][] {
-  const out: [number, Rect][] = [];
+/**
+ * The items omitted when a pass begins (but those in `keep_with` sets) with the box around
+ * their candidates, the box of each candidate and that of the item's mark, and what the
+ * removal test last said of the item (`known`: 1 inverted, 0 not, -1 not known), where no
+ * label has changed near its candidates since. The list serves a pass as long as its labels
+ * change through {@link applyUnlessInverting} only.
+ */
+export interface Omitted {
+  items: [number, Rect][];
+  boxes: Rect[][];
+  marks: (Rect | null)[];
+  known: Int8Array;
+}
+
+export function omitted(s: Solve): Omitted {
+  const items: [number, Rect][] = [];
+  const boxes: Rect[][] = [];
+  const marks: (Rect | null)[] = [];
   for (let h = 0; h < s.model.items.length; h++) {
     if (s.state.placed[h]! >= 0 || s.pri.setOf[h]! >= 0) continue;
-    let around: Rect | null = null;
-    for (const c of s.byItem[h]!) {
-      const b = s.cands[c]!.bbox();
-      around = around === null ? b : around.union(b);
-    }
-    if (around !== null) out.push([h, around]);
+    const of = s.byItem[h]!.map((c) => s.cands[c]!.bbox());
+    if (of.length === 0) continue;
+    let around = of[0]!;
+    for (let k = 1; k < of.length; k++) around = around.union(of[k]!);
+    items.push([h, around]);
+    boxes.push(of);
+    marks.push(s.state.markBBox(h));
   }
-  return out;
+  return { items, boxes, marks, known: new Int8Array(items.length).fill(-1) };
 }
 
 /**
@@ -517,36 +533,73 @@ export function omitted(s: Solve): [number, Rect][] {
  * lower key are removed (the removal test of the verification, spec §9.2), where it was
  * not before: the items watched are those of `out` with a candidate meeting a label the
  * column places or lifts. Returns whether the column stays.
+ *
+ * The test of an item is made over all its candidates only where its answer is not known:
+ * a label conflicts with what is near it, so that a column changes the answer for the
+ * candidates that meet its labels and for no other. The exceptions are a label budget,
+ * which every label has a share in, and the rule that lets labels cover the marks of less
+ * important items (`avoid.label.lower_items`): a label over an item's mark shuts all its
+ * candidates, and the mark of an item with a label is not to be covered.
  */
-export function applyUnlessInverting(s: Solve, plan: Plan, out: readonly [number, Rect][]): boolean {
+export function applyUnlessInverting(s: Solve, plan: Plan, out: Omitted): boolean {
   const reach = s.state.leaderReach(s.obs.dynamic) + s.state.marginMax() + 2 * EPS;
   const changed: Rect[] = [];
+  // the marks of the items that get their first label
+  const marks: Rect[] = [];
   for (const [j, c] of plan.cands) {
     changed.push(c.bbox().inflate(reach));
     const p = s.state.placed[j]!;
     if (p >= 0) changed.push(s.cands[p]!.bbox().inflate(reach));
+    else {
+      const m = s.state.markBBox(j);
+      if (m !== null) marks.push(m);
+    }
   }
+  const local = s.model.maxLabels === null;
+  const touched = (r: Rect): boolean => changed.some((c) => c.touches(r));
+  const covers = (r: Rect): boolean => marks.some((m) => m.touches(r));
+  const shut = (k: number): boolean => {
+    const m = out.marks[k]!;
+    return m !== null && touched(m);
+  };
   const watch: number[] = [];
-  for (const [h, around] of out) {
-    if (!changed.some((r) => r.touches(around)) || plan.cands.some(([j]) => j === h)) continue;
-    const meets = s.byItem[h]!.some((c) => {
-      const b = s.cands[c]!.bbox();
-      return changed.some((r) => r.touches(b));
-    });
-    if (meets) watch.push(h);
+  for (let k = 0; k < out.items.length; k++) {
+    const [h, around] = out.items[k]!;
+    if (!touched(around) || plan.cands.some(([j]) => j === h)) continue;
+    if (out.boxes[k]!.some(touched)) watch.push(k);
   }
   const buf: number[] = [];
   let holders = s.budgetHolders();
-  const before = watch.map((h) => inverted(s, h, holders, buf));
+  const before = watch.map((k) => {
+    if (!local || out.known[k]! < 0) out.known[k] = inverted(s, out.items[k]![0], holders, null, buf) ? 1 : 0;
+    return out.known[k] === 1;
+  });
   const old = plan.cands.map(([j]) => [j, s.state.placed[j]!, s.reasons[j]!] as const);
   const base = s.cands.length;
   apply(s, plan);
   holders = s.budgetHolders();
   let inverts = false;
-  for (let k = 0; k < watch.length && !inverts; k++) {
-    if (!before[k] && inverted(s, watch[k]!, holders, buf)) inverts = true;
+  for (let q = 0; q < watch.length && !inverts; q++) {
+    if (before[q]) continue;
+    const k = watch[q]!;
+    const h = out.items[k]![0];
+    let only: number[] | null = null;
+    if (local && !shut(k)) {
+      const ids = s.byItem[h]!;
+      const boxes = out.boxes[k]!;
+      only = [];
+      for (let p = 0; p < boxes.length; p++) if (touched(boxes[p]!) || covers(boxes[p]!)) only.push(ids[p]!);
+    }
+    if (inverted(s, h, holders, only, buf)) inverts = true;
   }
-  if (!inverts) return true;
+  if (!inverts) {
+    // what the test said holds on, but where the column changed the answer unwatched
+    for (let k = 0; k < out.items.length; k++) {
+      if ((marks.length > 0 && out.boxes[k]!.some(covers)) || shut(k)) out.known[k] = -1;
+    }
+    for (let q = 0; q < watch.length; q++) out.known[watch[q]!] = before[q] ? -1 : 0;
+    return true;
+  }
   // undo: the members' labels as they were, the column's candidates gone
   for (const [j] of old) {
     s.state.unplace(j, s.cands);

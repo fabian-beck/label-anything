@@ -108,7 +108,7 @@ pub fn align_pass(s: &mut Solve) {
         .collect();
     let mut ev = Evaluator::new(model, s.obs, s.env);
     // (the pass moves labels, so the same items stay without one)
-    let omitted = omitted(s);
+    let mut omitted = omitted(s);
     let mut open = vec![true; n];
     for _ in 0..ROUNDS {
         for &i in &order {
@@ -128,7 +128,7 @@ pub fn align_pass(s: &mut Solve) {
                 added: Vec::new(),
                 cost: 0.0,
             };
-            if apply_unless_inverting(s, plan, &omitted) {
+            if apply_unless_inverting(s, plan, &mut omitted) {
                 rays[i] = Some(ray);
                 for &j in &compared[i] {
                     open[j] = true;

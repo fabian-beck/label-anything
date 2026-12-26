@@ -89,7 +89,7 @@ export function inversions(s: Solve): number {
   let count = 0;
   const holders = s.budgetHolders();
   const buf: number[] = [];
-  for (let h = 0; h < n; h++) if (s.pri.setOf[h]! < 0 && inverted(s, h, holders, buf)) count += 1;
+  for (let h = 0; h < n; h++) if (s.pri.setOf[h]! < 0 && inverted(s, h, holders, null, buf)) count += 1;
   // a `keep_with` set as a whole: whether the priority repair would give it places
   for (const set of s.pri.sets) {
     if (!set.every((i) => lacksPlace(s, i))) continue;
@@ -104,15 +104,22 @@ export function inversions(s: Solve): number {
  * Whether item `h` is omitted (by priority, or without a feasible candidate) although only
  * labels of strictly lower key keep one of its usable candidates from it, by standing in
  * its way or by their share of the budget: the removal test of strict
- * omission (spec §9.2). `holders`: `Solve.budgetHolders`.
+ * omission (spec §9.2). `holders`: `Solve.budgetHolders`. With `only`, the test is made
+ * over these of its candidates.
  */
-export function inverted(s: Solve, h: number, holders: readonly number[], buf: number[]): boolean {
+export function inverted(
+  s: Solve,
+  h: number,
+  holders: readonly number[],
+  only: readonly number[] | null,
+  buf: number[],
+): boolean {
   if (s.state.placed[h]! >= 0) return false;
   const rh = s.reasons[h];
   if (rh !== Reason.OmittedByPriority && rh !== Reason.NoFeasibleCandidate) return false;
   const keyH = s.pri.prio[h]!.key;
   const below = s.budgetBelow(h, holders);
-  const ids = s.byItem[h]!.slice();
+  const ids = only ?? s.byItem[h]!.slice();
   for (const c of ids) {
     // cheap rejection first: a conflict with a higher- or equal-key label
     let cand = s.cands[c]!;

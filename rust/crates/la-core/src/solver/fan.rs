@@ -150,7 +150,7 @@ pub fn fan_pass(s: &mut Solve) {
                 }
             }
             let Some((right, plan)) = best else { break };
-            apply_unless_inverting(s, plan, &omitted(s));
+            apply_unless_inverting(s, plan, &mut omitted(s));
             sides.retain(|&x| x != right);
         }
     }
@@ -268,7 +268,7 @@ pub fn row_pass(s: &mut Solve) {
             if let Ok(cands) = laid {
                 let cost = cands.iter().map(|(_, c)| c.cost).sum();
                 let added = Vec::new();
-                apply_unless_inverting(s, Plan { cands, added, cost }, &omitted(s));
+                apply_unless_inverting(s, Plan { cands, added, cost }, &mut omitted(s));
             }
         }
         // a column takes in the labels with a leader that stand in a row with it, or with
@@ -299,7 +299,7 @@ pub fn row_pass(s: &mut Solve) {
                     Ok(cands) => {
                         let cost = cands.iter().map(|(_, c)| c.cost).sum();
                         let added = Vec::new();
-                        if apply_unless_inverting(s, Plan { cands, added, cost }, &omitted(s)) {
+                        if apply_unless_inverting(s, Plan { cands, added, cost }, &mut omitted(s)) {
                             alone.retain(|l| !members.contains(&l.members[0]));
                         }
                         break;
@@ -608,48 +608,101 @@ fn layout(
     fit(s, fresh, joins)
 }
 
-/// The omitted items (but those in `keep_with` sets) with the box around their candidates.
-pub(super) fn omitted(s: &Solve) -> Vec<(usize, Rect)> {
-    (0..s.model.items.len())
-        .filter(|&h| s.state.placed[h].is_none() && s.pri.set_of[h].is_none())
-        .filter_map(|h| {
-            let boxes = s.by_item[h].iter().map(|&c| s.cands[c as usize].bbox());
-            Some((h, boxes.reduce(|a, b| a.union(&b))?))
-        })
-        .collect()
+/// The items omitted when a pass begins (but those in `keep_with` sets) with the box around
+/// their candidates, the box of each candidate (`boxes`, item after item from `from`) and
+/// that of the item's mark, and what the removal test last said of the item (`known`), where
+/// no label has changed near its candidates since. The list serves a pass as long as its
+/// labels change through [`apply_unless_inverting`] only.
+pub(super) struct Omitted {
+    items: Vec<(usize, Rect)>,
+    boxes: Vec<Rect>,
+    from: Vec<usize>,
+    marks: Vec<Option<Rect>>,
+    known: Vec<Option<bool>>,
+}
+
+impl Omitted {
+    /// The boxes of the candidates of item `k` of the list.
+    fn boxes(&self, k: usize) -> &[Rect] {
+        &self.boxes[self.from[k]..self.from[k + 1]]
+    }
+}
+
+pub(super) fn omitted(s: &Solve) -> Omitted {
+    let mut out = Omitted {
+        items: Vec::new(),
+        boxes: Vec::new(),
+        from: vec![0],
+        marks: Vec::new(),
+        known: Vec::new(),
+    };
+    for h in 0..s.model.items.len() {
+        if s.state.placed[h].is_some() || s.pri.set_of[h].is_some() {
+            continue;
+        }
+        let from = out.boxes.len();
+        let boxes = s.by_item[h].iter().map(|&c| s.cands[c as usize].bbox());
+        out.boxes.extend(boxes);
+        let Some(around) = out.boxes[from..].iter().copied().reduce(|a, b| a.union(&b)) else {
+            continue;
+        };
+        out.items.push((h, around));
+        out.from.push(out.boxes.len());
+        out.marks.push(s.state.mark_bbox(h));
+        out.known.push(None);
+    }
+    out
 }
 
 /// Apply a column, unless it lets an omitted item become placeable once labels of strictly
 /// lower key are removed (the removal test of the verification, spec §9.2), where it was
 /// not before: the items watched are those of `omitted` with a candidate meeting a label the
 /// column places or lifts. Returns whether the column stays.
-pub(super) fn apply_unless_inverting(s: &mut Solve, plan: Plan, omitted: &[(usize, Rect)]) -> bool {
+///
+/// The test of an item is made over all its candidates only where its answer is not known:
+/// a label conflicts with what is near it, so that a column changes the answer for the
+/// candidates that meet its labels and for no other. The exceptions are a label budget,
+/// which every label has a share in, and the rule that lets labels cover the marks of less
+/// important items (`avoid.label.lower_items`): a label over an item's mark shuts all its
+/// candidates, and the mark of an item with a label is not to be covered.
+pub(super) fn apply_unless_inverting(s: &mut Solve, plan: Plan, omitted: &mut Omitted) -> bool {
     let keys: Vec<usize> = s.pri.prio.iter().map(|p| p.key).collect();
     let reach =
         s.state.leader_reach(&s.obs.dynamic) + s.state.margin_max() + 2.0 * crate::geom::EPS;
     let mut changed: Vec<Rect> = Vec::new();
+    // the marks of the items that get their first label
+    let mut marks: Vec<Rect> = Vec::new();
     for (j, c) in &plan.cands {
         changed.push(c.bbox().inflate(reach));
-        if let Some(p) = s.state.placed[*j] {
-            changed.push(s.cands[p as usize].bbox().inflate(reach));
+        match s.state.placed[*j] {
+            Some(p) => changed.push(s.cands[p as usize].bbox().inflate(reach)),
+            None => marks.extend(s.state.mark_bbox(*j)),
         }
     }
-    let watch: Vec<usize> = (omitted.iter())
-        .filter(|&&(h, around)| {
-            changed.iter().any(|r| r.touches(&around))
+    let local = s.model.max_labels.is_none();
+    let touched = |r: &Rect| changed.iter().any(|c| c.touches(r));
+    let covers = |r: &Rect| marks.iter().any(|m| m.touches(r));
+    let shut = |mark: &Option<Rect>| mark.is_some_and(|m| touched(&m));
+    let watch: Vec<usize> = (0..omitted.items.len())
+        .filter(|&k| {
+            let (h, around) = omitted.items[k];
+            touched(&around)
                 && !plan.cands.iter().any(|&(j, _)| j == h)
-                && s.by_item[h].iter().any(|&c| {
-                    let b = s.cands[c as usize].bbox();
-                    changed.iter().any(|r| r.touches(&b))
-                })
+                && omitted.boxes(k).iter().any(touched)
         })
-        .map(|&(h, _)| h)
         .collect();
     let holders = s.budget_holders();
     let mut buf = Vec::new();
     let before: Vec<bool> = watch
         .iter()
-        .map(|&h| verify::inverted(s, h, &keys, &holders, &mut buf))
+        .map(|&k| {
+            let known = omitted.known[k].filter(|_| local);
+            let b = known.unwrap_or_else(|| {
+                verify::inverted(s, omitted.items[k].0, &keys, &holders, None, &mut buf)
+            });
+            omitted.known[k] = Some(b);
+            b
+        })
         .collect();
     let old: Vec<(usize, Option<u32>, Option<Reason>)> = plan
         .cands
@@ -659,11 +712,32 @@ pub(super) fn apply_unless_inverting(s: &mut Solve, plan: Plan, omitted: &[(usiz
     let base = s.cands.len();
     apply(s, plan);
     let holders = s.budget_holders();
-    let inverts = watch
-        .iter()
-        .zip(&before)
-        .any(|(&h, &b)| !b && verify::inverted(s, h, &keys, &holders, &mut buf));
+    let mut ids: Vec<u32> = Vec::new();
+    let inverts = watch.iter().zip(&before).any(|(&k, &b)| {
+        if b {
+            return false;
+        }
+        let h = omitted.items[k].0;
+        if !local || shut(&omitted.marks[k]) {
+            return verify::inverted(s, h, &keys, &holders, None, &mut buf);
+        }
+        ids.clear();
+        let met =
+            (s.by_item[h].iter().zip(omitted.boxes(k))).filter(|(_, b)| touched(b) || covers(b));
+        ids.extend(met.map(|(&c, _)| c));
+        verify::inverted(s, h, &keys, &holders, Some(&ids), &mut buf)
+    });
     if !inverts {
+        // what the test said holds on, but where the column changed the answer unwatched
+        for k in 0..omitted.items.len() {
+            let covering = !marks.is_empty() && omitted.boxes(k).iter().any(covers);
+            if covering || shut(&omitted.marks[k]) {
+                omitted.known[k] = None;
+            }
+        }
+        for (&k, &b) in watch.iter().zip(&before) {
+            omitted.known[k] = (!b).then_some(false);
+        }
         return true;
     }
     // undo: the members' labels as they were, the column's candidates gone

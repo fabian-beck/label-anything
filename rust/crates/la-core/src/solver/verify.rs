@@ -114,7 +114,7 @@ pub fn inversions(s: &mut Solve) -> usize {
     let holders = s.budget_holders();
     let mut buf = Vec::new();
     for (h, set) in pri.set_of.iter().enumerate() {
-        if set.is_none() && inverted(s, h, &keys, &holders, &mut buf) {
+        if set.is_none() && inverted(s, h, &keys, &holders, None, &mut buf) {
             count += 1;
         }
     }
@@ -135,12 +135,14 @@ pub fn inversions(s: &mut Solve) -> usize {
 /// Whether item `h` is omitted (by priority, or without a feasible candidate) although only
 /// labels of strictly lower key keep one of its usable candidates from it, by standing in
 /// its way or by their share of the budget: the removal test of strict
-/// omission (spec §9.2). `holders`: [`Solve::budget_holders`].
+/// omission (spec §9.2). `holders`: [`Solve::budget_holders`]. With `only`, the test
+/// is made over these of its candidates.
 pub fn inverted(
     s: &mut Solve,
     h: usize,
     keys: &[usize],
     holders: &[u32],
+    only: Option<&[u32]>,
     buf: &mut Vec<u32>,
 ) -> bool {
     if s.state.placed[h].is_some() {
@@ -152,7 +154,7 @@ pub fn inverted(
     }
     let key_h = keys[h];
     let below = s.budget_below(h, holders);
-    let ids = s.by_item[h].clone();
+    let ids = only.map_or_else(|| s.by_item[h].clone(), <[u32]>::to_vec);
     for c in ids {
         // cheap rejection first: a conflict with a higher- or equal-key label
         let cand = &s.cands[c as usize];
