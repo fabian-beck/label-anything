@@ -21,13 +21,14 @@ pub fn defaults() -> &'static Map<String, Value> {
 pub fn aggressiveness(level: &str) -> Option<&'static Map<String, Value>> {
     static L: OnceLock<BTreeMap<&'static str, Map<String, Value>>> = OnceLock::new();
     let all = L.get_or_init(|| {
-        AGGRESSIVENESS
-            .iter()
-            .filter_map(|(n, j)| match serde_json::from_str(j) {
-                Ok(Value::Object(m)) => Some((*n, m)),
-                _ => None,
-            })
-            .collect()
+        // (filled with `insert`: see `crate::sort`)
+        let mut all = BTreeMap::new();
+        for (n, j) in AGGRESSIVENESS.iter() {
+            if let Ok(Value::Object(m)) = serde_json::from_str(j) {
+                all.insert(*n, m);
+            }
+        }
+        all
     });
     all.get(level)
 }
@@ -36,10 +37,13 @@ pub fn aggressiveness(level: &str) -> Option<&'static Map<String, Value>> {
 pub fn preset(name: &str) -> Option<&'static Value> {
     static P: OnceLock<BTreeMap<&'static str, Value>> = OnceLock::new();
     let all = P.get_or_init(|| {
-        PRESETS
-            .iter()
-            .filter_map(|(n, j)| serde_json::from_str(j).ok().map(|v| (*n, v)))
-            .collect()
+        let mut all = BTreeMap::new();
+        for (n, j) in PRESETS.iter() {
+            if let Ok(v) = serde_json::from_str(j) {
+                all.insert(*n, v);
+            }
+        }
+        all
     });
     all.get(name)
 }

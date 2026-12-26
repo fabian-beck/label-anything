@@ -2141,8 +2141,7 @@ fn build_raw(problem: &Value, env: &dyn Env, overlay: bool) -> Result<Model, Bui
     // a box that comes with the anchor it was placed for moves with the item's anchor
     // (spec §6.7): the previous result can be passed as it is. A label that neither a
     // leader nor the item's dot ties to the reference point is reported with another point
-    // where the item has an own part. (Inserted one by one: a map that is collected sorts
-    // with a copy of the standard sort of its own.)
+    // where the item has an own part. (Filled with `insert`: see `crate::sort`.)
     let mut refs: BTreeMap<&str, P> = BTreeMap::new();
     let mut free: BTreeMap<&str, P> = BTreeMap::new();
     for it in &items {
