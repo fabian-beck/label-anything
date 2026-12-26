@@ -122,6 +122,8 @@
   // it is out of view or the viewer is open. For those who prefer no motion it waits at its still frame to be played.
   const still = window.matchMedia("(prefers-reduced-motion: reduce)");
   const films = [];
+  // where the page shows the pictures made for a phone (bench/page.py: PHONE)
+  const phone = window.matchMedia("(max-width: 37.5em)");
   const viewing = () => root.classList.contains("la-viewing");
   document.querySelectorAll(".la-bench .motion").forEach((box) => {
     const a = box.querySelector("a.shot"), button = box.querySelector(".play");
@@ -134,7 +136,7 @@
     }
     async function load() {
       asked = true;
-      const r = await fetch(a.href);
+      const r = await fetch((phone.matches && a.dataset.phone) || a.href);
       if (!r.ok) return;
       const el = new DOMParser().parseFromString(await r.text(), "image/svg+xml").documentElement;
       if (el.localName !== "svg" || typeof el.pauseAnimations !== "function") return;
@@ -223,8 +225,10 @@
   function show(i, keepView) {
     const a = shots[i];
     if (!a) return;
-    const w = Number(a.dataset.w) || 1, h = Number(a.dataset.h) || 1;
-    const bw = Number(a.dataset.bw) || w;
+    // on a phone, the picture made for it, where there is one: a vector image, too
+    const own = phone.matches && a.dataset.phone ? a.dataset.phoneSize.split(" ").map(Number) : null;
+    const w = own ? 6 * own[0] : Number(a.dataset.w) || 1, h = own ? 6 * own[1] : Number(a.dataset.h) || 1;
+    const bw = own ? own[0] : Number(a.dataset.bw) || w;
     // the same canvas (width and aspect): keep the zoom and the spot, whatever the image's resolution
     const keep = keepView && bw === baseW && Math.abs(h / w - natH / natW) < 1e-3;
     const thumb = a.querySelector("img");
@@ -238,7 +242,7 @@
     img.alt = thumb.alt;
     cap.textContent = (a.dataset.caption || thumb.alt) + (shots.length > 1 ? " · " + (i + 1) + " of " + shots.length : "");
     const film = a.closest(".motion");
-    const full = film && still.matches ? film.dataset.still : a.href;
+    const full = film && still.matches ? (own && a.dataset.phoneStill) || film.dataset.still : own ? a.dataset.phone : a.href;
     if (new URL(full, document.baseURI).href !== img.src) {
       const hi = new Image();
       hi.onload = () => { if (cur === i) img.src = full; };

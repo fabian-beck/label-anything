@@ -54,6 +54,8 @@ class Turned:
 
 
 VIEW = Turned(lon=7.428666, lat=43.736918, zoom=15.435, width=1200.0, height=560.0, angle=46.0)
+PHONE_VIEW = Turned(lon=7.4235, lat=43.7335, zoom=15.1, width=400.0, height=460.0, angle=46.0)
+"""The harbour with the old town, the palace and the casino around it."""
 
 
 def border(d, view=VIEW) -> list[list[tuple[float, float]]]:

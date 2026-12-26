@@ -80,12 +80,31 @@ def _icon(d: str) -> str:
             'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>')
 
 
+PHONE = "(max-width: 37.5em)"
+"""Where the page shows the pictures made for a phone (``bench/page_assets/page.js`` has the same)."""
+
+
+def phone_source(m: dict | None, more: str = "") -> str:
+    """The picture ``m`` for a phone, as a source of a ``<picture>``."""
+    if not m:
+        return ""
+    return (f'<source media="{PHONE}{more}" srcset="{esc(FILE + m["img"])}" width="{m["size"][0]}" '
+            f'height="{m["size"][1]}">')
+
+
+def _phone_data(m: dict, still: dict | None = None) -> str:
+    """What the page's script needs to know of the picture for a phone: its file, its size and its still image."""
+    return (f' data-phone="{esc(FILE + m["img"])}" data-phone-size="{m["size"][0]} {m["size"][1]}"'
+            + (f' data-phone-still="{esc(FILE + still["img"])}"' if still else ""))
+
+
 def shot(m: dict, alt: str, caption: str, prefix: str = "", lazy: bool = True, crop: list | None = None,
-         canvas: list | None = None, cls: str = "shot") -> str:
+         canvas: list | None = None, cls: str = "shot", phone: dict | None = None) -> str:
     """The image, linked to the image the viewer zooms into. ``m``: ``img``, ``size`` (shown at), ``full`` and
     ``full_size`` (the largest size the viewer zooms to; an SVG is drawn again at every zoom), paths relative to
     ``prefix`` in the run directory. With ``crop`` ([x, y, w, h] of the ``canvas`` [width, height]) only that detail
-    is shown, at the image's width, and the viewer opens on it."""
+    is shown, at the image's width, and the viewer opens on it. ``phone``: the picture a phone shows in its place, on the
+    page and in the viewer."""
     prefix = FILE + prefix
     full, fs, size = m.get("full", m["img"]), m.get("full_size") or m.get("size"), m.get("size")
     vec = ' data-vector="1"' if str(full).endswith(".svg") else ""
@@ -100,17 +119,25 @@ def shot(m: dict, alt: str, caption: str, prefix: str = "", lazy: bool = True, c
         style = f' style="aspect-ratio:{w:g}/{h:g}"'
         istyle = f' style="width:{cw / w * 100:.2f}%;left:{-x / w * 100:.2f}%;top:{-y / h * 100:.2f}%"'
         badge = "<span class='badge'>densest region · select for the full image</span>"
+    if phone:
+        data += _phone_data(phone)
+    before, after = (f"<picture>{phone_source(phone)}", "</picture>") if phone else ("", "")
     return (f'<a class="{cls}" href="{esc(prefix + full)}" target="_blank" rel="noopener"{data}{vec}{style} '
-            f'data-caption="{esc(caption)}"><img src="{esc(prefix + m["img"])}" alt="{esc(alt)}"{dims}{load}'
-            f'{istyle}>{badge}</a>')
+            f'data-caption="{esc(caption)}">{before}<img src="{esc(prefix + m["img"])}" alt="{esc(alt)}"{dims}{load}'
+            f'{istyle}>{after}{badge}</a>')
 
 
-def animation(m: dict, still: dict, still_at: float, alt: str, caption: str) -> str:
+def animation(m: dict, still: dict, still_at: float, alt: str, caption: str, phone: dict | None = None,
+              phone_still: dict | None = None) -> str:
     """The animated SVG ``m`` as a ``shot`` of the viewer; ``still``, the same drawing at ``still_at`` ms without
-    motion, for those who prefer that. The page's script puts the SVG into the page, with a button that pauses it."""
+    motion, for those who prefer that; ``phone`` and ``phone_still``: the two for a phone. The page's script puts the
+    SVG into the page, with a button that pauses it."""
     a = shot(m, alt, caption, cls="shot hero")
-    a = a.replace("<img ", f'<picture><source media="(prefers-reduced-motion: reduce)" srcset="{esc(FILE + still["img"])}">'
-                           "<img ", 1).replace("</a>", "</picture></a>")
+    calm = "(prefers-reduced-motion: reduce)"
+    a = a.replace("<img ", f'<picture>{phone_source(phone_still, " and " + calm)}{phone_source(phone)}'
+                           f'<source media="{calm}" srcset="{esc(FILE + still["img"])}"><img ', 1).replace("</a>", "</picture></a>")
+    if phone:
+        a = a.replace(" data-caption=", _phone_data(phone, phone_still) + " data-caption=", 1)
     return (f'<div class="motion" data-still="{esc(FILE + still["img"])}" data-still-at="{still_at / 1000:g}">{a}'
             f'<button type="button" class="play" hidden>{_icon("M7 4V16M13 4V16")}{_icon("M7 4L16 10L7 16Z")}'
             "</button></div>")

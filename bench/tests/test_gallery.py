@@ -1,9 +1,11 @@
 """The gallery (bench/gallery.py): its pictures solved and drawn, and the fragment of the page that shows them."""
 from __future__ import annotations
 
+import re
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
-from bench import gallery, picture
+from bench import gallery, page, picture
 from bench.tests.test_motion import undelayed
 from bench.common.jsonio import read_json, write_json
 from bench.eval.tests.helpers import item, problem
@@ -51,6 +53,44 @@ def test_the_pictures_become_cards(tmp_path, monkeypatch):
     svg = (tmp_path / "out" / "img" / "dots.svg").read_text(encoding="utf-8")
     assert ET.fromstring(svg).get("viewBox") == "0 0 200 100" and "@font-face" in svg
     assert 'class="violations"' not in svg and 'class="unplaced' not in svg
+
+
+def test_a_phone_gets_pictures_of_its_own(tmp_path, monkeypatch):
+    monkeypatch.setattr(gallery, "SECTIONS", (("Charts", (gallery.Fig("dots", "Dots: all placed"),)),))
+    monkeypatch.setattr(gallery, "SEQUENCES", (gallery.Fig("move", "Moving: one name follows"),))
+    for name, width in (("page", 200), ("phone", 100)):
+        root = tmp_path / name / gallery.SCENARIO
+        p = problem([item("A", 50, 50)])
+        p["canvas"]["width"] = width
+        write_json(root / "dots.json", p)
+        for k in range(2):
+            write_json(root / "move" / f"f{k}.json", p)
+        write_json(root / "move" / "sequence.json", {
+            "name": "move", "frames": [{"file": f"f{k}.json", "t": 100 * k} for k in range(2)], "duration": 1000,
+            "loop": "fade", "still": 1})
+        write_json(root / "scenario.json", {
+            "scenario": gallery.SCENARIO, "configs": [{"name": "dots", "files": {"problem": "dots.json"}}],
+            "sequences": [{"name": "move", "manifest": "move/sequence.json"}]})
+    path = gallery.build(tmp_path / "out", greedy.solve, tmp_path / "page", undelayed, tmp_path / "phone")
+    data = read_json(path)
+    assert sorted(data["files"]) == ["img/dots-phone.svg", "img/dots.svg", "img/move-phone-still.svg", "img/move-phone.svg",
+                                     "img/move-still.svg", "img/move.svg"]
+    svg = (tmp_path / "out" / "img" / "dots-phone.svg").read_text(encoding="utf-8")
+    assert ET.fromstring(svg).get("viewBox") == "0 0 100 100"
+    html = data["slots"]["pictures"]
+    dots, move = html.split("id='move'")
+    # the browser takes the first source that fits: the still image on a phone goes first, then the phone's, then the still one
+    sources = re.findall(r'<source media="([^"]+)" srcset="[^"]*img/([^"]+)"', html)
+    calm = "(prefers-reduced-motion: reduce)"
+    assert sources == [(page.PHONE, "dots-phone.svg"), (f"{page.PHONE} and {calm}", "move-phone-still.svg"),
+                       (page.PHONE, "move-phone.svg"), (calm, "move-still.svg")]
+    # the viewer and the animation's script open the phone's as well
+    assert re.search(r'data-phone="[^"]*img/dots-phone.svg" data-phone-size="100 100"', dots)
+    assert re.search(r'data-phone="[^"]*img/move-phone.svg" data-phone-size="100 100" '
+                     r'data-phone-still="[^"]*img/move-phone-still.svg"', move)
+    # the script knows a phone by the same width as the page
+    script = (Path(page.__file__).parent / "page_assets" / "page.js").read_text(encoding="utf-8")
+    assert page.PHONE in script
 
 
 def test_every_picture_has_a_name_and_a_title_of_its_own():

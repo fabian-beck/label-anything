@@ -59,27 +59,29 @@ def ease(f: float) -> float:
 
 
 ZOOM_TIME, ZOOM_REST = 5500, 1800  # ms: zooming one way, and resting at either end
-FAR, NEAR = 4.6, 1.3  # km per pixel
+FAR, NEAR = (4.6, 9.0), (1.3, 2.8)  # km per pixel, on the page and on a phone
 SHIFT = 70.0  # px that the place zoomed to is below the middle of the first view
 
 
 def zoom(wr: Writer) -> None:
     """From Europe to the north of Italy and back: names join as there is room for them, and leave again."""
     W, H = S.WIDE
+    far, near = S.pick(*zip(FAR, NEAR))
+    shift = S.pick(SHIFT, 0.6 * SHIFT)
     # one map in the pixels of the nearest view, as far as the farthest one shows; every frame is a view of it
-    out = FAR / NEAR
+    out = far / near
     # the map is scaled around a place that moves from below the middle into it
-    wide = MAPS.Lambert(10.0, 46.0, NEAR, (W * out, H * out), shift=(0.0, SHIFT * out))
+    wide = MAPS.Lambert(10.0, 46.0, near, (W * out, H * out), shift=(0.0, shift * out))
     world = MAPS.base_map(wide, credit=False)
-    towns = [(a, x, y) for a, x, y in MAPS.cities(wide)[0] if a.routes >= 40]
+    towns = [(a, x, y) for a, x, y in MAPS.cities(wide)[0] if a.routes >= S.pick(40, 110)]
     ox, oy = wide(10.0, 46.0)
     credit = Scene(W, H, background=None)
-    credit.text(10, H - 10, MAPS.AIRPORTS, "credit", "text", size=10, fill=MAPS.CREDIT)
+    credit.text(S.pick(10, 6), H - S.pick(10, 6), MAPS.AIRPORTS, "credit", "text", size=S.pick(10, 8), fill=MAPS.CREDIT)
 
     def frame(f: float) -> tuple[dict, list[float]]:
         """The problem ``f`` of the way in (0 to 1), and its view: scale, x and y."""
-        s = (NEAR / FAR) ** (1 - f)
-        view = [round(s, 6), round(W / 2 - s * ox, 3), round(H / 2 + SHIFT * (1 - f) - s * oy, 3)]
+        s = (near / far) ** (1 - f)
+        view = [round(s, 6), round(W / 2 - s * ox, 3), round(H / 2 + shift * (1 - f) - s * oy, 3)]
         on = lambda x, y: (view[0] * x + view[1], view[0] * y + view[2])  # noqa: E731
         sc = Scene(W, H, background=MAPS.SEA)
         for prim in world.prims:
@@ -88,9 +90,9 @@ def zoom(wr: Writer) -> None:
                 sc.polygon(rings, "country", "areas", fill=prim.fill, stroke=prim.stroke,
                            stroke_width=prim.stroke_width)
         sc.prims += credit.prims
-        items = [S.point(a.code, x, y, 3.4, MAPS.NAMES.get(a.city, a.city), color=S.BLUE, routes=a.routes)
+        items = [S.point(a.code, x, y, S.pick(3.4, 2.6), MAPS.NAMES.get(a.city, a.city), color=S.BLUE, routes=a.routes)
                  for a, (x, y) in ((a, on(x, y)) for a, x, y in towns) if 4 <= x <= W - 4 and 4 <= y <= H - 4]
-        p = S.problem(S.WIDE, "map", items, font=13, priority={"terms": [{"attr": "routes"}]},
+        p = S.problem(S.WIDE, "map", items, font=S.pick(13, 10.5), priority={"terms": [{"attr": "routes"}]},
                       obstacles={"svg": svg_source(sc)}, leaders={"style": "straight"},
                       placement={"models": ["adjacent", "slider"]}, degrade=["omit"])
         return merge_avoid(p, {"text": "hard"}, {"text": "hard"}, ignore_background=True), view
@@ -109,33 +111,38 @@ def zoom(wr: Writer) -> None:
              overlay="overlay.svg")
 
 
-class Camera:
-    """From the simulation's coordinates to the frame's: the resting layout turned so that it is wide, and
-    all the positions ``seen`` fitted."""
+def graph_size() -> tuple[float, float]:
+    return S.pick(S.HALF, (400.0, 460.0))
 
-    def __init__(self, rest: np.ndarray, seen: list[np.ndarray], margin: tuple[float, float] = (84.0, 40.0)):
+
+class Camera:
+    """From the simulation's coordinates to the frame's: the resting layout turned so that it is wide (on a phone:
+    upright), and all the positions ``seen`` fitted."""
+
+    def __init__(self, rest: np.ndarray, seen: list[np.ndarray], margin: tuple[float, float] | None = None):
+        margin = margin or S.pick((84.0, 40.0), (56.0, 26.0))
         c = np.cov((rest - rest.mean(axis=0)).T)
-        a = -0.5 * math.atan2(2 * c[0, 1], c[0, 0] - c[1, 1])
+        a = -0.5 * math.atan2(2 * c[0, 1], c[0, 0] - c[1, 1]) + S.pick(0.0, math.pi / 2)
         self.turn = np.array([[math.cos(a), math.sin(a)], [-math.sin(a), math.cos(a)]])
         xy = np.concatenate(seen) @ self.turn
         lo, hi = xy.min(axis=0), xy.max(axis=0)
         self.middle = (lo + hi) / 2
-        s = (np.array(S.HALF) - 2 * np.array(margin)) / (hi - lo)
+        s = (np.array(graph_size()) - 2 * np.array(margin)) / (hi - lo)
         self.scale = np.minimum(s, 1.5 * s.min())
 
     def __call__(self, xy: np.ndarray) -> np.ndarray:
-        return np.array(S.HALF) / 2 + (xy @ self.turn - self.middle) * self.scale
+        return np.array(graph_size()) / 2 + (xy @ self.turn - self.middle) * self.scale
 
 
 def graph(T, G, color, x: np.ndarray, idx, camera: Camera) -> dict:
     xy = camera(x)
     pos = {n: (round(float(xy[k][0]), 2), round(float(xy[k][1]), 2)) for n, k in idx.items()}
-    items = [S.point(G.nodes[n]["name"], *pos[n], round(4.5 + 1.5 * math.sqrt(T.degree(n)), 2),
+    items = [S.point(G.nodes[n]["name"], *pos[n], round(S.pick(1.0, 0.7) * (4.5 + 1.5 * math.sqrt(T.degree(n))), 2),
                      NET.N.display_name(G.nodes[n]["name"]), color=color[G.nodes[n]["group"]], degree=T.degree(n))
              for n in idx]
     edges = [{"class": "lines", "polylines": [[list(pos[a]), list(pos[b])] for a, b in sorted(T.edges())],
               "width": 1.2}]
-    return S.problem(S.HALF, "graph", items, font=14, priority={"terms": [{"attr": "degree"}]},
+    return S.problem(graph_size(), "graph", items, font=S.pick(14, 11), priority={"terms": [{"attr": "degree"}]},
                      obstacles={"vector": edges}, leaders={"style": "straight"})
 
 

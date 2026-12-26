@@ -3,11 +3,12 @@
     python -m bench.gallery --engine rust/target/release/label-anything [--out bench-report/gallery]
 
 The pictures (``SECTIONS``, in the order of the page) and the animations (``SEQUENCES``) are problems of scenario 13,
-made for the page (``python -m bench.scenarios build 13``). Each is solved by the engine with the problem's settings
-and drawn as a host would draw it, as one self-contained SVG: a picture by ``bench/picture.py``, an animation by
-``bench/motion.py``, which needs Node and the JavaScript packages (``npm ci && npm run build``).
-Under each is, folded, the code that makes its problem (``bench/excerpt.py``). ``<out>/page.json`` holds the page's fragment (``bench/page.py``), which the documentation's
-hook puts into the page when the site is built with the run directory (``bench-report/``).
+made for the page (``python -m bench.scenarios build 13``), and once more for a phone, which shows its own. Each is
+solved by the engine with the problem's settings and drawn as a host would draw it, as one self-contained SVG: a
+picture by ``bench/picture.py``, an animation by ``bench/motion.py``, which needs Node and the JavaScript packages
+(``npm ci && npm run build``). Under each is, folded, the code that makes its problem (``bench/excerpt.py``).
+``<out>/page.json`` holds the page's fragment (``bench/page.py``), which the documentation's hook puts into the page
+when the site is built with the run directory (``bench-report/``).
 """
 from __future__ import annotations
 
@@ -110,19 +111,25 @@ def card(images: str, title: str, wide: bool, anchor: str, source: str, live: st
             f"<h4>{esc(title)}</h4>{link}</div>{source}</article>")
 
 
-def figure(fig: Fig, files: dict[str, Path], solve, out: Path) -> str:
-    """The card of a picture: its problem solved and drawn over its background."""
+def drawing(fig: Fig, files: dict[str, Path], solve, out: Path, suffix: str = "") -> tuple[dict, dict]:
+    """The problem of a picture, and the picture: the problem solved and drawn over its background."""
     problem = read_json(files["problem"])
     svg = picture.picture_svg(problem, solve(problem), files.get("background_svg"), files.get("background_png"),
                               title=fig.title.split(":")[0], look=fig.look)
-    img = save_svg(svg, problem, out, f"img/{fig.name}.svg")
-    return card(shot(img, fig.title, fig.title, cls="shot hero"), fig.title, fig.wide, fig.name,
+    return problem, save_svg(svg, problem, out, f"img/{fig.name}{suffix}.svg")
+
+
+def figure(fig: Fig, files: dict[str, Path], solve, out: Path, phone: dict[str, Path] | None = None) -> str:
+    """The card of a picture; ``phone``: the files of the one for a phone."""
+    problem, img = drawing(fig, files, solve, out)
+    small = drawing(fig, phone, solve, out, "-phone")[1] if phone else None
+    return card(shot(img, fig.title, fig.title, cls="shot hero", phone=small), fig.title, fig.wide, fig.name,
                 code(fig.name, {lang: excerpt.excerpt(problem, lang, fig.data)[0] for lang in excerpt.LANGUAGES}), fig.live)
 
 
-def sequence(fig: Fig, manifest: Path, solve, out: Path, move=motion.label_motion) -> str:
-    """The card of a sequence: every frame solved with the previous result as warm start, and all of them drawn as
-    one animation; one frame as a still image, for those who prefer no motion."""
+def film(fig: Fig, manifest: Path, solve, out: Path, move, suffix: str = "") -> tuple[dict, dict, dict, float]:
+    """A sequence, every frame solved with the previous result as warm start: its first problem, all of them drawn as
+    one animation, one frame as a still image (for those who prefer no motion) and the time of that frame."""
     man = read_json(manifest)
     problems, results = [], []
     for f in man["frames"]:
@@ -133,22 +140,38 @@ def sequence(fig: Fig, manifest: Path, solve, out: Path, move=motion.label_motio
         results.append(solve(problem))
     title, k = fig.title.split(":")[0], man["still"]
     svg = motion.motion_svg(man, manifest.parent, problems, results, title, fig.look, move)
-    img = save_svg(svg, problems[0], out, f"img/{fig.name}.svg")
+    img = save_svg(svg, problems[0], out, f"img/{fig.name}{suffix}.svg")
     still = save_svg(picture.picture_svg(problems[k], results[k], title=title, look=fig.look), problems[k], out,
-                     f"img/{fig.name}-still.svg")
-    return card(animation(img, still, man["frames"][k]["t"], fig.title, fig.title), fig.title, fig.wide, fig.name,
-                code(fig.name, {"javascript": excerpt.motion_excerpt(problems[0], fig.data)}))
+                     f"img/{fig.name}{suffix}-still.svg")
+    return problems[0], img, still, man["frames"][k]["t"]
 
 
-def build(out: Path, solve, problems: Path = paths.PROBLEMS, move=motion.label_motion) -> Path:
-    """Draw every picture and animation into ``out`` and write its ``page.json``."""
-    shutil.rmtree(out / "img", ignore_errors=True)
+def sequence(fig: Fig, manifest: Path, solve, out: Path, move=motion.label_motion, phone: Path | None = None) -> str:
+    """The card of a sequence; ``phone``: the manifest of the one for a phone."""
+    problem, img, still, at = film(fig, manifest, solve, out, move)
+    small = film(fig, phone, solve, out, move, "-phone")[1:3] if phone else (None, None)
+    return card(animation(img, still, at, fig.title, fig.title, *small), fig.title, fig.wide, fig.name,
+                code(fig.name, {"javascript": excerpt.motion_excerpt(problem, fig.data)}))
+
+
+def problem_files(problems: Path) -> tuple[dict[str, dict[str, Path]], dict[str, Path]]:
+    """The files of the pictures' problems and the manifests of the sequences, by name."""
     root = problems / SCENARIO
     man = read_json(root / "scenario.json")
-    files = {c["name"]: {k: root / f for k, f in c["files"].items()} for c in man["configs"]}
-    manifests = {s["name"]: root / s["manifest"] for s in man["sequences"]}
-    groups = [(title, [figure(f, files[f.name], solve, out) for f in figs]) for title, figs in SECTIONS]
-    groups.append(("Motion", [sequence(f, manifests[f.name], solve, out, move) for f in SEQUENCES]))
+    return ({c["name"]: {k: root / f for k, f in c["files"].items()} for c in man["configs"]},
+            {s["name"]: root / s["manifest"] for s in man["sequences"]})
+
+
+def build(out: Path, solve, problems: Path = paths.PROBLEMS, move=motion.label_motion,
+          phone: Path | None = None) -> Path:
+    """Draw every picture and animation into ``out`` and write its ``page.json``. ``phone``: the problems of the
+    pictures for a phone; without them a phone shows the others, scaled down."""
+    shutil.rmtree(out / "img", ignore_errors=True)
+    files, manifests = problem_files(problems)
+    small, small_manifests = problem_files(phone) if phone else ({}, {})
+    groups = [(title, [figure(f, files[f.name], solve, out, small.get(f.name)) for f in figs]) for title, figs in SECTIONS]
+    groups.append(("Motion", [sequence(f, manifests[f.name], solve, out, move, small_manifests.get(f.name))
+                              for f in SEQUENCES]))
     html = "".join(f"<h2 class='grp'>{esc(title)}</h2><div class='cases large'>{''.join(cards)}</div>"
                    for title, cards in groups)
     return page.write_page(out, {"pictures": f"<div class='la-bench'>{html}{viewer_html()}</div>"})
@@ -159,9 +182,10 @@ def main(argv=None) -> int:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--engine", required=True, help="the label-anything CLI binary (or a command)")
     ap.add_argument("--problems", default=str(paths.PROBLEMS), help="built problems (default bench/out/problems)")
+    ap.add_argument("--phone", default=str(paths.PHONE), help="built problems for a phone (default bench/out/phone)")
     ap.add_argument("--out", default=str(paths.REPORT / "gallery"), help="output directory")
     a = ap.parse_args(argv)
-    print(f"wrote {build(Path(a.out), lambda p: engine_solve(a.engine, p), Path(a.problems))}")
+    print(f"wrote {build(Path(a.out), lambda p: engine_solve(a.engine, p), Path(a.problems), phone=Path(a.phone))}")
     return 0
 
 
