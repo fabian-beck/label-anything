@@ -1079,10 +1079,11 @@ pub fn area(
     let (hw, hh) = (v.w * 0.5, v.h * 0.5);
     let it = item.index as u32;
     let (em, pad) = (item.em(), item.len.inner_padding);
-    let frame = |shape, view: Option<Rect>| AreaFrame {
+    let pole = area.center(hh + pad);
+    let frame = |shape, view: Option<Rect>, pole| AreaFrame {
         shape,
         near: view.map(|view| AreaFrame::near(shape, view, hw, hh, em, pad)),
-        pole: area.pole,
+        pole,
         radius: area.radius,
         em,
         hw,
@@ -1100,7 +1101,7 @@ pub fn area(
             rect,
         )
     };
-    for (c, g) in frame(&area.shape, view).places() {
+    for (c, g) in frame(&area.shape, view, pole).places() {
         let mut cd = cand(Rect::from_center(c, hw, hh));
         cd.inside = g;
         out.push(cd);
@@ -1109,12 +1110,14 @@ pub fn area(
         return;
     };
     // the view in the frame of the turned labels: the bounding box of the view turned back
+    let back = |q: P| area.pole + (q - area.pole).unrotate(t.cos, t.sin);
     let turned_view = view.map(|view| {
-        view.corners().iter().fold(Rect::EMPTY, |bb, &q| {
-            bb.add_point(area.pole + (q - area.pole).unrotate(t.cos, t.sin))
-        })
+        let corners = view.corners();
+        corners
+            .iter()
+            .fold(Rect::EMPTY, |bb, &q| bb.add_point(back(q)))
     });
-    for (c, g) in frame(&t.shape, turned_view).places() {
+    for (c, g) in frame(&t.shape, turned_view, back(pole)).places() {
         let c = area.pole + (c - area.pole).rotate(t.cos, t.sin);
         let (bbox, turn, shape) = Turn::of(c, hw, hh, t.angle, t.cos, t.sin);
         let mut cd = cand(bbox);
@@ -1158,8 +1161,9 @@ fn area_warm(
         hh,
         pad: item.len.inner_padding,
     };
+    let pole = area.center(hh + item.len.inner_padding);
     if angle == 0.0 {
-        let f = frame(&area.shape, area.pole);
+        let f = frame(&area.shape, pole);
         if !f.fits(c) {
             return None;
         }
@@ -1183,7 +1187,7 @@ fn area_warm(
         false,
         back(area.pole),
     );
-    let f = frame(&turned, back(area.pole));
+    let f = frame(&turned, back(pole));
     if !f.fits(c) {
         return None;
     }

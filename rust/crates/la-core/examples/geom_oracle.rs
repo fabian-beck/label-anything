@@ -824,6 +824,21 @@ fn section_polygon(g: &mut Gen) -> Vec<Value> {
             let (p, d) = polygon::polylabel(&rings, eo, precision);
             Value::Array(vec![pt(p), num(d)])
         };
+        // what a smaller copy around the middle and a copy moved aside leave of it
+        let own = {
+            let m = bbox.center();
+            let copy = |f: f64, by: P| -> Rings {
+                let moved = |r: &Vec<P>| r.iter().map(|&p| m + (p - m) * f + by).collect();
+                Rings::from(rings.iter().map(moved).collect::<Vec<Vec<P>>>())
+            };
+            let cut = [
+                copy(0.4, P::new(0.0, 0.0)),
+                copy(1.0, P::new(0.25 * bbox.w(), 0.0)),
+            ];
+            let cut: Vec<&Rings> = cut.iter().collect();
+            let (p, d) = polygon::polylabel_without(&rings, false, &cut, precision);
+            Value::Array(vec![pt(p), num(d)])
+        };
         out.push(case(
             obj(vec![
                 ("rings", rings_json(&rings)),
@@ -870,6 +885,7 @@ fn section_polygon(g: &mut Gen) -> Vec<Value> {
                 ("rects_nonzero", per_rect(false)),
                 ("polylabel_even_odd", pole(true)),
                 ("polylabel_nonzero", pole(false)),
+                ("polylabel_without", own),
             ]),
         ));
     }

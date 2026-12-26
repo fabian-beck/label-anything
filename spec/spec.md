@@ -590,7 +590,7 @@ open. A cell is on a **border** when one of its 4 neighbours has another number.
 is a warning `unknown_region`, and the rule below applies); else the region of the cell
 containing its reference point (§11); when that cell is open, the region with the most
 cells among those touched by the bounding box of the item's mark grown by one cell (ties:
-the lower number); else open space. In a window (§2.3) the pole of an area passed whole can
+the lower number); else open space. In a window (§2.3) the reference point of an area passed whole can
 lie beyond the grid, where every cell reads as open: such an item names its home.
 
 **A label box on the map.** For a box `B`, its overlap with each cell (the cell-unit
@@ -904,6 +904,20 @@ like items without a label (§6.8; ADR placement/leader-search).
 The label of an area anchor lies inside the polygon, where it has room, and not beside a
 point (ADR placement/areas). Area polygons are not obstacles of other labels.
 
+**Pole.** The pole of an area item is the pole of inaccessibility of its polygon
+(polylabel, precision 0.5 px). Its label goes around the pole (*Places*), and the pole is
+its reference point: its dot stands there (*Fallback*) and its leaders lead there.
+
+A pole inside the polygon of an area item with a smaller area (`|Σ signed ring areas|`)
+would point at that item. The item then has an **own part**: its polygon without the
+polygons of all area items with a smaller area. The own part's pole is found the same way,
+with `min(d, −d_1, …, −d_k)` for the distance, `d` and `d_j` the signed distances (positive
+inside) of a point from the boundaries of the polygon and of the smaller ones, and in 128
+refinement steps at most. Where it is 2 px or more from the own part's boundary, the room
+of a dot, it is the item's reference point, and it is the pole of each label that has room
+there: one whose half height plus `inner_padding` is at most that distance. Other labels
+keep to the polygon's pole.
+
 **Directions.** A label is upright or, with a `placement.rotation` (per item:
 `items[].placement.rotation`; 45° for areas when `null`) above 0, **turned**
 along the polygon's **main axis**: the direction of the largest second moment of area of
@@ -914,10 +928,10 @@ the smaller, and no label is turned by a main axis less
 than 10° from the horizontal. A label is turned by `rotation` at most: a steeper
 main axis gives `± rotation`. Only text labels in a rectangular box without parts
 are turned. A turned label is its box turned by `α` about its center; in the polygon
-turned back by `α` about the pole it is an upright box, and everything below holds for
-it in that frame.
+turned back by `α` about the polygon's pole it is an upright box, and everything below
+holds for it in that frame.
 
-**Places.** Per direction, the samples are the pole of inaccessibility and the points of
+**Places.** Per direction, the samples are the label's pole and the points of
 a grid (spacing = label height, at least 4 px, and at least √(w · h / 65536) for a polygon
 whose bounding box is w × h; from the bounding box's top-left corner plus half the label
 size) where the
@@ -944,7 +958,7 @@ ascending lack. Upright candidates come before turned ones; all are `internal`
 (rank −1, with `internal: allow` 0; none with `never`).
 
 **In a window** (§2.3), with `E` the working extent (for turned labels: the bounding box
-of `E` turned back by `α` about the pole):
+of `E` turned back by `α` about the polygon's pole):
 
 * The grid's samples are those whose label box touches `E`: `(x₀ + i · s, y₀ + j · s)`
   with `(x₀, y₀)` the bounding box's top-left corner plus half the label size, `s` the
@@ -979,7 +993,7 @@ of the boxes' areas).
 
 **Fallback.** With `placement.fallback` `point` (per item:
 `items[].placement.fallback`), a variant that fits nowhere inside (in no direction)
-makes the item point-like for that variant: a point at the pole with mark `anchor.dot`
+makes the item point-like for that variant: a point at its reference point with mark `anchor.dot`
 (default circle r = 2), with adjacent and slider candidates. Distant candidates and the
 ladder's leader steps lead to that point in either case. With `none`, the label lies inside
 the area or nowhere, as for lines (§6.5a, *Fallback*).
@@ -1810,7 +1824,7 @@ See `schema/result.v1.json`. Placements are reported in input order. `cost` is t
 total cost of the label (static + dynamic). `stats.hard_violations` and
 `stats.leader_crossings` are computed by the independent verification pass. A placed
 label reports `anchor`, its item's reference point in canvas px (point items: the
-anchor; area items: the pole of their polygon, §6.5; line items: the point halfway along
+anchor; area items: the pole of their own part or else of their polygon, §6.5; line items: the point halfway along
 the line, §6.5a; used by `warm_start`, §6.7). A turned label (§6.5, §6.5a) reports
 `rotation`, in degrees clockwise on screen (from −90° to 90°; down to −100° for a label
 along a steep line), and as `box` the label before it is turned about the box's

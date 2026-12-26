@@ -8,7 +8,7 @@ the outputs the Rust core (`label-anything-core`) computes for them:
 | `math` | `minf`, `maxf`, `clampf`, `sign_eps`, `cmp_f64`, `len2d` on special values (±0, ±∞, NaN) |
 | `point`, `rect`, `affine` | `P`, `Rect` and `Affine` methods |
 | `segment` | `orient`, point–segment and segment–segment distances, proper crossings, Liang–Barsky clipping, segment–rectangle overlap and distance, `bbox_of` |
-| `polygon` | signed area, area under both fill rules, centroid, convex hull, winding, containment (even-odd, non-zero), boundary distance, rectangle overlap/containment/distance, polylabel |
+| `polygon` | signed area, area under both fill rules, centroid, convex hull, winding, containment (even-odd, non-zero), boundary distance, rectangle overlap/containment/distance, polylabel (also of what other polygons leave) |
 | `shape`, `shape_pairs` | the shape kernel for circles, ellipses, rotated rounded rectangles and concave polygons with holes: fields, bbox, area, support (plain and inflated), signed distance, containment, rectangle overlap and distance, segment distance, covered length, boundary points, rectangle containment, outline (length, ends, FNV-1a hash), translation, shape–shape overlap |
 | `path` | SVG path flattening with every command (arcs included) and parse errors (offset, message) |
 | `grid` | `GridSpec` geometry and `quantize` |

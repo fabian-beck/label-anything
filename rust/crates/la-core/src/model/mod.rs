@@ -195,6 +195,10 @@ pub struct Area {
     pub shape: Shape,
     pub pole: P,
     pub pole_dist: f64,
+    /// The pole of the item's own part, what the smaller areas leave of the polygon, with
+    /// its distance from the own part's boundary (spec §6.5). `None`: the pole is no
+    /// smaller one's, or the own part has no room for the dot.
+    pub own: Option<(P, f64)>,
     /// Half the diagonal of the polygon's bounding box: the scale of a label's distance
     /// from the pole (spec §6.5).
     pub radius: f64,
@@ -217,10 +221,80 @@ pub struct AreaTurn {
 /// A main axis less than this far from the horizontal turns no label (degrees).
 pub const AREA_TURN_MIN: f64 = 10.0;
 
+/// An area's own part has its pole when a point of it is this far inside (px, spec §6.5).
+pub const OWN_PART_MIN: f64 = 2.0;
+
+/// An area item's polygon (oriented, in px), its pole with the pole's distance from the
+/// boundary, and the pole of its own part with its distance from the own part's boundary.
+type Poled = (Rings, P, f64, Option<(P, f64)>);
+
+/// The polygons of the area items among `items` with their poles (spec §6.5). A pole in
+/// the polygon of a smaller one would point at that item: such an item has an own part,
+/// what the smaller ones leave of it, when the dot has room there.
+fn area_poles(items: &[Value], to_px: &Affine) -> Vec<Option<Poled>> {
+    let ring = |v: &Value| -> Vec<P> { points_of(v).into_iter().map(|p| to_px.apply(p)).collect() };
+    let mut areas: Vec<Option<Poled>> = (items.iter())
+        .map(|it| {
+            let a = &it["anchor"];
+            (a["type"].as_str() == Some("area")).then(|| {
+                let mut rings = vec![ring(&a["polygon"])];
+                let holes = a.get("holes").and_then(|v| v.as_array());
+                rings.extend(holes.into_iter().flatten().map(ring));
+                polygon::orient_holes(&mut rings);
+                let rings = Rings::from(rings);
+                let (pole, dist) = polygon::polylabel(&rings, false, 0.5);
+                (rings, pole, dist, None)
+            })
+        })
+        .collect();
+    // the areas from the smallest: the smaller ones come first
+    type Sized = (f64, usize, Rect);
+    let mut order: Vec<Sized> = (areas.iter().enumerate())
+        .filter_map(|(i, a)| {
+            let rings = &a.as_ref()?.0;
+            let bb = crate::geom::bbox_of(rings.iter().flatten());
+            Some((polygon::area(rings, false), i, bb))
+        })
+        .collect();
+    order.sort_by(|a, b| crate::math::cmp_f64(a.0, b.0));
+    let rings_of = |k: &Sized| areas[k.1].as_ref().map(|a| &a.0);
+    let mut own: Vec<(usize, P, f64)> = Vec::new();
+    for (at, &(size, i, bb)) in order.iter().enumerate() {
+        let Some((rings, pole, ..)) = areas[i].as_ref() else {
+            continue;
+        };
+        let smaller = &order[..order[..at].partition_point(|k| k.0 < size)];
+        let holds = |k: &Sized| rings_of(k).is_some_and(|r| polygon::contains(r, false, *pole));
+        if !smaller
+            .iter()
+            .any(|k| k.2.contains_point(*pole) && holds(k))
+        {
+            continue;
+        }
+        let near = smaller.iter().filter(|k| k.2.touches(&bb));
+        let cut: Vec<&Rings> = near.filter_map(rings_of).collect();
+        let (p, dist) = polygon::polylabel_without(rings, false, &cut, 0.5);
+        if dist >= OWN_PART_MIN {
+            own.push((i, p, dist));
+        }
+    }
+    for (i, p, dist) in own {
+        if let Some(a) = areas[i].as_mut() {
+            a.3 = Some((p, dist));
+        }
+    }
+    areas
+}
+
 impl Area {
-    pub fn new(rings: Vec<Vec<P>>, max_rotation: f64) -> Area {
-        let rings = Rings::from(rings);
-        let (pole, pole_dist) = polygon::polylabel(&rings, false, 0.5);
+    /// The area of a polygon with its pole and the pole's distance from the boundary, and
+    /// with the pole of its own part and that one's distance from its boundary (spec §6.5).
+    pub fn new(
+        rings: Rings,
+        (pole, pole_dist): (P, f64),
+        own: Option<(P, f64)>,
+        max_rotation: f64,
+    ) -> Area {
         let turn = area_angle(polygon::main_axis(&rings, pole), max_rotation).map(|angle| {
             let (sin, cos) = crate::math::sin_cos_deg(angle);
             let turned: Vec<Vec<P>> = rings
@@ -245,8 +319,20 @@ impl Area {
             shape,
             pole,
             pole_dist,
+            own,
             turn,
         }
+    }
+
+    /// The item's reference point (spec §6.5): the pole of its own part, else its pole.
+    pub fn spot(&self) -> P {
+        self.own.map_or(self.pole, |own| own.0)
+    }
+
+    /// The pole of a label that needs `room` above and below its middle (spec §6.5): the
+    /// own part's where that is as far from the own part's boundary, else the polygon's.
+    pub fn center(&self, room: f64) -> P {
+        (self.own.filter(|own| own.1 >= room)).map_or(self.pole, |own| own.0)
     }
 }
 
@@ -1287,11 +1373,13 @@ fn build_raw(problem: &Value, env: &dyn Env) -> Result<Model, BuildError> {
             .unwrap_or(false)
     });
     let item_defaults = ItemDefaults::new(&o);
-    for (i, it) in items_json.iter().enumerate() {
+    let areas = area_poles(items_json, &to_px);
+    for (i, (it, area)) in items_json.iter().zip(areas).enumerate() {
         let ptr = format!("/items/{i}");
         let item = build_item(
             i,
             it,
+            area,
             &ptr,
             &item_defaults,
             &default_font,
@@ -2252,6 +2340,7 @@ impl ItemDefaults {
 fn build_item(
     i: usize,
     it: &Value,
+    area: Option<Poled>,
     ptr: &str,
     defs: &ItemDefaults,
     default_font: &FontSel,
@@ -2291,32 +2380,19 @@ fn build_item(
         .and_then(|p| p.get("rotation"))
         .and_then(|v| v.as_f64())
         .or(defs.rotation);
-    let (anchor, shape, area, line, tip) = match anchor_v["type"].as_str() {
-        Some("area") => {
-            let mut rings = vec![points_of(&anchor_v["polygon"])
-                .into_iter()
-                .map(|p| to_px.apply(p))
-                .collect::<Vec<_>>()];
-            for h in anchor_v
-                .get("holes")
-                .and_then(|v| v.as_array())
-                .into_iter()
-                .flatten()
-            {
-                rings.push(points_of(h).into_iter().map(|p| to_px.apply(p)).collect());
-            }
-            polygon::orient_holes(&mut rings);
-            let area = Area::new(rings, rotation.unwrap_or(45.0));
-            let pole = area.pole;
+    let (anchor, shape, area, line, tip) = match (anchor_v["type"].as_str(), area) {
+        (Some("area"), Some((rings, pole, pole_dist, own))) => {
+            let area = Area::new(rings, (pole, pole_dist), own, rotation.unwrap_or(45.0));
+            let spot = area.spot();
             let dot = match anchor_v.get("dot") {
                 Some(m) => {
-                    mark_shape(m, pole, to_px, svgs, warnings, &format!("{ptr}/anchor/dot"))?.0
+                    mark_shape(m, spot, to_px, svgs, warnings, &format!("{ptr}/anchor/dot"))?.0
                 }
-                None => Shape::circle(pole, 2.0),
+                None => Shape::circle(spot, 2.0),
             };
-            (pole, dot, Some(area), None, false)
+            (spot, dot, Some(area), None, false)
         }
-        Some("line") => {
+        (Some("line"), _) => {
             let pts = points_of(&anchor_v["points"])
                 .into_iter()
                 .map(|p| to_px.apply(p))

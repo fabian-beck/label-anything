@@ -734,6 +734,51 @@ CASES["area-upright-preferred"] = case(
     "Turning costs a quarter of weights.shape per 45°: a label that has 1 em of room around "
     "it upright gains nothing from it.")
 
+# A land and a province that covers it but for a square notch of `side` px in the middle of
+# its upper edge. The land's pole, (200, 150), lies in the province; the notch is the land's
+# own part, and its middle, (200, 40 + side / 2), is side / 2 from its sides (spec §6.5).
+def _notched(side, **problem):
+    a, b = 200 - side / 2, 200 + side / 2
+    province = [[40, 40], [a, 40], [a, 40 + side], [b, 40 + side], [b, 40], [360, 40], [360, 260], [40, 260]]
+    return {"canvas": {"width": 400, "height": 300}, **problem,
+            "items": [_area("land", _slab(200, 150, 320, 220, 0), "Land"), _area("south", province, "South")]}
+
+
+CASES["area-own-part"] = case(
+    "the label of an area around a smaller one stands in its own part",
+    _notched(40),
+    {"placed": 2, "model": {"land": "internal", "south": "internal"},
+     "box": {"land": {"x": 184.292, "y": 53.58, "w": 31.416, "h": 12.84, "tol": 0.5}}},
+    "The middle of the notch, (200, 60), is 20 px from its sides: room for half the label's "
+    "height (6.42 px) with the inner padding. The label is centered there, as exactly as "
+    "the pole is found.")
+
+CASES["area-own-part-low"] = case(
+    "a label too high for the own part keeps to the middle of its area",
+    _notched(10),
+    {"placed": 2, "model": {"land": "internal", "south": "internal"},
+     "box": {"land": {"x": 184.292, "y": 143.58, "w": 31.416, "h": 12.84, "tol": 0.01}}},
+    "The middle of the notch is 5 px from its sides: room for a dot, not for half the "
+    "label's height. The label is centered on the land's pole, (200, 150), as the name of "
+    "a land is that its provinces cover but for a strip.")
+
+CASES["area-own-part-leader"] = case(
+    "the leader of an area around a smaller one leads to its own part",
+    _notched(10, placement={"models": ["distant"]}),
+    {"placed": 2, "has_leader": {"land": True, "south": True},
+     "box": {"land": {"x": 219.863, "y": 23.932, "w": 31.416, "h": 12.84, "tol": 0.5}}},
+    "The land's leader starts at the middle of the notch, (200, 45), not in the province: "
+    "its label stands 105 px above the place it has in the next case, as exactly as the "
+    "pole is found.")
+
+CASES["area-own-part-small"] = case(
+    "an own part without room for a dot is none",
+    _notched(3, placement={"models": ["distant"]}),
+    {"placed": 2, "has_leader": {"land": True, "south": True},
+     "box": {"land": {"x": 219.863, "y": 128.932, "w": 31.416, "h": 12.84, "tol": 0.01}}},
+    "The middle of the notch is 1.5 px from its sides, less than the 2 px of a dot: the "
+    "land's leader starts at its pole, (200, 150).")
+
 # --- line labels (spec §6.5a) -------------------------------------------------------------
 def _sized(id_, points, **anchor):
     """A line with a label of 60 × 14 px."""

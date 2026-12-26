@@ -23,11 +23,11 @@ import {
 } from "../env.js";
 import { Affine, P, Rect, bboxOf, clipSegRect, closestOnSeg, distSegRect } from "../geom/index.js";
 import { PathError, flatten } from "../geom/path.js";
-import { Rings, convexHull, mainAxis, orientHoles, polylabel } from "../geom/polygon.js";
+import { Rings, area as polygonArea, contains, convexHull, mainAxis, orientHoles, polylabel, polylabelWithout } from "../geom/polygon.js";
 import { Shape } from "../geom/shape.js";
 import type { RegionFill } from "../grid/regions.js";
 import { asArray, asBool, asF64, asI64, asStr, asU64, at, errorMessage, get, isObject, items as itemsOf, parseRustF64 } from "../json.js";
-import { clampf, len2d, maxf, minf, sinCosDeg } from "../math.js";
+import { clampf, cmpF64, len2d, maxf, minf, sinCosDeg } from "../math.js";
 import { Opts, lookup, sourceOpt } from "../options.js";
 import { Length } from "../units.js";
 import { Issue } from "../validate.js";
@@ -162,6 +162,12 @@ export interface Area {
   pole: P;
   poleDist: number;
   /**
+   * The pole of the item's own part, what the smaller areas leave of the polygon, with its
+   * distance from the own part's boundary (spec §6.5). null: the pole is no smaller one's,
+   * or the own part has no room for the dot.
+   */
+  own: [pole: P, dist: number] | null;
+  /**
    * Half the diagonal of the polygon's bounding box: the scale of a label's distance from
    * the pole (spec §6.5).
    */
@@ -185,10 +191,66 @@ export interface AreaTurn {
 /** A main axis less than this far from the horizontal turns no label (degrees). */
 export const AREA_TURN_MIN = 10.0;
 
-/** `Area::new`. */
-export function newArea(outline: P[][], maxRotation: number): Area {
-  const rings = new Rings(outline);
-  const [pole, poleDist] = polylabel(rings, false, 0.5);
+/** An area's own part has its pole when a point of it is this far inside (px, spec §6.5). */
+export const OWN_PART_MIN = 2.0;
+
+/**
+ * An area item's polygon (oriented, in px), its pole with the pole's distance from the
+ * boundary, and the pole of its own part with its distance from the own part's boundary.
+ */
+type Poled = [rings: Rings, pole: P, dist: number, own: [P, number] | null];
+
+/**
+ * The polygons of the area items among `items` with their poles (spec §6.5). A pole in the
+ * polygon of a smaller one would point at that item: such an item has an own part, what
+ * the smaller ones leave of it, when the dot has room there.
+ */
+function areaPoles(items: readonly unknown[], toPx: Affine): (Poled | null)[] {
+  const areas = items.map((it): Poled | null => {
+    const a = get(it, "anchor") ?? null;
+    if (asStr(get(a, "type")) !== "area") return null;
+    const pv = get(a, "polygon");
+    const outline: P[][] = [pointsOf(pv === undefined ? null : pv).map((p) => toPx.apply(p))];
+    for (const h of itemsOf(get(a, "holes"))) outline.push(pointsOf(h).map((p) => toPx.apply(p)));
+    orientHoles(outline);
+    const rings = new Rings(outline);
+    return [rings, ...polylabel(rings, false, 0.5), null];
+  });
+  // the areas from the smallest: the smaller ones come first
+  const order: [size: number, item: number, bb: Rect][] = [];
+  areas.forEach((a, i) => {
+    if (a !== null) order.push([polygonArea(a[0].list, false), i, bboxOf(a[0].list.flat())]);
+  });
+  order.sort((a, b) => cmpF64(a[0], b[0]));
+  order.forEach(([size, i, bb], at) => {
+    const area = areas[i]!;
+    const [rings, pole] = area;
+    let smaller = at;
+    while (smaller > 0 && !(order[smaller - 1]![0] < size)) smaller--;
+    let holds = false;
+    for (let r = 0; r < smaller && !holds; r++) {
+      const k = order[r]!;
+      holds = k[2].containsPoint(pole) && contains(areas[k[1]]![0], false, pole);
+    }
+    if (!holds) return;
+    const cut: Rings[] = [];
+    for (let r = 0; r < smaller; r++) {
+      const k = order[r]!;
+      if (k[2].touches(bb)) cut.push(areas[k[1]]![0]);
+    }
+    const own = polylabelWithout(rings, false, cut, 0.5);
+    if (own[1] >= OWN_PART_MIN) area[3] = own;
+  });
+  return areas;
+}
+
+/**
+ * `Area::new`: the area of a polygon with its pole and the pole's distance from the
+ * boundary, and with the pole of its own part and that one's distance from its boundary
+ * (spec §6.5).
+ */
+export function newArea(rings: Rings, pole: P, poleDist: number, own: [P, number] | null, maxRotation: number): Area {
+  const outline = rings.list;
   const angle = areaAngle(mainAxis(outline, pole), maxRotation);
   let turn: AreaTurn | null = null;
   if (angle !== null) {
@@ -198,7 +260,21 @@ export function newArea(outline: P[][], maxRotation: number): Area {
   }
   const shape = Shape.polygon(rings, false, pole);
   const bb = shape.bbox();
-  return { radius: 0.5 * len2d(bb.w(), bb.h()), shape, pole, poleDist, turn };
+  return { radius: 0.5 * len2d(bb.w(), bb.h()), shape, pole, poleDist, own, turn };
+}
+
+/** `Area::spot`: the item's reference point (spec §6.5): the pole of its own part, else its pole. */
+export function areaSpot(area: Area): P {
+  return area.own === null ? area.pole : area.own[0];
+}
+
+/**
+ * `Area::center`: the pole of a label that needs `room` above and below its middle (spec
+ * §6.5): the own part's where that is as far from the own part's boundary, else the
+ * polygon's.
+ */
+export function areaCenter(area: Area, room: number): P {
+  return area.own !== null && area.own[1] >= room ? area.own[0] : area.pole;
 }
 
 /**
@@ -1188,9 +1264,10 @@ function buildRaw(problem: unknown, env: Env, implementation: "ts" | "rust", bac
   const usedSvgIds: string[] = [];
   const autoMarks = svgList.some((s) => asBool(sourceOpt(s, "obstacles.svg", "auto_mark_items")) ?? false);
   const defs = itemDefaults(o);
+  const areas = areaPoles(itemsJson, toPx);
   for (let i = 0; i < itemsJson.length; i++) {
     items.push(
-      buildItem(i, itemsJson[i], `/items/${i}`, defs, defaultFont, toPx, svgs, autoMarks, usedSvgIds, globalModels, warnings),
+      buildItem(i, itemsJson[i], areas[i]!, `/items/${i}`, defs, defaultFont, toPx, svgs, autoMarks, usedSvgIds, globalModels, warnings),
     );
   }
 
@@ -1851,6 +1928,7 @@ function itemDefaults(o: Opts): ItemDefaults {
 function buildItem(
   i: number,
   it: unknown,
+  poled: Poled | null,
   ptr: string,
   defs: ItemDefaults,
   defaultFont: FontSel,
@@ -1884,13 +1962,9 @@ function buildItem(
   let tip = false;
   // how far an area's or a line's label may be turned (spec §6.5, §6.5a)
   const rotation = asF64(get(ip, "rotation")) ?? defs.rotation;
-  if (asStr(get(anchorV, "type")) === "area") {
-    const pv = get(anchorV, "polygon");
-    const rings: P[][] = [pointsOf(pv === undefined ? null : pv).map((p) => toPx.apply(p))];
-    for (const h of itemsOf(get(anchorV, "holes"))) rings.push(pointsOf(h).map((p) => toPx.apply(p)));
-    orientHoles(rings);
-    area = newArea(rings, rotation ?? 45);
-    const pole = area.pole;
+  if (poled !== null) {
+    area = newArea(poled[0], poled[1], poled[2], poled[3], rotation ?? 45);
+    const pole = areaSpot(area);
     const dotV = get(anchorV, "dot");
     const dot = dotV !== undefined ? markShape(dotV, pole, toPx, svgs, warnings, `${ptr}/anchor/dot`)[0] : Shape.circle(pole, 2);
     anchor = pole;

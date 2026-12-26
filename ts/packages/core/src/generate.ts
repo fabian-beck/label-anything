@@ -24,6 +24,7 @@ import {
   Pos,
   LeaderStyle as LS,
   Port,
+  areaCenter,
   posAngularIndex,
   posFromAngularIndex,
   remEuclid,
@@ -943,9 +944,10 @@ export function area(item: Item, vi: number, v: Variant, rank: number, view: Rec
   const hw = v.w * 0.5;
   const hh = v.h * 0.5;
   const it = item.index;
-  const frame = (shape: Shape, view: Rect | null): AreaFrame =>
-    new AreaFrame(shape, view, ar.pole, ar.radius, item.em(), hw, hh, item.len.innerPadding);
-  for (const [c, g] of frame(ar.shape, view).places()) {
+  const pole = areaCenter(ar, hh + item.len.innerPadding);
+  const frame = (shape: Shape, view: Rect | null, pole: P): AreaFrame =>
+    new AreaFrame(shape, view, pole, ar.radius, item.em(), hw, hh, item.len.innerPadding);
+  for (const [c, g] of frame(ar.shape, view, pole).places()) {
     const cd = new Cand(it, vi, v.level, Kind.Internal, SIDE_INTERNAL, rank, Rect.fromCenter(c, hw, hh));
     cd.inside = g;
     out.push(cd);
@@ -953,12 +955,13 @@ export function area(item: Item, vi: number, v: Variant, rank: number, view: Rec
   const t = ar.turn;
   if (t === null || !canTurn(v)) return;
   // the view in the frame of the turned labels: the bounding box of the view turned back
+  const back = (q: P): P => ar.pole.add(q.sub(ar.pole).unrotate(t.cos, t.sin));
   let turnedView: Rect | null = null;
   if (view !== null) {
     turnedView = Rect.EMPTY;
-    for (const q of view.corners()) turnedView = turnedView.addPoint(ar.pole.add(q.sub(ar.pole).unrotate(t.cos, t.sin)));
+    for (const q of view.corners()) turnedView = turnedView.addPoint(back(q));
   }
-  for (const [cf, g] of frame(t.shape, turnedView).places()) {
+  for (const [cf, g] of frame(t.shape, turnedView, back(pole)).places()) {
     const c = ar.pole.add(cf.sub(ar.pole).rotate(t.cos, t.sin));
     const [bbox, turn, shape] = turnOf(c, hw, hh, t.angle, t.cos, t.sin);
     const cd = new Cand(it, vi, v.level, Kind.Internal, SIDE_INTERNAL, rank, bbox);
@@ -983,8 +986,9 @@ function areaWarm(model: Model, item: Item, ar: Area, vi: number, v: Variant, re
   const cd = new Cand(item.index, vi, v.level, Kind.Internal, SIDE_INTERNAL, rank, Rect.fromCenter(c, hw, hh));
   const frame = (shape: Shape, pole: P): AreaFrame =>
     new AreaFrame(shape, null, pole, ar.radius, item.em(), hw, hh, item.len.innerPadding);
+  const pole = areaCenter(ar, hh + item.len.innerPadding);
   if (angle === 0.0) {
-    const f = frame(ar.shape, ar.pole);
+    const f = frame(ar.shape, pole);
     if (!f.fits(c)) return null;
     cd.inside = f.lack(c);
     return cd;
@@ -1000,7 +1004,7 @@ function areaWarm(model: Model, item: Item, ar: Area, vi: number, v: Variant, re
     false,
     back(ar.pole),
   );
-  const f = frame(turned, back(ar.pole));
+  const f = frame(turned, back(pole));
   if (!f.fits(c)) return null;
   const [bbox, turn, shape] = turnOf(c, hw, hh, angle, cos, sin);
   cd.rect = bbox;

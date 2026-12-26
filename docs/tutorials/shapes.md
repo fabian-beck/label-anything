@@ -48,6 +48,10 @@ has the most room. A label that does not fit ("Tiny region") goes outside, besid
 dot or on a leader. With `"placement": {"fallback": "none"}` it is omitted instead. Areas
 are not obstacles for other labels.
 
+A region around a smaller one, as a lake around its island or the white of an eye around
+the iris, is pointed at in its own part: its dot and its leader keep off the smaller
+region, and so does its label where it has room there.
+
 A label may be **turned** along a slanted area, as lake names are on a map ("Slanted
 lake"). Its placement then has a `rotation`: draw the label in its `box`, then rotate it
 about the box's center ([the result format](../reference/result.md#placements)).

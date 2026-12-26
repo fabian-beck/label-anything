@@ -614,6 +614,22 @@ export const POLYLABEL_EDGE_WORK = 50_000_000;
  * Deterministic: the queue is ordered by (potential, insertion index).
  */
 export function polylabel(rings: Rings, evenOdd: boolean, precision: number): [P, number] {
+  return polylabelWithout(rings, evenOdd, [], precision);
+}
+
+/**
+ * Refinement iterations of {@link polylabelWithout} at most where polygons are cut out. What
+ * is left around a smaller polygon is a ring, as far from its sides all around: the search
+ * has a place on it long before it has seen that there is no better one.
+ */
+export const OWN_PART_STEPS = 128;
+
+/**
+ * {@link polylabel} of the polygon without the polygons `cut` (non-zero fill): the point of
+ * that part farthest from its boundary (spec §6.5), as far as {@link OWN_PART_STEPS} find
+ * it. The distance is 0 when nothing is left.
+ */
+export function polylabelWithout(rings: Rings, evenOdd: boolean, cut: readonly Rings[], precision: number): [P, number] {
   const { list } = rings;
   const bb = bboxOf(list.length > 0 ? list[0]! : []);
   if (bb.isEmpty()) return [new P(0, 0), 0];
@@ -628,11 +644,31 @@ export function polylabel(rings: Rings, evenOdd: boolean, precision: number): [P
   }
   const sqrt2 = Math.SQRT2;
   const mk = (c: P, h: number, d: number, seq: number): Cell => ({ c, h, d, max: d + h * sqrt2, seq });
+  // what `m`, the signed distance of a point inside the polygon from the boundary of what
+  // is left of it so far, becomes without the `at`-th of `cut` too: a boundary beyond the
+  // polygon is the farther one, and an edge of one that the point is outside of counts
+  // only when nearer (so one whose bounding box is as far away changes nothing)
+  const boxes = cut.map((k) => bboxOf(k.list.flat()));
+  const left = (m: number, at: number, c: P): number => {
+    const k = cut[at]!;
+    const bb = boxes[at]!;
+    const gap = rectDist2XY(bb.x0, bb.y0, bb.x1, bb.y1, c.x, c.y, c.x, c.y);
+    if (gap > 0 && (m <= 0 || gap >= m * m)) return m;
+    if (containsXY(k, false, c.x, c.y)) return minf(m, -distBoundaryXY(k, c.x, c.y));
+    if (m > 0) {
+      const d2 = nearest(k, POINT, c.x, c.y, c.x, c.y, m * m);
+      if (d2 < m * m) return Math.sqrt(d2);
+    }
+    return m;
+  };
   // Initial best: centroid, then bbox center (their sequence number u64::MAX is never
   // compared: they are not queued).
   const place = (c: P): Cell => {
-    const d = distBoundaryXY(rings, c.x, c.y);
-    return mk(c, 0, containsXY(rings, evenOdd, c.x, c.y) ? d : -d, Infinity);
+    let d = distBoundaryXY(rings, c.x, c.y);
+    if (!containsXY(rings, evenOdd, c.x, c.y)) return mk(c, 0, -d, Infinity);
+    // (the largest first: a point in a smaller one is mostly deeper in a larger one)
+    for (let k = cut.length - 1; k >= 0; k--) d = left(d, k, c);
+    return mk(c, 0, d, Infinity);
   };
   let best = place(ringCentroid(list[0]!));
   const m = bb.center();
@@ -652,6 +688,12 @@ export function polylabel(rings: Rings, evenOdd: boolean, precision: number): [P
     if (!containsXY(rings, evenOdd, c.x, c.y)) {
       cell = mk(c, h, -d, seq);
       if (useless(cell)) return;
+    } else {
+      // (what is left of a useless cell is not looked at)
+      for (let k = cut.length - 1; k >= 0; k--) {
+        cell = mk(c, h, left(cell.d, k, c), seq);
+        if (useless(cell)) return;
+      }
     }
     queue.push(cell);
   };
@@ -670,7 +712,10 @@ export function polylabel(rings: Rings, evenOdd: boolean, precision: number): [P
   // bounded work: each iteration evaluates 4 cells, each O(edges)
   let edges = 0;
   for (const r of list) edges += r.length;
-  const maxIterations = Math.min(Math.max(Math.trunc(POLYLABEL_EDGE_WORK / Math.max(edges, 1)), 256), 100_000);
+  const maxIterations =
+    cut.length === 0
+      ? Math.min(Math.max(Math.trunc(POLYLABEL_EDGE_WORK / Math.max(edges, 1)), 256), 100_000)
+      : OWN_PART_STEPS;
   let iterations = 0;
   for (let c = queue.pop(); c !== null; c = queue.pop()) {
     iterations += 1;

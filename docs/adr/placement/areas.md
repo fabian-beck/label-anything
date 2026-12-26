@@ -18,12 +18,23 @@ that is not drawn. A slanted area narrower than its label gets no label inside.
   area would be read as another's.
 - **Turned labels**, along the main axis by up to `placement.rotation` (45°). Turning
   costs like a worse label shape, so an upright label with 1 em of room is never turned.
+- **The own part**: an area whose pole lies in a smaller area is pointed at in what the
+  smaller areas leave of it, where a dot has room. Its label goes there too when it is no
+  higher than that part.
 
 ## Consequences
 Area labels avoid marks and labels inside their area instead of leaving it, and slanted
 areas are named along their length: on a map of 150 areas and 300 points, 95 instead of 73
 areas have their label inside.
 
+The leaders to a region and to one inside it end in different places: in a section of
+the Earth, the leaders to crust, mantle and outer core ended in the inner core. The name
+of a land that its provinces cover but for a strip stays in the middle; only its leader
+goes to the strip.
+
 ## Alternatives
 - **Curved names along the area**: placement per glyph, which the result format does not
   have.
+- **Smaller areas as obstacles of the larger one's label**: the label keeps off them, and
+  its leader still ends in one.
+- **Holes given with the anchor**: the caller cuts every region out of the ones around it.
