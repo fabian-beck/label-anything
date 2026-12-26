@@ -4,10 +4,10 @@ title: "Label Anything: a label placement engine for charts, maps and diagrams"
 type: software
 license: MIT
 version: 0.1.0
-date-released: 2026-10-16
 repository-code: "https://github.com/fabian-beck/label-anything"
 authors:
-  - name: "Label Anything contributors"
+  - family-names: "Beck"
+    given-names: "Fabian"
 keywords:
   - label placement
   - map labeling
